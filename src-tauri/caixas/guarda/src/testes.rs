@@ -499,6 +499,8 @@ mod no_windows {
     #[test]
     fn as_permissoes_herdadas_continuam_herdadas() {
         let p = Pasta::nova();
+        // A pasta passa o que tem aos arquivos: nem toda pasta temporária faz isso (a do GitHub não faz).
+        icacls(&[p.0.as_os_str(), "/inheritance:r".as_ref(), "/grant:r".as_ref(), format!("{}:(OI)(CI)(F)", eu()).as_ref()]);
         let c = p.pdf();
         let quem = permissoes(&c);
         assert!(quem.contains("(I)"), "era para herdar da pasta: {quem}");
