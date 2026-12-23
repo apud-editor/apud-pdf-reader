@@ -1,14 +1,17 @@
 //! O programa. Cada assunto mora no seu arquivo, e aqui só se registra o comando: uma linha por comando, em ordem
 //! alfabética, para duas partes feitas ao mesmo tempo se juntarem sem briga.
 
+mod abrir;
 mod arquivos;
 
 use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
+        .manage(abrir::Fila::da_abertura())
         // Abrir de novo traz para a frente a janela que já existe. Tem de ser o primeiro plugin.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _pasta| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, pasta| {
+            abrir::chegou(app, args, pasta);
             if let Some(janela) = app.get_webview_window("main") {
                 let _ = janela.unminimize();
                 let _ = janela.set_focus();
@@ -17,6 +20,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            abrir::arquivos_para_abrir,
             arquivos::ler_arquivo,
         ])
         .run(tauri::generate_context!())

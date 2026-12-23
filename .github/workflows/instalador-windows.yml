@@ -1,0 +1,53 @@
+# O instalador do Windows. Só roda quando pedido: em Actions › Instalador para Windows › Run workflow.
+# O .exe fica para baixar na página da rodada, embaixo, em "Artifacts", por 90 dias.
+name: Instalador para Windows
+
+on:
+  workflow_dispatch:
+
+# Só ler o código. Guardar o .exe na rodada não pede permissão a mais, e a receita não publica nada.
+permissions:
+  contents: read
+
+concurrency:
+  group: instalador-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Versão do Rust
+        id: rust
+        shell: bash
+        run: echo "versao=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # Guarda o que já foi compilado. Muda a chave quando muda o Rust ou uma biblioteca.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target/release
+            !src-tauri/target/release/bundle
+          key: instalador-${{ runner.os }}-${{ steps.rust.outputs.versao }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/**/Cargo.toml') }}
+          restore-keys: instalador-${{ runner.os }}-${{ steps.rust.outputs.versao }}-
+      - run: npm ci
+      # O programa mostra de qual commit veio (vite.config.ts).
+      - name: Montar o instalador
+        shell: bash
+        run: |
+          export LEITOR_INSTALADOR="${GITHUB_SHA::7}"
+          npm run tauri build
+          cd src-tauri/target/release/bundle/nsis
+          for f in *-setup.exe; do mv "$f" "${f%-setup.exe}_${LEITOR_INSTALADOR}-setup.exe"; done
+      - uses: actions/upload-artifact@v7
+        with:
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
