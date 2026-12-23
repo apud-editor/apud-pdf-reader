@@ -1,0 +1,158 @@
+.tira {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--medida-tira);
+  color: var(--moldura-texto);
+  --fundo-da-marca: var(--moldura);
+  user-select: none;
+}
+.abelha {
+  flex: none;
+  margin: 0 11px 0 15px;
+}
+.recolher {
+  flex: none;
+  margin: 0 var(--esp-8) 0 var(--esp-12);
+}
+.tira button:hover {
+  background: var(--moldura-sob);
+}
+.vao {
+  flex: 1;
+  min-width: var(--esp-44);
+}
+
+.lista {
+  display: flex;
+  min-width: 0;
+  gap: 4px;
+}
+.rolo {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  /* O espaço para a sombra e o foco da aba, que a rolagem cortaria. */
+  margin: -8px -4px;
+  padding: 8px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-padding-inline: 28px;
+}
+.rolo[data-antes] {
+  mask-image: linear-gradient(to right, transparent, var(--texto) 28px);
+}
+.rolo[data-depois] {
+  mask-image: linear-gradient(to left, transparent, var(--texto) 28px);
+}
+.rolo[data-antes][data-depois] {
+  mask-image: linear-gradient(to right, transparent, var(--texto) 28px calc(100% - 28px), transparent);
+}
+
+.aba {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 88px;
+  max-width: 260px;
+}
+.aba.inicio {
+  flex: none;
+  min-width: 0;
+}
+.aba.ativa:not(.inicio) {
+  min-width: 128px;
+}
+.aba > [role="tab"] {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  width: 100%;
+  height: var(--altura-32);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--canto-p);
+  background: transparent;
+  font-weight: 500;
+  cursor: pointer;
+}
+.aba.ativa > [role="tab"] {
+  background: var(--superficie);
+  color: var(--texto);
+  font-weight: 600;
+  box-shadow: var(--relevo);
+}
+.aba.ativa:not(.inicio) > [role="tab"] {
+  padding-right: 36px;
+}
+.nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fechar {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: var(--altura-24);
+  height: var(--altura-24);
+  padding: 0;
+  border: 0;
+  border-radius: var(--canto-pp);
+  background: transparent;
+  color: var(--icone);
+  cursor: pointer;
+}
+.tira .fechar:hover {
+  background: var(--marcado);
+  color: var(--texto);
+}
+/* O traço só entre duas abas quietas. */
+.aba:not(.ativa) + .aba:not(.ativa)::before {
+  content: "";
+  position: absolute;
+  left: -2.5px;
+  top: 9px;
+  bottom: 9px;
+  width: 1px;
+  background: var(--linha-forte);
+}
+.aba:hover::before,
+.aba:hover + .aba::before {
+  visibility: hidden;
+}
+.arrastando > .aba {
+  transition: transform 0.15s;
+}
+.arrastando > .aba::before {
+  display: none;
+}
+.arrastando > .naMao {
+  z-index: 1;
+  transition: none;
+}
+.naMao > [role="tab"]:not(:hover) {
+  background: var(--moldura-sob);
+}
+
+.janela {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+}
+.janela > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--texto);
+}
+.janela > button:focus-visible {
+  outline-offset: -3px;
+}

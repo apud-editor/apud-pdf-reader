@@ -1,0 +1,22 @@
+.dica {
+  position: fixed;
+  z-index: 50;
+  max-width: 420px;
+  padding: 6px 10px;
+  border-radius: var(--canto-p);
+  background: var(--dica);
+  color: var(--dica-texto);
+  font: 500 12.5px/1.2 var(--letra);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: aparece 0.12s;
+}
+.atalho {
+  margin-left: 8px;
+  white-space: nowrap;
+}
+@keyframes aparece {
+  from {
+    opacity: 0;
+  }
+}

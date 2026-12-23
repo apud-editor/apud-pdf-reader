@@ -1,0 +1,64 @@
+.quadro {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.barra {
+  container: barra / inline-size;
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: var(--medida-barra);
+  padding: 0 var(--esp-12);
+}
+.fazer,
+.pagina,
+.ver {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  min-width: 0;
+}
+.fazer,
+.ver {
+  flex: 1 1 0;
+}
+.pagina {
+  gap: var(--esp-8);
+}
+.ver {
+  justify-content: flex-end;
+}
+/* Por cima da beirada das folhas e dos painéis: o ponto passa do fio. */
+.fio {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin-top: -1px;
+}
+.corpo {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.folhas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: var(--mesa);
+}
+.esquerda,
+.direita {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--superficie);
+}
+.esquerda {
+  width: var(--medida-paginas);
+  border-right: 1px solid var(--linha);
+}
+.direita {
+  width: var(--medida-anotacoes);
+  border-left: 1px solid var(--linha);
+}

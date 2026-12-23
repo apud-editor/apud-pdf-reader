@@ -1,5 +1,22 @@
-/* AS CORES E AS MEDIDAS. Saíram do protótipo aprovado em 23/12/2026 (documentos/prototipo) e são o único lugar em que
-   elas moram: nenhuma tela escreve cor solta. A ficha que explica cada uma é documentos/consulta/desenho.md. */
+/* AS LETRAS vêm junto com o programa (pacotes @fontsource, licença OFL), nunca da internet. */
+@import "@fontsource/ibm-plex-sans/latin-ext-400.css";
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-500.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-600.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/outfit/latin-ext-500.css";
+@import "@fontsource/outfit/latin-500.css";
+@import "@fontsource/outfit/latin-ext-600.css";
+@import "@fontsource/outfit/latin-600.css";
+@import "@fontsource/source-serif-4/latin-ext-400.css";
+@import "@fontsource/source-serif-4/latin-400.css";
+@import "@fontsource/source-serif-4/latin-ext-600.css";
+@import "@fontsource/source-serif-4/latin-600.css";
+
+/* AS CORES E AS MEDIDAS. Saíram do protótipo aprovado em 23/12/2026 (documentos/prototipo) e do sistema de design do
+   leitor, e são o único lugar em que elas moram: nenhuma tela escreve cor solta (src/tema/cores.test.ts confere).
+   A ficha que explica cada uma é documentos/consulta/desenho.md. */
 :root,
 [data-tema="claro"] {
   color-scheme: light;
@@ -14,29 +31,46 @@
   --texto-2: #545454;
   --icone: #525252;
   --sobre-tinta: #ffffff;
+  --principal-sob: #3b3a36;
+  --apagado: #767676;
   /* as linhas */
   --linha: #e5e5e5;
   --linha-leve: #efefef;
   --linha-forte: #c8c8c8;
   --borda: #8f8f8f;
+  --tracejado: #a8a8a8;
   /* os botões */
   --neutro: #efefef;
   --neutro-sob: #e4e4e4;
   --sob: #f4f4f4;
   --marcado: #ececec;
+  --escolhido: #ffffff;
   --halo: rgba(20, 20, 20, 0.1);
+  /* o que abre por cima */
+  --veu: rgba(20, 20, 20, 0.22);
+  --dica: #262626;
+  --dica-texto: #ffffff;
+  --rolagem: rgba(120, 120, 120, 0.45);
   /* a marca */
+  --marca: #201e19;
+  --marca-2: #5d5a52;
   --tinta: #201e19;
   --mel: #e8a200;
   --mel-claro: #f4b92a;
   --cera: #f7e3b4;
   --cena: #fbe9bd;
+  --petala: #ffffff;
+  --petala-linhas: #f3dfae;
   --linhas-da-petala: #ffffff;
+  --talo: #efd08a;
   --voo: #c98d00;
-  /* "Vale conferir" */
+  /* "Vale conferir" e o campo com erro */
   --conferir: #f3eefc;
   --conferir-texto: #33224f;
+  --atencao: #5b3aa3;
+  --atencao-borda: #7d57c7;
   /* as sombras */
+  --relevo: 0 1px 2px rgba(20, 20, 20, 0.12);
   --flutua: 0 12px 32px -8px rgba(20, 20, 20, 0.24), 0 1px 2px rgba(20, 20, 20, 0.06);
   --solta: 0 0 0 1px rgba(20, 20, 20, 0.05), 0 1px 2px rgba(20, 20, 20, 0.06), 0 16px 32px -20px rgba(20, 20, 20, 0.28);
   --folha: 0 0 0 1px rgba(20, 20, 20, 0.06), 0 1px 2px rgba(20, 20, 20, 0.07), 0 18px 36px -18px rgba(20, 20, 20, 0.26);
@@ -53,23 +87,37 @@
   --texto-2: #b6b6b6;
   --icone: #acacac;
   --sobre-tinta: #141414;
+  --principal-sob: #ffffff;
+  --apagado: #8f8f8f;
   --linha: #363636;
   --linha-leve: #2b2b2b;
   --linha-forte: #5a5a5a;
   --borda: #8c8c8c;
+  --tracejado: #555555;
   --neutro: #2d2d2d;
   --neutro-sob: #393939;
   --sob: #2a2a2a;
   --marcado: #323232;
+  --escolhido: #444444;
   --halo: rgba(255, 255, 255, 0.14);
+  --veu: rgba(0, 0, 0, 0.5);
+  --dica: #3a3a3a;
+  --marca: #ffffff;
+  --marca-2: #b6b6b6;
   --mel: #f4b92a;
   --mel-claro: #d99a14;
   --cera: #5a4820;
   --cena: #2a2416;
+  --petala: #e6d5a4;
+  --petala-linhas: #a5853a;
   --linhas-da-petala: #2a2416;
+  --talo: #6a5526;
   --voo: #d9a21b;
   --conferir: #2f2740;
   --conferir-texto: #e6dcf7;
+  --atencao: #c9b6f5;
+  --atencao-borda: #a98cf0;
+  --relevo: 0 1px 2px rgba(0, 0, 0, 0.3);
   --flutua: 0 12px 32px -8px rgba(0, 0, 0, 0.62), 0 1px 2px rgba(0, 0, 0, 0.16);
   --solta: 0 0 0 1px #2e2e2e;
   --folha: 0 0 0 1px #2e2e2e, 0 18px 36px -18px rgba(0, 0, 0, 0.6);
@@ -125,15 +173,66 @@
   --traco-lilas: #a28bd6;
   --traco-azul: #6ba3da;
   --traco-verde: #7fb377;
-  /* as letras */
+  --traco-sublinhado: #808080;
+  /* a tarja de Cobrir dados: preta em qualquer tema e em qualquer cor de página */
+  --tarja: #262626;
+
+  /* as famílias de letra */
   --letra: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --letra-titulo: "Outfit", "IBM Plex Sans", "Segoe UI", sans-serif;
   --letra-leitura: "Source Serif 4", Georgia, serif;
+  /* os tamanhos, prontos para `font:` (o peso 500 ou 600 de um botão se escreve depois, em `font-weight`) */
+  --titulo-abertura: 600 52px/1.04 var(--letra-titulo); /* com letter-spacing: -0.02em */
+  --titulo-capa: 600 34px/1.1 var(--letra-titulo); /* com letter-spacing: -0.015em */
+  --titulo-tela: 600 26px/1.2 var(--letra-titulo);
+  --titulo-janela: 600 22px/1.25 var(--letra-titulo);
+  --titulo-painel: 600 17px/1.2 var(--letra-titulo);
+  --letra-campo: 400 15px/1.4 var(--letra);
+  --letra-painel: 400 14px/1.45 var(--letra);
+  --letra-base: 400 13.5px/1.3 var(--letra);
+  --letra-apoio: 400 12.5px/1.35 var(--letra);
+  --letra-etiqueta: 600 11.5px/1.3 var(--letra);
+  --leitura-texto: 400 22px/1.55 var(--letra-leitura); /* com letter-spacing: -0.01em */
+  --leitura-trecho: 400 15.5px/1.5 var(--letra-leitura);
+
+  /* os espaços */
+  --esp-2: 2px;
+  --esp-4: 4px;
+  --esp-6: 6px;
+  --esp-8: 8px;
+  --esp-10: 10px;
+  --esp-12: 12px;
+  --esp-16: 16px;
+  --esp-20: 20px;
+  --esp-24: 24px;
+  --esp-28: 28px;
+  --esp-44: 44px;
   /* os cantos */
+  --canto-folha: 3px;
+  --canto-pp: 6px;
   --canto-p: 8px;
   --canto-m: 10px;
   --canto-g: 12px;
   --canto-xg: 16px;
+  --canto-redondo: 999px;
+  /* as alturas de botão, campo e linha */
+  --altura-24: 24px;
+  --altura-28: 28px;
+  --altura-30: 30px;
+  --altura-32: 32px;
+  --altura-36: 36px;
+  --altura-40: 40px;
+  --altura-46: 46px;
+  /* as peças grandes da janela */
+  --medida-tira: 48px;
+  --medida-barra: 52px;
+  --medida-lateral: 248px;
+  --medida-lateral-fina: 64px;
+  --medida-paginas: 236px;
+  --medida-anotacoes: 352px;
+  --medida-cartao: 372px;
+  --medida-janela: 460px;
+  --medida-fio: 3px;
   /* o movimento */
   --curva: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -143,13 +242,42 @@
 *::after {
   box-sizing: border-box;
 }
+html,
+body {
+  height: 100%;
+}
 body {
   margin: 0;
-  font: 400 13.5px/1.3 var(--letra);
+  font: var(--letra-base);
   color: var(--texto);
   background: var(--moldura);
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+svg {
+  display: block;
+  flex: none;
+}
+::selection {
+  background: var(--cera);
+  color: var(--texto);
+}
+:focus-visible {
+  outline: 2px solid var(--texto);
+  outline-offset: 2px;
+}
+/* A barra de rolagem fina, em tudo o que rola. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rolagem) transparent;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

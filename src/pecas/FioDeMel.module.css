@@ -1,0 +1,25 @@
+.fio {
+  position: relative;
+  display: block;
+  height: var(--medida-fio);
+  background: var(--linha);
+}
+.solto {
+  height: 4px;
+  border-radius: 2px;
+}
+.fio i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--mel);
+}
+.fio b {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: var(--texto);
+}

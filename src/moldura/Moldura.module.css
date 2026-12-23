@@ -1,0 +1,35 @@
+.moldura {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+.corpo {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.painel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+/* Recebe o foco quando a aba vem para a frente, mas quem o mostra é o que há dentro. */
+.painel:focus-visible {
+  outline: 0;
+}
+.atras {
+  visibility: hidden;
+}
+.area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin: 0 var(--esp-8) var(--esp-8);
+  border-radius: var(--canto-g);
+  background: var(--superficie);
+  overflow: hidden;
+}
+.comLateral {
+  margin-left: 0;
+}

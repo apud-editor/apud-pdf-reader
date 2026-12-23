@@ -1,0 +1,71 @@
+.prova {
+  display: flex;
+  min-height: 100vh;
+}
+.tema {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: var(--esp-28);
+  background: var(--superficie);
+  color: var(--texto);
+}
+.tema h1 {
+  margin: 0 0 var(--esp-24);
+  font: var(--titulo-tela);
+}
+.assunto {
+  margin-bottom: var(--esp-28);
+}
+.assunto > h2 {
+  margin: 0 0 var(--esp-12);
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+}
+.assunto > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-12);
+}
+.assunto section {
+  width: 100%;
+}
+.coluna {
+  display: grid;
+  gap: var(--esp-16);
+  width: 300px;
+}
+.exemplo {
+  padding: var(--esp-12);
+}
+.quadro {
+  position: relative;
+  width: 100%;
+  height: 340px;
+  padding: var(--esp-20);
+  border-radius: var(--canto-g);
+  background: var(--mesa);
+  overflow: hidden;
+}
+.botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-8);
+}
+.area,
+.cena {
+  display: grid;
+  justify-items: center;
+  gap: var(--esp-12);
+  padding: var(--esp-20);
+  border: 0;
+  border-radius: var(--canto-xg);
+  background: transparent;
+}
+.area {
+  box-shadow: inset 0 0 0 1px var(--linha);
+}
+.cena {
+  background: var(--cena);
+}

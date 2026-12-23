@@ -1,0 +1,27 @@
+.solto {
+  width: var(--medida-cartao);
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: var(--esp-24);
+  border-radius: var(--canto-g);
+  background: var(--superficie);
+  box-shadow: var(--solta);
+}
+.linhas {
+  padding: 0 var(--esp-20);
+  border-radius: var(--canto-g);
+  background: var(--superficie);
+  box-shadow: 0 0 0 1px var(--linha);
+  font: var(--letra-painel);
+}
+.linhas > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-24);
+  min-height: 72px;
+}
+.linhas > * + * {
+  border-top: 1px solid var(--linha);
+}
