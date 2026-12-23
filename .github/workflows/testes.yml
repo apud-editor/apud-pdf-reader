@@ -40,11 +40,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: Swatinem/rust-cache@v2
+      - name: Versão do Rust
+        id: rust
+        shell: bash
+        run: echo "versao=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # Guarda o que já foi compilado. Muda a chave quando muda o Rust ou uma biblioteca.
+      - uses: actions/cache@v6
         with:
-          workspaces: |
-            src-tauri/caixas/guarda -> target
-            src-tauri/caixas/oficina -> target
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/caixas/guarda/target
+            src-tauri/caixas/oficina/target
+          key: caixas-${{ runner.os }}-${{ steps.rust.outputs.versao }}-${{ hashFiles('src-tauri/caixas/*/Cargo.toml') }}
+          restore-keys: caixas-${{ runner.os }}-${{ steps.rust.outputs.versao }}-
       - run: npm ci
       # Os mesmos passos, na mesma ordem, de scripts/conferir-tudo.mjs (um teste confere).
       - run: npm run build
@@ -63,11 +72,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: Swatinem/rust-cache@v2
+      - name: Versão do Rust
+        id: rust
+        shell: bash
+        run: echo "versao=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # Guarda o que já foi compilado. Muda a chave quando muda o Rust ou uma biblioteca.
+      - uses: actions/cache@v6
         with:
-          workspaces: |
-            src-tauri -> target
-            src-tauri/caixas/guarda -> target
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+            src-tauri/caixas/guarda/target
+          key: programa-${{ runner.os }}-${{ steps.rust.outputs.versao }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/**/Cargo.toml') }}
+          restore-keys: programa-${{ runner.os }}-${{ steps.rust.outputs.versao }}-
       - run: npm ci
       - run: npm run build
       - run: cargo check --manifest-path src-tauri/Cargo.toml
