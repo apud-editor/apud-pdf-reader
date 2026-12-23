@@ -1,0 +1,79 @@
+.prova {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.barra {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 16px;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--linha);
+  white-space: nowrap;
+}
+.barra button,
+.barra input,
+.barra select,
+.resultado button {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--canto-p);
+  background: var(--neutro);
+  color: var(--texto);
+  font: 500 13.5px/1 var(--letra);
+}
+.barra input {
+  width: 80px;
+}
+.barra .pagina {
+  width: 48px;
+  text-align: center;
+}
+.zoom {
+  min-width: 40px;
+  text-align: center;
+}
+.vao {
+  flex: 1;
+}
+.area {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.painel {
+  flex: none;
+  width: 352px;
+  background: var(--superficie);
+  border-left: 1px solid var(--linha);
+}
+.erro {
+  margin: auto;
+}
+.medidor {
+  flex: 1;
+  min-width: 0;
+}
+.resultado {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  max-width: calc(100% - 32px);
+  padding: 16px;
+  border-radius: var(--canto-g);
+  background: var(--superficie);
+  box-shadow: var(--flutua);
+}
+.resultado pre {
+  margin: 0 0 12px;
+  font: 400 12.5px/1.5 var(--letra);
+  white-space: pre-wrap;
+}
+.resultado button + button {
+  margin-left: 8px;
+}

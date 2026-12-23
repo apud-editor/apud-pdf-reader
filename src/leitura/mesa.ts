@@ -1,0 +1,461 @@
+// A MESA: onde estão as folhas, em que zoom, e o que a pessoa vê. É dela que as outras partes recebem os comandos
+// (ver comandos.ts). Não conhece o React: as folhas ouvem a cena e se redesenham quando ela muda.
+import { ErroDaPagina, type Lugar, type Pagina, type PdfAberto, type Quadro } from "../contratos/pdf.ts";
+import { Desenhista } from "./desenhista.ts";
+import { dispor, folhaEm, noLimite, prender, proximoZoom, quantoCabe, soltar, type Disposicao, type Preso } from "./disposicao.ts";
+import { PIXELS_POR_PONTO, pontoNaPagina, pontoNaTela, quadroNaPagina, tamanhoNaTela, type Caixa, type Ponto } from "./medidas.ts";
+
+export type Ajuste = "livre" | "largura" | "pagina";
+
+export interface Vista {
+  /** A página que a pessoa está lendo. */
+  pagina: number;
+  /** O ponto do PDF que está no alto da janela. Para voltar exatamente a ele: `irPara(lugar, { folga: 0 })`. */
+  lugar: Lugar;
+  /** 1 é o tamanho de verdade da folha (100%). */
+  zoom: number;
+  ajuste: Ajuste;
+  /** As páginas que não abriram, das que já se tentou. */
+  falhas: readonly number[];
+}
+
+export interface Ida {
+  /** Pixels entre o alto da janela e o lugar. Sem isto: 28 para o começo de uma página, 90 para um ponto dentro dela. */
+  folga?: number;
+  /** Rola até lá, em vez de pular. Só quando é perto, e nunca com o movimento reduzido. */
+  manso?: boolean;
+}
+
+/** O que as folhas precisam saber para se pôr na tela. */
+export interface Cena {
+  escala: number;
+  largura: number;
+  altura: number;
+  /** `presa`: está aqui a pedido de alguém (ver `segurar`), e não por estar perto da vista. */
+  montadas: readonly { pagina: Pagina; caixa: Caixa; presa: boolean }[];
+}
+
+const FOLHA_A4: Omit<Pagina, "numero"> = { largura: 595.28, altura: 841.89, giro: 0 };
+/** A linha que não sai do lugar quando a janela muda: um pouco abaixo do alto. */
+const LINHA_QUE_LIA = 60;
+/** A página que se lê é a que passou desta altura da janela. */
+const ONDE_SE_LE = 0.4;
+const ZOOM_PAROU = 140;
+/** Janelas que se desenham antes, no rumo em que a pessoa rola. Para o outro lado, uma. */
+const ADIANTA = 3;
+const deitada = (p: Pagina) => p.giro === 90 || p.giro === 270;
+const quieto = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export class Mesa {
+  #paginas: Pagina[] = [];
+  #conhecidas = new Set<number>();
+  #falhas: readonly number[] = [];
+  #janela = { largura: 0, altura: 0 };
+  #nitidez = 1;
+  #ajuste: Ajuste = "livre";
+  /** O zoom que a pessoa escolheu. Se a folha cabia na largura, continua cabendo quando a janela estreita. */
+  #escolhido = { zoom: 1, cabia: true };
+  #zoom = 1;
+  #disposicao: Disposicao = { largura: 0, altura: 0, folhas: [] };
+  #rolagem: Ponto = { x: 0, y: 0 };
+  #sentido: 1 | -1 = 1;
+  /** O ponto do papel que não pode se mexer, e onde ele está na janela. Vale até a pessoa rolar. */
+  #preso: { ponto: Ponto; papel: Preso } | null = null;
+  #presas = new Map<string, readonly number[]>();
+  #ida: { lugar: Lugar; ida: Ida } | null = null;
+  #comecou = false;
+  #el: HTMLElement | null = null;
+  #desenhista: Desenhista | null = null;
+  #zoomParou: ReturnType<typeof setTimeout> | undefined;
+  #cena: Cena = { escala: 0, largura: 0, altura: 0, montadas: [] };
+  #vista: Vista = { pagina: 1, lugar: { pagina: 1 }, zoom: 1, ajuste: "livre", falhas: [] };
+  #ouvemACena = new Set<() => void>();
+  #ouvemAVista = new Set<() => void>();
+  #ouvemAFolha = new Map<number, Set<() => void>>();
+
+  constructor(readonly pdf: PdfAberto) {}
+
+  // ── O que as outras partes usam ──
+
+  vista = () => this.#vista;
+  ouvir = (aviso: () => void) => {
+    this.#ouvemAVista.add(aviso);
+    return () => void this.#ouvemAVista.delete(aviso);
+  };
+
+  irPara = (lugar: Lugar, ida: Ida = {}) => {
+    const numero = Math.min(this.pdf.paginas, Math.max(1, Math.round(lugar.pagina)));
+    const pedido = { lugar: { ...lugar, pagina: numero }, ida };
+    this.#ida = pedido;
+    if (!this.#temJanela()) return;
+    if (this.#conhecidas.has(numero)) return this.#vai();
+    // A página pode ter outro tamanho: só depois de saber qual é que se vai até ela.
+    void this.#conhece([numero]).then(() => this.#ida === pedido && this.#temJanela() && this.#vai());
+  };
+
+  /** `ponto` é o que fica parado, em pixels da janela das folhas. Sem ele, a linha que a pessoa lia. */
+  mudarZoom = (zoom: number, ponto?: Ponto) => {
+    if (!Number.isFinite(zoom)) return;
+    this.#poeZoom("livre", noLimite(zoom), ponto);
+  };
+  aumentar = () => this.mudarZoom(proximoZoom(this.#zoom, 1));
+  diminuir = () => this.mudarZoom(proximoZoom(this.#zoom, -1));
+  ajustarLargura = () => this.#poeZoom("largura", this.#zoom);
+  paginaInteira = () => {
+    this.#poeZoom("pagina", this.#zoom);
+    if (this.#temJanela()) this.irPara({ pagina: this.#vista.pagina });
+  };
+
+  // ── O que as folhas usam ──
+
+  cena = () => this.#cena;
+  ouvirCena = (aviso: () => void) => {
+    this.#ouvemACena.add(aviso);
+    return () => void this.#ouvemACena.delete(aviso);
+  };
+  folha = (numero: number) => this.#desenhista?.folha(numero) ?? null;
+  ouvirFolha = (numero: number, aviso: () => void) => {
+    const lista = this.#ouvemAFolha.get(numero) ?? new Set();
+    this.#ouvemAFolha.set(numero, lista.add(aviso));
+    return () => void lista.delete(aviso);
+  };
+  memoria = () => this.#desenhista?.memoria() ?? 0;
+
+  /** Mantém páginas montadas mesmo longe da vista (é o que segura as duas pontas de uma seleção). */
+  segurar(quem: string, paginas: readonly number[]) {
+    if ((this.#presas.get(quem) ?? []).join() === paginas.join()) return;
+    this.#presas.set(quem, paginas);
+    this.#publica();
+  }
+
+  /** Põe a mesa numa janela rolável. Devolve como tirá-la: as imagens saem da memória, o lugar e o zoom ficam. */
+  ligar(el: HTMLElement): () => void {
+    this.#el = el;
+    this.#desenhista = new Desenhista(this.pdf, (numero) => this.#mudouAFolha(numero));
+    const mediu = () => this.#mediu(el.clientWidth, el.clientHeight, devicePixelRatio || 1);
+    const observador = new ResizeObserver(mediu);
+    observador.observe(el);
+    const rolou = () => this.#rolou(el.scrollLeft, el.scrollTop);
+    el.addEventListener("scroll", rolou, { passive: true });
+    // Levar a janela para um monitor de outra nitidez não muda o tamanho dela.
+    let nitidez: MediaQueryList | null = null;
+    const vigiaNitidez = () => {
+      nitidez = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+      nitidez.addEventListener("change", mudouNitidez, { once: true });
+    };
+    const mudouNitidez = () => {
+      mediu();
+      vigiaNitidez();
+    };
+    vigiaNitidez();
+    mediu();
+    void this.#comeca();
+    return () => {
+      observador.disconnect();
+      el.removeEventListener("scroll", rolou);
+      nitidez?.removeEventListener("change", mudouNitidez);
+      clearTimeout(this.#zoomParou);
+      this.#zoomParou = undefined;
+      this.#desenhista?.fechar();
+      this.#desenhista = null;
+      this.#el = null;
+    };
+  }
+
+  /** Depois de a cena estar na tela, a rolagem vai para onde ela manda. */
+  aplicaRolagem() {
+    const el = this.#el;
+    if (!el || !this.#temJanela()) return;
+    if (Math.abs(el.scrollTop - this.#rolagem.y) > 0.5) el.scrollTop = this.#rolagem.y;
+    if (Math.abs(el.scrollLeft - this.#rolagem.x) > 0.5) el.scrollLeft = this.#rolagem.x;
+  }
+
+  rolarPor(x: number, y: number) {
+    this.#el?.scrollBy({ left: x, top: y, behavior: "instant" });
+  }
+
+  /** A folha mais perto de um ponto da janela, e o ponto dentro dela, em pixels. */
+  folhaNoPonto(ponto: Ponto): { pagina: Pagina; caixa: Caixa; dentro: Ponto; escala: number } | null {
+    const d = this.#disposicao;
+    if (!d.folhas.length) return null;
+    const [x, y] = [ponto.x + this.#rolagem.x, ponto.y + this.#rolagem.y];
+    let i = folhaEm(d, y);
+    const [esta, proxima] = [d.folhas[i]!, d.folhas[i + 1]];
+    if (proxima && y > esta.top + esta.height && proxima.top - y < y - esta.top - esta.height) i++;
+    const caixa = d.folhas[i]!;
+    return { pagina: this.#paginas[i]!, caixa, dentro: { x: x - caixa.left, y: y - caixa.top }, escala: this.#escala() };
+  }
+
+  // ── O miolo ──
+
+  #escala = () => this.#zoom * PIXELS_POR_PONTO;
+  #temJanela = () => this.#janela.largura > 0 && this.#disposicao.folhas.length > 0;
+
+  async #comeca() {
+    if (this.#comecou) return this.#publica();
+    this.#comecou = true;
+    // Sem saber o tamanho de todas, cada uma começa com o da primeira que abre. As certas chegam logo depois.
+    const alvo = this.#ida?.lugar.pagina ?? 1;
+    let modelo: Omit<Pagina, "numero"> = FOLHA_A4;
+    for (const n of [...new Set([alvo, 1, 2, 3])].filter((n) => n <= this.pdf.paginas)) {
+      try {
+        modelo = await this.pdf.pagina(n);
+        break;
+      } catch (erro) {
+        this.#falhou(n, erro);
+      }
+    }
+    this.#paginas = Array.from({ length: this.pdf.paginas }, (_, i) => ({ ...modelo, numero: i + 1 }));
+    await this.#conhece([alvo]);
+    if (this.#janela.largura > 0) this.#primeiraVez();
+    const todas = Array.from({ length: this.pdf.paginas }, (_, i) => i + 1).sort((a, b) => Math.abs(a - alvo) - Math.abs(b - alvo));
+    for (let i = 0; i < todas.length; i += 50) await this.#conhece(todas.slice(i, i + 50));
+  }
+
+  #primeiraVez() {
+    this.#calculaZoom();
+    this.#dispoe();
+    this.#rolagem = { x: (this.#disposicao.largura - this.#janela.largura) / 2, y: 0 };
+    if (this.#ida) this.#vai();
+    else this.#publica();
+  }
+
+  async #conhece(numeros: readonly number[]) {
+    const novas = await Promise.all(
+      numeros
+        .filter((n) => !this.#conhecidas.has(n))
+        .map((n) =>
+          this.pdf.pagina(n).catch((erro: unknown) => {
+            this.#falhou(n, erro);
+            return { ...this.#paginas[n - 1]!, numero: n };
+          }),
+        ),
+    );
+    let mudou = false;
+    const paginas = [...this.#paginas];
+    for (const p of novas) {
+      this.#conhecidas.add(p.numero);
+      const antes = paginas[p.numero - 1]!;
+      paginas[p.numero - 1] = p;
+      mudou ||= JSON.stringify(antes) !== JSON.stringify(p);
+    }
+    if (!mudou) return;
+    if (!this.#temJanela()) this.#paginas = paginas;
+    else this.#semSairDoLugar({ x: this.#janela.largura / 2, y: LINHA_QUE_LIA }, () => (this.#paginas = paginas));
+  }
+
+  #falhou(numero: number, erro: unknown) {
+    if (!(erro instanceof ErroDaPagina)) console.error(erro);
+    if (this.#falhas.includes(numero)) return;
+    this.#falhas = [...this.#falhas, numero].sort((a, b) => a - b);
+    this.#atualizaVista();
+  }
+
+  #mudouAFolha(numero: number) {
+    if (this.#desenhista?.folha(numero).falhou) this.#falhou(numero, new ErroDaPagina(numero));
+    for (const f of [...(this.#ouvemAFolha.get(numero) ?? [])]) f();
+  }
+
+  #mediu(largura: number, altura: number, nitidez: number) {
+    // Escondida (outra aba na frente), a janela mede zero: tudo fica como estava.
+    if (!largura || !altura) return;
+    if (this.#janela.largura === largura && this.#janela.altura === altura && this.#nitidez === nitidez) return;
+    const [antes, primeira] = [this.#janela, this.#janela.largura === 0];
+    const muda = () => {
+      this.#janela = { largura, altura };
+      this.#nitidez = nitidez;
+      this.#calculaZoom();
+    };
+    if (primeira || !this.#paginas.length) {
+      muda();
+      if (this.#paginas.length) this.#primeiraVez();
+      return;
+    }
+    this.#mexe();
+    this.#semSairDoLugar({ x: antes.largura / 2, y: LINHA_QUE_LIA }, muda, { x: largura / 2, y: LINHA_QUE_LIA });
+  }
+
+  /** Enquanto o tamanho muda, as imagens que existem servem, esticadas. As novas vêm quando ele para. */
+  #mexe() {
+    clearTimeout(this.#zoomParou);
+    this.#zoomParou = setTimeout(() => {
+      this.#zoomParou = undefined;
+      this.#mira();
+    }, ZOOM_PAROU);
+  }
+
+  #calculaZoom() {
+    const p = this.#paginas[this.#vista.pagina - 1];
+    if (!p) return;
+    const cabe = quantoCabe(p, this.#janela);
+    if (this.#ajuste === "largura") this.#zoom = noLimite(cabe.largura);
+    else if (this.#ajuste === "pagina") this.#zoom = noLimite(cabe.inteira);
+    else this.#zoom = noLimite(this.#escolhido.cabia ? Math.min(this.#escolhido.zoom, cabe.largura) : this.#escolhido.zoom);
+  }
+
+  #poeZoom(ajuste: Ajuste, zoom: number, ponto: Ponto = { x: this.#janela.largura / 2, y: LINHA_QUE_LIA }) {
+    const p = this.#paginas[this.#vista.pagina - 1];
+    this.#ajuste = ajuste;
+    this.#escolhido = { zoom, cabia: !p || !this.#temJanela() || zoom <= quantoCabe(p, this.#janela).largura + 1e-6 };
+    if (!this.#temJanela()) return;
+    this.#mexe();
+    this.#semSairDoLugar(ponto, () => this.#calculaZoom());
+  }
+
+  /** Muda as medidas com um ponto do papel parado na tela: o que estava em `ponto` continua lá (ou vai para `destino`). */
+  #semSairDoLugar(ponto: Ponto, muda: () => void, destino = ponto) {
+    const p = this.#preso;
+    const oMesmo = p && Math.hypot(p.ponto.x - ponto.x, p.ponto.y - ponto.y) < 2;
+    const papel = oMesmo ? p.papel : prender(this.#disposicao, ponto.x + this.#rolagem.x, ponto.y + this.#rolagem.y);
+    muda();
+    this.#dispoe();
+    const agora = soltar(this.#disposicao, papel);
+    this.#poeRolagem(agora.x - destino.x, agora.y - destino.y);
+    this.#preso = { ponto: destino, papel };
+  }
+
+  #dispoe() {
+    this.#disposicao = dispor(this.#paginas, this.#escala(), this.#janela.largura, this.#nitidez);
+  }
+
+  #poeRolagem(x: number, y: number) {
+    const { largura, altura } = this.#disposicao;
+    const entre = (v: number, max: number) => Math.min(Math.max(0, v), Math.max(0, max));
+    this.#rolagem = { x: entre(x, largura - this.#janela.largura), y: entre(y, altura - this.#janela.altura) };
+    this.#publica();
+  }
+
+  #rolou(x: number, y: number) {
+    if (!this.#temJanela()) return;
+    const [dx, dy] = [x - this.#rolagem.x, y - this.#rolagem.y];
+    // É só o eco do que a própria mesa mandou.
+    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) return;
+    if (dy) this.#sentido = dy > 0 ? 1 : -1;
+    this.#preso = null;
+    this.#rolagem = { x, y };
+    this.#publica();
+  }
+
+  #vai() {
+    const { lugar, ida } = this.#ida!;
+    this.#ida = null;
+    const pagina = this.#paginas[lugar.pagina - 1]!;
+    const caixa = this.#disposicao.folhas[lugar.pagina - 1]!;
+    const altura = deitada(pagina) ? lugar.x : lugar.y;
+    let dentro = 0;
+    if (altura !== undefined) dentro = pontoNaTela(pagina, this.#escala(), { x: lugar.x ?? 0, y: lugar.y ?? 0 }).y;
+    const y = caixa.top + dentro - (ida.folga ?? (altura === undefined ? 28 : 90));
+    const el = this.#el;
+    this.#preso = null;
+    if (ida.manso && el && !quieto() && Math.abs(y - this.#rolagem.y) < 3 * this.#janela.altura) {
+      el.scrollTo({ top: y, behavior: "smooth" });
+      return;
+    }
+    this.#poeRolagem(this.#rolagem.x, y);
+    this.aplicaRolagem();
+  }
+
+  #aVista(folga: number): [number, number] {
+    const d = this.#disposicao;
+    const de = this.#rolagem.y - folga;
+    let primeira = folhaEm(d, de);
+    if (d.folhas[primeira]!.top + d.folhas[primeira]!.height < de && primeira < d.folhas.length - 1) primeira++;
+    return [primeira, Math.max(primeira, folhaEm(d, this.#rolagem.y + this.#janela.altura + folga))];
+  }
+
+  #publica() {
+    if (!this.#temJanela()) return;
+    const d = this.#disposicao;
+    const [de, ate] = this.#aVista(this.#janela.altura);
+    const quais = new Set<number>();
+    for (let i = de; i <= ate; i++) quais.add(i);
+    const presas = new Set([...this.#presas.values()].flat().map((n) => n - 1).filter((i) => d.folhas[i]));
+    for (const i of presas) quais.add(i);
+    const montadas = [...quais].sort((a, b) => a - b).map((i) => ({ pagina: this.#paginas[i]!, caixa: d.folhas[i]!, presa: presas.has(i) }));
+    const antes = this.#cena;
+    const igual =
+      antes.escala === this.#escala() &&
+      antes.largura === d.largura &&
+      antes.altura === d.altura &&
+      antes.montadas.length === montadas.length &&
+      montadas.every((m, i) => m.pagina === antes.montadas[i]!.pagina && m.caixa === antes.montadas[i]!.caixa && m.presa === antes.montadas[i]!.presa);
+    this.#atualizaVista();
+    this.#mira();
+    if (igual) return;
+    this.#cena = { escala: this.#escala(), largura: d.largura, altura: d.altura, montadas };
+    for (const f of [...this.#ouvemACena]) f();
+  }
+
+  #atualizaVista() {
+    if (!this.#temJanela()) {
+      if (this.#vista.falhas !== this.#falhas) this.#vista = { ...this.#vista, falhas: this.#falhas };
+      return;
+    }
+    const { x, y } = this.#rolagem;
+    const d = this.#disposicao;
+    const alto = folhaEm(d, y);
+    const p = this.#paginas[alto]!;
+    const ponto = pontoNaPagina(p, this.#escala(), { x: x + this.#janela.largura / 2 - d.folhas[alto]!.left, y: y - d.folhas[alto]!.top });
+    const noFim = y + this.#janela.altura >= d.altura - 1 && y > 0;
+    const pagina = (noFim ? this.#aVista(0)[1] : folhaEm(d, y + this.#janela.altura * ONDE_SE_LE)) + 1;
+    const lugar: Lugar = deitada(p) ? { pagina: alto + 1, x: ponto.x } : { pagina: alto + 1, y: ponto.y };
+    const v = this.#vista;
+    if (v.pagina === pagina && v.zoom === this.#zoom && v.ajuste === this.#ajuste && v.falhas === this.#falhas && v.lugar.pagina === lugar.pagina && v.lugar.x === lugar.x && v.lugar.y === lugar.y) return;
+    this.#vista = { pagina, lugar, zoom: this.#zoom, ajuste: this.#ajuste, falhas: this.#falhas };
+    for (const f of [...this.#ouvemAVista]) f();
+  }
+
+  /** Diz ao desenhista o que está à vista e o que vem a seguir. */
+  #mira() {
+    if (!this.#desenhista || !this.#temJanela()) return;
+    const d = this.#disposicao;
+    const [de, ate] = this.#aVista(0);
+    const meio = this.#rolagem.y + this.#janela.altura * ONDE_SE_LE;
+    const longe = (i: number) => Math.max(0, d.folhas[i]!.top - meio, meio - d.folhas[i]!.top - d.folhas[i]!.height);
+    const aVista: number[] = [];
+    for (let i = de; i <= ate; i++) aVista.push(i);
+    aVista.sort((a, b) => longe(a) - longe(b));
+    const folga = (sentido: number) => this.#janela.altura * (this.#sentido === sentido ? ADIANTA : 1);
+    const antes = this.#aVista(folga(-1))[0];
+    const depois = this.#aVista(folga(1))[1];
+    const perto: number[] = [];
+    for (let i = ate + 1; i <= Math.max(depois, ate + 1); i++) perto.push(i);
+    const deTras: number[] = [];
+    for (let i = de - 1; i >= Math.min(antes, de - 1); i--) deTras.push(i);
+    const vizinhas = this.#sentido > 0 ? [...perto, ...deTras] : [...deTras, ...perto];
+    const falhas = new Set(this.#falhas);
+    const numero = (i: number) => i + 1;
+    this.#desenhista.mirar({
+      aVista: aVista.map(numero).filter((n) => !falhas.has(n)),
+      perto: vizinhas.filter((i) => i >= 0 && i < d.folhas.length).map(numero).filter((n) => !falhas.has(n)),
+      escala: this.#escala() * this.#nitidez,
+      area: (n) => {
+        const t = tamanhoNaTela(this.#paginas[n - 1]!, 1);
+        return t.largura * t.altura;
+      },
+      recorte: (n, sobra) => this.#recorte(n - 1, sobra),
+      mexendo: this.#zoomParou !== undefined,
+    });
+  }
+
+  /** O pedaço à vista de uma folha, com uma sobra em volta (em janelas). */
+  #recorte(i: number, sobra: number): Quadro | null {
+    const c = this.#disposicao.folhas[i]!;
+    const { largura, altura } = this.#janela;
+    const [x, y] = [this.#rolagem.x - c.left, this.#rolagem.y - c.top];
+    // Começa e acaba num ponto de luz da tela, como a folha: senão o pedaço nítido sairia borrado.
+    const certo = (v: number) => Math.round(v * this.#nitidez) / this.#nitidez;
+    const de = { x: certo(Math.max(0, x - largura * sobra)), y: certo(Math.max(0, y - altura * sobra)) };
+    const ate = { x: certo(Math.min(c.width, x + largura * (1 + sobra))), y: certo(Math.min(c.height, y + altura * (1 + sobra))) };
+    return de.x < ate.x && de.y < ate.y ? quadroNaPagina(this.#paginas[i]!, this.#escala(), de, ate) : null;
+  }
+}
+
+const mesas = new WeakMap<PdfAberto, Mesa>();
+
+/** Uma mesa para cada PDF aberto, existam ou não as folhas na tela. */
+export function mesaDe(pdf: PdfAberto): Mesa {
+  let mesa = mesas.get(pdf);
+  if (!mesa) mesas.set(pdf, (mesa = new Mesa(pdf)));
+  return mesa;
+}

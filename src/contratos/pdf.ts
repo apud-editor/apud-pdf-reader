@@ -21,6 +21,19 @@ export interface Pagina {
   largura: number;
   altura: number;
   giro: Giro;
+  /** O canto de baixo, à esquerda, quando a página não começa no zero (página recortada). */
+  origem?: { x: number; y: number };
+  /** Quanto vale um ponto desta página, quando não é 1/72 de polegada (folhas enormes). */
+  unidade?: number;
+}
+
+/** Onde fica um texto inclinado: o canto de baixo, à esquerda, dele, o ângulo (graus, contra o relógio) e o tamanho. */
+export interface Inclinado {
+  x: number;
+  y: number;
+  angulo: number;
+  comprimento: number;
+  altura: number;
 }
 
 /** Um pedaço do texto, na ordem de leitura. */
@@ -29,11 +42,16 @@ export interface Trecho {
   quadro: Quadro;
   /** O trecho termina a linha. */
   fimDaLinha: boolean;
+  /** O jeito da letra. Ajuda a achar cada letra dentro do trecho. Sem isto, "sans-serif". */
+  letra?: "serif" | "sans-serif" | "monospace";
+  /** Só no texto que não está deitado na página. O `quadro` é então o retângulo reto em volta dele. */
+  inclinado?: Inclinado;
 }
 
-/** Um lugar dentro do PDF. Sem `y`, o alto da página. */
+/** Um lugar dentro do PDF. Sem `y`, o alto da página. Numa página deitada (giro 90 ou 270), quem diz a altura é o `x`. */
 export interface Lugar {
   pagina: number;
+  x?: number;
   y?: number;
 }
 
@@ -57,8 +75,11 @@ export interface PdfAberto {
   readonly temSenha: boolean;
   /** Rejeita com ErroDaPagina quando só aquela página está estragada. */
   pagina(numero: number): Promise<Pagina>;
-  /** Desenha na tela dada. `escala` 1 = 1 ponto por pixel da tela. `parar` cancela sem erro. */
-  desenhar(numero: number, tela: HTMLCanvasElement, escala: number, parar?: AbortSignal): Promise<void>;
+  /**
+   * Desenha na tela dada. `escala` 1 = 1 ponto por pixel da tela. `parar` cancela sem erro.
+   * `parte` desenha só aquele pedaço da página, e a tela fica do tamanho dele.
+   */
+  desenhar(numero: number, tela: HTMLCanvasElement, escala: number, parar?: AbortSignal, parte?: Quadro): Promise<void>;
   /** Vazio quando a página é imagem (PDF escaneado). */
   texto(numero: number): Promise<Trecho[]>;
   links(numero: number): Promise<Link[]>;
