@@ -1,0 +1,68 @@
+.mesa {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto scroll;
+  /* Quem segura o lugar é a mesa; o navegador não ajuda por conta própria. */
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  background: var(--mesa);
+  scrollbar-width: thin;
+  scrollbar-color: var(--linha-forte) transparent;
+}
+.mesa:focus {
+  outline: none;
+}
+.mesa:focus-visible:not([data-sem-contorno]) {
+  outline: 2px solid var(--texto);
+  outline-offset: -2px;
+}
+
+.papel {
+  position: relative;
+  contain: layout style;
+}
+
+.folha {
+  position: absolute;
+  overflow: hidden;
+  overflow: clip;
+  isolation: isolate;
+  background: var(--pg);
+  color: var(--pg-texto);
+  box-shadow: var(--folha);
+}
+
+.imagem {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+.imagem canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.naoAbriu {
+  position: absolute;
+  inset: 30% 24px auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--pg-texto-2);
+  font: 400 14.5px/1.4 var(--letra);
+  text-align: center;
+}
+.naoAbriu svg {
+  display: block;
+  margin-bottom: 8px;
+}
+.naoAbriu strong {
+  color: var(--pg-texto);
+  font-size: 17px;
+  font-weight: 600;
+}
