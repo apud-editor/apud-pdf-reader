@@ -11,7 +11,8 @@
     "tauri": "tauri",
     "test": "vitest run",
     "conferir-tudo": "node scripts/conferir-tudo.mjs",
-    "pdfs-de-prova": "python3 scripts/pdfs-de-prova.py"
+    "pdfs-de-prova": "python3 scripts/pdfs-de-prova.py",
+    "postinstall": "node src/reconhecer/copiar-pecas.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -20,15 +21,21 @@
     "docx": "9.16.2",
     "pdfjs-dist": "6.5.438",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/fra": "^1.0.0",
+    "@tesseract.js-data/por": "^1.0.0",
+    "@tesseract.js-data/spa": "^1.0.0",
     "@types/node": "^22.20.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "^31.0.1",
+    "playwright-core": "^1.66.1",
     "typescript": "~5.7.2",
     "vite": "^6.0.0",
     "vitest": "^5.1.1"
