@@ -45,11 +45,16 @@ export interface Medicao {
   paginas: number;
   abrir: number;
   primeira: number;
-  porPagina: { meio: number; p95: number; pior: number; qual: number };
+  /** `medidas`: quantas páginas entraram na conta. */
+  porPagina: { meio: number; p95: number; pior: number; qual: number; medidas: number };
   voltas: Volta[];
 }
 
 const MEGA = 2 ** 20;
+const AMOSTRA = 100;
+/** Os números das páginas que se medem: todas, ou `AMOSTRA` delas, da primeira à última. */
+export const amostra = (paginas: number) =>
+  Array.from({ length: Math.min(paginas, AMOSTRA) }, (_, i) => (paginas <= AMOSTRA ? i + 1 : 1 + Math.round((i * (paginas - 1)) / (AMOSTRA - 1))));
 const quadro = () => new Promise<number>((r) => requestAnimationFrame(r));
 const parte = (lista: readonly number[], p: number) => [...lista].sort((a, b) => a - b)[Math.min(lista.length - 1, Math.floor(lista.length * p))] ?? 0;
 /**
@@ -77,11 +82,13 @@ export async function medir({ motor, nome, dados, senha, lugar, voltas = 2, ritm
     }
     const primeira = performance.now() - t;
 
-    // Cada página sozinha, na nitidez de uma tela boa, como em documentos/consulta/motor.md.
+    // Cada página sozinha, na nitidez de uma tela boa, como em documentos/consulta/motor.md. Num PDF comprido, uma
+    // amostra espalhada por ele.
+    const quais = amostra(pdf.paginas);
     const tempos: number[] = [];
-    for (let n = 1; n <= pdf.paginas; n++) {
+    for (const [i, n] of quais.entries()) {
       parar?.throwIfAborted();
-      if (n % 10 === 1) aoAndar?.(`Desenhando a página ${n} de ${pdf.paginas}`);
+      if (i % 10 === 0) aoAndar?.(`Desenhando a página ${n} de ${pdf.paginas}`);
       const tela = document.createElement("canvas");
       t = performance.now();
       await pdf.desenhar(n, tela, 2, parar).catch(() => {});
@@ -96,7 +103,7 @@ export async function medir({ motor, nome, dados, senha, lugar, voltas = 2, ritm
       aoAndar?.(`Rolando: volta ${v} de ${voltas}`);
       feitas.push(await rolar(janela, mesa, pdf.paginas / ritmo, parar));
     }
-    const medicao = { paginas: pdf.paginas, abrir, primeira, porPagina: { meio: parte(tempos, 0.5), p95: parte(tempos, 0.95), pior, qual: tempos.indexOf(pior) + 1 }, voltas: feitas };
+    const medicao = { paginas: pdf.paginas, abrir, primeira, porPagina: { meio: parte(tempos, 0.5), p95: parte(tempos, 0.95), pior, qual: quais[tempos.indexOf(pior)]!, medidas: quais.length }, voltas: feitas };
     return { ...medicao, texto: escrever(nome, dados.byteLength, medicao) };
   } finally {
     raiz.unmount();
@@ -154,10 +161,10 @@ function escrever(nome: string, bytes: number, m: Omit<Medicao, "texto">): strin
     `${nome}: ${m.paginas} ${m.paginas === 1 ? "página" : "páginas"}, ${mb(bytes / MEGA)}`,
     `Abrir: ${ms(m.abrir)}`,
     `Primeira página na tela: ${ms(m.primeira)}`,
-    `Cada página (em 2x): meio ${ms(m.porPagina.meio)}, 95% até ${ms(m.porPagina.p95)}, a pior ${ms(m.porPagina.pior)} (p. ${m.porPagina.qual})`,
+    `Cada página (em 2x${m.porPagina.medidas < m.paginas ? `, amostra de ${m.porPagina.medidas}` : ""}): meio ${ms(m.porPagina.meio)}, 95% até ${ms(m.porPagina.p95)}, a pior ${ms(m.porPagina.pior)} (p. ${m.porPagina.qual})`,
     ...m.voltas.map(
       (v, i) =>
-        `Rolar, volta ${i + 1}: ${v.segundos.toFixed(1)} s, quadro do meio ${ms(v.quadroDoMeio)}, 95% até ${ms(v.quadro95)}, ${v.trancos} ${v.trancos === 1 ? "tranco" : "trancos"}, folha em branco por no máximo ${ms(v.emBranco)}, memória do JavaScript ${v.memoria === null ? "não medida" : mb(v.memoria)}, imagens guardadas ${mb(v.imagens)}`,
+        `Rolar, volta ${i + 1}: ${v.segundos.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} s, quadro do meio ${ms(v.quadroDoMeio)}, 95% até ${ms(v.quadro95)}, ${v.trancos} ${v.trancos === 1 ? "tranco" : "trancos"}, folha em branco por no máximo ${ms(v.emBranco)}, memória do JavaScript ${v.memoria === null ? "não medida" : mb(v.memoria)}, imagens guardadas ${mb(v.imagens)}`,
     ),
     `Tela: ${innerWidth} × ${innerHeight}, nitidez ${devicePixelRatio}, ${navigator.hardwareConcurrency} núcleos`,
     navigator.userAgent,

@@ -1,0 +1,24 @@
+.pagina {
+  display: flex;
+  align-items: center;
+  height: var(--altura-30);
+  padding: 0 var(--esp-10);
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+.numero {
+  margin-right: var(--esp-6);
+  color: var(--texto);
+  font-weight: 500;
+}
+.zoom {
+  flex: none;
+  min-width: 58px;
+  height: var(--altura-30);
+  padding: 0 var(--esp-6);
+  border: 0;
+  border-radius: var(--canto-p);
+  background: transparent;
+  font-weight: 500;
+  cursor: pointer;
+}
