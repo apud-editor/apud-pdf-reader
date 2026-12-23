@@ -1,4 +1,6 @@
 # Roda em todo pull request e no main. O resultado aparece no PR como um sinal verde ou vermelho.
+# O repositório é privado e os minutos são contados (o Windows gasta em dobro): por isso o que já foi compilado fica
+# guardado, um commit novo cancela a rodada antiga, e o Windows só roda se o Linux passou e mudou algo fora de documentos/.
 name: Testes
 
 on:
@@ -10,15 +12,39 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: testes-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   testes:
     runs-on: ubuntu-latest
+    outputs:
+      programa: ${{ steps.mudou.outputs.programa }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # "nao" só quando tudo o que mudou está em documentos/. Na dúvida (o git não achou o ponto de partida), "sim".
+      - name: O que mudou
+        id: mudou
+        env:
+          ANTES: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          if git diff --quiet "$ANTES" HEAD -- . ':(exclude)documentos'; then
+            echo "programa=nao" >> "$GITHUB_OUTPUT"
+          else
+            echo "programa=sim" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri/caixas/guarda -> target
+            src-tauri/caixas/oficina -> target
       - run: npm ci
       # Os mesmos passos, na mesma ordem, de scripts/conferir-tudo.mjs (um teste confere).
       - run: npm run build
@@ -28,6 +54,8 @@ jobs:
 
   # O programa inteiro só se monta no Windows, que é onde ele roda.
   windows:
+    needs: testes
+    if: needs.testes.outputs.programa == 'sim'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -35,7 +63,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            src-tauri/caixas/guarda -> target
       - run: npm ci
       - run: npm run build
       - run: cargo check --manifest-path src-tauri/Cargo.toml
+      # O teste vai direto ao rustc: o binário de teste do programa inteiro não abre no Windows (falta nele o
+      # manifesto que os diálogos do Tauri pedem).
+      - name: Caminhos da linha de comando
+        run: |
+          rustc --edition 2021 --test src-tauri/src/abrir/linha_de_comando.rs -o teste-linha.exe
+          ./teste-linha.exe
       - run: cargo test --manifest-path src-tauri/caixas/guarda/Cargo.toml
