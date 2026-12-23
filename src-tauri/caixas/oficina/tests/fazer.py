@@ -1,7 +1,7 @@
 """Faz os PDFs pequenos dos testes da oficina: os jeitos diferentes de um arquivo ser montado, cifrado e assinado.
 Tudo inventado. Os PDFs prontos ficam guardados em `pdfs/`; só rode de novo para mudar algum.
 
-Uso: python3 src-tauri/caixas/oficina/testes/fazer.py  (precisa de reportlab, pikepdf, pyhanko e cryptography)
+Uso: python3 src-tauri/caixas/oficina/tests/fazer.py  (precisa de reportlab, pikepdf, pyhanko e cryptography)
 """
 import datetime
 import io

@@ -1,0 +1,148 @@
+//! A oficina em outro processo: o que acontece quando ela cai, se prende ou perde o leitor.
+
+use leitor_oficina::{Anotacao, Motivo, Mudanca, Oficina};
+use serde_json::json;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const PROGRAMA: &str = env!("CARGO_BIN_EXE_oficina-de-prova");
+
+fn oficina() -> Oficina {
+    Oficina::nova(PROGRAMA.into())
+}
+
+/// Uma cópia da horta numa pasta só deste teste.
+fn horta(pasta: &str, nome: &str) -> PathBuf {
+    let pasta = Path::new(env!("CARGO_TARGET_TMPDIR")).join("processo").join(pasta);
+    let _ = fs::remove_dir_all(&pasta);
+    fs::create_dir_all(&pasta).unwrap();
+    let arquivo = pasta.join(nome);
+    fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../testes/pdfs/horta.pdf"), &arquivo).unwrap();
+    arquivo
+}
+
+fn nota(id: &str) -> Anotacao {
+    serde_json::from_value(json!({
+        "tipo": "nota", "id": id, "autor": "João", "criadaEm": "2026-12-23T18:00:00Z", "mudadaEm": "2026-12-23T18:00:00Z",
+        "deFora": false, "pagina": 2, "texto": format!("a nota {id}")
+    }))
+    .unwrap()
+}
+
+fn por(id: &str) -> Vec<Mudanca> {
+    vec![Mudanca::Por { anotacao: nota(id) }]
+}
+
+#[test]
+fn le_grava_e_le_de_novo() {
+    let (oficina, arquivo) = (oficina(), horta("comum", "horta.pdf"));
+    let aberto = oficina.ler(&arquivo, "").unwrap();
+    assert_eq!((aberto.lido.paginas, aberto.lido.anotacoes.len()), (6, 0));
+    let marca = oficina.gravar(&arquivo, "", &aberto.marca, por("a")).unwrap();
+    assert_ne!(marca, aberto.marca);
+    let marca = oficina.gravar(&arquivo, "", &marca, por("b")).unwrap();
+    let agora = oficina.ler(&arquivo, "").unwrap();
+    assert_eq!(agora.marca, marca);
+    assert_eq!(agora.lido.anotacoes, [nota("a"), nota("b")]);
+    // Nada a mudar: o arquivo nem é tocado.
+    let antes = fs::metadata(&arquivo).unwrap().modified().unwrap();
+    assert_eq!(oficina.gravar(&arquivo, "", &marca, por("b")).unwrap(), marca);
+    assert_eq!(fs::metadata(&arquivo).unwrap().modified().unwrap(), antes);
+}
+
+#[test]
+fn nome_com_acento_e_caminho_longo() {
+    let oficina = oficina();
+    let longo = "uma pasta de nome comprido/".repeat(12);
+    for (pasta, nome) in [("Área de Trabalho/Ação & cia (2)", "Lição nº 1 — “horta” 日本.pdf"), (&longo[..], "horta.pdf")] {
+        let arquivo = horta(pasta, nome);
+        let marca = oficina.ler(&arquivo, "").unwrap().marca;
+        oficina.gravar(&arquivo, "", &marca, por("a")).unwrap();
+        assert_eq!(oficina.ler(&arquivo, "").unwrap().lido.anotacoes, [nota("a")]);
+    }
+}
+
+#[test]
+fn o_que_outro_programa_mudou_nao_se_perde() {
+    let (oficina, arquivo) = (oficina(), horta("mudou", "horta.pdf"));
+    let velha = oficina.ler(&arquivo, "").unwrap().marca;
+    oficina.gravar(&arquivo, "", &velha, por("do outro")).unwrap();
+    let como_ficou = fs::read(&arquivo).unwrap();
+    assert_eq!(oficina.gravar(&arquivo, "", &velha, por("a")).unwrap_err().motivo, Motivo::MudouNoDisco);
+    assert_eq!(fs::read(&arquivo).unwrap(), como_ficou);
+    fs::remove_file(&arquivo).unwrap();
+    assert_eq!(oficina.gravar(&arquivo, "", &velha, por("a")).unwrap_err().motivo, Motivo::Sumiu);
+}
+
+#[test]
+fn se_cair_o_pedido_volta_com_erro_e_ela_sobe_de_novo() {
+    let oficina = Oficina::com_tempo(PROGRAMA.into(), Duration::from_secs(2));
+    let boa = horta("cai", "horta.pdf");
+    for (nome, motivo) in [("derruba.pdf", Motivo::Caiu), ("prende.pdf", Motivo::Demorou), ("suja.pdf", Motivo::Caiu)] {
+        let ruim = boa.with_file_name(nome);
+        fs::copy(&boa, &ruim).unwrap();
+        assert_eq!(oficina.ler(&ruim, "").unwrap_err().motivo, motivo, "{nome}");
+        assert_eq!(oficina.ler(&boa, "").unwrap().lido.paginas, 6, "depois de {nome}");
+    }
+    let sem_programa = Oficina::nova("/nao/existe".into());
+    assert_eq!(sem_programa.ler(&boa, "").unwrap_err().motivo, Motivo::Caiu);
+}
+
+#[test]
+fn derrubada_no_meio_de_uma_gravacao_o_arquivo_fica_inteiro() {
+    let (oficina, arquivo) = (oficina(), horta("azar", "azar.pdf"));
+    let original = fs::read(&arquivo).unwrap();
+    let (mut marca, mut gravadas, mut quedas) = (leitor_guarda::Marca::de(&original).to_string(), Vec::new(), 0);
+    for i in 0..60 {
+        let id = format!("n{i}");
+        match oficina.gravar(&arquivo, "", &marca, por(&id)) {
+            Ok(nova) => {
+                marca = nova;
+                gravadas.push(nota(&id));
+            }
+            Err(falha) => {
+                assert_eq!(falha.motivo, Motivo::Caiu);
+                quedas += 1;
+            }
+        }
+        let agora = fs::read(&arquivo).unwrap();
+        assert_eq!(agora[..original.len()], original);
+        assert_eq!(leitor_oficina::pedidos::ler(&agora, "").unwrap().anotacoes, gravadas);
+    }
+    println!("{quedas} quedas, {} gravações", gravadas.len());
+    assert!(quedas > 5 && gravadas.len() > 5, "{quedas} quedas em 60");
+    // Nenhum temporário para trás.
+    assert_eq!(fs::read_dir(arquivo.parent().unwrap()).unwrap().count(), 1);
+}
+
+/// Sem o leitor do outro lado, ela some, mesmo presa num pedido.
+#[test]
+fn morre_junto_com_o_leitor() {
+    for nome in ["horta.pdf", "prende.pdf"] {
+        let arquivo = horta(&format!("morre-{nome}"), nome);
+        let mut filho = Command::new(PROGRAMA).arg("--oficina").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+        let mut entrada = filho.stdin.take().unwrap();
+        let carta = json!({ "numero": 1, "conteudo": { "pedido": "ler", "caminho": arquivo, "senha": "" } }).to_string();
+        use std::io::Write;
+        entrada.write_all(&[&(carta.len() as u32).to_le_bytes()[..], &0u64.to_le_bytes(), carta.as_bytes()].concat()).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(filho.try_wait().unwrap().is_none(), "ainda não era hora");
+        drop(entrada);
+        let inicio = Instant::now();
+        while filho.try_wait().unwrap().is_none() {
+            assert!(inicio.elapsed() < Duration::from_secs(5), "{nome}: ficou viva");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+#[test]
+fn arquivo_grande_demais() {
+    let arquivo = horta("grande", "horta.pdf");
+    let f = fs::OpenOptions::new().write(true).open(&arquivo).unwrap();
+    f.set_len((1 << 30) + 1).unwrap();
+    assert_eq!(oficina().ler(&arquivo, "").unwrap_err().motivo, Motivo::GrandeDemais);
+    fs::remove_file(&arquivo).unwrap();
+}

@@ -1,4 +1,4 @@
-//! Os jeitos diferentes de um PDF ser montado, cifrado e assinado (testes/fazer.py).
+//! Os jeitos diferentes de um PDF ser montado, cifrado e assinado (tests/fazer.py).
 
 use leitor_oficina::pedidos::{anotar, ler};
 use leitor_oficina::{Anotacao, Motivo, Mudanca};
@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 fn prova(nome: &str) -> Vec<u8> {
-    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("testes/pdfs").join(nome)).unwrap()
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pdfs").join(nome)).unwrap()
 }
 
 fn grifo(id: &str, pagina: u32) -> Anotacao {

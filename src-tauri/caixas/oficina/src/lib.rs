@@ -1,24 +1,34 @@
-//! A oficina: o que mexe no arquivo PDF. Usa o PDFium e roda num processo separado (parte 1c): se um PDF estragado
-//! derrubar a oficina, o leitor continua aberto e a chama de novo.
+//! A oficina: o que mexe no arquivo PDF. Usa o PDFium e roda num processo separado: se um PDF estragado derrubar a
+//! oficina, o leitor continua aberto e a chama de novo.
+//!
+//! O caminho de um pedido: a interface chama a ponte (src/ponte/oficina.ts), que chama o comando do programa
+//! (src-tauri/src/oficina.rs), que chama a [`Oficina`] (`cliente.rs`). Ela manda o pedido (`mensagens.rs`) ao outro
+//! processo (`processo.rs`), que o atende (`pedidos.rs`). A oficina só lê e calcula; quem grava é o cliente, pela caixa
+//! `guarda`.
 //!
 //! As anotações têm a mesma forma que na interface (src/contratos/anotacoes.ts). O exemplo em
 //! testes/contratos/anotacoes.json é lido pelos dois lados.
 
 mod anotar;
 mod aparencia;
+mod cliente;
 mod cores;
 mod datas;
 mod documento;
 mod falha;
 mod folha;
 mod ler;
+mod mensagens;
 pub mod pedidos;
 mod pdfium;
+mod processo;
 mod recusa;
 mod remontar;
 
 pub use anotar::Mudanca;
+pub use cliente::{Aberto, Oficina, Remontado};
 pub use falha::{Falha, Motivo};
+pub use processo::servir;
 use serde::{Deserialize, Serialize};
 
 /// Em pontos do PDF, com a origem embaixo, à esquerda, na página sem giro.

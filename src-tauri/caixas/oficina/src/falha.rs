@@ -1,5 +1,6 @@
 //! Por que um pedido não deu certo, do jeito que a interface entende.
 
+use leitor_guarda::NaoGravou;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -25,6 +26,8 @@ pub enum Motivo {
     MudouNoDisco,
     Sumiu,
     SemEspaco,
+    /// Só ao criar um arquivo: já há um com esse nome.
+    JaExiste,
     // Da oficina.
     /// O processo que mexe no PDF caiu no meio do pedido. Ele sobe de novo no próximo.
     Caiu,
@@ -46,6 +49,21 @@ impl Falha {
     }
 }
 
+impl From<NaoGravou> for Falha {
+    fn from(n: NaoGravou) -> Self {
+        let motivo = match n {
+            NaoGravou::SoLeitura => Motivo::SoLeitura,
+            NaoGravou::Trancado => Motivo::Trancado,
+            NaoGravou::MudouNoDisco => Motivo::MudouNoDisco,
+            NaoGravou::Sumiu => Motivo::Sumiu,
+            NaoGravou::SemEspaco => Motivo::SemEspaco,
+            NaoGravou::JaExiste => Motivo::JaExiste,
+            NaoGravou::Outro(_) => Motivo::Outro,
+        };
+        Self::nova(motivo, n.to_string())
+    }
+}
+
 impl fmt::Display for Falha {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:?}: {}", self.motivo, self.detalhe)
@@ -53,3 +71,19 @@ impl fmt::Display for Falha {
 }
 
 impl std::error::Error for Falha {}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn os_motivos_sao_os_mesmos_da_interface() {
+        let ts = include_str!("../../../../src/ponte/oficina.ts");
+        let lista = ts.split_once("export const MOTIVOS = [").unwrap().1.split_once(']').unwrap().0;
+        let nomes: Vec<&str> = lista.split('"').skip(1).step_by(2).collect();
+        // Cada nome da interface existe aqui, na mesma ordem, e não falta nenhum: o último é o "outro".
+        let motivos: Vec<Motivo> = nomes.iter().map(|n| serde_json::from_value((*n).into()).unwrap()).collect();
+        assert_eq!(motivos.iter().map(|m| *m as usize).collect::<Vec<_>>(), (0..motivos.len()).collect::<Vec<_>>());
+        assert_eq!(motivos.last(), Some(&Motivo::Outro));
+    }
+}

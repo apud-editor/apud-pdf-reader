@@ -5,15 +5,13 @@
 //! imagem inteira a cada nota. Aqui só entra o que mudou, e o PDFium confere o resultado (`anotar.rs`).
 
 use crate::falha::{Falha, Motivo};
+use crate::pedidos::MAIOR_PDF;
 use lopdf::encryption::encrypt_object;
 use lopdf::xref::XrefEntry;
 use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, StringFormat, Writer};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Write;
-
-/// O índice do PDF guarda a posição de cada objeto em 32 bits.
-const MAIOR_ARQUIVO: usize = u32::MAX as usize - (64 << 20);
 
 pub struct Documento<'a> {
     bytes: &'a [u8],
@@ -26,8 +24,9 @@ pub struct Documento<'a> {
 impl<'a> Documento<'a> {
     /// `refazer_indice`: ignora o índice do arquivo e procura os objetos um a um, para arquivos estragados.
     pub fn abrir(bytes: &'a [u8], senha: &str, refazer_indice: bool) -> Result<Self, Falha> {
-        if bytes.len() > MAIOR_ARQUIVO {
-            return Err(Falha::nova(Motivo::GrandeDemais, "o arquivo passa de 4 GB"));
+        // O índice novo guarda a posição de cada objeto em 32 bits; este limite fica bem abaixo.
+        if bytes.len() > MAIOR_PDF {
+            return Err(Falha::nova(Motivo::GrandeDemais, "o arquivo passa de 1 GB"));
         }
         let comeco = bytes.windows(5).take(1024).position(|j| j == b"%PDF-").unwrap_or(0);
         let opcoes = |force_reconstruct| LoadOptions {
@@ -138,7 +137,7 @@ impl<'a> Documento<'a> {
             if let Some(cifra) = &self.pdf.encryption_state {
                 encrypt_object(cifra, id, &mut objeto).map_err(|e| Falha::nova(Motivo::Outro, e.to_string()))?;
             }
-            write!(saida, "{} {} obj\n", id.0, id.1).map_err(erro)?;
+            writeln!(saida, "{} {} obj", id.0, id.1).map_err(erro)?;
             Writer::write_object(&mut saida, &objeto).map_err(erro)?;
             saida.extend_from_slice(b"\nendobj\n");
         }
@@ -262,7 +261,7 @@ fn escrever_indice_moderno(saida: &mut Vec<u8>, numero: u32, mut fim: Dictionary
     fim.set("W", Object::Array(vec![1.into(), 4.into(), 2.into()]));
     fim.set("Index", Object::Array(quais));
     fim.set("Length", linhas.len() as i64);
-    write!(saida, "{numero} 0 obj\n")?;
+    writeln!(saida, "{numero} 0 obj")?;
     Writer::write_object(saida, &Object::Dictionary(fim))?;
     saida.extend_from_slice(b"\nstream\n");
     saida.extend_from_slice(&linhas);

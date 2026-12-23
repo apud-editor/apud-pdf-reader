@@ -49,6 +49,11 @@ pub(crate) enum Passo {
 
 type Parada<'a> = &'a mut dyn FnMut(Passo) -> io::Result<()>;
 
+/// Lê o arquivo inteiro, com a mesma paciência de quem grava com um arquivo trancado por um instante.
+pub fn ler(caminho: &Path) -> Result<Vec<u8>, NaoGravou> {
+    insistindo(|| fs::read(caminho).map_err(|e| Onde::Original.motivo(e)))
+}
+
 /// Acrescenta `final_novo` no fim do arquivo. `aberto` é a marca do arquivo quando o leitor o leu: se o que está no
 /// disco já não for aquilo, recusa com [`NaoGravou::MudouNoDisco`]. Devolve a marca do arquivo como ficou.
 pub fn acrescentar(caminho: &Path, aberto: &Marca, final_novo: &[u8]) -> Result<Marca, NaoGravou> {

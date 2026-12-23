@@ -1,15 +1,66 @@
-//! O que se pode pedir à oficina. Cada pedido recebe os bytes do PDF e devolve o resultado; quem grava é o programa,
-//! pela caixa `guarda`.
+//! O que se pode pedir à oficina. Cada pedido diz qual é o PDF e devolve uma carta (JSON) e um anexo (bytes).
+//!
+//! Para acrescentar um: um caso em [`Pedido`], uma linha em [`atender`], a função que faz o trabalho (com o PDFium em
+//! `pdfium.rs`, se precisar) e um método na `Oficina` (`cliente.rs`).
 
 use crate::anotar::{self, Mudanca};
 use crate::documento::Documento;
+use crate::cliente::Aberto;
 use crate::falha::{Falha, Motivo};
 use crate::pdfium::{motor, Pdf};
 use crate::recusa::recusa;
 use crate::remontar;
 use crate::{ler, Anotacao};
+use crate::processo::Atendido;
+use leitor_guarda::Marca;
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// Os motores leem o arquivo inteiro para a memória, e ela pode faltar.
+pub const MAIOR_PDF: usize = 1 << 30;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "pedido", rename_all = "kebab-case")]
+pub enum Pedido {
+    Ler { caminho: PathBuf, senha: String },
+    Anotar { caminho: PathBuf, senha: String, marca: String, mudancas: Vec<Mudanca> },
+    Remontar { caminho: PathBuf, senha: String },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Perdidas {
+    pub perdidas: Vec<u32>,
+}
+
+pub fn atender(pedido: Pedido) -> Atendido {
+    match pedido {
+        Pedido::Ler { caminho, senha } => {
+            let bytes = abrir(&caminho)?;
+            let lido = ler(&bytes, &senha)?;
+            Ok((json!(Aberto { marca: Marca::de(&bytes).to_string(), lido }), Vec::new()))
+        }
+        Pedido::Anotar { caminho, senha, marca, mudancas } => {
+            let bytes = abrir(&caminho)?;
+            if Marca::de(&bytes).to_string() != marca {
+                return Err(Falha::nova(Motivo::MudouNoDisco, "o arquivo não é mais o que o leitor abriu"));
+            }
+            Ok((Value::Null, anotar(&bytes, &senha, &mudancas)?))
+        }
+        Pedido::Remontar { caminho, senha } => {
+            let remontar::Remontado { pdf, perdidas } = remontar(&abrir(&caminho)?, &senha)?;
+            Ok((json!(Perdidas { perdidas }), pdf))
+        }
+    }
+}
+
+fn abrir(caminho: &Path) -> Result<Vec<u8>, Falha> {
+    if std::fs::metadata(caminho).is_ok_and(|m| m.len() > MAIOR_PDF as u64) {
+        return Err(Falha::nova(Motivo::GrandeDemais, "o arquivo passa de 1 GB"));
+    }
+    Ok(leitor_guarda::ler(caminho)?)
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
