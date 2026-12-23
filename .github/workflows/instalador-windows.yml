@@ -33,7 +33,6 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target/release
-            !src-tauri/target/release/bundle
           key: instalador-${{ runner.os }}-${{ steps.rust.outputs.versao }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/**/Cargo.toml') }}
           restore-keys: instalador-${{ runner.os }}-${{ steps.rust.outputs.versao }}-
       - run: npm ci
@@ -42,6 +41,8 @@ jobs:
         shell: bash
         run: |
           export LEITOR_INSTALADOR="${GITHUB_SHA::7}"
+          # O que foi guardado traz o instalador da rodada passada; aqui só pode haver o de agora.
+          rm -rf src-tauri/target/release/bundle
           npm run tauri build
           cd src-tauri/target/release/bundle/nsis
           for f in *-setup.exe; do mv "$f" "${f%-setup.exe}_${LEITOR_INSTALADOR}-setup.exe"; done
