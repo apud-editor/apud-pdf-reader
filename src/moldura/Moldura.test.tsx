@@ -1,0 +1,188 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { LojaNaMemoria } from "../anotacoes/loja-na-memoria.ts";
+import type { PdfAberto } from "../contratos/pdf.ts";
+import type { Encaixe, Leitura } from "../encaixes/index.ts";
+import { BotaoDeBarra } from "../pecas/Botao.tsx";
+import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco, procurar } from "../pecas/para-testes.tsx";
+import { abas, abrirPdf, ativarAba, esvaziarAbas, INICIO } from "./abas.ts";
+import { usarSemLateral } from "./Lateral.tsx";
+import { Moldura } from "./Moldura.tsx";
+import { QuadroDaLeitura, usarPaineis } from "./QuadroDaLeitura.tsx";
+
+const imprimir = vi.fn();
+const chamadas = vi.hoisted(() => ({ encaixes: [] as Encaixe[] }));
+vi.mock("../encaixes/index.ts", async (original) => {
+  const { organizar } = await original<typeof import("../encaixes/index.ts")>();
+  return { organizar, encaixesDe: (onde: Encaixe["onde"]) => organizar(chamadas.encaixes).get(onde) ?? [] };
+});
+
+function BotaoDoPainel() {
+  const paineis = usarPaineis();
+  return <BotaoDeBarra nome="Anotações" ligado={paineis.aberto("anotacoes")} onClick={() => paineis.alternar("anotacoes")} />;
+}
+function PrimeiraVez() {
+  usarSemLateral();
+  return <p>Primeira vez</p>;
+}
+
+chamadas.encaixes = [
+  { onde: "tela", id: "inicio", ordem: 10, nome: "Início", icone: "inicio", Componente: () => <p>Os recentes</p> },
+  { onde: "tela", id: "configuracoes", ordem: 90, nome: "Configurações", noPe: true, Componente: () => <p>As escolhas</p> },
+  { onde: "tela", id: "primeira-vez", ordem: 99, nome: "Primeira", Componente: PrimeiraVez },
+  { onde: "lateral", id: "pastas", ordem: 10, Componente: ({ fina }) => <p>{fina ? "pastas finas" : "pastas largas"}</p> },
+  { onde: "barra", id: "voltar", ordem: 20, zona: "fazer", Componente: () => <button type="button">Segundo</button> },
+  { onde: "barra", id: "grifar", ordem: 10, zona: "fazer", Componente: ({ leitura }) => <button type="button">Grifar {leitura.nome}</button> },
+  { onde: "barra", id: "anotacoes", ordem: 10, zona: "ver", Componente: BotaoDoPainel },
+  {
+    onde: "painel",
+    id: "anotacoes",
+    ordem: 10,
+    lado: "direita",
+    Componente: ({ fechar }) => (
+      <button type="button" onClick={fechar}>
+        Fechar o painel
+      </button>
+    ),
+  },
+  { onde: "mais", id: "imprimir", ordem: 110, rotulo: "Imprimir", atalho: "Ctrl+P", aoClicar: imprimir },
+  { onde: "mais", id: "reconhecer", ordem: 210, rotulo: "Reconhecer o texto", aparece: (l) => l.escaneado, aoClicar: () => {} },
+  { onde: "mais", id: "info", ordem: 410, rotulo: "Informações do PDF", aoClicar: () => {} },
+  {
+    onde: "ferramenta",
+    id: "dividir",
+    ordem: 10,
+    grupo: "organizar",
+    nome: "Dividir",
+    noMenu: "Dividir em partes",
+    Componente: ({ arquivo }) => <p>Dividindo {arquivo}</p>,
+  },
+];
+
+const leitura = (nome: string): Leitura => ({
+  caminho: `C:\\${nome}.pdf`,
+  nome,
+  pdf: { paginas: 6 } as PdfAberto,
+  anotacoes: new LojaNaMemoria(),
+  escaneado: false,
+});
+const mostrarPrograma = () => mostrar(<Moldura pdf={(aba) => <QuadroDaLeitura leitura={leitura(aba.nome)} onde={0.3} />} />);
+const naTela = () => [...document.querySelectorAll("[role=tabpanel]:not([inert])")].map((x) => x.textContent).join();
+const aba = (nome: string) => achar("tab", nome);
+
+beforeEach(() => {
+  esvaziarAbas();
+  imprimir.mockClear();
+});
+
+it("a barra lateral mostra as telas dos encaixes e troca entre elas", () => {
+  mostrarPrograma();
+  expect(naTela()).toContain("Os recentes");
+  expect(naTela()).toContain("pastas largas");
+  expect(achar("button", "Início").getAttribute("aria-current")).toBe("page");
+  clicar(achar("button", "Configurações"));
+  expect(naTela()).toContain("As escolhas");
+  clicar(achar("button", "Recolher a barra lateral"));
+  expect(naTela()).toContain("pastas finas");
+  clicar(achar("button", "Abrir a barra lateral"));
+});
+
+it("uma tela pode pedir a largura toda", () => {
+  mostrarPrograma();
+  clicar(achar("button", "Primeira"));
+  expect(naTela()).toBe("Primeira vez");
+  expect(procurar("button", "Recolher a barra lateral")).toBeUndefined();
+});
+
+it("a leitura mostra os botões na zona e na ordem pedidas", () => {
+  mostrarPrograma();
+  fazer(() => abrirPdf("C:\\horta.pdf", "horta"));
+  const [fazerZona, , ver] = document.querySelector("[role=toolbar]")!.children;
+  expect([...fazerZona!.children].map((x) => x.textContent)).toEqual(["Grifar horta", "Segundo"]);
+  expect([...ver!.querySelectorAll("button")].map((x) => x.getAttribute("aria-label"))).toEqual(["Anotações", "Mais"]);
+});
+
+it("um botão da barra abre e fecha o painel dele", () => {
+  mostrarPrograma();
+  fazer(() => abrirPdf("C:\\horta.pdf", "horta"));
+  clicar(achar("button", "Anotações"));
+  expect(achar("button", "Anotações").getAttribute("aria-pressed")).toBe("true");
+  clicar(achar("button", "Fechar o painel"));
+  expect(procurar("button", "Fechar o painel")).toBeUndefined();
+});
+
+it("o Mais esconde o que não serve, separa os assuntos e leva o PDF para a ferramenta", () => {
+  mostrarPrograma();
+  fazer(() => abrirPdf("C:\\horta.pdf", "horta"));
+  clicar(achar("button", "Mais"));
+  const menu = achar("menu", "Mais");
+  expect([...menu.querySelectorAll("[role=menuitem] > span:first-child, hr")].map((x) => x.textContent || "—")).toEqual([
+    "Imprimir",
+    "—",
+    "Ferramentas",
+    "—",
+    "Informações do PDF",
+  ]);
+  clicar(achar("menuitem", "Ferramentas"));
+  clicar(achar("menuitem", "Dividir em partes"));
+  expect(naTela()).toBe("Dividindo C:\\horta.pdf");
+  expect(abas().ativa).toBe(INICIO);
+});
+
+it("o atalho de um item do Mais vale só para o PDF que está na frente", () => {
+  mostrarPrograma();
+  fazer(() => abrirPdf("C:\\a.pdf", "a"));
+  fazer(() => abrirPdf("C:\\b.pdf", "b"));
+  apertar("Ctrl+p");
+  expect(imprimir).toHaveBeenCalledTimes(1);
+  expect(imprimir.mock.calls[0]![0].nome).toBe("b");
+  apertar("Ctrl+1");
+  apertar("Ctrl+p");
+  expect(imprimir).toHaveBeenCalledTimes(1);
+});
+
+it("as abas pelo teclado: Ctrl+Tab, Ctrl+número, Ctrl+W, Ctrl+Shift+T e mudar de lugar", () => {
+  mostrarPrograma();
+  fazer(() => ["a", "b", "c"].forEach((n) => abrirPdf(`C:\\${n}.pdf`, n)));
+  const ordem = () => abas().pdfs.map((p) => p.nome).join("");
+  apertar("Ctrl+Tab");
+  expect(aba("Início").getAttribute("aria-selected")).toBe("true");
+  apertar("Ctrl+Shift+Tab");
+  apertar("Ctrl+2");
+  expect(aba("a").getAttribute("aria-selected")).toBe("true");
+  apertar("Ctrl+Shift+PageDown");
+  expect(ordem()).toBe("bac");
+  apertar("Ctrl+w");
+  expect(ordem()).toBe("bc");
+  apertar("Ctrl+Shift+T");
+  expect(ordem()).toBe("bac");
+});
+
+it("dentro das abas, as setas andam, e o Delete fecha sem perder o foco", () => {
+  mostrarPrograma();
+  fazer(() => ["a", "b", "c"].forEach((n) => abrirPdf(`C:\\${n}.pdf`, n)));
+  fazer(() => aba("c").focus());
+  apertar("ArrowLeft");
+  expect(nomeDoFoco()).toBe("b");
+  expect(aba("c").getAttribute("aria-selected")).toBe("true");
+  apertar("Delete");
+  expect(nomeDoFoco()).toBe("c");
+  expect(abas().pdfs.map((p) => p.nome)).toEqual(["a", "c"]);
+});
+
+it("a aba guarda o que estava aberto nela e onde estava o foco", () => {
+  mostrarPrograma();
+  fazer(() => abrirPdf("C:\\a.pdf", "a"));
+  clicar(achar("button", "Anotações"));
+  fazer(() => achar("button", "Fechar o painel").focus());
+  apertar("Ctrl+1");
+  expect(procurar("button", "Fechar o painel")).toBeUndefined();
+  fazer(() => ativarAba(abas().pdfs[0]!.id));
+  expect(nomeDoFoco()).toBe("Fechar o painel");
+});
+
+it("o + e o Ctrl+O escolhem um PDF e o abrem", async () => {
+  mostrarPrograma();
+  apertar("Ctrl+o");
+  await vi.waitFor(() => expect(abas().pdfs).toHaveLength(1));
+  expect(naTela()).toContain("Grifar horta.pdf");
+});

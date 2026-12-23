@@ -1,0 +1,61 @@
+.lista {
+  outline: none;
+}
+.fio {
+  height: 1px;
+  margin: 6px 10px;
+  border: 0;
+  background: var(--linha);
+}
+.linha {
+  width: 100%;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--canto-p);
+  background: transparent;
+  color: var(--texto);
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+.linha:focus,
+.linha[aria-expanded="true"] {
+  background: var(--sob);
+}
+.linha:focus {
+  outline: none;
+}
+.linha:focus-visible {
+  outline: 2px solid var(--texto);
+  outline-offset: -2px;
+}
+.linha[aria-checked="true"] {
+  background: var(--marcado);
+  font-weight: 600;
+}
+.linha:disabled {
+  color: var(--apagado);
+  cursor: default;
+}
+.icone {
+  min-width: 18px;
+  display: flex;
+  justify-content: center;
+  color: var(--icone);
+}
+/* O ícone de ferramenta, de 28 px, pede uma linha mais alta. */
+.linha:has(> .icone > svg[width="28"]) {
+  min-height: var(--altura-40);
+  gap: var(--esp-12);
+  padding: 4px 10px 4px 8px;
+}
+.fim {
+  margin-left: auto;
+  padding-left: 20px;
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+}

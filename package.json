@@ -15,6 +15,9 @@
     "postinstall": "node src/reconhecer/copiar-pecas.mjs"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/outfit": "^5.3.1",
+    "@fontsource/source-serif-4": "^5.3.2",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2",
     "@tauri-apps/plugin-opener": "^2.7.3",

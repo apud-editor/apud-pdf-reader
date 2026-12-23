@@ -6,6 +6,7 @@
 import type { ComponentType } from "react";
 import type { Pagina, PdfAberto } from "../contratos/pdf.ts";
 import type { LojaDeAnotacoes } from "../contratos/anotacoes.ts";
+import type { NomeDoIcone } from "../pecas/icones.tsx";
 
 /** O que as peças da leitura recebem do PDF que está na aba. */
 export interface Leitura {
@@ -25,8 +26,13 @@ interface Comum {
 }
 
 export type Encaixe =
-  /** Uma tela inteira dentro da moldura (Início, Ferramentas, Configurações). */
-  | (Comum & { onde: "tela"; Componente: ComponentType })
+  /**
+   * Uma tela inteira dentro da moldura (Início, Ferramentas, Configurações). Com `nome`, ganha uma linha na barra lateral;
+   * com `noPe`, a linha fica embaixo, longe das outras. O `id` da tela inicial é "inicio".
+   */
+  | (Comum & { onde: "tela"; nome?: string; icone?: NomeDoIcone; noPe?: boolean; Componente: ComponentType })
+  /** Um pedaço da barra lateral, abaixo das telas (as pastas). `fina`: a barra está recolhida, só com os desenhos. */
+  | (Comum & { onde: "lateral"; Componente: ComponentType<{ fina: boolean }> })
   /** Um grupo de botões da barra de leitura, numa das três zonas aprovadas. */
   | (Comum & { onde: "barra"; zona: "fazer" | "pagina" | "ver"; Componente: ComponentType<{ leitura: Leitura }> })
   /** Uma camada em cima de cada folha (texto, links, grifos, formulário). A ordem é a de empilhar. */

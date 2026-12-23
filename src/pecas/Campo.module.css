@@ -1,0 +1,161 @@
+.rotulo {
+  display: block;
+  margin-bottom: var(--esp-8);
+  font-weight: 600;
+}
+.campo {
+  width: 100%;
+  height: var(--altura-40);
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: 0 14px;
+  border: 1px solid var(--borda);
+  border-radius: var(--canto-m);
+  background: var(--superficie);
+  color: var(--texto-2);
+  font: var(--letra-campo);
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.campo input,
+.busca input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--texto);
+}
+.campo input::placeholder,
+.busca input::placeholder {
+  color: var(--texto-2);
+  opacity: 1;
+}
+.campo:hover {
+  border-color: var(--texto);
+}
+.campo[data-erro] {
+  border-color: var(--atencao-borda);
+}
+.campo:focus-within {
+  border-color: var(--texto);
+  box-shadow: 0 0 0 3px var(--halo);
+}
+.campo:has(:disabled) {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.erro {
+  margin: var(--esp-8) 0 0;
+  color: var(--atencao);
+}
+
+.busca {
+  height: var(--altura-40);
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: 0 14px;
+  border-radius: var(--canto-m);
+  background: var(--sob);
+  color: var(--icone);
+  font: var(--letra-painel);
+  cursor: text;
+}
+.busca:focus-within {
+  box-shadow:
+    0 0 0 1px var(--texto),
+    0 0 0 4px var(--halo);
+}
+
+.lista {
+  position: relative;
+}
+.lista svg {
+  position: absolute;
+  right: 11px;
+  top: 11px;
+  color: var(--icone);
+  pointer-events: none;
+}
+.lista select {
+  appearance: none;
+  width: 100%;
+  height: var(--altura-40);
+  padding: 0 38px 0 14px;
+  border: 1px solid var(--borda);
+  border-radius: var(--canto-m);
+  background: var(--superficie);
+  color: var(--texto);
+  font: var(--letra-campo);
+  text-align: left;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.lista select:hover {
+  border-color: var(--texto);
+}
+.lista select:is(:focus-visible, :open) {
+  border-color: var(--texto);
+  box-shadow: 0 0 0 3px var(--halo);
+  outline: none;
+}
+.lista select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* A lista aberta com a cara dos nossos menus. Num Chrome antigo, abre a do Windows. */
+@supports (appearance: base-select) {
+  .lista select,
+  .lista select::picker(select) {
+    appearance: base-select;
+  }
+  .lista select {
+    display: flex;
+    align-items: center;
+  }
+  .lista select::picker-icon {
+    display: none;
+  }
+  .lista select::picker(select) {
+    min-width: anchor-size(width);
+    margin: 6px 0;
+    padding: var(--esp-6);
+    border: 1px solid var(--linha);
+    border-radius: var(--canto-g);
+    background: var(--superficie);
+    color: var(--texto);
+    box-shadow: var(--flutua);
+    scrollbar-width: thin;
+    scrollbar-color: var(--rolagem) transparent;
+  }
+  .lista option {
+    min-height: 34px;
+    align-items: center;
+    padding: 6px 10px;
+    border-radius: var(--canto-p);
+    font: var(--letra-base);
+  }
+  .lista option::checkmark {
+    display: none;
+  }
+  .lista option:hover,
+  .lista option:focus {
+    background: var(--sob);
+  }
+  .lista option:focus-visible {
+    outline: 2px solid var(--texto);
+    outline-offset: -2px;
+  }
+  .lista option:checked {
+    background: var(--marcado);
+    font-weight: 600;
+  }
+}
