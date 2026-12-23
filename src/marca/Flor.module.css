@@ -1,0 +1,116 @@
+.esperando path {
+  fill: var(--cera);
+  transition: fill 0.3s;
+}
+.esperando g:nth-of-type(2) path {
+  transition-delay: 0.05s;
+}
+.esperando g:nth-of-type(3) path {
+  transition-delay: 0.1s;
+}
+.esperando g:nth-of-type(4) path {
+  transition-delay: 0.15s;
+}
+.esperando g:nth-of-type(5) path {
+  transition-delay: 0.2s;
+}
+:global([data-area-da-flor]):hover .esperando path,
+.apontada path {
+  fill: var(--mel-claro);
+}
+
+/* As três partes do desenho: a flor que treme, o rastro e a pétala. Com o movimento reduzido, ela já aparece caída. */
+.caindo > g:nth-of-type(1) {
+  animation: treme 1s 0.15s both;
+}
+.caindo > g:nth-of-type(2) > circle {
+  animation: rastro 0.25s calc(0.42s + 0.0414s * var(--n, 0)) both;
+}
+.caindo circle:nth-of-type(2) {
+  --n: 1;
+}
+.caindo circle:nth-of-type(3) {
+  --n: 2;
+}
+.caindo circle:nth-of-type(4) {
+  --n: 3;
+}
+.caindo circle:nth-of-type(5) {
+  --n: 4;
+}
+.caindo circle:nth-of-type(6) {
+  --n: 5;
+}
+.caindo circle:nth-of-type(7) {
+  --n: 6;
+}
+.caindo circle:nth-of-type(8) {
+  --n: 7;
+}
+.caindo circle:nth-of-type(9) {
+  --n: 8;
+}
+.caindo circle:nth-of-type(10) {
+  --n: 9;
+}
+.caindo circle:nth-of-type(11) {
+  --n: 10;
+}
+.caindo circle:nth-of-type(12) {
+  --n: 11;
+}
+.caindo circle:nth-of-type(13) {
+  --n: 12;
+}
+.caindo circle:nth-of-type(14) {
+  --n: 13;
+}
+.caindo circle:nth-of-type(15) {
+  --n: 14;
+}
+.caindo > g:nth-of-type(3) {
+  animation: cai 1.5s 0.15s both;
+}
+@keyframes treme {
+  0% {
+    transform: rotate(0);
+  }
+  18% {
+    transform: rotate(-5deg);
+  }
+  42% {
+    transform: rotate(2.5deg);
+  }
+  68% {
+    transform: rotate(-1deg);
+  }
+  100% {
+    transform: rotate(0);
+  }
+}
+@keyframes rastro {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cai {
+  0% {
+    transform: translate(209px, -68px) rotate(72deg);
+    animation-timing-function: ease-out;
+  }
+  14% {
+    transform: translate(252px, -66px) rotate(80deg);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.5, 1);
+  }
+  48% {
+    transform: translate(456px, 14px) rotate(138deg);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.5, 1);
+  }
+  76% {
+    transform: translate(434px, 128px) rotate(84deg);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.3, 1);
+  }
+  100% {
+    transform: translate(560px, 238px) rotate(130deg);
+  }
+}

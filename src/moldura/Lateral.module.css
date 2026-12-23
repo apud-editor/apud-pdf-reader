@@ -1,0 +1,59 @@
+.lateral {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  width: var(--medida-lateral);
+  padding: 22px var(--esp-16) var(--esp-16);
+  overflow-y: auto;
+  transition:
+    width 0.2s var(--curva),
+    padding 0.2s;
+}
+.fina {
+  width: var(--medida-lateral-fina);
+  padding-inline: var(--esp-10);
+}
+.marca {
+  align-self: flex-start;
+  margin: 0 0 26px 14px;
+  --fundo-da-marca: var(--moldura);
+}
+.fina .marca {
+  align-self: center;
+  margin: 0 0 22px;
+}
+.vao {
+  flex: 1;
+}
+.linha {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-12);
+  height: 38px;
+  padding: 0 var(--esp-12);
+  border: 0;
+  border-radius: var(--canto-m);
+  background: transparent;
+  color: var(--moldura-texto);
+  font: var(--letra-painel);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.linha > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.linha:hover {
+  background: var(--moldura-sob);
+}
+.linha[aria-current] {
+  background: var(--superficie);
+  color: var(--texto);
+  font-weight: 600;
+  box-shadow: var(--relevo);
+}

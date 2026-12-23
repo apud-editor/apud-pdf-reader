@@ -13,5 +13,5 @@ it("recusa dois encaixes iguais no mesmo lugar", () => {
 });
 
 it("os encaixes de todas as partes combinam entre si", () => {
-  for (const onde of ["tela", "barra", "folha", "painel", "mais", "ferramenta"] as const) expect(Array.isArray(encaixesDe(onde))).toBe(true);
+  for (const onde of ["tela", "lateral", "barra", "folha", "painel", "mais", "ferramenta"] as const) expect(Array.isArray(encaixesDe(onde))).toBe(true);
 });

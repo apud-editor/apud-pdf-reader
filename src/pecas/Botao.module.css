@@ -1,0 +1,185 @@
+.botao,
+.soIcone,
+.deBarra {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background 0.12s,
+    transform 0.08s;
+}
+.botao:active:not(:disabled),
+.soIcone:active:not(:disabled),
+.deBarra:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* com nome */
+.botao {
+  height: var(--altura-36);
+  gap: var(--esp-8);
+  padding: 0 var(--esp-16);
+  border-radius: var(--canto-m);
+  font-weight: 600;
+}
+.neutro {
+  background: var(--neutro);
+  color: var(--texto);
+}
+.neutro:hover {
+  background: var(--neutro-sob);
+}
+.principal {
+  background: var(--texto);
+  color: var(--sobre-tinta);
+}
+.principal:hover {
+  background: var(--principal-sob);
+}
+.quieto {
+  background: transparent;
+  color: var(--texto);
+}
+.quieto:hover {
+  background: var(--sob);
+}
+.mesa {
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: var(--solta);
+}
+.mesa:hover {
+  background: var(--sob);
+}
+.medio {
+  height: var(--altura-40);
+  padding: 0 20px;
+  font-size: 14px;
+}
+.grande {
+  width: 100%;
+  height: var(--altura-46);
+  font-size: 15px;
+}
+.comIcone {
+  padding-left: 10px;
+}
+.botao:disabled {
+  background: var(--neutro);
+  color: var(--apagado);
+  cursor: default;
+}
+
+/* só o desenho */
+.soIcone {
+  width: var(--altura-32);
+  height: var(--altura-32);
+  padding: 0;
+  border-radius: var(--canto-p);
+  background: transparent;
+  color: var(--icone);
+}
+.t30 {
+  width: var(--altura-30);
+  height: var(--altura-30);
+}
+.t28 {
+  width: var(--altura-28);
+  height: var(--altura-28);
+}
+
+/* das barras */
+.deBarra {
+  height: var(--altura-32);
+  gap: var(--esp-6);
+  padding: 0 var(--esp-10);
+  border-radius: var(--canto-p);
+  background: transparent;
+  color: var(--texto);
+  font-weight: 500;
+}
+.barraComIcone {
+  padding: 0 9px 0 8px;
+  color: var(--icone);
+}
+.forte {
+  color: var(--texto);
+  font-weight: 600;
+}
+.soIcone:hover,
+.deBarra:hover {
+  background: var(--sob);
+  color: var(--texto);
+}
+.soIcone[aria-pressed="true"],
+.soIcone[aria-expanded="true"],
+.deBarra[aria-pressed="true"],
+.deBarra[aria-expanded="true"] {
+  background: var(--marcado);
+  color: var(--texto);
+}
+.soIcone:disabled,
+.deBarra:disabled {
+  background: transparent;
+  color: var(--linha-forte);
+  cursor: default;
+}
+.conta {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--canto-redondo);
+  background: var(--marcado);
+  color: var(--texto-2);
+  font: var(--letra-etiqueta);
+  line-height: 18px;
+  text-align: center;
+}
+.deBarra[aria-pressed="true"] .conta {
+  background: var(--superficie);
+}
+
+/* A barra se mede sozinha (`container: barra`, em src/moldura): os nomes somem primeiro, e os botões não mudam de lugar. */
+@container barra (max-width: 1150px) {
+  .barraComIcone:not(.importante) {
+    padding: 0 6px;
+  }
+  .barraComIcone:not(.importante) .nome {
+    display: none;
+  }
+}
+@container barra (max-width: 900px) {
+  .barraComIcone {
+    padding: 0 6px;
+  }
+  .barraComIcone .nome {
+    display: none;
+  }
+}
+
+.fioEmPe {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--esp-6);
+  background: var(--linha);
+}
+.grupo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 3px;
+  border-radius: var(--canto-m);
+  background: var(--sob);
+}
+.grupo > .deBarra {
+  height: var(--altura-30);
+}
+.grupo > button:hover {
+  background: var(--escolhido);
+}

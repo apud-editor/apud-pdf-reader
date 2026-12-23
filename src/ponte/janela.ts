@@ -1,0 +1,35 @@
+// A janela do Windows: como a moldura é nossa, os botões dela também são.
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ponte } from "./index.ts";
+
+export interface JanelaDoPrograma {
+  minimizar(): void;
+  alternarMaximizar(): void;
+  fechar(): void;
+  /** Avisa na hora e a cada mudança, seja pelo botão, pelo teclado ou pelo Windows. Devolve como parar de ouvir. */
+  ouvirMaximizada(aviso: (sim: boolean) => void): () => void;
+}
+
+const doTauri = (): JanelaDoPrograma => {
+  const janela = getCurrentWindow();
+  return {
+    minimizar: () => void janela.minimize(),
+    alternarMaximizar: () => void janela.toggleMaximize(),
+    fechar: () => void janela.close(),
+    ouvirMaximizada(aviso) {
+      let ouvindo = true;
+      const confere = () => void janela.isMaximized().then((sim) => ouvindo && aviso(sim));
+      confere();
+      const parar = janela.onResized(confere);
+      return () => {
+        ouvindo = false;
+        void parar.then((para) => para());
+      };
+    },
+  };
+};
+
+const nada = () => {};
+const noNavegador: JanelaDoPrograma = { minimizar: nada, alternarMaximizar: nada, fechar: nada, ouvirMaximizada: () => nada };
+
+export const janelaDoPrograma: JanelaDoPrograma = ponte.noPrograma ? doTauri() : noNavegador;
