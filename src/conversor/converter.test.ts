@@ -1,0 +1,195 @@
+// @vitest-environment node
+// O arquivo inteiro: um PDF de prova entra e o .docx é aberto por dentro.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { PedidoDeWord, ValeConferir, WordPronto } from "../contratos/conversor.ts";
+import { criarPdfEmWord } from "./converter.ts";
+import { motorDeTeste } from "./motor-de-teste.ts";
+import { abrirWord } from "./para-testes.ts";
+
+const lerPdf = (nome: string): ArrayBuffer => {
+  const b = readFileSync(join(process.cwd(), "testes/pdfs", nome));
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer;
+};
+const converter = criarPdfEmWord(motorDeTeste);
+
+class Word {
+  constructor(
+    readonly partes: Map<string, Buffer>,
+    readonly conferir: ValeConferir[],
+  ) {}
+  xml = (nome = "document") => this.partes.get(`word/${nome}.xml`)?.toString("utf8") ?? "";
+  paragrafos = () => (this.xml().match(/<w:p>.*?<\/w:p>|<w:p\/>/gs) ?? []).map((p) => ({ xml: p, texto: textoDo(p), estilo: p.match(/<w:pStyle w:val="([^"]*)"/)?.[1] ?? null }));
+  titulos = () => this.paragrafos().filter((p) => p.estilo?.startsWith("Heading")).map((p) => [Number(p.estilo!.slice(7)), p.texto]);
+  tabelas = () => (this.xml().match(/<w:tbl>.*?<\/w:tbl>/gs) ?? []).map((t) => t.split("<w:tr>").slice(1).map((l) => l.split("<w:tc>").slice(1).map(textoDo)));
+  /** Tudo o que se lê: o texto, os cabeçalhos, as notas e a descrição das figuras. */
+  palavras = () => palavrasDe([...this.partes].filter(([n]) => /^word\/(document|header\d+|footer\d+|footnotes)\.xml$/.test(n)).map(([, b]) => `${[...b.toString("utf8").matchAll(/ descr="([^"]*)"/g)].map((m) => m[1]).join(" ")} ${textoDo(b.toString("utf8"))}`).join(" "));
+}
+const textoDo = (xml: string) =>
+  xml.replace(/<w:tab\/>|<w:br[^>]*>|<\/w:p>/g, " ").replace(/<[^>]*>/g, "").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim();
+const palavrasDe = (t: string): string[] => t.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+const abrirPronto = async (r: WordPronto) => new Word(abrirWord(new Uint8Array(await r.arquivo.arrayBuffer())), r.conferir);
+const emWord = async (nome: string, mais: Partial<PedidoDeWord> = {}) => abrirPronto(await converter({ pdf: lerPdf(nome), ...mais }));
+
+/** As palavras do PDF, pelo próprio PDF.js, com as que o fim da linha cortou já emendadas. */
+async function palavrasDoPdf(nome: string): Promise<string[]> {
+  const doc = await motorDeTeste.pdfjs.getDocument({ data: new Uint8Array(lerPdf(nome)), verbosity: 0, ...motorDeTeste.opcoes() }).promise;
+  let texto = "";
+  for (let n = 1; n <= doc.numPages; n++) {
+    const { items } = await (await doc.getPage(n)).getTextContent();
+    texto += items.map((i) => ("str" in i ? i.str + (i.hasEOL ? "\n" : "") : "")).join("") + "\n";
+  }
+  await doc.loadingTask.destroy();
+  return palavrasDe(texto.replace(/[\u2010\u00ad]\s*\n/g, ""));
+}
+
+/** O que há no PDF e não há no Word. Os números das listas ficam de fora: no Word, quem os escreve é a lista. */
+async function sumiram(nome: string, w: Word): Promise<string[]> {
+  const sobram = w.palavras();
+  return (await palavrasDoPdf(nome)).filter((p) => {
+    const i = sobram.indexOf(p);
+    if (i >= 0) sobram.splice(i, 1);
+    return i < 0;
+  });
+}
+
+describe("horta.pdf", () => {
+  let w: Word;
+  beforeAll(async () => void (w = await emWord("horta.pdf")));
+
+  it("tem os títulos com os estilos do Word", () => {
+    expect(w.titulos()).toEqual([
+      [1, "Horta em vasos"], [1, "Antes de plantar"], [2, "O vento também conta"], [2, "O que cabe no seu espaço"], [1, "O vaso"], [1, "O que plantar"],
+      [1, "A rega"], [2, "A melhor hora"], [2, "Nas férias"], [1, "Quando algo dá errado"],
+    ]);
+  });
+
+  it("tem a tabela inteira, com o cabeçalho que se repete", () => {
+    expect(w.tabelas()).toEqual([[["Planta", "Fundura do vaso", "Sol por dia"], ["Alface", "20 cm", "4 horas"], ["Rúcula", "15 cm", "4 horas"], ["Hortelã", "20 cm", "3 horas"], ["Manjericão", "20 cm", "6 horas"], ["Pimenta", "25 cm", "6 horas"], ["Tomate-cereja", "35 cm", "6 horas"]]]);
+    expect(w.xml().match(/<w:tblHeader\/>/g)).toHaveLength(1);
+  });
+
+  it("não perde palavra: só os números da lista, que o Word escreve", async () => {
+    expect(await sumiram("horta.pdf", w)).toEqual(["1", "2", "3"]);
+    const lista = w.paragrafos().filter((p) => p.estilo === "ListParagraph");
+    expect(lista.map((p) => p.texto)).toEqual(["Olhe embaixo das folhas.", "Lave com água.", "Se voltarem, use sabão neutro."]);
+    expect(lista.every((p) => p.xml.includes("<w:numPr>"))).toBe(true);
+  });
+
+  it("está em português e não abre em Modo de Compatibilidade", () => {
+    expect(w.xml("styles")).toMatch(/<w:docDefaults>.*<w:lang w:val="pt-BR"/s);
+    expect(w.xml("settings")).toMatch(/<w:compatSetting w:val="15" w:name="compatibilityMode"/);
+    expect(w.partes.get("docProps/core.xml")!.toString()).not.toContain("Un-named");
+  });
+
+  it("tem a folha do original e a cor do texto", () => {
+    expect(w.xml()).toMatch(/<w:pgSz w:w="(11899|1190\d)" w:h="1683\d" w:orient="portrait"\/>/);
+    expect(w.xml("styles")).toContain('<w:color w:val="262626"/>');
+  });
+
+  it("o desenho do vaso vira imagem, com a descrição e um aviso", () => {
+    expect(w.xml()).toMatch(/descr="Corte de um vaso\.[^"]*Substrato[^"]*"/);
+    expect([...w.partes.keys()].filter((n) => n.startsWith("word/media/"))).toHaveLength(2); // Com o fundo verde da capa.
+    expect(w.conferir).toEqual([{ pagina: 3, motivo: "desenho-virou-imagem" }]);
+  });
+
+  it("os links de dentro e de fora continuam levando", () => {
+    const alvos = [...w.xml().matchAll(/<w:hyperlink [^>]*w:anchor="([^"]*)"/g)].map((m) => m[1]);
+    expect(alvos).toHaveLength(2);
+    for (const a of alvos) expect(w.xml()).toContain(`w:name="${a}"`);
+    expect(w.partes.get("word/_rels/document.xml.rels")!.toString()).toContain('Target="https://example.com/horta"');
+  });
+});
+
+describe("os outros PDFs de prova", () => {
+  it("colunas.pdf: duas colunas, na ordem, com as palavras emendadas e a tabela", async () => {
+    const w = await emWord("colunas.pdf");
+    expect(w.titulos()).toEqual([[1, "Boletim do prédio"]]);
+    const itens = w.paragrafos().filter((p) => /^\d+\. A reunião/.test(p.texto));
+    expect(itens.map((p) => Number.parseInt(p.texto))).toEqual(Array.from({ length: 14 }, (_, i) => i + 1));
+    expect(itens[0]!.texto).toContain("os moradores pediram que a manutenção seja feita pela manhã,");
+    expect(w.xml()).toMatch(/<w:cols [^>]*w:num="2"/);
+    expect(w.tabelas()).toEqual([[["Mês", "Água", "Luz", "Jardim"], ["Outubro", "R$ 812,40", "R$ 1.204,00", "R$ 350,00"], ["Novembro", "R$ 798,10", "R$ 1.180,55", "R$ 350,00"]]]);
+    expect(await sumiram("colunas.pdf", w)).toEqual([]);
+    expect(w.conferir).toEqual([]);
+  });
+
+  it("anotado-em-outro.pdf: o grifo e os comentários são os do Word", async () => {
+    const w = await emWord("anotado-em-outro.pdf");
+    const grifado = (w.xml().match(/<w:r>(?:(?!<\/w:r>).)*<w:highlight w:val="yellow"\/>.*?<\/w:r>/gs) ?? []).map(textoDo).join("");
+    expect(grifado).toContain("que horas ele sai");
+    const comentarios = (w.xml("comments").match(/<w:comment .*?<\/w:comment>/gs) ?? []).map((c) => [c.match(/w:author="([^"]*)"/)![1], textoDo(c)]);
+    expect(comentarios).toEqual([["Outra pessoa", "Feito em outro programa: ação, é, ç"], [expect.any(String), "Uma nota solta"]]);
+    for (const c of w.xml("comments").matchAll(/<w:comment [^>]*w:id="(\d+)"/g)) for (const t of ["commentRangeStart", "commentRangeEnd", "commentReference"]) expect(w.xml().split(`<w:${t} w:id="${c[1]}"`)).toHaveLength(2);
+    expect(await sumiram("anotado-em-outro.pdf", w)).toEqual(["1", "2", "3"]);
+  });
+
+  it("conteudo-estragado.pdf: a página que não abre avisa e não derruba as outras", async () => {
+    const w = await emWord("conteudo-estragado.pdf");
+    expect(w.titulos().map(([, t]) => t)).toEqual(expect.arrayContaining(["O vaso", "A rega", "Quando algo dá errado"]));
+    expect(w.conferir).toContainEqual({ pagina: 4, motivo: "pagina-nao-abriu" });
+    expect(await sumiram("conteudo-estragado.pdf", w)).toEqual(["1", "2", "3"]);
+  });
+
+  it("pagina-estragada.pdf: a página que dá erro também", async () => {
+    const w = await emWord("pagina-estragada.pdf");
+    expect(w.conferir).toContainEqual({ pagina: 4, motivo: "pagina-nao-abriu" });
+    expect(w.titulos().map(([, t]) => t)).toContain("O vaso");
+  });
+
+  it("giradas.pdf: o texto deitado volta a ficar em pé", async () => {
+    const w = await emWord("giradas.pdf");
+    expect(w.titulos()).toHaveLength(10);
+    expect(w.tabelas()[0]).toHaveLength(7);
+    expect(w.xml()).not.toContain("landscape");
+  });
+
+  it("escaneado.pdf: sem o texto reconhecido, cada página vai como imagem, e diz", async () => {
+    const w = await emWord("escaneado.pdf");
+    expect([...w.partes.keys()].filter((n) => n.startsWith("word/media/"))).toHaveLength(2);
+    expect(w.conferir).toEqual([{ pagina: 1, motivo: "pagina-virou-imagem" }, { pagina: 2, motivo: "pagina-virou-imagem" }]);
+  });
+
+  it("escaneado.pdf: com ele, vira texto, e diz de onde veio", async () => {
+    const palavras = (t: string, y: number, alto: number) => ({ palavras: t.split(" ").map((texto, i) => ({ texto, x1: 200 + i * 200, x2: 200 + i * 200 + 180, y1: y - (/[A-Zbdfhklt]/.test(texto) ? alto : alto * 0.72), y2: y, certeza: 90 })) });
+    const w = await emWord("escaneado.pdf", { paginas: [1], reconhecido: async () => ({ escala: 4, blocos: [{ linhas: [palavras("Antes disso", 300, 66)] }, { linhas: [palavras("Uma horta em casa", 500, 34), palavras("nasce da luz direta", 560, 34), palavras("e nada mais", 620, 34)] }] }) });
+    expect(w.paragrafos().map((p) => p.texto).filter(Boolean)).toEqual(["Antes disso", "Uma horta em casa nasce da luz direta e nada mais"]);
+    expect(w.titulos()).toEqual([[1, "Antes disso"]]);
+    expect(w.conferir).toEqual([{ pagina: 1, motivo: "texto-reconhecido" }]);
+  });
+
+  it("formulario.pdf: as caixas de marcar continuam lá", async () => {
+    const w = await emWord("formulario.pdf");
+    expect(w.paragrafos().map((p) => p.texto).join(" ")).toMatch(/☐ ?Li e aceito as regras/);
+  });
+});
+
+describe("o pedido", () => {
+  it("só as páginas escolhidas, e conta cada uma", async () => {
+    const andou: number[][] = [];
+    const w = await emWord("horta.pdf", { paginas: [5, 2, 2, 99], aoAndar: (a, b) => andou.push([a, b]) });
+    expect(w.titulos().filter(([n]) => n === 1).map(([, t]) => t)).toEqual(["Antes de plantar", "A rega"]);
+    expect(andou).toEqual([[1, 2], [2, 2]]);
+    // O link para uma página que ficou de fora vira texto comum.
+    expect(w.xml()).not.toContain("w:anchor=");
+  });
+
+  it("a senha abre, e sem ela o erro chega a quem chamou", async () => {
+    expect((await emWord("senha.pdf", { senha: "vaso" })).titulos()).toHaveLength(10);
+    await expect(converter({ pdf: lerPdf("senha.pdf") })).rejects.toMatchObject({ name: "PasswordException" });
+  });
+
+  it("para quando mandam parar", async () => {
+    const parar = new AbortController();
+    await expect(converter({ pdf: lerPdf("horta.pdf"), parar: parar.signal, aoAndar: (n) => n === 2 && parar.abort() })).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("não gasta o PDF de quem chamou", async () => {
+    const pdf = lerPdf("colunas.pdf");
+    const antes = pdf.byteLength;
+    await converter({ pdf });
+    expect(pdf.byteLength).toBe(antes);
+  });
+});

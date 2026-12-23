@@ -16,7 +16,7 @@ export interface PedidoDeWord {
 /** Um ponto que a pessoa deve olhar no Word. A tela escreve a frase a partir do motivo. */
 export interface ValeConferir {
   pagina: number;
-  motivo: "tabela-incerta" | "texto-reconhecido" | "ordem-incerta" | "desenho-virou-imagem" | "letra-trocada" | "pagina-nao-abriu";
+  motivo: "tabela-incerta" | "texto-reconhecido" | "ordem-incerta" | "desenho-virou-imagem" | "letra-trocada" | "pagina-nao-abriu" | "pagina-virou-imagem";
 }
 
 export interface WordPronto {

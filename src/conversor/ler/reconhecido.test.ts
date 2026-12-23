@@ -1,0 +1,38 @@
+import { expect, it } from "vitest";
+import type { Linha } from "../../contratos/reconhecer.ts";
+import { paraPedacos } from "./reconhecido.ts";
+
+/** Uma linha como o reconhecimento a mede, em pixels de uma imagem de 300 pontos por polegada. */
+const linha = (texto: string, base: number, tamanho: number): Linha => {
+  const px = (tamanho * 300) / 72;
+  let x = 300;
+  return {
+    palavras: texto.split(" ").map((t) => {
+      const x1 = x;
+      x += t.length * px * 0.5;
+      const x2 = x;
+      x += px * 0.3;
+      return { texto: t, x1, x2, y1: base - px * (/[A-Zbdfhklt]/.test(t) ? 0.7 : 0.47), y2: base + (/[gjpqyç,]/.test(t) ? px * 0.21 : 0), certeza: 95 };
+    }),
+  };
+};
+const ESCALA = 300 / 72;
+
+it("chega ao tamanho da letra pela altura das palavras, e o que é quase igual fica igual", () => {
+  const ps = paraPedacos([{ linhas: [linha("A rega", 300, 22)] }, { linhas: [linha("Regue os vasos de manhã cedo", 500, 12), linha("nas manhãs sem vento nem chuva", 560, 12.8), linha("e nunca ao sol", 620, 11.4)] }], ESCALA);
+  const tamanhos = [0, 1].map((b) => new Set(ps.filter((p) => p.lido!.bloco === b).map((p) => p.tamanho)));
+  expect([...tamanhos[1]!]).toEqual([12]);
+  expect([...tamanhos[0]!]).toEqual([21]);
+});
+
+it("põe tudo nas medidas da página, com o espaço entre as palavras", () => {
+  const ps = paraPedacos([{ linhas: [linha("vaso de barro", 600, 12)] }], ESCALA);
+  expect(ps.map((p) => p.texto)).toEqual(["vaso ", "de ", "barro"]);
+  expect(ps[0]!.xs[0]).toBeCloseTo(72);
+  expect(ps[0]!.base).toBeCloseTo(144);
+  for (const p of ps) expect(p.xs).toHaveLength(p.texto.length + 1);
+});
+
+it("uma página sem palavra nenhuma não dá erro", () => {
+  expect(paraPedacos([{ linhas: [{ palavras: [] }] }], ESCALA)).toEqual([]);
+});
