@@ -1,0 +1,247 @@
+//! O que não pode falhar: toda anotação volta como foi, e nenhum byte do que já existia muda.
+
+use leitor_oficina::pedidos::{anotar, ler, Lido};
+use leitor_oficina::{Anotacao, Motivo, Mudanca};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+fn raiz() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+fn prova(nome: &str) -> Vec<u8> {
+    std::fs::read(raiz().join("testes/pdfs").join(nome)).unwrap()
+}
+
+/// O exemplo do contrato, com as páginas que o PDF não tem passadas para a última que ele tem.
+fn exemplo(paginas: u32) -> Vec<Anotacao> {
+    let mut v: Value = serde_json::from_slice(&std::fs::read(raiz().join("testes/contratos/anotacoes.json")).unwrap()).unwrap();
+    for a in v.as_array_mut().unwrap() {
+        if let Some(p) = a["pagina"].as_u64() {
+            a["pagina"] = json!(p.min(paginas as u64));
+        }
+    }
+    serde_json::from_value(v).unwrap()
+}
+
+fn por(lista: &[Anotacao]) -> Vec<Mudanca> {
+    lista.iter().map(|a| Mudanca::Por { anotacao: a.clone() }).collect()
+}
+
+fn id(a: &Anotacao) -> String {
+    serde_json::to_value(a).unwrap()["id"].as_str().unwrap().to_string()
+}
+
+fn apagar(lista: &[Anotacao]) -> Vec<Mudanca> {
+    lista.iter().map(|a| Mudanca::Apagar { id: id(a) }).collect()
+}
+
+fn em_ordem(lista: &[Anotacao]) -> Vec<Anotacao> {
+    let mut v = lista.to_vec();
+    v.sort_by_key(id);
+    v
+}
+
+/// Faz as mudanças e devolve o arquivo novo, conferindo o começo dele.
+#[track_caller]
+fn com(antes: &[u8], senha: &str, mudancas: &[Mudanca]) -> Vec<u8> {
+    let final_novo = anotar(antes, senha, mudancas).unwrap();
+    let depois = [antes, &final_novo[..]].concat();
+    assert_eq!(&depois[..antes.len()], antes);
+    depois
+}
+
+fn mudada(a: &Anotacao, campo: &str, valor: Value) -> Anotacao {
+    let mut v = serde_json::to_value(a).unwrap();
+    v[campo] = valor;
+    serde_json::from_value(v).unwrap()
+}
+
+const QUE_ACEITAM: [(&str, &str); 9] = [
+    ("horta.pdf", ""),
+    ("colunas.pdf", ""),
+    ("escaneado.pdf", ""),
+    ("senha.pdf", "vaso"),
+    ("anotado-em-outro.pdf", ""),
+    ("formulario.pdf", ""),
+    ("giradas.pdf", ""),
+    ("conteudo-estragado.pdf", ""),
+    ("sem-indice.pdf", ""),
+];
+
+#[test]
+fn o_exemplo_inteiro_vai_e_volta_em_cada_pdf() {
+    let pasta = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    for (nome, senha) in QUE_ACEITAM {
+        let original = prova(nome);
+        let Lido { anotacoes: ja_tinha, paginas, .. } = ler(&original, senha).unwrap();
+        let exemplo = exemplo(paginas);
+
+        let anotado = com(&original, senha, &por(&exemplo));
+        // Fica para as fotos do PR e para os testes com outros leitores.
+        std::fs::write(pasta.join(nome), &anotado).unwrap();
+        let lido = ler(&anotado, senha).unwrap();
+        assert_eq!(lido.recusa, None, "{nome}");
+        assert_eq!(em_ordem(&lido.anotacoes), em_ordem(&[&ja_tinha[..], &exemplo].concat()), "{nome}");
+
+        // Pedir de novo o que já está lá não escreve nada.
+        assert_eq!(anotar(&anotado, senha, &por(&exemplo)).unwrap(), b"", "{nome}");
+
+        let sem = com(&anotado, senha, &apagar(&exemplo));
+        assert_eq!(ler(&sem, senha).unwrap().anotacoes, ja_tinha, "{nome}");
+        // Desfazer o apagar.
+        let de_volta = com(&sem, senha, &por(&exemplo));
+        assert_eq!(em_ordem(&ler(&de_volta, senha).unwrap().anotacoes), em_ordem(&lido.anotacoes), "{nome}");
+    }
+}
+
+#[test]
+fn cada_gravacao_custa_pouco() {
+    // O PDFium, sozinho, repetiria a imagem inteira da página a cada nota: uns 100 KB neste arquivo.
+    for nome in ["escaneado.pdf", "horta.pdf"] {
+        let original = prova(nome);
+        let n = anotar(&original, "", &por(&exemplo(2)[..1])).unwrap().len();
+        assert!(n < 3000, "{nome}: {n}");
+    }
+}
+
+#[test]
+fn sem_mudanca_nao_escreve() {
+    let horta = prova("horta.pdf");
+    assert_eq!(anotar(&horta, "", &[]).unwrap(), b"");
+    assert_eq!(anotar(&horta, "", &[Mudanca::Apagar { id: "nunca-existiu".into() }]).unwrap(), b"");
+    let a = exemplo(6).remove(0);
+    assert_eq!(anotar(&horta, "", &[Mudanca::Por { anotacao: a.clone() }, Mudanca::Apagar { id: id(&a) }]).unwrap(), b"");
+}
+
+#[test]
+fn muda_de_cor_de_comentario_e_de_lugar() {
+    let mut pdf = prova("horta.pdf");
+    let mut lista = exemplo(6);
+    pdf = com(&pdf, "", &por(&lista));
+    let passos: [(usize, &str, Value); 9] = [
+        (0, "cor", json!("rosa")),
+        (0, "cor", json!(null)),
+        (0, "comentario", json!("Só um comentário, com ç, “aspas” e 🌱.\n\nDuas linhas depois.\t(fim)")),
+        (0, "cor", json!("azul")),
+        (1, "cor", json!("amarelo")),
+        (3, "cor", json!(null)),
+        (3, "pagina", json!(5)),
+        (4, "texto", json!("comprar terra e um vaso bem maior do que o outro")),
+        (5, "pagina", json!(4)),
+    ];
+    for (qual, campo, valor) in passos {
+        lista[qual] = mudada(&lista[qual], campo, valor);
+        pdf = com(&pdf, "", &por(&lista[qual..=qual]));
+        assert_eq!(em_ordem(&ler(&pdf, "").unwrap().anotacoes), em_ordem(&lista), "{campo}");
+    }
+    std::fs::write(Path::new(env!("CARGO_TARGET_TMPDIR")).join("mudada.pdf"), &pdf).unwrap();
+}
+
+#[test]
+fn textos_dificeis() {
+    let horta = prova("horta.pdf");
+    let base = exemplo(6);
+    for texto in ["", " ", "(a) \\ (b", "a\nb\n\nc", "\u{feff}bom", "Þórr ﬁ — ½", "中文 العربية 🇧🇷", "%PDF-1.7 endobj startxref", &"longo ".repeat(4000)] {
+        let lista = [mudada(&base[0], "comentario", json!(texto)), mudada(&base[4], "texto", json!(texto)), mudada(&base[5], "autor", json!(texto))];
+        let volta = ler(&com(&horta, "", &por(&lista)), "").unwrap().anotacoes;
+        assert_eq!(em_ordem(&volta), em_ordem(&lista), "{texto:?}");
+    }
+    // O que o PDF não guarda sai, em vez de impedir a gravação.
+    let sujo = mudada(&base[5], "texto", json!("a\u{0}b\u{1b}c\r\nd\u{85}"));
+    let volta = ler(&com(&horta, "", &por(&[sujo])), "").unwrap().anotacoes;
+    assert_eq!(volta[0], mudada(&base[5], "texto", json!("abc\nd")));
+}
+
+#[test]
+fn o_que_outro_programa_fez_se_le_se_apaga_e_volta() {
+    let original = prova("anotado-em-outro.pdf");
+    let Lido { anotacoes, no_pdf_js, .. } = ler(&original, "").unwrap();
+    let v = serde_json::to_value(&anotacoes).unwrap();
+    println!("{v:#}");
+    assert!(v.as_array().unwrap().iter().all(|a| a["deFora"] == json!(true)));
+    assert_eq!(v.as_array().unwrap().iter().map(|a| a["tipo"].as_str().unwrap()).collect::<Vec<_>>(), ["grifo", "sublinhado", "nota", "area"]);
+    assert_eq!(no_pdf_js.len(), 4);
+    for a in &anotacoes {
+        let sem = com(&original, "", &apagar(std::slice::from_ref(a)));
+        let restam: Vec<_> = anotacoes.iter().filter(|b| *b != a).cloned().collect();
+        assert_eq!(ler(&sem, "").unwrap().anotacoes, restam);
+        // Ao desfazer, volta a mesma, com tudo o que o outro programa escreveu, e não uma imitação.
+        let de_volta = com(&sem, "", &por(std::slice::from_ref(a)));
+        assert_eq!(em_ordem(&ler(&de_volta, "").unwrap().anotacoes), em_ordem(&anotacoes));
+        assert!(!de_volta[original.len()..].windows(10).any(|j| j == b"APUDLeitor"));
+        // Mudar, não.
+        let outra = mudada(a, "mudadaEm", json!("2026-12-24T10:00:00Z"));
+        assert_eq!(anotar(&original, "", &por(&[outra])).unwrap_err().motivo, Motivo::PedidoErrado);
+    }
+}
+
+#[test]
+fn onde_nao_se_grava() {
+    let uma = por(&exemplo(1)[..1]);
+    for (nome, senha, motivo) in [
+        ("nao-aceita-mudancas.pdf", "", Motivo::Protegido),
+        ("senha.pdf", "", Motivo::PedeSenha),
+        ("senha.pdf", "errada", Motivo::SenhaErrada),
+        ("estragado.pdf", "", Motivo::Estragado),
+        ("cortado.pdf", "", Motivo::Estragado),
+    ] {
+        assert_eq!(anotar(&prova(nome), senha, &uma).unwrap_err().motivo, motivo, "{nome}");
+    }
+    let lido = ler(&prova("nao-aceita-mudancas.pdf"), "").unwrap();
+    assert_eq!(lido.recusa, Some(Motivo::Protegido));
+}
+
+#[test]
+fn a_pagina_estragada_recusa_e_as_outras_aceitam() {
+    let original = prova("pagina-estragada.pdf");
+    let base = exemplo(6);
+    let na_4 = mudada(&base[0], "pagina", json!(4));
+    assert_eq!(anotar(&original, "", &por(&[na_4])).unwrap_err().motivo, Motivo::PedidoErrado);
+    let volta = ler(&com(&original, "", &por(&base)), "").unwrap().anotacoes;
+    assert_eq!(em_ordem(&volta), em_ordem(&base));
+}
+
+#[test]
+fn pedidos_que_nao_fazem_sentido() {
+    let horta = prova("horta.pdf");
+    let a = exemplo(6).remove(0);
+    for (campo, valor) in [
+        ("id", json!("")),
+        ("pagina", json!(0)),
+        ("pagina", json!(7)),
+        ("quadros", json!([])),
+        ("quadros", json!([{ "x1": 10, "y1": 10, "x2": 10, "y2": 20 }])),
+        ("quadros", json!([{ "x1": 10, "y1": 10, "x2": 1e300, "y2": 20 }])),
+        ("criadaEm", json!("ontem")),
+    ] {
+        let falha = anotar(&horta, "", &por(&[mudada(&a, campo, valor)])).unwrap_err();
+        assert_eq!(falha.motivo, Motivo::PedidoErrado, "{campo}");
+    }
+}
+
+/// O sublinhado fica embaixo das letras, também quando a página gira no arquivo ou o texto está deitado nela.
+#[test]
+fn o_traco_segue_o_texto() {
+    let base = mudada(&exemplo(6)[2], "deFora", json!(false));
+    for (pdf, giro) in [(prova("horta.pdf"), 0), (prova("giradas.pdf"), 0), (deitado(), 90)] {
+        let a = mudada(&mudada(&base, "pagina", json!(2)), "quadros", json!([{ "x1": 100, "y1": 100, "x2": 700, "y2": 700 }]));
+        let final_novo = anotar(&pdf, "", &por(&[a])).unwrap();
+        let texto = String::from_utf8_lossy(&final_novo);
+        let traco = texto.lines().find(|l| l.contains(" m ")).unwrap().to_string();
+        let certo = if giro == 0 { "36 w 100 160 m 700 160 l S" } else { "36 w 640 100 m 640 700 l S" };
+        assert_eq!(traco, certo);
+    }
+}
+
+/// A página 2 da horta com o texto escrito de baixo para cima, como numa folha deitada.
+fn deitado() -> Vec<u8> {
+    let mut doc = lopdf::Document::load_mem(&prova("horta.pdf")).unwrap();
+    let pagina = doc.get_pages()[&2];
+    let mut conteudo = b"q 0 1 -1 0 800 0 cm\n".to_vec();
+    conteudo.extend(doc.get_page_content(pagina));
+    doc.change_page_content(pagina, [&conteudo[..], b"\nQ"].concat()).unwrap();
+    let mut saida = Vec::new();
+    doc.save_to(&mut saida).unwrap();
+    saida
+}

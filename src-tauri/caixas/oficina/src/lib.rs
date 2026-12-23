@@ -4,6 +4,21 @@
 //! As anotações têm a mesma forma que na interface (src/contratos/anotacoes.ts). O exemplo em
 //! testes/contratos/anotacoes.json é lido pelos dois lados.
 
+mod anotar;
+mod aparencia;
+mod cores;
+mod datas;
+mod documento;
+mod falha;
+mod folha;
+mod ler;
+pub mod pedidos;
+mod pdfium;
+mod recusa;
+mod remontar;
+
+pub use anotar::Mudanca;
+pub use falha::{Falha, Motivo};
 use serde::{Deserialize, Serialize};
 
 /// Em pontos do PDF, com a origem embaixo, à esquerda, na página sem giro.
@@ -35,6 +50,32 @@ pub enum Anotacao {
     Area { id: String, autor: String, criada_em: String, mudada_em: String, de_fora: bool, pagina: u32, cor: Option<Cor>, quadro: Quadro, comentario: String },
     Texto { id: String, autor: String, criada_em: String, mudada_em: String, de_fora: bool, pagina: u32, quadro: Quadro, texto: String },
     Nota { id: String, autor: String, criada_em: String, mudada_em: String, de_fora: bool, pagina: Option<u32>, texto: String },
+}
+
+/// O que toda anotação tem.
+pub(crate) struct Comum<'a> {
+    pub id: &'a str,
+    pub autor: &'a str,
+    pub criada_em: &'a str,
+    pub mudada_em: &'a str,
+    pub de_fora: bool,
+    /// `None` só na nota do PDF todo.
+    pub pagina: Option<u32>,
+}
+
+impl Anotacao {
+    pub(crate) fn comum(&self) -> Comum<'_> {
+        let (id, autor, criada_em, mudada_em, de_fora, pagina) = match self {
+            Self::Grifo { id, autor, criada_em, mudada_em, de_fora, pagina, .. }
+            | Self::Sublinhado { id, autor, criada_em, mudada_em, de_fora, pagina, .. }
+            | Self::Area { id, autor, criada_em, mudada_em, de_fora, pagina, .. }
+            | Self::Texto { id, autor, criada_em, mudada_em, de_fora, pagina, .. } => {
+                (id, autor, criada_em, mudada_em, de_fora, Some(*pagina))
+            }
+            Self::Nota { id, autor, criada_em, mudada_em, de_fora, pagina, .. } => (id, autor, criada_em, mudada_em, de_fora, *pagina),
+        };
+        Comum { id, autor, criada_em, mudada_em, de_fora: *de_fora, pagina }
+    }
 }
 
 #[cfg(test)]
