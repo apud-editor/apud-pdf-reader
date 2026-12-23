@@ -1,10 +1,10 @@
 import { memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type { Pagina } from "../contratos/pdf.ts";
 import { encaixesDe, type Leitura } from "../encaixes/index.ts";
-import { focarSemContorno } from "./foco.ts";
+import { contornoSoPeloTab } from "./foco.ts";
 import { quadroNaTela, type Caixa } from "./medidas.ts";
 import { mesaDe, type Mesa } from "./mesa.ts";
-import { ligarOZoom } from "./teclas.ts";
+import { ligarARoda, usarZoomPeloTeclado } from "./teclas.ts";
 import { selecaoDe } from "./texto/selecao.ts";
 import { AbrigoDaCamada } from "./AbrigoDaCamada.tsx";
 import type { Imagem } from "./desenhista.ts";
@@ -18,18 +18,19 @@ export function Folhas({ leitura }: { leitura: Leitura }) {
 
   useLayoutEffect(() => {
     const el = janela.current!;
-    const desliga = [mesa.ligar(el), ligarOZoom(mesa, el), selecaoDe(leitura.pdf).ligar(el)];
+    const desliga = [mesa.ligar(el), ligarARoda(mesa, el), selecaoDe(leitura.pdf).ligar(el), contornoSoPeloTab(el)];
     return () => desliga.forEach((f) => f());
   }, [mesa, leitura.pdf]);
   // Antes de a tela aparecer: o tamanho novo e a rolagem nova entram juntos, e nada salta.
   useLayoutEffect(() => mesa.aplicaRolagem(), [mesa, cena]);
-  // As setas e o espaço rolam as folhas assim que o PDF abre.
+  usarZoomPeloTeclado(mesa);
+  // As setas e o espaço rolam as folhas assim que o PDF abre: o foco vem, se não estiver em outra peça.
   useEffect(() => {
-    if (document.activeElement === document.body) focarSemContorno(janela.current!);
+    if (document.activeElement?.contains(janela.current)) janela.current!.focus({ preventScroll: true });
   }, [mesa]);
 
   return (
-    <div ref={janela} className={css.mesa} tabIndex={0} role="region" aria-label={`Páginas de ${leitura.nome}`}>
+    <div ref={janela} className={css.mesa} tabIndex={0} data-foco="" role="region" aria-label={`Páginas de ${leitura.nome}`}>
       <div className={css.papel} style={{ width: cena.largura, height: cena.altura }}>
         {cena.montadas.map(({ pagina, caixa, presa }) => (
           <Folha key={pagina.numero} mesa={mesa} leitura={leitura} pagina={pagina} caixa={caixa} presa={presa} escala={cena.escala} />

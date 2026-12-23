@@ -1,14 +1,15 @@
 // O zoom pela roda do mouse e pelo teclado.
+import { usarAtalhos } from "../pecas/teclado.ts";
 import type { Mesa } from "./mesa.ts";
 import type { Ponto } from "./medidas.ts";
 
 /** Com dois PDFs na tela, as teclas valem para o último em que a pessoa mexeu. */
-let emUso: Mesa | null = null;
+let emUso: { mesa: Mesa; el: HTMLElement } | null = null;
 
-export function ligarOZoom(mesa: Mesa, el: HTMLElement): () => void {
+export function ligarARoda(mesa: Mesa, el: HTMLElement): () => void {
   const parar = new AbortController();
   const { signal } = parar;
-  const usa = () => void (emUso = mesa);
+  const usa = () => void (emUso = { mesa, el });
   usa();
   el.addEventListener("pointerenter", usa, { signal });
   el.addEventListener("focusin", usa, { signal });
@@ -32,17 +33,18 @@ export function ligarOZoom(mesa: Mesa, el: HTMLElement): () => void {
     });
   }, { signal, passive: false });
 
-  window.addEventListener("keydown", (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || (emUso && emUso !== mesa) || !el.clientHeight) return;
-    const faz = { "+": mesa.aumentar, "=": mesa.aumentar, "-": mesa.diminuir, _: mesa.diminuir, "0": mesa.paginaInteira, "1": () => mesa.mudarZoom(1), "2": mesa.ajustarLargura }[e.key];
-    if (!faz) return;
-    e.preventDefault();
-    faz();
-  }, { signal });
-
   return () => {
     parar.abort();
     cancelAnimationFrame(quadro);
-    if (emUso === mesa) emUso = null;
+    if (emUso?.mesa === mesa) emUso = null;
   };
+}
+
+export function usarZoomPeloTeclado(mesa: Mesa) {
+  const seForAqui = (faz: () => void) => () => {
+    const outra = emUso && emUso.mesa !== mesa && !emUso.el.closest("[inert]");
+    return outra ? false : faz();
+  };
+  const [mais, menos] = [seForAqui(mesa.aumentar), seForAqui(mesa.diminuir)];
+  usarAtalhos({ "Ctrl++": mais, "Ctrl+=": mais, "Ctrl+-": menos, "Ctrl+_": menos, "Ctrl+0": seForAqui(mesa.paginaInteira) });
 }

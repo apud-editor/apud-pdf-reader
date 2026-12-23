@@ -2,7 +2,6 @@
 // decide onde ela começa e acaba quando a pessoa arrasta o mouse. O navegador, sozinho, faz a seleção saltar cada vez
 // que o mouse passa pelo branco entre os pedaços de texto.
 import type { PdfAberto, Quadro } from "../../contratos/pdf.ts";
-import { focarSemContorno } from "../foco.ts";
 import { pontoNaPagina, type Ponto } from "../medidas.ts";
 import { mesaDe, type Mesa } from "../mesa.ts";
 import { copiarPagina, emendar, outroParagrafo } from "./copiar.ts";
@@ -214,7 +213,7 @@ export class Selecao {
     const onde = this.#posicaoEm(e);
     // Página sem texto (ou que ainda não chegou): não há o que selecionar, e o clique só desfaz a seleção.
     e.preventDefault();
-    focarSemContorno(el);
+    el.focus({ preventScroll: true });
     if (!onde) return this.limpar();
 
     const medida: Medida = e.detail >= 3 ? "paragrafo" : e.detail === 2 ? "palavra" : "letra";

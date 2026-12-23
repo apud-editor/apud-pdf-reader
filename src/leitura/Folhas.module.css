@@ -9,13 +9,12 @@
   overflow-anchor: none;
   overscroll-behavior: contain;
   background: var(--mesa);
-  scrollbar-width: thin;
-  scrollbar-color: var(--linha-forte) transparent;
 }
-.mesa:focus {
+.mesa:focus,
+.mesa:focus-visible {
   outline: none;
 }
-.mesa:focus-visible:not([data-sem-contorno]) {
+.mesa[data-pelo-tab] {
   outline: 2px solid var(--texto);
   outline-offset: -2px;
 }
