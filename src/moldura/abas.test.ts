@@ -116,3 +116,16 @@ it("uma tela e uma ferramenta tomam a primeira aba", () => {
 it("o nome na aba vai sem o .pdf", () => {
   expect(["Horta em vasos.PDF", "conta", ".pdf"].map(semPdf)).toEqual(["Horta em vasos", "conta", ".pdf"]);
 });
+
+it("lembra os PDFs que estiveram na frente, o mais recente primeiro", () => {
+  esvaziarAbas();
+  for (const n of ["a", "b", "c"]) abrirPdf(`C:\\${n}.pdf`, n);
+  const [a, b, c] = abas().pdfs.map((p) => p.id);
+  expect(abas().recentes).toEqual([c, b, a]);
+  ativarAba(a!);
+  expect(abas().recentes).toEqual([a, c, b]);
+  // O Início na frente não mexe na lista; a aba fechada sai dela.
+  ativarAba(INICIO);
+  fecharAba(c!);
+  expect(abas().recentes).toEqual([a, b]);
+});

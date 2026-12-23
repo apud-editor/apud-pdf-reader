@@ -1,10 +1,18 @@
+import { useEffect } from "react";
+import { AbaDoPdf } from "./leitura/AbaDoPdf.tsx";
 import type { AbaDePdf } from "./moldura/abas.ts";
+import { abrirArrastados, abrirTodos } from "./moldura/abrir.ts";
 import { Moldura } from "./moldura/Moldura.tsx";
-import { QuadroDaLeitura } from "./moldura/QuadroDaLeitura.tsx";
+import { calarONavegador } from "./moldura/navegador.ts";
+import { aoAbrirDeFora } from "./ponte/abrir.ts";
+import { aoArrastarArquivos } from "./ponte/arrastar.ts";
+import { ponte } from "./ponte/index.ts";
 
-// Por enquanto a aba de um PDF só tem o quadro. Pôr as folhas (parte 1b) dentro dele é da parte 1g.
-const pdf = (_aba: AbaDePdf) => <QuadroDaLeitura leitura={null} />;
+const pdf = (aba: AbaDePdf) => <AbaDoPdf aba={aba} />;
 
 export function App() {
+  useEffect(() => aoAbrirDeFora(abrirTodos), []);
+  useEffect(() => aoArrastarArquivos(abrirArrastados), []);
+  useEffect(() => (ponte.noPrograma ? calarONavegador() : undefined), []);
   return <Moldura pdf={pdf} />;
 }

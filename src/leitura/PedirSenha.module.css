@@ -1,0 +1,116 @@
+.mesa {
+  display: flex;
+  height: 100%;
+  overflow: auto;
+  padding: var(--esp-24);
+  background: var(--mesa);
+}
+.cartao {
+  display: flex;
+  flex-direction: column;
+  width: 400px;
+  max-width: 100%;
+  margin: auto;
+  padding: var(--esp-28) var(--esp-28) var(--esp-28);
+  border-radius: var(--canto-xg);
+  background: var(--superficie);
+  box-shadow: var(--solta);
+}
+.capa {
+  position: relative;
+  align-self: center;
+  width: 134px;
+  height: 178px;
+  margin-top: var(--esp-6);
+}
+.folha,
+.capa::before,
+.capa::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--canto-folha);
+  background: var(--pg);
+  box-shadow: var(--folha);
+}
+.capa::before,
+.capa::after {
+  content: "";
+}
+.capa::before {
+  transform: rotate(1.6deg);
+}
+.capa::after {
+  transform: rotate(-1.3deg);
+}
+.folha {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 26px 15px 15px;
+}
+.linha {
+  flex: none;
+  height: 3px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--pg-texto) 17%, var(--pg));
+}
+.vao {
+  flex: none;
+  height: 2px;
+}
+.cadeado {
+  position: absolute;
+  z-index: 2;
+  right: -16px;
+  bottom: -14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--canto-xg);
+  background: var(--texto);
+  color: var(--sobre-tinta);
+  box-shadow: 0 0 0 4px var(--superficie);
+}
+.titulo {
+  margin: 26px 0 var(--esp-20);
+  font: var(--titulo-janela);
+  text-align: center;
+}
+.campo {
+  width: 100%;
+  height: var(--altura-40);
+  padding: 0 var(--esp-12);
+  border: 1px solid var(--borda);
+  border-radius: var(--canto-p);
+  outline: none;
+  background: var(--superficie);
+  font: var(--letra-campo);
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.campo::placeholder {
+  color: var(--texto-2);
+  opacity: 1;
+}
+.campo:hover,
+.campo:focus {
+  border-color: var(--texto);
+}
+.campo:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--halo);
+}
+.campo[aria-invalid] {
+  border-color: var(--atencao-borda);
+}
+.erro {
+  margin: var(--esp-8) 0 0;
+  color: var(--atencao);
+}
+.ver {
+  margin: var(--esp-16) 0 var(--esp-20);
+}

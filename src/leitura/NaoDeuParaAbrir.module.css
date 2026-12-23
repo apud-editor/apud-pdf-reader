@@ -1,0 +1,41 @@
+.mesa {
+  display: flex;
+  height: 100%;
+  overflow: auto;
+  padding: var(--esp-24) var(--esp-28);
+  background: var(--mesa);
+  --fundo-da-marca: var(--mesa);
+}
+.meio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: auto;
+}
+.recado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 480px;
+  text-align: center;
+}
+.titulo {
+  margin: var(--esp-28) 0 var(--esp-8);
+  font: var(--titulo-tela);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.texto {
+  margin: 0;
+  color: var(--texto-2);
+  font: var(--letra-campo);
+  text-wrap: balance;
+}
+.botoes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  width: 300px;
+  max-width: 100%;
+  margin-top: var(--esp-28);
+}

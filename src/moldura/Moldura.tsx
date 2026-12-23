@@ -97,7 +97,8 @@ function Painel({ id, naFrente, children }: { id: string; naFrente: boolean; chi
   useLayoutEffect(() => {
     if (!naFrente) return;
     const p = peca.current!;
-    const parou = ultimo.current?.isConnected ? ultimo.current : null;
+    // O próprio painel não conta: ele só recebeu o foco porque o que há dentro ainda não tinha chegado.
+    const parou = ultimo.current?.isConnected && ultimo.current !== p ? ultimo.current : null;
     (parou ?? p.querySelector<HTMLElement>("[data-foco]") ?? p).focus({ preventScroll: true });
   }, [naFrente]);
   return (

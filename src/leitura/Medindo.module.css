@@ -1,0 +1,32 @@
+.medindo {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.lugar {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.folhas {
+  position: absolute;
+  inset: 0;
+}
+.pe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-16);
+  padding: var(--esp-10) var(--esp-16);
+  border-top: 1px solid var(--linha);
+  background: var(--superficie);
+}
+.resultado {
+  max-height: 40vh;
+  margin: 0;
+  overflow: auto;
+  font: var(--letra-apoio);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
