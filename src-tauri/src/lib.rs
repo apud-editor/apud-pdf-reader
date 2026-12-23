@@ -3,6 +3,7 @@
 
 mod abrir;
 mod arquivos;
+mod oficina;
 
 use tauri::Manager;
 
@@ -22,6 +23,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             abrir::arquivos_para_abrir,
             arquivos::ler_arquivo,
+            oficina::gravar_anotacoes,
+            oficina::ler_anotacoes,
+            oficina::remontar_pdf,
         ])
         .run(tauri::generate_context!())
         .expect("o programa não abriu");

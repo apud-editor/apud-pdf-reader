@@ -158,10 +158,13 @@ fn o_que_outro_programa_fez_se_le_se_apaga_e_volta() {
     let original = prova("anotado-em-outro.pdf");
     let Lido { anotacoes, no_pdf_js, .. } = ler(&original, "").unwrap();
     let v = serde_json::to_value(&anotacoes).unwrap();
-    println!("{v:#}");
     assert!(v.as_array().unwrap().iter().all(|a| a["deFora"] == json!(true)));
     assert_eq!(v.as_array().unwrap().iter().map(|a| a["tipo"].as_str().unwrap()).collect::<Vec<_>>(), ["grifo", "sublinhado", "nota", "area"]);
     assert_eq!(no_pdf_js.len(), 4);
+    // O trecho não está escrito na anotação do outro programa: vem da página.
+    // Uma marca encosta na linha de cima, e o trecho não traz pedaços dela.
+    assert_eq!(v[0]["trecho"], json!("que horas ele sai."));
+    assert_eq!(v[1]["trecho"], json!("sol direto. As que dão fruto, como o tomat"));
     for a in &anotacoes {
         let sem = com(&original, "", &apagar(std::slice::from_ref(a)));
         let restam: Vec<_> = anotacoes.iter().filter(|b| *b != a).cloned().collect();

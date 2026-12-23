@@ -10,7 +10,7 @@ use crate::falha::{Falha, Motivo};
 use crate::pdfium::{motor, Pdf};
 use crate::recusa::recusa;
 use crate::remontar;
-use crate::{ler, Anotacao};
+use crate::{ler, Anotacao, Quadro};
 use crate::processo::Atendido;
 use leitor_guarda::Marca;
 use serde::{Deserialize, Serialize};
@@ -80,21 +80,35 @@ pub fn ler(bytes: &[u8], senha: &str) -> Result<Lido, Falha> {
     let Ok(doc) = estrutura(bytes, senha, &pdf) else {
         return Ok(Lido { paginas, anotacoes: Vec::new(), recusa: Some(Motivo::Estrutura), no_pdf_js: BTreeMap::new() });
     };
-    let mut anotacoes = Vec::new();
-    let mut no_pdf_js = BTreeMap::new();
-    for achada in ler::ler(&doc) {
-        let mut a = achada.anotacao;
-        if let Some((n, g)) = achada.objeto {
-            no_pdf_js.insert(a.comum().id.to_string(), if g == 0 { format!("{n}R") } else { format!("{n}R{g}") });
+    let mut achadas = ler::ler(&doc);
+    // Vêm em ordem de página: abre cada uma só uma vez.
+    for da_pagina in achadas.chunk_by_mut(|a, b| a.indice == b.indice) {
+        let indice = da_pagina[0].indice;
+        let sem_trecho: Vec<(&mut String, &[Quadro])> = da_pagina.iter_mut().filter_map(|a| trecho_que_falta(&mut a.anotacao)).collect();
+        if sem_trecho.is_empty() {
+            continue;
         }
-        if let Anotacao::Grifo { quadros, trecho, .. } | Anotacao::Sublinhado { quadros, trecho, .. } = &mut a {
-            if trecho.is_empty() {
-                *trecho = pdf.pagina(achada.indice).map(|p| p.texto_em(quadros)).unwrap_or_default();
-            }
+        let quadros: Vec<_> = sem_trecho.iter().map(|(_, q)| *q).collect();
+        let textos = pdf.pagina(indice).map(|p| p.textos_em(&quadros)).unwrap_or_default();
+        for ((trecho, _), texto) in sem_trecho.into_iter().zip(textos) {
+            *trecho = texto;
         }
-        anotacoes.push(a);
     }
+    let no_pdf_js = achadas.iter().filter_map(|a| {
+        let (n, g) = a.objeto?;
+        Some((a.anotacao.comum().id.to_string(), if g == 0 { format!("{n}R") } else { format!("{n}R{g}") }))
+    });
+    let no_pdf_js = no_pdf_js.collect();
+    let anotacoes = achadas.into_iter().map(|a| a.anotacao).collect();
     Ok(Lido { paginas, anotacoes, recusa: recusa(&doc, &pdf), no_pdf_js })
+}
+
+/// O trecho das que outro programa fez não está escrito nelas: é o que há na página, embaixo da marca.
+fn trecho_que_falta(a: &mut Anotacao) -> Option<(&mut String, &[Quadro])> {
+    match a {
+        Anotacao::Grifo { quadros, trecho, .. } | Anotacao::Sublinhado { quadros, trecho, .. } if trecho.is_empty() => Some((trecho, quadros)),
+        _ => None,
+    }
 }
 
 /// O que acrescentar no fim do arquivo para as mudanças valerem. Vazio, se não muda nada.

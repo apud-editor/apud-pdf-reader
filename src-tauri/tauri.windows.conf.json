@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "caixas/oficina/pdfium/windows/pdfium.dll": "pdfium.dll",
+      "caixas/oficina/pdfium/windows/licencas/*": "licencas/pdfium/"
+    }
+  }
+}

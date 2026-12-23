@@ -40,6 +40,9 @@ fn le_grava_e_le_de_novo() {
     let (oficina, arquivo) = (oficina(), horta("comum", "horta.pdf"));
     let aberto = oficina.ler(&arquivo, "").unwrap();
     assert_eq!((aberto.lido.paginas, aberto.lido.anotacoes.len()), (6, 0));
+    // Os nomes que a interface espera (PdfLido, em src/ponte/oficina.ts).
+    let nomes: Vec<_> = serde_json::to_value(&aberto).unwrap().as_object().unwrap().keys().cloned().collect();
+    assert_eq!(nomes, ["anotacoes", "marca", "noPdfJs", "paginas", "recusa"]);
     let marca = oficina.gravar(&arquivo, "", &aberto.marca, por("a")).unwrap();
     assert_ne!(marca, aberto.marca);
     let marca = oficina.gravar(&arquivo, "", &marca, por("b")).unwrap();

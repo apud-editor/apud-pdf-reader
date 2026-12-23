@@ -22,7 +22,9 @@ fn peca() -> Result<PathBuf, Falha> {
     let nome = Pdfium::pdfium_platform_library_name();
     let ao_lado = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join(&nome)));
     let dos_testes = Path::new(env!("CARGO_MANIFEST_DIR")).join("pdfium").join(std::env::consts::OS).join(&nome);
-    [ao_lado, Some(dos_testes)]
+    // A pasta do código só existe na máquina de quem programa. No programa entregue, procurar lá seria aceitar a peça
+    // que alguém deixasse num caminho desses.
+    [ao_lado, cfg!(debug_assertions).then_some(dos_testes)]
         .into_iter()
         .flatten()
         .find(|c| c.is_file())
@@ -149,22 +151,48 @@ impl Pagina<'_> {
         }
     }
 
-    /// O texto embaixo de cada quadro, uma linha por quadro, emendado com espaço.
-    pub fn texto_em(&self, quadros: &[Quadro]) -> String {
-        let b = &self.motor.0;
-        let linhas = self.com_o_texto(|texto| {
-            let linha = |q: &Quadro| {
-                // SAFETY: o texto está aberto, e as letras cabem no espaço que o próprio PDFium pediu.
-                unsafe {
-                    let n = b.FPDFText_GetBoundedText(texto.cast(), q.x1, q.y2, q.x2, q.y1, std::ptr::null_mut(), 0);
-                    let mut letras = vec![0u16; n.max(0) as usize];
-                    b.FPDFText_GetBoundedText(texto.cast(), q.x1, q.y2, q.x2, q.y1, letras.as_mut_ptr(), n);
-                    String::from_utf16_lossy(&letras).replace('\0', "")
+    /// Para cada trecho, o texto embaixo dos quadros dele, emendado com espaço. Vale a letra que tem o meio dentro do
+    /// quadro: as marcas de muitos programas encostam nas linhas vizinhas.
+    pub fn textos_em(&self, trechos: &[&[Quadro]]) -> Vec<String> {
+        let letras = self.com_o_texto(|texto| self.letras(texto)).unwrap_or_default();
+        let linha = |q: &Quadro| {
+            let (mut linha, mut separa) = (String::new(), false);
+            for (letra, x, y) in &letras {
+                let dentro = (q.x1..=q.x2).contains(x) && (q.y1..=q.y2).contains(y);
+                if letra.is_whitespace() || !dentro {
+                    separa = true;
+                    continue;
                 }
-            };
-            quadros.iter().map(linha).collect::<Vec<_>>()
-        });
-        linhas.unwrap_or_default().join(" ").split_whitespace().collect::<Vec<_>>().join(" ")
+                if std::mem::take(&mut separa) && !linha.is_empty() {
+                    linha.push(' ');
+                }
+                linha.push(*letra);
+            }
+            linha
+        };
+        trechos.iter().map(|quadros| quadros.iter().map(linha).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ")).collect()
+    }
+
+    /// Cada letra da página e onde fica o meio dela.
+    fn letras(&self, texto: *mut c_void) -> Vec<(char, f64, f64)> {
+        let b = &self.motor.0;
+        // SAFETY: o texto está aberto, e só se pedem as letras que ele diz ter.
+        unsafe {
+            (0..b.FPDFText_CountChars(texto.cast()))
+                .filter_map(|i| {
+                    // A caixa "folgada" vai do alto ao pé da linha: numa mesma linha, todas têm o meio na mesma altura.
+                    // São quatro números, como em FS_RECTF: esquerda, alto, direita e pé.
+                    let mut caixa = [0f32; 4];
+                    b.FPDFText_GetLooseCharBox(texto.cast(), i, (&raw mut caixa).cast());
+                    let [esquerda, alto, direita, pe] = caixa.map(f64::from);
+                    let letra = match b.FPDFText_GetUnicode(texto.cast(), i) {
+                        2 => '-', // o PDFium marca assim o hífen que parte uma palavra no fim da linha
+                        outra => char::from_u32(outra)?,
+                    };
+                    Some((letra, (esquerda + direita) / 2.0, (alto + pe) / 2.0))
+                })
+                .collect()
+        }
     }
 
     /// Quanto se gira a página, no sentido do relógio, para o texto do primeiro quadro que tem letras ficar em pé.

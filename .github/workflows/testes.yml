@@ -58,6 +58,7 @@ jobs:
       # Os mesmos passos, na mesma ordem, de scripts/conferir-tudo.mjs (um teste confere).
       - run: npm run build
       - run: npm test
+      - run: node scripts/pdfium.mjs
       - run: cargo test --manifest-path src-tauri/caixas/guarda/Cargo.toml
       - run: cargo test --manifest-path src-tauri/caixas/oficina/Cargo.toml
 
@@ -84,10 +85,13 @@ jobs:
             ~/.cargo/git
             src-tauri/target
             src-tauri/caixas/guarda/target
+            src-tauri/caixas/oficina/target
           key: programa-${{ runner.os }}-${{ steps.rust.outputs.versao }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/**/Cargo.toml') }}
           restore-keys: programa-${{ runner.os }}-${{ steps.rust.outputs.versao }}-
       - run: npm ci
       - run: npm run build
+      # O PDFium vai dentro do instalador, e sem ele o programa nem se monta.
+      - run: node scripts/pdfium.mjs
       - run: cargo check --manifest-path src-tauri/Cargo.toml
       # O teste vai direto ao rustc: o binário de teste do programa inteiro não abre no Windows (falta nele o
       # manifesto que os diálogos do Tauri pedem).
@@ -96,3 +100,4 @@ jobs:
           rustc --edition 2021 --test src-tauri/src/abrir/linha_de_comando.rs -o teste-linha.exe
           ./teste-linha.exe
       - run: cargo test --manifest-path src-tauri/caixas/guarda/Cargo.toml
+      - run: cargo test --manifest-path src-tauri/caixas/oficina/Cargo.toml
