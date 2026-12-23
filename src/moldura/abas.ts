@@ -1,5 +1,6 @@
 // AS ABAS. A primeira é a das telas (Início, Ferramentas, Configurações): não fecha nem sai do lugar. As outras são os
 // PDFs abertos. Para abrir um PDF de qualquer parte do programa: `abrirPdf(caminho, nome)`.
+import { useSyncExternalStore } from "react";
 import { criarLoja, usarLoja } from "../pecas/loja.ts";
 
 /** O que a primeira aba mostra: uma tela ou uma ferramenta. */
@@ -20,14 +21,28 @@ export interface Abas {
   ativa: string;
   /** A última fechada vem no fim. */
   fechadas: readonly { aba: AbaDePdf; posicao: number }[];
+  /** Os PDFs que já estiveram na frente, o mais recente primeiro. */
+  recentes: readonly string[];
 }
 
 export const INICIO = "inicio";
-const VAZIAS: Abas = { inicio: { tela: INICIO }, pdfs: [], ativa: INICIO, fechadas: [] };
+const VAZIAS: Abas = { inicio: { tela: INICIO }, pdfs: [], ativa: INICIO, fechadas: [], recentes: [] };
 
-const loja = criarLoja(VAZIAS);
+/** Quem vem para a frente passa a ser o mais recente; aba fechada sai da lista. */
+function lembrar(antes: Abas, depois: Abas): Abas {
+  if (depois === antes || (depois.ativa === antes.ativa && depois.pdfs === antes.pdfs)) return depois;
+  const abertas = new Set(depois.pdfs.map((p) => p.id));
+  const frente = abertas.has(depois.ativa) ? [depois.ativa] : [];
+  const resto = antes.recentes.filter((id) => id !== depois.ativa && abertas.has(id));
+  return { ...depois, recentes: [...frente, ...resto] };
+}
+
+const guardadas = criarLoja(VAZIAS);
+const loja: typeof guardadas = { ...guardadas, mudar: (troca) => guardadas.mudar((a) => lembrar(a, troca(a))) };
 export const abas = loja.ler;
 export const usarAbas = () => usarLoja(loja);
+/** Há quantos PDFs este esteve na frente: 0 é o da frente (ou o último que esteve), -1 é o que nunca veio. */
+export const usarRecencia = (id: string) => useSyncExternalStore(loja.ouvir, () => loja.ler().recentes.indexOf(id));
 /** Só para os testes: volta ao começo. */
 export const esvaziarAbas = () => loja.mudar(() => VAZIAS);
 
@@ -38,12 +53,23 @@ const chave = (caminho: string) => caminho.replaceAll("/", "\\").toLocaleLowerCa
 const comCaminho = (a: Abas, caminho: string) => a.pdfs.find((p) => chave(p.caminho) === chave(caminho));
 
 /** Abre um PDF numa aba nova. Se ele já está aberto, só vai até a aba dele. */
-export function abrirPdf(caminho: string, nome: string) {
+export const abrirPdf = (caminho: string, nome: string) => abrirPdfs([{ caminho, nome }]);
+
+/**
+ * Vários de uma vez, numa mudança só: fica na frente o último. Os outros só são lidos quando a pessoa for até a aba.
+ */
+export function abrirPdfs(arquivos: readonly { caminho: string; nome: string }[]) {
   loja.mudar((a) => {
-    const aberto = comCaminho(a, caminho);
-    if (aberto) return { ...a, ativa: aberto.id };
-    const nova = { id: `pdf-${++contador}`, caminho, nome };
-    return { ...a, pdfs: [...a.pdfs, nova], ativa: nova.id };
+    let depois = a;
+    for (const { caminho, nome } of arquivos) {
+      const aberto = comCaminho(depois, caminho);
+      if (aberto) depois = { ...depois, ativa: aberto.id };
+      else {
+        const nova = { id: `pdf-${++contador}`, caminho, nome };
+        depois = { ...depois, pdfs: [...depois.pdfs, nova], ativa: nova.id };
+      }
+    }
+    return depois;
   });
 }
 
