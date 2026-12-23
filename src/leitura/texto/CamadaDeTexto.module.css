@@ -1,0 +1,41 @@
+.texto,
+.faixas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.texto {
+  color: transparent;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+}
+.texto span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: pre;
+  transform-origin: 0 0;
+  cursor: text;
+  user-select: text;
+}
+/* Quem pinta a seleção são as faixas: uma por linha, sem buracos entre as palavras. */
+.texto span::selection {
+  background: transparent;
+  color: transparent;
+}
+
+.faixas {
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+.faixas i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  background: var(--selecao);
+}
