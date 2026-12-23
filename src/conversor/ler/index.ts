@@ -1,0 +1,278 @@
+// Lê uma página inteira: o desenho, a estrutura, os links e as anotações. Não entende nada; só traz.
+import type { DocumentoPdf, FolhaPdf, ModuloPdfJs } from "./pdfjs.ts";
+import { percorrer, type ListaDePedidos } from "./pagina.ts";
+import type { Caixa, Comentario, ItemDoSumarioLido, LinkLido, No, PaginaLida, Pedaco, Rabisco, SobreOPdf } from "./tipos.ts";
+import { mudarDentro } from "./tipos.ts";
+
+/** O Word não aceita página com mais de 22 polegadas: um pôster encolhe inteiro. */
+const MAIOR_LADO = 1584;
+
+export interface Imagem {
+  tipo: "png" | "jpg";
+  dados: Uint8Array;
+}
+
+export interface FolhaLida {
+  lida: PaginaLida;
+  /** Quanto a página encolheu para caber no Word: quase sempre 1. */
+  escala: number;
+  /** Desenha um pedaço da página, só com os pedidos dados (ou só a anotação dada). */
+  desenhar: (caixa: Caixa, oQue: { ops: Set<number> } | { anotacao: string } | "tudo", como: { densidade: number; temFoto: boolean; transparente?: boolean }) => Promise<Imagem>;
+  soltar: () => void;
+}
+
+interface AnotacaoDoPdf {
+  id: string;
+  subtype: string;
+  rect: number[];
+  quadPoints?: ArrayLike<number> | null;
+  color?: ArrayLike<number> | null;
+  contentsObj?: { str: string };
+  titleObj?: { str: string };
+  modificationDate?: string | null;
+  creationDate?: string | null;
+  inReplyTo?: string | null;
+  url?: string;
+  dest?: unknown;
+  hidden?: boolean;
+  noView?: boolean;
+  checkBox?: boolean;
+  radioButton?: boolean;
+  fieldValue?: unknown;
+  buttonValue?: string;
+  exportValue?: string;
+  password?: boolean;
+}
+
+export class LeitorDoPdf {
+  #indices = new Map<string, number>();
+  #comentarios = 0;
+
+  constructor(
+    readonly pdfjs: ModuloPdfJs,
+    readonly doc: DocumentoPdf,
+  ) {}
+
+  async sobre(): Promise<SobreOPdf> {
+    const info = ((await this.doc.getMetadata().catch(() => null))?.info ?? {}) as Record<string, unknown>;
+    const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+    const sumario: ItemDoSumarioLido[] = [];
+    type Item = { title: string; dest: unknown; items: Item[] };
+    const descer = async (itens: Item[], nivel: number) => {
+      for (const i of itens) {
+        if (sumario.length > 5000) return;
+        sumario.push({ titulo: i.title, nivel, pagina: (await this.#destino(i.dest))?.pagina ?? null });
+        if (nivel < 9) await descer(i.items, nivel + 1);
+      }
+    };
+    await descer(((await this.doc.getOutline().catch(() => null)) ?? []) as Item[], 1).catch(() => undefined);
+    return { titulo: texto(info.Title), autor: texto(info.Author), idioma: texto(info.Language), sumario };
+  }
+
+  async pagina(numero: number): Promise<FolhaLida> {
+    const folha = await this.doc.getPage(numero);
+    const inteira = folha.getViewport({ scale: 1 });
+    const escala = Math.min(1, MAIOR_LADO / Math.max(inteira.width, inteira.height));
+    let vista = folha.getViewport({ scale: escala });
+    const lista = (await folha.getOperatorList()) as unknown as ListaDePedidos;
+    const anotacoes = ((await folha.getAnnotations().catch(() => [])) as AnotacaoDoPdf[]).filter((a) => !a.hidden && !a.noView);
+    const porId = new Map(anotacoes.map((a) => [a.id, a]));
+    const camadas = await this.doc.getOptionalContentConfig().catch(() => null);
+    const como = {
+      anotacaoComTexto: (id: string) => {
+        const a = porId.get(id);
+        return a?.subtype === "FreeText" || (a?.subtype === "Widget" && !a.checkBox && !a.radioButton);
+      },
+      camadaVisivel: (c: unknown) => !camadas || c === null || c === undefined || camadas.isVisible(c as never),
+    };
+    let d = percorrer(this.pdfjs, folha, lista, vista.transform, { largura: vista.width, altura: vista.height }, como);
+    if (d.giroDoTexto) {
+      vista = folha.getViewport({ scale: escala, rotation: (folha.rotate + 360 - d.giroDoTexto) % 360 });
+      d = percorrer(this.pdfjs, folha, lista, vista.transform, { largura: vista.width, altura: vista.height }, como);
+    }
+    const arvore = await folha.getStructTree().catch(() => null);
+    const estrutura = arvore ? paraNo(arvore as unknown as NoDoPdf) : null;
+
+    const naVista = (r: ArrayLike<number>): Caixa => {
+      const [ax, ay] = vista.convertToViewportPoint(r[0]!, r[1]!) as [number, number];
+      const [bx, by] = vista.convertToViewportPoint(r[2]!, r[3]!) as [number, number];
+      return { x1: Math.min(ax, bx), y1: Math.min(ay, by), x2: Math.max(ax, bx), y2: Math.max(ay, by) };
+    };
+    const { textos, comentarios, rabiscos } = await this.#anotar(numero, anotacoes, d.textos, naVista);
+
+    const lida: PaginaLida = {
+      numero,
+      largura: vista.width,
+      altura: vista.height,
+      textos,
+      tracos: d.tracos,
+      fundos: d.fundos,
+      desenhos: d.desenhos,
+      imagens: d.imagens,
+      estrutura,
+      comentarios,
+      rabiscos,
+      estragada: d.pedidos === 0,
+    };
+    return {
+      lida,
+      escala,
+      desenhar: (caixa, oQue, op) => this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op),
+      soltar: () => void folha.cleanup(),
+    };
+  }
+
+  async #anotar(paginaAtual: number, anotacoes: AnotacaoDoPdf[], textos: Pedaco[], naVista: (r: ArrayLike<number>) => Caixa) {
+    const comentarios: Comentario[] = [];
+    const rabiscos: Rabisco[] = [];
+    const ondeEsta = new Map<string, Caixa[]>();
+    for (const a of anotacoes) {
+      const caixa = naVista(a.rect);
+      const quadros: Caixa[] = [];
+      const q = a.quadPoints;
+      if (q) for (let i = 0; i + 7 < q.length; i += 8) {
+        const cs = [0, 2, 4, 6].map((k) => naVista([q[i + k]!, q[i + k + 1]!, q[i + k]!, q[i + k + 1]!]));
+        quadros.push({ x1: Math.min(...cs.map((c) => c.x1)), y1: Math.min(...cs.map((c) => c.y1)), x2: Math.max(...cs.map((c) => c.x2)), y2: Math.max(...cs.map((c) => c.y2)) });
+      }
+      const marcaTexto = ["Highlight", "Underline", "Squiggly", "StrikeOut"].includes(a.subtype);
+      if (marcaTexto && !quadros.length) quadros.push(caixa);
+      ondeEsta.set(a.id, quadros);
+
+      if (a.subtype === "Link") {
+        const link = await this.#link(a);
+        if (link) textos = mudarDentro(textos, caixa, (p) => (p.link = link));
+        continue;
+      }
+      if (a.subtype === "Widget") {
+        textos = campo(a, caixa, textos);
+        continue;
+      }
+      if (marcaTexto) {
+        const cor = a.color?.length === 3 ? [...Array.from(a.color)].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("") : "ffff00";
+        for (const c of quadros) textos = mudarDentro(textos, c, (p) => {
+          if (a.subtype === "Highlight") p.grifo = cor;
+          else if (a.subtype === "StrikeOut") p.riscado = true;
+          else p.sublinhado = true;
+        });
+      }
+      if (["Ink", "Square", "Circle", "Line", "Polygon", "PolyLine", "Stamp"].includes(a.subtype)) rabiscos.push({ ...caixa, anotacao: a.id });
+      const texto = a.contentsObj?.str.trim();
+      if (!texto || a.subtype === "FreeText" || a.subtype === "Popup") continue;
+      const numero = this.#comentarios++;
+      const pai = a.inReplyTo ? ondeEsta.get(a.inReplyTo) : undefined;
+      const alvo = quadros.length ? quadros : (pai ?? []);
+      let preso = false;
+      for (const c of alvo) textos = mudarDentro(textos, c, (p) => {
+        p.comentarios = [...(p.comentarios ?? []), numero];
+        preso = true;
+      });
+      const data = this.pdfjs.PDFDateString.toDateObject(a.modificationDate ?? a.creationDate ?? "");
+      comentarios.push({ pagina: paginaAtual, numero, texto, autor: a.titleObj?.str.trim() ?? "", data: data ?? null, ponto: preso ? null : { x: caixa.x1, y: (caixa.y1 + caixa.y2) / 2 } });
+    }
+    return { textos, comentarios, rabiscos };
+  }
+
+  async #link(a: AnotacaoDoPdf): Promise<LinkLido | null> {
+    // O PDF.js só preenche `url` com endereço de internet ou de e-mail; o resto (rodar programa, abrir arquivo) fica de fora.
+    if (a.url) return /^(https?|mailto|tel|ftp):/i.test(a.url) ? { fora: a.url } : null;
+    const d = await this.#destino(a.dest);
+    return d ? { dentro: d } : null;
+  }
+
+  async #destino(dest: unknown): Promise<{ pagina: number; y: number | null } | null> {
+    try {
+      const d = (typeof dest === "string" ? await this.doc.getDestination(dest) : dest) as unknown[] | null;
+      if (!Array.isArray(d)) return null;
+      const ref = d[0];
+      let indice: number;
+      if (typeof ref === "number") indice = ref;
+      else {
+        const chave = JSON.stringify(ref);
+        indice = this.#indices.get(chave) ?? (await this.doc.getPageIndex(ref as never));
+        this.#indices.set(chave, indice);
+      }
+      const tipo = (d[1] as { name?: string })?.name;
+      const y = tipo === "XYZ" ? d[3] : tipo === "FitH" || tipo === "FitBH" ? d[2] : tipo === "FitR" ? d[5] : null;
+      if (typeof y !== "number") return { pagina: indice + 1, y: null };
+      const vista = (await this.doc.getPage(indice + 1)).getViewport({ scale: 1 });
+      return { pagina: indice + 1, y: (vista.convertToViewportPoint(typeof d[2] === "number" && tipo === "XYZ" ? d[2] : 0, y) as number[])[1]! };
+    } catch {
+      return null; // Um destino quebrado não impede a página: o texto fica sem o link.
+    }
+  }
+
+  async #desenhar(folha: FolhaPdf, giro: number, escala: number, anotacoes: Map<string, [number, number]>, caixa: Caixa, oQue: { ops: Set<number> } | { anotacao: string } | "tudo", como: { densidade: number; temFoto: boolean; transparente?: boolean }): Promise<Imagem> {
+    const lado = Math.max(caixa.x2 - caixa.x1, caixa.y2 - caixa.y1, 1);
+    const s = Math.max(0.5, Math.min(como.densidade, 4000 / lado));
+    const vista = folha.getViewport({ scale: escala * s, rotation: giro, offsetX: -caixa.x1 * s, offsetY: -caixa.y1 * s });
+    const fabrica = this.doc.canvasFactory as { create: (l: number, a: number) => { canvas: HTMLCanvasElement }; destroy: (c: object) => void };
+    const tela = fabrica.create(Math.max(1, Math.round((caixa.x2 - caixa.x1) * s)), Math.max(1, Math.round((caixa.y2 - caixa.y1) * s)));
+    const { OPS } = this.pdfjs;
+    const pinta = new Set<number>([OPS.showText, OPS.showSpacedText, OPS.nextLineShowText, OPS.nextLineSetSpacingShowText, OPS.shadingFill, OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintInlineImageXObjectGroup, OPS.paintImageMaskXObject, OPS.paintImageMaskXObjectGroup, OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObjectRepeat, OPS.paintSolidColorImageMask]);
+    const faixa = typeof oQue === "object" && "anotacao" in oQue ? anotacoes.get(oQue.anotacao) : undefined;
+    const vale = (i: number) => (oQue === "tudo" ? true : "ops" in oQue ? oQue.ops.has(i) : !!faixa && i >= faixa[0] && i <= faixa[1]);
+    const filtro = (i: number, lista: ListaDePedidos) => {
+      const fn = lista.fnArray[i]!;
+      const pintura = pinta.has(fn) || (fn === OPS.constructPath && (lista.argsArray[i] as unknown[])[0] !== OPS.endPath);
+      return !pintura || vale(i);
+    };
+    try {
+      await folha.render({ canvas: tela.canvas, viewport: vista, background: como.transparente ? "rgba(0,0,0,0)" : "#ffffff", ...(oQue === "tudo" ? {} : { operationsFilter: filtro }) } as never).promise;
+      const png = await emBytes(tela.canvas, "image/png");
+      if (!como.temFoto || como.transparente) return { tipo: "png", dados: png };
+      // Foto pesa muito menos em JPEG; desenho e página de texto ficam melhores em PNG.
+      const jpg = await emBytes(tela.canvas, "image/jpeg", 0.9);
+      return jpg.length < png.length * 0.7 ? { tipo: "jpg", dados: jpg } : { tipo: "png", dados: png };
+    } finally {
+      fabrica.destroy(tela);
+    }
+  }
+}
+
+function emBytes(tela: HTMLCanvasElement, tipo: string, qualidade?: number): Promise<Uint8Array> {
+  return new Promise((certo, errado) => {
+    tela.toBlob((b) => (b ? b.arrayBuffer().then((a) => certo(new Uint8Array(a)), errado) : errado(new Error("A imagem não pôde ser feita"))), tipo, qualidade);
+  });
+}
+
+/** Caixa de marcar e bolinha viram um sinal no texto; o que foi escrito num campo já veio com o desenho dele. */
+function campo(a: AnotacaoDoPdf, caixa: Caixa, textos: Pedaco[]): Pedaco[] {
+  const novo = (texto: string, tamanho: number): Pedaco => ({
+    texto,
+    xs: Array.from({ length: texto.length + 1 }, (_, i) => caixa.x1 + (i * (caixa.x2 - caixa.x1)) / Math.max(1, texto.length)),
+    base: (caixa.y1 + caixa.y2) / 2 + tamanho * 0.35,
+    tamanho,
+    letra: { nome: "", negrito: false, italico: false, serifa: false, mono: false },
+    cor: "000000",
+    marca: null,
+    op: Number.MAX_SAFE_INTEGER,
+  });
+  const vizinho = textos.find((p) => Math.abs(p.base - p.tamanho * 0.3 - (caixa.y1 + caixa.y2) / 2) < 6)?.tamanho ?? 11;
+  if (a.checkBox || a.radioButton) {
+    const marcado = a.checkBox ? a.fieldValue === a.exportValue && a.fieldValue !== "Off" : a.fieldValue === a.buttonValue && !!a.buttonValue;
+    return [...textos, novo(marcado ? "☒" : "☐", vizinho)];
+  }
+  const valor = Array.isArray(a.fieldValue) ? a.fieldValue.join(", ") : a.fieldValue;
+  if (typeof valor !== "string" || !valor.trim() || a.password) return textos;
+  const jaVeio = textos.some((p) => p.xs[0]! >= caixa.x1 - 1 && p.xs[0]! <= caixa.x2 && p.base >= caixa.y1 && p.base <= caixa.y2 + 1);
+  if (jaVeio) return textos;
+  const t = valor.replace(/\s+/g, " ").trim();
+  const p = novo(t, vizinho);
+  p.xs = p.xs.map((_, i) => caixa.x1 + i * vizinho * 0.5);
+  return [...textos, p];
+}
+
+type NoDoPdf = { role?: string; children?: NoDoPdf[]; type?: string; id?: string; alt?: string; rowSpan?: number; colSpan?: number };
+function paraNo(n: NoDoPdf): No {
+  const no: No = { papel: n.role ?? "", filhos: [] };
+  if (n.alt) no.alt = n.alt;
+  if (typeof n.rowSpan === "number" && n.rowSpan > 1) no.linhas = n.rowSpan;
+  if (typeof n.colSpan === "number" && n.colSpan > 1) no.colunas = n.colSpan;
+  for (const f of n.children ?? []) {
+    if (f.type === "content") {
+      const marca = f.id?.match(/_mc(\d+)$/)?.[1];
+      if (marca) no.filhos.push({ marca });
+    } else if (!f.type) no.filhos.push(paraNo(f));
+  }
+  return no;
+}
