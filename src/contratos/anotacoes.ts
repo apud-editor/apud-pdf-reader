@@ -1,0 +1,88 @@
+// O contrato das anotações: a tela (partes 3a a 3c), a oficina que as grava no PDF (parte 1c) e a exportação (3e)
+// falam disto. O exemplo em testes/contratos/anotacoes.json é lido pelos testes do TypeScript e do Rust: se um lado
+// mudar sem o outro, um dos dois falha.
+import type { Quadro } from "./pdf.ts";
+
+/** Na ordem em que aparecem nos menus. */
+export const CORES = ["amarelo", "laranja", "rosa", "lilas", "azul", "verde"] as const;
+export type Cor = (typeof CORES)[number];
+
+interface Comum {
+  /** Não se repete no PDF. É o /NM da anotação no arquivo. */
+  id: string;
+  autor: string;
+  /** Data e hora em ISO 8601. */
+  criadaEm: string;
+  mudadaEm: string;
+  /** Feita em outro programa: aparece e se apaga, mas não vira outra coisa. */
+  deFora: boolean;
+}
+
+/** Um trecho do texto. Sem cor, foi só comentado: a página fica limpa, com o pontinho. */
+export interface Grifo extends Comum {
+  tipo: "grifo";
+  pagina: number;
+  cor: Cor | null;
+  /** Um por linha do trecho. */
+  quadros: Quadro[];
+  trecho: string;
+  comentario: string;
+}
+
+export interface Sublinhado extends Comum {
+  tipo: "sublinhado";
+  pagina: number;
+  quadros: Quadro[];
+  trecho: string;
+  comentario: string;
+}
+
+/** Um pedaço da página (figura, tabela, PDF escaneado). */
+export interface Area extends Comum {
+  tipo: "area";
+  pagina: number;
+  cor: Cor | null;
+  quadro: Quadro;
+  comentario: string;
+}
+
+/** O que a pessoa escreveu em cima da página. */
+export interface TextoNaPagina extends Comum {
+  tipo: "texto";
+  pagina: number;
+  quadro: Quadro;
+  texto: string;
+}
+
+/** Uma anotação solta: de uma página ou, com `pagina` nula, do PDF todo. */
+export interface Nota extends Comum {
+  tipo: "nota";
+  pagina: number | null;
+  texto: string;
+}
+
+export type Anotacao = Grifo | Sublinhado | Area | TextoNaPagina | Nota;
+
+export type EstadoDaGravacao = "gravado" | "gravando" | "nao-aceita" | "erro";
+
+/** Quem guarda as anotações do PDF aberto. As telas ouvem e pedem; nunca gravam. */
+export interface LojaDeAnotacoes {
+  lista(): readonly Anotacao[];
+  estado(): EstadoDaGravacao;
+  /** Avisa a cada mudança da lista ou do estado. Devolve como parar de ouvir. */
+  ouvir(aviso: () => void): () => void;
+  criar(anotacao: Anotacao): void;
+  /** Troca a anotação de mesmo id. */
+  mudar(anotacao: Anotacao): void;
+  apagar(id: string): void;
+  podeDesfazer(): boolean;
+  desfazer(): void;
+  refazer(): void;
+}
+
+/** O comentário vazio de um trecho sem cor não deixa nada para trás. */
+export function ficouVazia(a: Anotacao): boolean {
+  if (a.tipo === "grifo" || a.tipo === "area") return a.cor === null && a.comentario.trim() === "";
+  if (a.tipo === "texto" || a.tipo === "nota") return a.texto.trim() === "";
+  return false;
+}

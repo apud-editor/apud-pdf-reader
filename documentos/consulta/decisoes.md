@@ -1,0 +1,49 @@
+# O que já foi decidido
+
+Decisões do Francisco até 23/12/2026, salvo onde diz "proposta". O desenho está em [desenho.md](desenho.md); o motor, em [motor.md](motor.md).
+
+## O programa
+- Separado do Apud Editor, com nome e logo próprios. Nome provisório: **Apud PDF Reader**.
+- Projetado para qualquer pessoa. Do Apud vêm só o visual e uma ligação: "Enviar para o Apud Editor…", no menu "Exportar…" das anotações, e só quando o Apud está instalado.
+- O centro: ler com conforto, grifar e anotar, organizar os PDFs.
+
+## O que entra na primeira versão
+- **Ler:** formulário; área em PDF escaneado; copiar uma área como imagem; caixa de texto e sublinhado; desfazer; teclado e leitor de tela; PDF com senha; leitor padrão do Windows; só o texto.
+- **Ferramentas:** PDF em Word; juntar, organizar, dividir, numerar; diminuir o tamanho; imagens em PDF e PDF em imagens; colocar e tirar a senha; cobrir dados; reconhecer o texto.
+- **Depois:** assinar; Word em PDF; PDF em Excel; marca-d'água; comparar dois PDFs; consertar PDF; PDF/A (proposta, menos "assinar", que ele decidiu).
+- **Fora (proposta):** PowerPoint; escanear pelo celular; site em PDF; resumo por IA; editar o texto do PDF; exigir conta.
+
+## Os princípios (proposta aceita com o protótipo)
+1. **Nunca perder o lugar.** Todo salto deixa um "Voltar para a p. N". Zoom, tela cheia e painéis não tiram a pessoa de onde estava. O PDF reabre onde parou.
+2. **Ver sem sair do lugar.** O mouse sobre "Figura 1" mostra a figura; "Deixar ao lado" a prende num painel.
+3. **As ferramentas ficam paradas e à vista.**
+4. **Nenhum painel abre sozinho.**
+5. **Os arquivos ficam onde estão.** O Início mostra as pastas do computador, sem importar nem catalogar.
+
+## A barra de leitura
+Três zonas. À esquerda, o que se faz no PDF, com nome: Grifar (a cor atual embaixo e uma seta para trocar), Escrever, Selecionar área. No meio, a página e o tamanho. À direita: procurar, "Aa", tela cheia, imprimir, Anotações (com o número) e Mais. Com Grifar ligado, basta arrastar; com um trecho já selecionado, um clique grifa; Esc desliga. Em janela estreita os nomes somem.
+"Mais › Ferramentas" mostra só as que servem para o PDF aberto: "Tirar a senha…" no lugar de "Colocar senha…" quando ele tem senha; "Reconhecer o texto…" quando é escaneado.
+
+## As anotações
+- **Ficam gravadas dentro do próprio PDF**, para aparecerem em qualquer leitor. As feitas em outro programa também aparecem.
+- **Seis cores:** amarelo, laranja, rosa, lilás, azul e verde, mais o sublinhado.
+- **Comentar não grifa.** O trecho só comentado fica limpo na página, com o pontinho; a marca, cinza, só aparece com o mouse em cima. Vale também para a área. Dá para pôr uma cor depois; clicar de novo na mesma cor tira o marca-texto e deixa o comentário. Comentário vazio some sozinho.
+- **Enter confirma o comentário**, na página e no painel; Shift+Enter pula linha. Na caixa do "+ Anotar", Enter pula linha e Ctrl+Enter salva.
+- **O painel é um índice do que a pessoa marcou.** Uma parte por página, com o capítulo e "p. 2" presos no alto ao rolar. O trecho tem o traço da cor; o comentário, a caixa cinza com o balão, recuado; a anotação solta é texto sem caixa, com o ícone de nota. As do PDF todo ficam em "Sobre o PDF", no alto.
+- **A lista acompanha a leitura**, menos quando o mouse está nela ou a pessoa está escrevendo.
+- **O filtro é um menu** ("Todas"): por cor, sublinhado, com comentário, só o que a pessoa escreveu. Exporta-se o que está aparecendo.
+- **Os três pontos** de cada uma: trocar a cor, comentar, copiar, apagar (com "Desfazer"). Trecho longo aparece em até quatro linhas.
+- **Na margem**, a marca do comentário só aparece quando o mouse está no parágrafo.
+
+## Nada se perde
+- **Salvar uma cópia:** nome, pasta e "Levar minhas anotações" (marcado). Depois, "Salvo: …", com "Abrir" e "Mostrar na pasta".
+- **PDF que não aceita mudanças:** avisa que as anotações não foram gravadas e oferece "Salvar uma cópia…". Salva, a pessoa continua na cópia, na mesma aba.
+- **PDF que mudou de pasta:** se há certeza de qual é, abre direto. Só pergunta quando há mais de um parecido. Se não acha: onde ele estava, "Procurar no computador…", "Tentar de novo" e "Tirar do Início".
+- **PDF estragado:** se alguma página abre, abre o que dá, com um aviso; a página perdida diz "Esta página não abriu". A tela de erro só aparece quando nenhuma abre.
+
+## As ferramentas
+- A pessoa escolhe a ferramenta, põe o arquivo, ajusta poucas opções no painel à direita e aperta um botão só. O painel mostra como o arquivo novo vai se chamar e onde fica.
+- **Na espera** aparecem as próprias páginas: o fio de mel desce por cada uma e a tela diz "Página 3 de 6". **No fim**, o arquivo como ficou, com "Abrir" e "Mostrar na pasta". **Se dá errado**, o motivo e "Tentar de novo".
+- "Só algumas" páginas se escolhe clicando nelas ou digitando.
+- **Cobrir dados:** nunca só desenhar um retângulo por cima. Apagar o texto e a imagem embaixo, e os dados escondidos do arquivo; conferir a cópia antes de dizer que está pronta.
+- **PDF em Word:** o fim traz "Vale conferir", com a página de cada ponto. No escaneado, escolhe-se "Reconhecer o texto" (marcado) ou "Deixar como imagem".

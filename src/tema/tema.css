@@ -1,0 +1,161 @@
+/* AS CORES E AS MEDIDAS. Saíram do protótipo aprovado em 23/12/2026 (documentos/prototipo) e são o único lugar em que
+   elas moram: nenhuma tela escreve cor solta. A ficha que explica cada uma é documentos/consulta/desenho.md. */
+:root,
+[data-tema="claro"] {
+  color-scheme: light;
+  /* a janela */
+  --moldura: #ececec;
+  --moldura-texto: #4d4d4d;
+  --moldura-sob: #e0e0e0;
+  --mesa: #f6f6f6;
+  --superficie: #ffffff;
+  /* o texto */
+  --texto: #262626;
+  --texto-2: #545454;
+  --icone: #525252;
+  --sobre-tinta: #ffffff;
+  /* as linhas */
+  --linha: #e5e5e5;
+  --linha-leve: #efefef;
+  --linha-forte: #c8c8c8;
+  --borda: #8f8f8f;
+  /* os botões */
+  --neutro: #efefef;
+  --neutro-sob: #e4e4e4;
+  --sob: #f4f4f4;
+  --marcado: #ececec;
+  --halo: rgba(20, 20, 20, 0.1);
+  /* a marca */
+  --tinta: #201e19;
+  --mel: #e8a200;
+  --mel-claro: #f4b92a;
+  --cera: #f7e3b4;
+  --cena: #fbe9bd;
+  --linhas-da-petala: #ffffff;
+  --voo: #c98d00;
+  /* "Vale conferir" */
+  --conferir: #f3eefc;
+  --conferir-texto: #33224f;
+  /* as sombras */
+  --flutua: 0 12px 32px -8px rgba(20, 20, 20, 0.24), 0 1px 2px rgba(20, 20, 20, 0.06);
+  --solta: 0 0 0 1px rgba(20, 20, 20, 0.05), 0 1px 2px rgba(20, 20, 20, 0.06), 0 16px 32px -20px rgba(20, 20, 20, 0.28);
+  --folha: 0 0 0 1px rgba(20, 20, 20, 0.06), 0 1px 2px rgba(20, 20, 20, 0.07), 0 18px 36px -18px rgba(20, 20, 20, 0.26);
+}
+
+[data-tema="escuro"] {
+  color-scheme: dark;
+  --moldura: #101010;
+  --moldura-texto: #b6b6b6;
+  --moldura-sob: #262626;
+  --mesa: #161616;
+  --superficie: #1e1e1e;
+  --texto: #eeeeee;
+  --texto-2: #b6b6b6;
+  --icone: #acacac;
+  --sobre-tinta: #141414;
+  --linha: #363636;
+  --linha-leve: #2b2b2b;
+  --linha-forte: #5a5a5a;
+  --borda: #8c8c8c;
+  --neutro: #2d2d2d;
+  --neutro-sob: #393939;
+  --sob: #2a2a2a;
+  --marcado: #323232;
+  --halo: rgba(255, 255, 255, 0.14);
+  --mel: #f4b92a;
+  --mel-claro: #d99a14;
+  --cera: #5a4820;
+  --cena: #2a2416;
+  --linhas-da-petala: #2a2416;
+  --voo: #d9a21b;
+  --conferir: #2f2740;
+  --conferir-texto: #e6dcf7;
+  --flutua: 0 12px 32px -8px rgba(0, 0, 0, 0.62), 0 1px 2px rgba(0, 0, 0, 0.16);
+  --solta: 0 0 0 1px #2e2e2e;
+  --folha: 0 0 0 1px #2e2e2e, 0 18px 36px -18px rgba(0, 0, 0, 0.6);
+}
+
+/* A COR DA PÁGINA é outra escolha da pessoa, separada do tema do programa. */
+:root,
+[data-pagina="branca"] {
+  --pg: #ffffff;
+  --pg-texto: #262626;
+  --pg-texto-2: #5c5c5c;
+  --selecao: #dedede;
+  --achado: #dcdcdc;
+  --grifo-amarelo: #fbe5a3;
+  --grifo-laranja: #ffd6b3;
+  --grifo-rosa: #f7cfe2;
+  --grifo-lilas: #e2d6f6;
+  --grifo-azul: #c8e0f8;
+  --grifo-verde: #cfe8ca;
+}
+[data-pagina="papel"] {
+  --pg: #f7f2e6;
+  --pg-texto: #2b2822;
+  --pg-texto-2: #5f594c;
+  --selecao: #dcd6c6;
+  --achado: #dcd6c6;
+  --grifo-amarelo: #f6db8a;
+  --grifo-laranja: #f6cba4;
+  --grifo-rosa: #efc4d6;
+  --grifo-lilas: #d9cce6;
+  --grifo-azul: #bfd7e6;
+  --grifo-verde: #c6dfbd;
+}
+[data-pagina="escura"] {
+  --pg: #1e1e1e;
+  --pg-texto: #dcdcdc;
+  --pg-texto-2: #a8a8a8;
+  --selecao: #424242;
+  --achado: #484848;
+  --grifo-amarelo: #54431a;
+  --grifo-laranja: #5e3a1c;
+  --grifo-rosa: #58283f;
+  --grifo-lilas: #413462;
+  --grifo-azul: #1f4362;
+  --grifo-verde: #2c4a2b;
+}
+
+:root {
+  /* o traço de cada cor: o contorno da bolinha e o traço ao lado do trecho no painel */
+  --traco-amarelo: #e3ad2b;
+  --traco-laranja: #e0904a;
+  --traco-rosa: #d58aae;
+  --traco-lilas: #a28bd6;
+  --traco-azul: #6ba3da;
+  --traco-verde: #7fb377;
+  /* as letras */
+  --letra: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --letra-titulo: "Outfit", "IBM Plex Sans", "Segoe UI", sans-serif;
+  --letra-leitura: "Source Serif 4", Georgia, serif;
+  /* os cantos */
+  --canto-p: 8px;
+  --canto-m: 10px;
+  --canto-g: 12px;
+  --canto-xg: 16px;
+  /* o movimento */
+  --curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font: 400 13.5px/1.3 var(--letra);
+  color: var(--texto);
+  background: var(--moldura);
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

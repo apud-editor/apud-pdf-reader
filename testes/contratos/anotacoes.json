@@ -1,0 +1,28 @@
+[
+  {
+    "tipo": "grifo", "id": "a1", "autor": "Joana", "criadaEm": "2026-12-23T18:00:00Z", "mudadaEm": "2026-12-23T18:05:00Z", "deFora": false,
+    "pagina": 2, "cor": "verde", "quadros": [{ "x1": 230.5, "y1": 640, "x2": 540, "y2": 656 }, { "x1": 76, "y1": 618, "x2": 160.25, "y2": 634 }],
+    "trecho": "anote a que horas o sol entra e a que horas ele sai", "comentario": "A varanda da cozinha pega sol das 7h às 11h."
+  },
+  {
+    "tipo": "grifo", "id": "a2", "autor": "Joana", "criadaEm": "2026-12-23T18:01:00Z", "mudadaEm": "2026-12-23T18:01:00Z", "deFora": false,
+    "pagina": 2, "cor": null, "quadros": [{ "x1": 76, "y1": 300, "x2": 240, "y2": 316 }],
+    "trecho": "Escolha primeiro o lugar", "comentario": "Só comentado:\nsem marca-texto."
+  },
+  {
+    "tipo": "sublinhado", "id": "a3", "autor": "", "criadaEm": "2026-12-23T18:02:00Z", "mudadaEm": "2026-12-23T18:02:00Z", "deFora": true,
+    "pagina": 6, "quadros": [{ "x1": 76, "y1": 500, "x2": 240, "y2": 516 }], "trecho": "gire um pouco a cada semana", "comentario": ""
+  },
+  {
+    "tipo": "area", "id": "a4", "autor": "Joana", "criadaEm": "2026-12-23T18:03:00Z", "mudadaEm": "2026-12-23T18:03:00Z", "deFora": false,
+    "pagina": 3, "cor": "lilas", "quadro": { "x1": 68, "y1": 304, "x2": 572, "y2": 574 }, "comentario": "Mostrar para a Ana."
+  },
+  {
+    "tipo": "texto", "id": "a5", "autor": "Joana", "criadaEm": "2026-12-23T18:04:00Z", "mudadaEm": "2026-12-23T18:04:00Z", "deFora": false,
+    "pagina": 2, "quadro": { "x1": 300, "y1": 120, "x2": 420, "y2": 140 }, "texto": "comprar terra"
+  },
+  {
+    "tipo": "nota", "id": "a6", "autor": "Joana", "criadaEm": "2026-12-23T18:06:00Z", "mudadaEm": "2026-12-23T18:06:00Z", "deFora": false,
+    "pagina": null, "texto": "Levar este guia para a Ana."
+  }
+]

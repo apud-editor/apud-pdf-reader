@@ -1,0 +1,12 @@
+node_modules
+dist
+*.local
+.DS_Store
+*.tsbuildinfo
+src-tauri/target
+src-tauri/gen/schemas
+src-tauri/caixas/*/target
+src-tauri/caixas/*/Cargo.lock
+testes/pdfs/grandes/
+# A marca de que o npm run conferir-tudo passou neste commit
+.conferir-tudo-ok

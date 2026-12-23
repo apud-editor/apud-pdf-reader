@@ -1,0 +1,11 @@
+[workspace]
+
+[package]
+name = "leitor-guarda"
+version = "0.1.0"
+description = "Gravação segura dos arquivos da pessoa: ou fica o novo inteiro, ou o antigo inteiro"
+edition = "2021"
+license = "MIT"
+
+# Sem o Tauri de propósito: esta caixa se testa sozinha (cargo test).
+[dependencies]
