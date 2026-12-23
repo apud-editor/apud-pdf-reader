@@ -8,6 +8,8 @@ export function calarONavegador(): () => void {
   const parar = new AbortController();
   const { signal } = parar;
   const cala = (e: KeyboardEvent) => {
+    // Com Alt é outra coisa: o AltGr, que escreve letras, chega como Ctrl e Alt.
+    if (e.altKey) return;
     const tecla = e.key.length === 1 ? e.key.toUpperCase() : e.key;
     if (DO_NAVEGADOR.test([e.ctrlKey && "Ctrl", e.shiftKey && "Shift", tecla].filter(Boolean).join("+"))) e.preventDefault();
   };
@@ -18,7 +20,8 @@ export function calarONavegador(): () => void {
     window.addEventListener("keydown", cala, { signal });
   };
   window.addEventListener("keydown", paraOFim, { signal, capture: true });
-  // Nos campos de texto o menu fica: é por ele que se cola.
-  window.addEventListener("contextmenu", (e) => !(e.target instanceof Element && e.target.closest("input, textarea")) && e.preventDefault(), { signal });
+  // Nos campos de texto e sobre um trecho selecionado o menu fica: é por ele que se cola e se copia.
+  const escolheu = (e: Event) => (e.target instanceof Element && e.target.closest("input, textarea")) || getSelection()?.isCollapsed === false;
+  window.addEventListener("contextmenu", (e) => !escolheu(e) && e.preventDefault(), { signal });
   return () => parar.abort();
 }

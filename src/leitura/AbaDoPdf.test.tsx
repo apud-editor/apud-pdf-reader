@@ -3,7 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
 import { ErroAoAbrir, type MotorDeTela, type PdfAberto } from "../contratos/pdf.ts";
-import { abas, abrirPdf, ativarAba, esvaziarAbas, fecharAba } from "../moldura/abas.ts";
+import { abas, abrirPdf, ativarAba, esvaziarAbas, fecharAba, INICIO } from "../moldura/abas.ts";
 import { abrirArrastados, abrirTodos } from "../moldura/abrir.ts";
 import { achar, apertar, clicar, mostrar, procurar } from "../pecas/para-testes.tsx";
 import { ponte } from "../ponte/index.ts";
@@ -60,6 +60,15 @@ it("abre o PDF na aba, com a página e o tamanho no meio da barra", async () => 
 it("as setas e o PageDown valem assim que o PDF abre", async () => {
   mostrar(<App />);
   await abrir("um.pdf");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Páginas de um.pdf");
+});
+
+it("o PDF que termina de abrir numa aba de trás recebe o foco nas folhas quando a pessoa volta", async () => {
+  mostrar(<App />);
+  act(() => abrirPdf("C:\\um.pdf", "um.pdf"));
+  act(() => ativarAba(INICIO));
+  await assenta();
+  act(() => ativarAba(abas().pdfs[0]!.id));
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Páginas de um.pdf");
 });
 

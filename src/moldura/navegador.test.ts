@@ -25,10 +25,21 @@ it("quem usa o atalho no programa continua recebendo, mesmo tendo começado a ou
   window.removeEventListener("keydown", usou);
 });
 
-it("o menu do botão direito só abre nos campos de texto", () => {
+it("o AltGr, que chega como Ctrl e Alt, não é calado", () => {
+  parar = calarONavegador();
+  expect(tecla("r", { ctrlKey: true, altKey: true })).toBe(false);
+});
+
+it("o menu do botão direito só abre nos campos de texto e sobre um trecho selecionado", () => {
   parar = calarONavegador();
   const abre = (el: Element) => el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
   const campo = document.body.appendChild(document.createElement("input"));
   expect([abre(document.body), abre(campo)]).toEqual([false, true]);
   campo.remove();
+  const texto = document.body.appendChild(document.createElement("p"));
+  texto.textContent = "um trecho";
+  getSelection()!.selectAllChildren(texto);
+  expect(abre(texto)).toBe(true);
+  getSelection()!.removeAllRanges();
+  texto.remove();
 });
