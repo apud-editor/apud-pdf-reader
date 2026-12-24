@@ -65,10 +65,12 @@ function Tela({ aba, leitura, senha }: Props) {
   // ─── sair ───────────────────────────────────────────────────────────────────────────────────────────────────────
   const sair = useCallback(
     (para: "leitura" | "aba") => {
+      // O que não se salvou, a pessoa já disse que não quer: ninguém pergunta de novo.
+      mesa.salvou(mesa.estado.folhas);
       pararDeOrganizar(caminho);
       if (para === "aba") fecharAba(aba.id);
     },
-    [caminho, aba.id],
+    [caminho, aba.id, mesa],
   );
   const pedirParaSair = () => (mesa.mudou() ? setSaindo("leitura") : sair("leitura"));
   useEffect(() => porGuardas(aba, mesa, () => setSaindo("aba")), [aba, mesa]);
@@ -94,11 +96,16 @@ function Tela({ aba, leitura, senha }: Props) {
   }, [desenhos]);
 
   // Mudar de lugar tira o foco da página, e apagar tira a página: ele volta para ela, ou para a que ficou no lugar.
-  const ondeEstava = useRef(0);
+  const antesDisto = useRef(folhas);
   useLayoutEffect(() => {
-    const lugar = folhas.findIndex((f) => f.id === naVez);
-    if (lugar >= 0) ondeEstava.current = lugar;
-    const vez = folhas[lugar >= 0 ? lugar : Math.min(ondeEstava.current, folhas.length - 1)];
+    const eram = antesDisto.current;
+    antesDisto.current = folhas;
+    let vez = folhas.find((f) => f.id === naVez);
+    if (!vez) {
+      const ficou = new Map(folhas.map((f) => [f.id, f]));
+      const lugar = eram.findIndex((f) => f.id === naVez);
+      vez = [...eram.slice(lugar + 1), ...eram.slice(0, Math.max(0, lugar)).reverse()].map((f) => ficou.get(f.id)).find(Boolean) ?? folhas[0];
+    }
     if (vez && vez.id !== naVez) setNaVez(vez.id);
     if (document.activeElement !== document.body || camada.closest("[inert]")) return;
     const peca = vez ? folhaNaTela(grade.current!, vez.id) : grade.current!.querySelector<HTMLElement>("[data-juntar]");

@@ -82,7 +82,8 @@ function VaoSair({ nomes, arquivos, opcoes }: DasOpcoes<Opcoes> & { nomes: reado
       <ul className={css.saem}>
         {partesDe(arquivos[0]!, opcoes).map(({ de, ate }, i) => (
           <li key={i}>
-            <strong>{nomes[i]}</strong> <span>{de === ate ? `p. ${de}` : `p. ${de} a ${ate}`}</span>
+            {/* O nome certo, que não repete o de outro arquivo da pasta, chega um instante depois. */}
+            <strong>{nomes[i] ?? `${semFinal(arquivos[0]!.nome)} ${i + 1}.pdf`}</strong> <span>{de === ate ? `p. ${de}` : `p. ${de} a ${ate}`}</span>
           </li>
         ))}
       </ul>
