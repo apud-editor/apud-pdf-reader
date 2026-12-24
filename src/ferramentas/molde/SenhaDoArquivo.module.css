@@ -1,0 +1,48 @@
+.senha {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  width: 216px;
+  margin-top: var(--esp-10);
+  text-align: left;
+}
+.linha {
+  display: flex;
+  gap: var(--esp-6);
+}
+.campo {
+  flex: 1;
+  min-width: 0;
+  height: var(--altura-36);
+  padding: 0 var(--esp-10);
+  border: 1px solid var(--borda);
+  border-radius: var(--canto-p);
+  outline: none;
+  background: var(--superficie);
+  font: var(--letra-painel);
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.campo::placeholder {
+  color: var(--texto-2);
+  opacity: 1;
+}
+.campo:hover,
+.campo:focus {
+  border-color: var(--texto);
+}
+.campo:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--halo);
+}
+.campo[aria-invalid] {
+  border-color: var(--atencao-borda);
+}
+.linha button {
+  padding: 0 var(--esp-12);
+}
+.erro {
+  color: var(--atencao);
+  font-size: 13px;
+}
