@@ -245,6 +245,9 @@ button.seta:hover {
   .caixa[data-tipo="escolha"] option:is(:hover, :focus) {
     background: var(--sob);
   }
+  .caixa[data-tipo="escolha"] option:focus-visible {
+    outline-offset: -2px;
+  }
   .caixa[data-tipo="escolha"] option:checked {
     background: var(--marcado);
     font-weight: 600;
