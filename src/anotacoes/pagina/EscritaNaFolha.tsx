@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import type { TextoNaPagina } from "../../contratos/anotacoes.ts";
 import type { Pagina } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
+import { SoLer } from "../../leitura/ao-lado/so-ler.ts";
 import type { Caixa } from "../../leitura/medidas.ts";
 import { usarLoja } from "../../pecas/loja.ts";
 import { arrastar, pontoNaFolha } from "../area/arrastar.ts";
@@ -71,6 +72,8 @@ function Texto({ leitura, pagina, porPonto, a, acesa, aberto }: DoTexto) {
   const caixa = puxada ?? caixaDoQuadro(pagina, a.quadro);
   const { linhas, letra } = arrumar(a.texto, caixa.width, caixa.height);
 
+  /** No lado a lado só se lê. */
+  const soLer = useContext(SoLer);
   const botao = useRef<HTMLButtonElement>(null);
   const dentro = useRef<HTMLDivElement>(null);
   const arrastou = useRef(false);
@@ -136,6 +139,14 @@ function Texto({ leitura, pagina, porPonto, a, acesa, aberto }: DoTexto) {
   /** Quanto falta, em pixels, para a alça caber inteira entre a caixa e a beirada da folha. */
   const falta = (sobra: number) => Math.max(0, MEIA_ALCA - sobra * porPonto);
 
+  if (soLer)
+    return (
+      <div role="note" className={`${css.escrito} ${css.soLido}`} style={{ ...naTela, ...daLetra }} aria-label={`Texto na página: ${a.texto}`}>
+        {linhas.map((l, i) => (
+          <span key={i}>{l}</span>
+        ))}
+      </div>
+    );
   if (aberto)
     return (
       <div ref={dentro} className={css.aberto} style={naTela} data-escrita="">

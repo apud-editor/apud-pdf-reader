@@ -1,8 +1,11 @@
 import type { Pagina, Lugar } from "../../contratos/pdf.ts";
 import { pontoNaTela } from "../medidas.ts";
 
-/** As folhas da aba em que esta peça está: é para lá que o foco volta, para as setas e o PageDown valerem logo. */
-export const folhasPertoDe = (el: Element) => (el.closest("[role=tabpanel]") ?? document).querySelector<HTMLElement>("[data-foco]");
+/**
+ * As folhas da aba em que esta peça está (no lado a lado, as do lado dela): é para lá que o foco volta, para as setas e o
+ * PageDown valerem logo.
+ */
+export const folhasPertoDe = (el: Element) => (el.closest("[data-lado]") ?? el.closest("[role=tabpanel]") ?? document).querySelector<HTMLElement>("[data-foco]");
 
 export const focarAsFolhas = (el: Element) => folhasPertoDe(el)?.focus({ preventScroll: true });
 

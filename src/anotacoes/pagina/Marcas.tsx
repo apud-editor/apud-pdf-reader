@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { irmas, type Anotacao } from "../../contratos/anotacoes.ts";
 import type { Pagina, Quadro } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
+import { SoLer } from "../../leitura/ao-lado/so-ler.ts";
 import { quadroNaTela, tamanhoNaTela, type Caixa } from "../../leitura/medidas.ts";
 import { selecaoDe } from "../../leitura/texto/selecao.ts";
 import { Icone } from "../../pecas/icones.tsx";
@@ -47,9 +48,13 @@ function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: r
   const noParagrafo = useNoParagrafo(baloes);
   const olhar = (id: string | null) => focoDe(leitura).mudar((f) => (f.olhada === id ? f : { ...f, olhada: id }));
   const olhada = (id: string) => ({ onPointerEnter: () => olhar(id), onPointerLeave: () => focoDe(leitura).mudar((f) => (f.olhada === id ? { ...f, olhada: null } : f)) });
+  // No lado a lado só se lê: nada abre. Os balões mostram o que está escrito, com o mouse em cima ou com o foco na anotação.
+  const soLer = useContext(SoLer);
+  const [lida, setLida] = useState<string | null>(null);
+  const abre = (id: string) => () => void (soLer || abrir(leitura, id));
   const clicou = (id: string) => () => {
     // Arrastou por cima: é uma seleção, e não um clique.
-    if (!selecaoDe(leitura.pdf).atual()) abrir(leitura, id);
+    if (!selecaoDe(leitura.pdf).atual()) abre(id)();
   };
 
   // A menor por cima: um grifo dentro de uma área continua ao alcance do mouse.
@@ -57,8 +62,8 @@ function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: r
   const grande = (folha.largura * folha.altura) / 4;
 
   return (
-    <div className={css.marcas} ref={noParagrafo.ligar}>
-      {porTamanho.flatMap((a) =>
+    <div className={css.marcas} ref={noParagrafo.ligar} data-so-ler={soLer || undefined}>
+      {!soLer && porTamanho.flatMap((a) =>
         quadrosDe(a).flatMap((q, i) => {
           const c = quadroNaTela(pagina, escala, q);
           // Uma área do tamanho da página cobriria tudo o que há nela: só a beirada responde.
@@ -68,17 +73,15 @@ function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: r
       )}
       {anotacoes.map((a) => {
         const q = quadrosDe(a)[0];
-        return (
-          <button
-            key={a.id}
-            type="button"
-            className={css.peloTeclado}
-            style={q && quadroNaTela(pagina, escala, q)}
-            aria-label={nomeDe(a)}
-            onFocus={() => olhar(a.id)}
-            onBlur={() => olhar(null)}
-            onClick={() => abrir(leitura, a.id)}
-          />
+        const comum = { className: css.peloTeclado, style: q && quadroNaTela(pagina, escala, q), "aria-label": nomeDe(a) };
+        const foco = (tem: boolean) => () => {
+          olhar(tem ? a.id : null);
+          setLida(tem ? a.id : null);
+        };
+        return soLer ? (
+          <span key={a.id} {...comum} role="note" tabIndex={0} onFocus={foco(true)} onBlur={foco(false)} />
+        ) : (
+          <button key={a.id} type="button" {...comum} onFocus={() => olhar(a.id)} onBlur={() => olhar(null)} onClick={abre(a.id)} />
         );
       })}
       {comentadas.map((a) => {
@@ -87,7 +90,7 @@ function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: r
         return <i key={a.id} className={css.pontinho} style={{ ...lugarDoPontinho(a, pagina, escala), ...tracoDe(a) }} aria-hidden="true" />;
       })}
       {baloes.map((b) => (
-        <OBalao key={b.anotacao.id} {...b} folha={folha} aparece={noParagrafo.quais.has(b.anotacao.id) || acesas.has(b.anotacao.id)} {...olhada(b.anotacao.id)} onClick={() => abrir(leitura, b.anotacao.id)} />
+        <OBalao key={b.anotacao.id} {...b} folha={folha} aparece={noParagrafo.quais.has(b.anotacao.id) || acesas.has(b.anotacao.id)} lido={soLer && lida === b.anotacao.id} {...olhada(b.anotacao.id)} onClick={abre(b.anotacao.id)} />
       ))}
       {separar(
         notas.map((a, i) => {
@@ -96,7 +99,7 @@ function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: r
           return { anotacao: a, left, top, zona: { left, top, width: 0, height: 0 } };
         }),
       ).map((b) => (
-        <OBalao key={b.anotacao.id} {...b} folha={folha} aparece {...olhada(b.anotacao.id)} onClick={() => abrir(leitura, b.anotacao.id)} />
+        <OBalao key={b.anotacao.id} {...b} folha={folha} aparece lido={soLer && lida === b.anotacao.id} {...olhada(b.anotacao.id)} onClick={abre(b.anotacao.id)} />
       ))}
     </div>
   );
@@ -164,19 +167,21 @@ function useNoParagrafo(baloes: readonly Balao[]) {
 interface DoBalao extends Balao {
   folha: { largura: number; altura: number };
   aparece: boolean;
+  /** No lado a lado: o foco está na anotação dele, e o texto aparece. */
+  lido: boolean;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
   onClick: () => void;
 }
 
-/** Parar nele mostra o que está escrito; o clique abre o cartão. O teclado chega à anotação pelo botão dela. */
-function OBalao({ anotacao, left, top, folha, aparece, ...mouse }: DoBalao) {
+/** Parar nele mostra o que está escrito; o clique abre o cartão. O teclado chega à anotação pela peça dela. */
+function OBalao({ anotacao, left, top, folha, aparece, lido, ...mouse }: DoBalao) {
   const marca = marcaDe(anotacao);
   const nota = anotacao.tipo === "nota";
   const cor = nota ? "var(--grifo-amarelo)" : marca && marca !== "sublinhado" ? `var(--grifo-${marca})` : "var(--selecao)";
   const paraDentro = `${left > folha.largura / 2 ? css.paraEsquerda : css.paraDireita} ${top > folha.altura * 0.75 ? css.paraCima : ""}`;
   return (
-    <div className={css.balao} data-nota={nota ? anotacao.id : undefined} data-aparece={aparece || undefined} style={{ left, top }} aria-hidden="true" {...mouse}>
+    <div className={css.balao} data-nota={nota ? anotacao.id : undefined} data-aparece={aparece || lido || undefined} data-lido={lido || undefined} style={{ left, top }} aria-hidden="true" {...mouse}>
       <button type="button" tabIndex={-1} aria-label={nota ? "Ver a nota" : "Ver o comentário"} style={{ background: cor }}>
         <Icone nome="comentario" tamanho={16} />
       </button>
