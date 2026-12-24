@@ -4,16 +4,17 @@ import { textoDo } from "../../conversor/entender/documento.ts";
 import { motorDeTeste } from "../../conversor/motor-de-teste.ts";
 import { pdfDeProva } from "../motor/para-testes.ts";
 import { pdfGrande } from "../pdf-grande.ts";
+import type { Lida } from "./lido.ts";
 import { JUNTAS, LeitorDeTexto, type PaginaEmTexto, type Peca } from "./ler-texto.ts";
 
 const abertos: LeitorDeTexto[] = [];
 afterEach(() => abertos.splice(0).forEach((l) => l.fechar()));
 
 /** `chegou` guarda os grupos de páginas, na ordem em que vieram. */
-function leitor(dados: () => Promise<ArrayBuffer>, paginas: number, senha?: string) {
+function leitor(dados: () => Promise<ArrayBuffer>, paginas: number, senha?: string, lido?: (numero: number) => Promise<Lida | null>) {
   const chegou: number[][] = [];
   const falhou = vi.fn();
-  const l = new LeitorDeTexto(motorDeTeste, dados, senha, paginas, (ps: readonly PaginaEmTexto[]) => void chegou.push(ps.map((p) => p.numero)), falhou);
+  const l = new LeitorDeTexto(motorDeTeste, dados, senha, paginas, (ps: readonly PaginaEmTexto[]) => void chegou.push(ps.map((p) => p.numero)), falhou, lido);
   abertos.push(l);
   return { l, chegou, falhou, ate: (n: number) => vi.waitUntil(() => chegou.length >= n, { timeout: 20_000 }) };
 }
@@ -97,4 +98,30 @@ it("se o arquivo sumiu, avisa, e um pedido novo tenta outra vez", async () => {
   sumiu = false;
   l.pedir([1]);
   await ate(1);
+});
+
+it("o escaneado: a página é a imagem dela até ser lida, e então vira texto, também se foi lida no meio do trabalho", async () => {
+  const lidas = new Map<number, Lida>();
+  const pagina = (numero: number) => ({ numero, largura: 595, altura: 842, giro: 0 as const });
+  const linha = (texto: string) => ({ x: 72, y: 700, angulo: 0, tamanho: 12, palavras: texto.split(" ").map((t, i): [string, number, number] => [t, i * 40, 36]) });
+  let aoPedir = () => {};
+  const { l, ate } = leitor(async () => pdfDeProva("escaneado.pdf"), 2, undefined, async (n) => {
+    const lida = lidas.get(n) ?? null;
+    aoPedir();
+    return lida;
+  });
+  l.pedir([1]);
+  await ate(1);
+  expect(l.pagina(1)!.pecas.map(papel)).toEqual(["figura"]);
+
+  lidas.set(1, { pagina: pagina(1), linhas: [linha("Uma horta em casa.")] });
+  // Enquanto se refaz por causa da primeira, a segunda fica pronta.
+  aoPedir = () => {
+    aoPedir = () => {};
+    lidas.set(2, { pagina: pagina(2), linhas: [linha("A rega de manhã.")] });
+    l.refazer(2);
+  };
+  l.refazer(1);
+  await vi.waitUntil(() => l.pagina(2)?.pecas.some((p) => escrito(p)), { timeout: 20_000 });
+  expect([1, 2].map((n) => l.pagina(n)!.pecas.map(escrito))).toEqual([["Uma horta em casa."], ["A rega de manhã."]]);
 });

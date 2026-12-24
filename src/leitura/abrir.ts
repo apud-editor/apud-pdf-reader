@@ -1,6 +1,7 @@
 import type { MotorDeTela, PdfAberto } from "../contratos/pdf.ts";
 import type { LojaDeAnotacoes } from "../contratos/anotacoes.ts";
 import type { Leitura } from "../encaixes/index.ts";
+import { comTextoLido } from "./escaneado/texto-lido.ts";
 
 export interface ParaAbrir {
   caminho: string;
@@ -12,7 +13,7 @@ export interface ParaAbrir {
 
 /** Abre um PDF e monta o que as folhas e os encaixes recebem. Rejeita com ErroAoAbrir. */
 export async function abrirLeitura(motor: MotorDeTela, { caminho, nome, dados, senha, anotacoes }: ParaAbrir): Promise<Leitura> {
-  const pdf = await motor.abrir(dados, senha);
+  const pdf = comTextoLido(await motor.abrir(dados, senha));
   return { caminho, nome, pdf, anotacoes, escaneado: await eEscaneado(pdf) };
 }
 

@@ -2,6 +2,7 @@
 import type { Idioma } from "../../contratos/reconhecer.ts";
 import { Lista } from "../../pecas/Campo.tsx";
 import { Escolha } from "../../pecas/Escolher.tsx";
+import { LISTA_DE_IDIOMAS } from "../../reconhecer/idiomas.ts";
 import { Bloco, type ArquivoDaLista, type DasOpcoes, type Preparo } from "../index.ts";
 import css from "./Opcoes.module.css";
 
@@ -9,13 +10,6 @@ export interface OpcoesDoWord {
   imagens: "reconhecer" | "imagem";
   idioma: Idioma;
 }
-
-const IDIOMAS: { valor: Idioma; nome: string }[] = [
-  { valor: "por", nome: "Português" },
-  { valor: "spa", nome: "Espanhol" },
-  { valor: "eng", nome: "Inglês" },
-  { valor: "fra", nome: "Francês" },
-];
 
 /** Mais páginas que isto não se dizem uma a uma. */
 const DITAS = 3;
@@ -35,7 +29,7 @@ export function OpcoesDoEscaneado({ arquivos, paginas, opcoes, mudar, desligada 
         aoMudar={(imagens) => mudar({ imagens })}
         desligada={desligada}
       />
-      {opcoes.imagens === "reconhecer" && <Lista className={css.idioma} rotulo="Idioma do texto" opcoes={IDIOMAS} valor={opcoes.idioma} aoMudar={(idioma) => mudar({ idioma })} disabled={desligada} />}
+      {opcoes.imagens === "reconhecer" && <Lista className={css.idioma} rotulo="Idioma do texto" opcoes={LISTA_DE_IDIOMAS} valor={opcoes.idioma} aoMudar={(idioma) => mudar({ idioma })} disabled={desligada} />}
     </Bloco>
   );
 }

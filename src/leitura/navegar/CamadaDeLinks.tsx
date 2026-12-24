@@ -9,6 +9,7 @@ import { quadroNaTela } from "../medidas.ts";
 import { saltar } from "../saltar.ts";
 import { regua } from "../texto/regua.ts";
 import { selecaoDe } from "../texto/selecao.ts";
+import { usarVersaoDoTexto } from "../texto/usar-versao.ts";
 import { AO_LADO, presoDe } from "./ao-lado.ts";
 import { Balao } from "./Balao.tsx";
 import { focarAsFolhas } from "./folhas.ts";
@@ -26,6 +27,7 @@ const SAIU = 260;
  * o botão do meio ou ao arrastar. E, sem um `<a>`, arrastar por cima do link seleciona o texto como em qualquer lugar.
  */
 export function CamadaDeLinks({ leitura, pagina, escala }: { leitura: Leitura; pagina: Pagina; escala: number }) {
+  const versao = usarVersaoDoTexto(leitura.pdf, pagina.numero);
   const [links, setLinks] = useState<readonly LinkNaFolha[]>([]);
   useEffect(() => {
     let vale = true;
@@ -35,7 +37,7 @@ export function CamadaDeLinks({ leitura, pagina, escala }: { leitura: Leitura; p
       () => {}, // Uma página que não abriu não tem links; quem avisa é a folha.
     );
     return () => void (vale = false);
-  }, [leitura.pdf, pagina.numero]);
+  }, [leitura.pdf, pagina.numero, versao]);
 
   const [aberto, setAberto] = useState<{ link: LinkNaFolha; ancora: HTMLElement; comFoco: boolean } | null>(null);
   const relogio = useRef<ReturnType<typeof setTimeout>>(undefined);

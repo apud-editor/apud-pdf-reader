@@ -3,9 +3,9 @@
 import type { PdfEmWord, ValeConferir } from "../../contratos/conversor.ts";
 import type { MotorDeTela } from "../../contratos/pdf.ts";
 import type { LeitorDePaginas } from "../../contratos/reconhecer.ts";
+import { lerImagens } from "../../reconhecer/ler-imagens.ts";
 import { ErroDaFerramenta, semFinal, type Conferir, type Molde } from "../index.ts";
 import { emFrases } from "./conferir.ts";
-import { lerImagens } from "./ler-imagens.ts";
 import { OpcoesDoEscaneado, type OpcoesDoWord } from "./Opcoes.tsx";
 
 /** O que ela usa do programa. Os testes dão as versões de mentira. */
@@ -51,7 +51,7 @@ export const moldeDoWord = ({ pdfEmWord, motor, criarLeitor }: Pecas): Molde<Opc
             pdf,
             senha: arquivo.senha,
             paginas,
-            reconhecido: opcoes.imagens === "reconhecer" ? imagens.reconhecido : undefined,
+            reconhecido: opcoes.imagens === "reconhecer" ? imagens.ler : undefined,
             aoAndar: (prontas) => andar(feitas + prontas),
             parar,
           });

@@ -10,7 +10,7 @@ import css from "./Recados.module.css";
 export interface Recado {
   texto: string;
   acao?: { nome: string; aoClicar: () => void };
-  /** Um trabalho em andamento: mostra a rodinha. */
+  /** Um trabalho em andamento: mostra o traço que anda. */
   andando?: boolean;
 }
 
@@ -45,7 +45,7 @@ export function Recados({ leitura, fontes }: { leitura: Leitura; /** Só para os
     <div role="status" className={css.lugar} hidden={cheia}>
       {recados.map(({ id, texto, acao, andando }) => (
         <div key={id} className={css.recado}>
-          {andando && <span className={css.roda} aria-hidden="true" />}
+          {andando && <span className={css.anda} aria-hidden="true" />}
           <span className={css.texto}>{texto}</span>
           {acao && <BotaoDeBarra nome={acao.nome} forte onClick={acao.aoClicar} />}
         </div>

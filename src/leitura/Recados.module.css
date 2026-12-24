@@ -28,22 +28,32 @@
 .texto {
   padding: 0 10px;
 }
-.roda {
-  width: 14px;
-  height: 14px;
+/* O traço do protótipo (Ler 11): vai e volta enquanto se trabalha. */
+.anda {
+  position: relative;
+  width: 34px;
+  height: 3px;
   margin-left: 10px;
-  border: 2px solid var(--linha);
-  border-top-color: var(--mel);
-  border-radius: 50%;
-  animation: gira 0.9s linear infinite;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--linha);
 }
-@keyframes gira {
+.anda::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 14px;
+  border-radius: 2px;
+  background: var(--mel);
+  animation: corre 1.3s ease-in-out infinite alternate;
+}
+@keyframes corre {
   to {
-    transform: rotate(1turn);
+    transform: translateX(20px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .roda {
+  .anda::after {
     animation: none;
   }
 }

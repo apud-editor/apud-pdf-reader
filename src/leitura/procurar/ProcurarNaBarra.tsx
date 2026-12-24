@@ -1,10 +1,11 @@
 // A LUPA DA BARRA E A JANELINHA DE PROCURAR (Ctrl+F).
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import type { Leitura } from "../../encaixes/index.ts";
-import { BotaoDeIcone } from "../../pecas/Botao.tsx";
+import { BotaoDeBarra, BotaoDeIcone } from "../../pecas/Botao.tsx";
 import { Janelinha } from "../../pecas/Janelinha.tsx";
 import { usarAtalhos } from "../../pecas/teclado.ts";
 import { comandosDe } from "../comandos.ts";
+import { usarReconhecimento } from "../escaneado/usar.ts";
 import { saltar, voltaDe } from "../saltar.ts";
 import { selecaoDe } from "../texto/selecao.ts";
 import { aoFecharAAba } from "./ao-fechar.ts";
@@ -18,12 +19,16 @@ const TRECHO_CURTO = 80;
 /** A que distância do alto da janela o achado fica. */
 const FOLGA = 160;
 
-const quantos = (e: Estado) =>
-  !e.pedido ? "" : e.total ? `${e.atual} de ${e.total}` : e.procurando ? "" : e.semTexto ? "As páginas são imagens" : "Nada";
+const SAO_IMAGENS = "As páginas são imagens";
+const quantos = (e: Estado) => (!e.pedido ? "" : e.total ? `${e.atual} de ${e.total}` : e.procurando ? "" : e.semTexto ? SAO_IMAGENS : "Nada");
 
 export function ProcurarNaBarra({ leitura }: { leitura: Leitura }) {
   const busca = buscaDe(leitura.pdf);
   const estado = useSyncExternalStore(busca.ouvir, busca.estado);
+  const { fase, comecar } = usarReconhecimento(leitura);
+  const nenhum = !!estado.pedido && !estado.total && !estado.procurando;
+  /** Embaixo do campo: por que não se acha nada, e o que fazer. */
+  const recado = !nenhum ? "" : fase === "lendo" ? "Reconhecendo o texto…" : estado.semTexto ? SAO_IMAGENS : "";
   const [aberta, setAberta] = useState(false);
   const [consulta, setConsulta] = useState("");
   /** O que o leitor de tela anuncia: só quando o achado atual muda ou a busca acaba, e não a cada número que sobe. */
@@ -141,7 +146,7 @@ export function ProcurarNaBarra({ leitura }: { leitura: Leitura }) {
               onKeyDown={tecla}
             />
             <span className={css.conta} aria-hidden="true">
-              {quantos(estado)}
+              {!recado && quantos(estado)}
             </span>
             <span className={css.falado} role="status">
               {anuncio}
@@ -150,6 +155,22 @@ export function ProcurarNaBarra({ leitura }: { leitura: Leitura }) {
             <BotaoDeIcone nome="Próxima" atalho="Enter" icone="seta-baixo" onClick={() => andar(1)} />
             <BotaoDeIcone nome="Fechar a busca" atalho="Esc" icone="fechar" onClick={fechar} />
           </div>
+          {recado && (
+            <div className={css.recado}>
+              <span>{recado}</span>
+              {(fase === "oferece" || fase === "erro") && (
+                <BotaoDeBarra
+                  nome="Reconhecer o texto"
+                  forte
+                  onClick={() => {
+                    comecar();
+                    // O botão some: o foco volta para o que se procura.
+                    campo.current?.focus();
+                  }}
+                />
+              )}
+            </div>
+          )}
         </Janelinha>
       )}
     </>
