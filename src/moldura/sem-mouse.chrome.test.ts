@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { foco, servirTelas, type Telas } from "./prova/exame.ts";
 
 let telas: Telas;
-beforeAll(async () => void (telas = await servirTelas(14_330)), 120_000);
+beforeAll(async () => void (telas = await servirTelas()), 120_000);
 afterAll(() => telas?.fechar());
 
 /** Aperta a tecla até o foco chegar em quem tem este nome. */

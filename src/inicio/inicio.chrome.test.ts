@@ -1,47 +1,17 @@
 // @vitest-environment node
 // AS MEDIDAS DO INÍCIO COM POUCOS PDFs num Chrome de verdade: o cartaz não muda de altura, os três andares cabem na janela
 // sem rolar, e o jardim nunca passa por baixo do texto. Os PDFs são os de `prova/de-mentira.ts`.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createServer, type ViteDevServer } from "vite";
-import { abrirChrome } from "../reconhecer/prova/servir.ts";
+import { servirTelas, type Telas } from "../moldura/prova/exame.ts";
 
-const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
-let guardado: string;
-let servidor: ViteDevServer;
-let chrome: Browser;
-
-beforeAll(async () => {
-  guardado = mkdtempSync(join(tmpdir(), "prova-inicio-"));
-  servidor = await createServer({
-    root: RAIZ,
-    configFile: join(RAIZ, "vite.config.ts"),
-    cacheDir: guardado,
-    logLevel: "error",
-    server: { host: "127.0.0.1", port: 14_310, strictPort: false },
-  });
-  await servidor.listen();
-  chrome = await abrirChrome();
-}, 60_000);
-afterAll(async () => {
-  await chrome?.close();
-  await servidor?.close();
-  rmSync(guardado, { recursive: true, force: true });
-});
+let telas: Telas;
+beforeAll(async () => void (telas = await servirTelas()), 120_000);
+afterAll(() => telas?.fechar());
 
 async function medir(pedido: string, width: number, height: number, lateral: "aberta" | "fina" = "aberta") {
-  const contexto = await chrome.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
-  const pagina = await contexto.newPage();
-  const erros: string[] = [];
-  pagina.on("pageerror", (e) => erros.push(String(e)));
-  await pagina.goto(`${servidor.resolvedUrls!.local[0]}?${pedido}`);
+  const pagina = await telas.abrir(pedido, { largura: width, altura: height });
   await pagina.getByRole("button", { name: /^(Começar|Continuar) a ler/ }).waitFor();
   if (lateral === "fina") await pagina.getByRole("button", { name: "Recolher a barra lateral" }).click();
-  await pagina.evaluate(() => document.fonts.ready);
   const medidas = await pagina.evaluate(() => {
     const main = document.querySelector("main")!;
     const caixa = (x?: Element | null) => x?.getBoundingClientRect();
@@ -60,8 +30,8 @@ async function medir(pedido: string, width: number, height: number, lateral: "ab
       nomes: [...main.querySelectorAll("li button > span:nth-child(2)")].map((n) => n.getBoundingClientRect().height),
     };
   });
-  await contexto.close();
-  expect(erros).toEqual([]);
+  await pagina.context().close();
+  expect(telas.erros).toEqual([]);
   return medidas;
 }
 

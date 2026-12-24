@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { examinar, percorrer, servirTelas, type Telas } from "./prova/exame.ts";
 
 let telas: Telas;
-beforeAll(async () => void (telas = await servirTelas(14_320)), 120_000);
+beforeAll(async () => void (telas = await servirTelas()), 120_000);
 afterAll(() => telas?.fechar());
 
 const botao = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" }).first();
@@ -137,7 +137,7 @@ it.concurrent.each(Object.entries(TELAS))("%s", { timeout: 60_000 }, async (_, a
   const erros = await examinar(p);
   const caminho = await percorrer(p);
   expect(caminho.nomes.length).toBeGreaterThan(2);
-  expect([...erros, ...caminho.erros]).toEqual([]);
+  expect([...erros, ...caminho.erros, ...telas.erros]).toEqual([]);
   await p.context().close();
 });
 

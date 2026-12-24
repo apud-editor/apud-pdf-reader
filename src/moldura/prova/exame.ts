@@ -1,52 +1,57 @@
 // O EXAME DAS TELAS num Chrome de verdade: quem comanda por voz, pelo teclado ou com o leitor de tela consegue usar cada
-// coisa que se vê? Serve aos testes telas.chrome.test.ts e sem-mouse.chrome.test.ts.
-import { mkdtempSync, rmSync } from "node:fs";
+// coisa que se vê? `servirTelas` serve também a qualquer teste que precise do programa inteiro num Chrome.
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Browser, Page } from "playwright-core";
-import { createServer } from "vite";
+import type { Page } from "playwright-core";
+import { build } from "vite";
 import { abrirChrome } from "../../reconhecer/prova/servir.ts";
 
 const RAIZ = fileURLToPath(new URL("../../../", import.meta.url));
+const TIPOS: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
 
 export interface Telas {
   /** Uma janela nova do programa, com os PDFs de mentira. `pedido` é o que vai no endereço: "estante=cheia". */
   abrir(pedido?: string, jeito?: { largura?: number; altura?: number; altoContraste?: "claro" | "escuro" }): Promise<Page>;
+  /** Os erros soltos do programa, em qualquer das janelas. */
+  readonly erros: readonly string[];
   fechar(): Promise<void>;
 }
 
-export async function servirTelas(porta: number): Promise<Telas> {
-  const guardado = mkdtempSync(join(tmpdir(), "prova-telas-"));
-  const servidor = await createServer({
-    root: RAIZ,
-    configFile: join(RAIZ, "vite.config.ts"),
-    cacheDir: guardado,
-    logLevel: "error",
-    server: { host: "127.0.0.1", port: porta, strictPort: false },
-    // As que o Vite só descobriria no meio de um teste, recarregando a página.
-    optimizeDeps: { include: ["docx", "pdfjs-dist", "pdfjs-dist/build/pdf.worker.min.mjs", "tesseract.js", "react-dom/client", "@tauri-apps/api/path", "@tauri-apps/plugin-dialog", "@tauri-apps/plugin-opener"] },
+/** O programa montado uma vez, com as peças de mentira. Servido solto, cada janela pediria centenas de arquivos. */
+export async function servirTelas(): Promise<Telas> {
+  const saida = mkdtempSync(join(tmpdir(), "prova-telas-"));
+  await build({ root: RAIZ, configFile: join(RAIZ, "vite.config.ts"), logLevel: "error", build: { outDir: saida, emptyOutDir: true, minify: false, chunkSizeWarningLimit: 9000 } });
+  const servidor = createServer((pedido, resposta) => {
+    const caminho = normalize(decodeURIComponent(new URL(pedido.url ?? "/", "http://x").pathname));
+    const arquivo = join(caminho.startsWith("/testes/pdfs/") ? RAIZ : saida, caminho === "/" ? "index.html" : caminho);
+    if (!existsSync(arquivo)) return resposta.writeHead(404).end();
+    resposta.writeHead(200, { "content-type": TIPOS[extname(arquivo)] ?? "application/octet-stream" });
+    resposta.end(readFileSync(arquivo));
   });
-  await servidor.listen();
-  const chrome: Browser = await abrirChrome();
-  // A primeira visita é a que monta o programa inteiro. Com os outros testes rodando junto, ela sozinha pode passar do prazo.
-  const primeira = await chrome.newPage();
-  await primeira.goto(servidor.resolvedUrls!.local[0]!, { timeout: 90_000 });
-  await primeira.close();
+  await new Promise<void>((r) => servidor.listen(0, "127.0.0.1", r));
+  const chrome = await abrirChrome();
+  const erros: string[] = [];
   return {
+    erros,
     async abrir(pedido = "", { largura = 1280, altura = 800, altoContraste } = {}) {
       const contexto = await chrome.newContext({ viewport: { width: largura, height: altura }, reducedMotion: "reduce", forcedColors: altoContraste ? "active" : "none", colorScheme: altoContraste === "escuro" ? "dark" : "light" });
       const p = await contexto.newPage();
-      p.setDefaultTimeout(15_000);
-      await p.goto(`${servidor.resolvedUrls!.local[0]}?${pedido}`);
+      p.setDefaultTimeout(20_000);
+      p.on("pageerror", (e) => erros.push(`${pedido}: ${e}`));
+      await p.goto(`http://127.0.0.1:${(servidor.address() as AddressInfo).port}/?${pedido}`);
       await p.waitForSelector("[role=tab]");
       await p.evaluate(() => document.fonts.ready);
       return p;
     },
     async fechar() {
       await chrome.close();
-      await servidor.close();
-      rmSync(guardado, { recursive: true, force: true });
+      servidor.closeAllConnections();
+      await new Promise((r) => servidor.close(r));
+      rmSync(saida, { recursive: true, force: true });
     },
   };
 }

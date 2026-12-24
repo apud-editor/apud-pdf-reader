@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { servirTelas, type Telas } from "./prova/exame.ts";
 
 let telas: Telas;
-beforeAll(async () => void (telas = await servirTelas(14_340)), 120_000);
+beforeAll(async () => void (telas = await servirTelas()), 120_000);
 afterAll(() => telas?.fechar());
 
 const botao = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" }).first();
