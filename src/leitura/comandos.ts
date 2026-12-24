@@ -23,8 +23,8 @@ export interface ComandosDaLeitura {
   /** Avisa a cada mudança da vista (rolar também muda). Devolve como parar de ouvir. */
   ouvir(aviso: () => void): () => void;
   irPara(lugar: Lugar, ida?: Ida): void;
-  /** À página seguinte (1) ou à anterior (-1). Com duas na tela, anda de duas em duas. */
-  virar(sentido: 1 | -1): void;
+  /** À página seguinte (1) ou à anterior (-1), contando de onde a pessoa está ou de `de`. Com duas na tela, anda de duas em duas. Devolve aquela a que foi. */
+  virar(sentido: 1 | -1, de?: number): number;
   /** 1 é 100%. `ponto`, em pixels da janela das folhas, é o que fica parado. */
   mudarZoom(zoom: number, ponto?: Ponto): void;
   aumentar(): void;
@@ -52,7 +52,7 @@ export function comandosDe({ pdf }: Pick<Leitura, "pdf">): ComandosDaLeitura {
         return () => parar.forEach((f) => f());
       },
       irPara: (lugar, ida) => agora().irPara(lugar, ida),
-      virar: (sentido) => agora().virar(sentido),
+      virar: (sentido, de) => agora().virar(sentido, de),
       mudarZoom: (zoom, ponto) => agora().mudarZoom(zoom, ponto),
       aumentar: () => agora().aumentar(),
       diminuir: () => agora().diminuir(),

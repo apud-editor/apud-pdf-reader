@@ -10,6 +10,8 @@ import { ponte } from "../../ponte/index.ts";
 import { comandosDe } from "../comandos.ts";
 import { guardarParada, paradaDe, paradas } from "../onde-parou.ts";
 import { saltar } from "../saltar.ts";
+import { mesaDoTexto } from "../so-texto/mesa-do-texto.ts";
+import { aparencia, mudarAparencia, PADRAO } from "../../tema/tema.ts";
 
 const motor = vi.hoisted(() => ({ abrir: vi.fn<MotorDeTela["abrir"]>() }));
 vi.mock("../motor/index.ts", () => ({ motorDeTela: motor }));
@@ -129,6 +131,42 @@ describe("a página na barra", () => {
     expect([antes!.disabled, depois!.disabled]).toEqual([true, false]);
     await escreve("9");
     expect([antes!.disabled, depois!.disabled]).toEqual([false, true]);
+  });
+});
+
+describe("com os jeitos de ver", () => {
+  afterEach(() => mudarAparencia({ juntas: PADRAO.juntas, letra: PADRAO.letra }));
+
+  it("com duas páginas, vira de duas em duas, e a dupla do lado não deixa 'Voltar'", async () => {
+    mudarAparencia({ juntas: 2 });
+    mostrar(<App />);
+    await abre();
+    const paradas = [vista().pagina];
+    const vira = (qual: string) => (clicar(achar("button", qual)), paradas.push(vista().pagina));
+    for (let i = 0; i < 4; i++) vira("Próxima página");
+    expect((achar("button", "Próxima página") as HTMLButtonElement).disabled).toBe(true);
+    vira("Página anterior");
+    expect(paradas).toEqual([1, 3, 5, 7, 9, 7]);
+    await escreve("5");
+    expect(voltar()).toBeUndefined();
+    await escreve("1");
+    expect(voltar()?.textContent).toBe("Voltar para a p. 5");
+  });
+
+  it("no 'Só o texto' a barra mostra a letra, e o tamanho guardado continua o da folha", async () => {
+    mostrar(<App />);
+    await abre();
+    fazer(() => comandosDe({ pdf }).mudarZoom(1.5));
+    await assenta();
+    act(() => mesaDoTexto(pdf).aberto.mudar(() => true));
+    const tamanho = achar("button", "Voltar à letra de sempre (agora 22)");
+    expect(tamanho.textContent).toBe("Letra 22");
+    clicar(achar("button", "Aumentar"));
+    expect(aparencia().letra).toBe(24);
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(paradaDe(CAMINHO)).toMatchObject({ zoom: 1.5, ajuste: "livre" });
+    clicar(tamanho);
+    expect(aparencia().letra).toBe(22);
   });
 });
 

@@ -6,14 +6,23 @@ import { usarLoja } from "../../pecas/loja.ts";
 import { comandosDe } from "../comandos.ts";
 import { mesaDe } from "../mesa.ts";
 import { saltar } from "../saltar.ts";
+import { mesaDoTexto } from "../so-texto/mesa-do-texto.ts";
 import { painelDe, trazer, usarAcompanhar } from "./painel.ts";
-import { abertosNoComeco, achatar, aVista, noAtual, type No } from "./sumario.ts";
+import { abertosNoComeco, achatar, aVista, noAtual, type Linha, type No } from "./sumario.ts";
 import css from "./Painel.module.css";
 
 /** Um salto põe o título a 90 pixels do alto: a linha da leitura fica logo abaixo dele. */
 const LINHA = 110;
 /** O que dura a rolagem mansa de um salto. */
 const CHEGOU = 900;
+
+/** A linha da leitura: na folha, ou no ponto dela que se lê no "Só o texto". */
+function ondeSeLe({ pdf }: Leitura): Linha | null {
+  const texto = mesaDoTexto(pdf);
+  if (texto.aberto.ler()) return texto.linhaNaFolha();
+  const f = mesaDe(pdf).folhaNoPonto({ x: 0, y: LINHA });
+  return f && { pagina: f.pagina, y: f.dentro.y, escala: f.escala };
+}
 
 /** O item em que a pessoa está. Depois de um clique, é o clicado, mesmo que o fim do PDF não o deixe subir até o alto. */
 function usarAtual(leitura: Leitura, nos: readonly No[]) {
@@ -25,8 +34,8 @@ function usarAtual(leitura: Leitura, nos: readonly No[]) {
     const vista = comandos.vista();
     if (antes.current.vista !== vista) {
       if (clicado.current && performance.now() > clicado.current.ate) clicado.current = null;
-      const f = mesaDe(leitura.pdf).folhaNoPonto({ x: 0, y: LINHA });
-      const no = clicado.current?.no ?? (f && noAtual(nos, { pagina: f.pagina, y: f.dentro.y, escala: f.escala }));
+      const linha = ondeSeLe(leitura);
+      const no = clicado.current?.no ?? (linha && noAtual(nos, linha));
       antes.current = { vista, no };
     }
     return antes.current.no;

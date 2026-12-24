@@ -1,6 +1,7 @@
 // VOLTAR AO LUGAR E AO TAMANHO em que a pessoa parou, e ir guardando onde ela está. Uma chamada por PDF aberto.
 import type { Leitura } from "../../encaixes/index.ts";
 import { comandosDe } from "../comandos.ts";
+import { mesaDe } from "../mesa.ts";
 import { guardarParada, paradaDe, type Parada } from "../onde-parou.ts";
 
 /** Enquanto a pessoa rola, guarda no máximo uma vez a cada tanto. O último lugar sempre fica. */
@@ -30,7 +31,10 @@ export function lembrarOndeParou(leitura: Pick<Leitura, "pdf" | "caminho" | "nom
     relogio = undefined;
     // Antes de as folhas aparecerem, a vista diz "página 1": guardá-la apagaria o lugar certo.
     if (fase !== "lendo") return;
-    const { pagina, lugar, zoom, ajuste } = comandos.vista();
+    const { pagina, lugar: l, letra } = comandos.vista();
+    // No "Só o texto" o tamanho é o da letra, que é igual para todos os PDFs. O desta folha é o que ela tinha.
+    const { zoom, ajuste } = letra ? mesaDe(pdf).vista() : comandos.vista();
+    const lugar = { pagina: l.pagina, ...(numero(l.x) && { x: l.x }), ...(numero(l.y) && { y: l.y }) };
     guardarParada({ caminho, nome, paginas: pdf.paginas, pagina, lugar, zoom, ajuste, quando: new Date().toISOString() });
   };
 

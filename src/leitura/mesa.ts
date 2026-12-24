@@ -135,11 +135,13 @@ export class Mesa {
     if (this.#temJanela()) this.irPara({ pagina: this.#vista.pagina });
   };
 
-  /** À página seguinte ou à anterior. Com duas na tela, anda de duas em duas. */
-  virar = (sentido: 1 | -1) => {
-    const [de, ate] = this.#linha(this.#vista.pagina - 1);
-    const alvo = sentido > 0 ? ate + 1 : this.#linha(Math.max(0, de - 1))[0];
-    if (alvo < this.pdf.paginas) this.irPara({ pagina: alvo + 1 });
+  /** À página seguinte ou à anterior. Com duas na tela, anda de duas em duas. Devolve aquela a que foi. */
+  virar = (sentido: 1 | -1, de = this.#vista.pagina) => {
+    const [primeira, ultima] = this.#linha(de - 1);
+    const vizinha = sentido > 0 ? Math.min(this.pdf.paginas - 1, ultima + 1) : Math.max(0, primeira - 1);
+    const para = this.#linha(vizinha)[0] + 1;
+    this.irPara({ pagina: para });
+    return para;
   };
 
   /** Muda o jeito de ver as folhas sem tirar a pessoa da linha que ela lia. */

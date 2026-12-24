@@ -1,9 +1,9 @@
 // ONDE A PESSOA ESTÁ NO "SÓ O TEXTO", e como se entra nele e se sai sem perder a linha. É para o texto o que a Mesa é para
 // as folhas, e responde aos mesmos comandos (ver ../comandos.ts). Não conhece o React.
-import type { Lugar, PdfAberto } from "../../contratos/pdf.ts";
+import type { Lugar, Pagina, PdfAberto } from "../../contratos/pdf.ts";
 import { criarLoja, type Loja } from "../../pecas/loja.ts";
 import { aparencia, LETRAS, mudarAparencia, PADRAO } from "../../tema/tema.ts";
-import { pontoNaPagina, pontoNaTela, tamanhoNaTela } from "../medidas.ts";
+import { PIXELS_POR_PONTO, pontoNaPagina, pontoNaTela, tamanhoNaTela } from "../medidas.ts";
 import { mesaDe, type Ida, type Mesa, type Vista } from "../mesa.ts";
 import { selecaoDe } from "../texto/selecao.ts";
 import { acharIgual, emLetras, linhaDaLetra, linhasDesde, soLetras, type LinhaNaTela, type PaginaEmLetras } from "./onde.ts";
@@ -14,9 +14,9 @@ const ONDE_SE_LE = 0.4;
 /** Quanto do vão entre duas páginas fica em cima de quem vai ao começo de uma. */
 const NO_COMECO = 8;
 
-/** Um lugar do texto: a página e, nela, a letra. Quem o guarda e volta por `irPara` cai na mesma linha. */
+/** O ponto do papel e, junto, o do texto: quem o guarda e volta por `irPara` cai na mesma linha, em qualquer dos dois modos. */
 interface LugarNoTexto extends Lugar {
-  letra?: number;
+  noTexto?: Preso;
 }
 
 /** Uma letra do texto e a altura da janela em que ela está. Sem letra (uma figura, uma página vazia), a parte da página. */
@@ -51,6 +51,8 @@ export class MesaDoTexto {
   #chegada: Chegada | null = null;
   #letras = new WeakMap<HTMLElement, { letras: string; onde: Letra[] }>();
   #daPagina = new Map<number, Promise<PaginaEmLetras>>();
+  /** As que já chegaram, com o tamanho da folha: com elas se sabe na hora a que ponto do papel corresponde o do texto. */
+  #noPapel = new Map<number, { p: PaginaEmLetras; folha: Pagina }>();
   /** O último ponto em que se trocou de modo: enquanto a pessoa não sai dele, a volta é exata. */
   #troca: { naPagina: Vista["lugar"]; noTexto: Preso | null } | null = null;
   #zoom = aparencia().letra / PADRAO.letra;
@@ -73,16 +75,19 @@ export class MesaDoTexto {
 
   irPara = (lugar: LugarNoTexto, ida: Ida = {}) => {
     const pagina = Math.min(this.pdf.paginas, Math.max(1, Math.round(lugar.pagina)));
-    if (lugar.letra !== undefined) return this.#chega({ pagina, acha: () => lugar.letra!, parte: 0, alto: ida.folga ?? 90 });
+    // Foi para outro lugar: a página, na volta, tem de ir junto.
+    this.#troca = null;
+    if (lugar.noTexto) return this.#chega(deVolta(lugar.noTexto));
     if (lugar.x === undefined && lugar.y === undefined) return this.#chega({ pagina, acha: () => -1, parte: 0, alto: Math.min(NO_COMECO, ida.folga ?? NO_COMECO) });
     void Promise.all([this.pdf.pagina(pagina), this.#emLetras(pagina)]).then(([folha, p]) => {
       const altura = pontoNaTela(folha, 1, { x: lugar.x ?? 0, y: lugar.y ?? 0 }).y;
       this.#chega({ pagina, ...procura(p, linhasDesde(p, altura)), parte: altura / tamanhoNaTela(folha, 1).altura, alto: ida.folga ?? 90 });
     });
   };
-  virar = (sentido: 1 | -1) => {
-    const alvo = this.#vista.pagina + sentido;
-    if (alvo >= 1 && alvo <= this.pdf.paginas) this.irPara({ pagina: alvo });
+  virar = (sentido: 1 | -1, de = this.#vista.pagina) => {
+    const para = Math.min(this.pdf.paginas, Math.max(1, de + sentido));
+    this.irPara({ pagina: para });
+    return para;
   };
   mudarZoom = (zoom: number) => {
     if (!Number.isFinite(zoom)) return;
@@ -182,27 +187,45 @@ export class MesaDoTexto {
     return { pagina: f.pagina.numero, acha: () => -1, parte: Math.min(1, Math.max(0, (LINHA_QUE_LIA - f.alto) / f.altura)), alto: Math.min(LINHA_QUE_LIA, Math.max(f.alto, NO_COMECO)) };
   }
 
-  async #doTextoParaAPagina({ pagina, letra, parte, alto }: Preso): Promise<{ lugar: Lugar; alto: number }> {
+  async #doTextoParaAPagina(preso: Preso): Promise<{ lugar: Lugar; alto: number }> {
     // O começo da página é o começo da folha, com o branco de cima dela.
-    if (letra === 0 && alto >= 0) return { lugar: { pagina }, alto: 28 };
-    const texto = letra === null ? null : this.#letrasDe(this.#secao(pagina)!);
+    if (preso.letra === 0 && preso.alto >= 0) return { lugar: { pagina: preso.pagina }, alto: 28 };
+    await Promise.all([preso.pagina, preso.pagina + 1].filter((n) => n <= this.pdf.paginas).map((n) => this.#emLetras(n)));
+    const aqui = this.#naFolha(preso);
+    return { lugar: aqui ? { pagina: aqui.folha.numero, ...pontoNaPagina(aqui.folha, 1, { x: 0, y: aqui.y }) } : { pagina: preso.pagina }, alto: preso.alto };
+  }
+
+  /** A folha em que está um ponto do texto, e a altura dele nela. Nulo enquanto não se sabe. */
+  #naFolha({ pagina, letra, parte }: Preso): { folha: Pagina; y: number } | null {
+    const aqui = this.#noPapel.get(pagina);
+    const secao = this.#secao(pagina);
+    if (!aqui) return null;
+    if (letra === null || !secao) return { folha: aqui.folha, y: parte * tamanhoNaTela(aqui.folha, 1).altura };
+    const { letras } = this.#letrasDe(secao);
     // Um parágrafo pode ter começado numa página e acabar na seguinte.
-    for (const numero of texto ? [pagina, pagina + 1] : []) {
-      if (numero > this.pdf.paginas) break;
-      const [p, folha] = await Promise.all([this.#emLetras(numero), this.pdf.pagina(numero)]);
-      const i = acharIgual(p.letras, texto!.letras, letra!);
-      const linha = i < 0 ? null : linhaDaLetra(p, i);
-      if (linha) return { lugar: { pagina: numero, ...pontoNaPagina(folha, 1, { x: 0, y: linha.topo }) }, alto };
+    for (const nela of [aqui, this.#noPapel.get(pagina + 1)]) {
+      const i = nela ? acharIgual(nela.p.letras, letras, letra) : -1;
+      const linha = i < 0 ? null : linhaDaLetra(nela!.p, i);
+      if (linha) return { folha: nela!.folha, y: linha.topo };
     }
-    const folha = await this.pdf.pagina(pagina);
-    return { lugar: { pagina, ...pontoNaPagina(folha, 1, { x: 0, y: parte * tamanhoNaTela(folha, 1).altura }) }, alto };
+    return { folha: aqui.folha, y: 0 };
+  }
+
+  /** O ponto do papel em que se está, para o sumário: a folha e a altura nela, em pixels a 100%. */
+  linhaNaFolha(): { pagina: Pagina; y: number; escala: number } | null {
+    const aqui = this.#preso && this.#naFolha(this.#preso);
+    return aqui && { pagina: aqui.folha, y: aqui.y, escala: 1 };
   }
 
   #emLetras(numero: number) {
     let p = this.#daPagina.get(numero);
     if (!p) {
       p = Promise.all([this.pdf.pagina(numero), selecaoDe(this.pdf).texto(numero)]).then(
-        ([folha, texto]) => emLetras(folha, texto),
+        ([folha, texto]) => {
+          const p = emLetras(folha, texto);
+          this.#noPapel.set(numero, { p, folha });
+          return p;
+        },
         () => ({ letras: "", linhas: [] }), // Uma página que não abriu não tem linhas.
       );
       this.#daPagina.set(numero, p);
@@ -390,12 +413,23 @@ export class MesaDoTexto {
     return { pagina, ate: pagina, lugar, zoom: this.#zoom, ajuste: "livre", falhas: this.#mesa.vista().falhas, letra: aparencia().letra };
   }
 
+  /** O que estaria no alto da janela se ali estivesse a página, com esta linha na mesma altura. */
+  #lugar(noTexto: Preso): LugarNoTexto {
+    const { pagina, letra, alto } = noTexto;
+    if (letra === 0 && alto >= 0) return { pagina, noTexto };
+    for (const n of [pagina, pagina + 1]) if (n <= this.pdf.paginas && !this.#daPagina.has(n)) void this.#emLetras(n).then(() => this.#publica());
+    const aqui = this.#naFolha(noTexto);
+    if (!aqui) return { pagina, noTexto };
+    const y = Math.max(0, aqui.y - alto / (this.#mesa.vista().zoom * PIXELS_POR_PONTO));
+    return { pagina: aqui.folha.numero, ...pontoNaPagina(aqui.folha, 1, { x: 0, y }), noTexto };
+  }
+
   #publica() {
     if (!this.#el) return;
     const el = this.#el;
     const secao = this.#secaoEm(this.#noFim() ? el.clientHeight : LINHA_QUE_LIA);
     const p = this.#preso;
-    const lugar: LugarNoTexto = { pagina: p?.pagina ?? 1, ...(p?.letra ? { letra: p.letra } : {}) };
+    const lugar: LugarNoTexto = p ? this.#lugar(p) : { pagina: 1 };
     const nova = this.#nova(this.#chegada?.pagina ?? Number(secao?.dataset.paginaDoTexto ?? 1), lugar);
     if (JSON.stringify(nova) === JSON.stringify(this.#vista)) return;
     this.#vista = nova;
