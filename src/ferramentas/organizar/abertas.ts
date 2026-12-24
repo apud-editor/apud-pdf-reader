@@ -1,5 +1,6 @@
 // EM QUE PDFS AS PÁGINAS ESTÃO SENDO ORGANIZADAS. A tela abre por cima da leitura do PDF, na aba dele.
 import { abas, abrirPdf, chave, irPara, ouvirAbas } from "../../moldura/abas.ts";
+import { mudouDeLugar } from "../../pecas/Aviso.tsx";
 import { criarLoja, usarLoja } from "../../pecas/loja.ts";
 import type { Fonte } from "./mesa.ts";
 import { Mesa } from "./mesa.ts";
@@ -20,7 +21,9 @@ export function mesaDe(fonte: Fonte): Mesa {
 }
 
 export const organizar = (caminho: string) => {
-  if (!abertas.ler().has(chave(caminho))) por(caminho, null);
+  if (abertas.ler().has(chave(caminho))) return;
+  mudouDeLugar();
+  por(caminho, null);
 };
 
 export const pararDeOrganizar = (caminho: string) =>

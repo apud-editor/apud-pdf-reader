@@ -231,6 +231,18 @@ it("salva uma cópia com a ordem e o giro da mesa, e aí pode sair sem pergunta"
   expect(folhas()).toHaveLength(0);
 });
 
+it("o aviso de que está pronto fica na tela de organizar: quem volta à leitura não o leva", async () => {
+  await abrir();
+  clicar(pagina(6));
+  clicar(botao("Girar"));
+  clicar(botao("Salvar uma cópia…"));
+  await espera();
+  expect(texto()).toContain("está pronto");
+  clicar(botao("Voltar à leitura"));
+  expect(folhas()).toHaveLength(0);
+  expect(texto()).not.toContain("está pronto");
+});
+
 it("separar leva só as escolhidas, e a mesa continua como estava", async () => {
   await abrir();
   clicar(pagina(2));
@@ -284,6 +296,18 @@ it("salvar na pergunta salva e sai; se a pessoa desiste da janela de salvar, fic
   clicar([...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((b) => b.textContent === "Salvar uma cópia…")!);
   await espera();
   expect(folhas()).toHaveLength(0);
+  // Salvou e saiu no mesmo gesto: o aviso, com o "Abrir", aparece onde ela chegou.
+  expect(texto()).toContain("está pronto");
+});
+
+it("salvar ao fechar a aba: ela fecha, e o aviso fica", async () => {
+  const aba = await abrir();
+  apertar("Delete");
+  act(() => fecharAba(aba.id));
+  clicar([...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((b) => b.textContent === "Salvar uma cópia…")!);
+  await espera();
+  expect(abas().pdfs).toHaveLength(0);
+  expect(texto()).toContain("está pronto");
 });
 
 it("fechar a aba ou a janela com mudanças também avisa", async () => {

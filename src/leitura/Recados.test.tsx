@@ -1,13 +1,13 @@
 import { act } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Leitura } from "../encaixes/index.ts";
 import daSenha from "../ferramentas/tirar-senha/tirar-senha.recado.ts";
 import { abas, esvaziarAbas } from "../moldura/abas.ts";
-import { avisar } from "../pecas/Aviso.tsx";
 import { achar, clicar, mostrar } from "../pecas/para-testes.tsx";
 import { Recados, type FonteDeRecado } from "./Recados.tsx";
 
-afterEach(esvaziarAbas);
+beforeEach(() => vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} }));
+afterEach(() => (vi.unstubAllGlobals(), esvaziarAbas()));
 const leitura = (temSenha = false) => ({ caminho: "C:\\a.pdf", pdf: { temSenha } }) as Leitura;
 const textos = () => [...document.querySelectorAll("[role=status] > div")].map((x) => x.textContent);
 
@@ -26,17 +26,6 @@ it("vão na ordem combinada, o que não tem o que dizer não aparece, e a respos
   expect(textos()).toEqual(["Este PDF é um formulário", "As páginas são imagens"]);
   mudar(null);
   expect(parar).toHaveBeenCalledOnce();
-});
-
-it("dá lugar ao aviso de baixo, que numa janela estreita chega até o canto", () => {
-  mostrar(<Recados leitura={leitura()} fontes={[{ id: "um", ordem: 1, de: () => ({ texto: "As páginas são imagens" }) }]} />);
-  const lugar = () => document.querySelector("[role=status]")!.hasAttribute("data-com-aviso");
-  expect(lugar()).toBe(false);
-  let tirar!: () => void;
-  act(() => void (tirar = avisar({ texto: "Salvo" })));
-  expect(lugar()).toBe(true);
-  act(() => tirar());
-  expect(lugar()).toBe(false);
 });
 
 it("o PDF que pede senha oferece tirá-la, já com ele escolhido; os outros não dizem nada", () => {

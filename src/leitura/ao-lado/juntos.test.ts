@@ -7,6 +7,7 @@ import { Juntos } from "./juntos.ts";
 const pdf = (paginas: number, largura: number, altura: number) =>
   ({ paginas, pagina: async (numero: number) => ({ numero, largura, altura, giro: 0 }), desenhar: async () => {} }) as unknown as PdfAberto;
 
+const observados = new Map<Element, (vistos: { contentRect: { width: number; height: number } }[]) => void>();
 const espera = () => new Promise((r) => setTimeout(r, 25));
 
 /** Uma mesa numa janela de 700 × 900, como a de um lado. */
@@ -20,7 +21,9 @@ async function mesa(paginas: number, largura = 600, altura = 800) {
   await espera();
   /** A pessoa rola com a roda até aquela altura. */
   const rola = (y: number) => ((el.scrollTop = y), el.dispatchEvent(new Event("scroll")));
-  return Object.assign(m, { rola, desligar, y: () => el.scrollTop });
+  /** O divisor andou: a janela deste lado ficou com esta largura. */
+  const alarga = (width: number) => observados.get(el)!([{ contentRect: { width, height: 900 } }]);
+  return Object.assign(m, { rola, alarga, desligar, y: () => el.scrollTop });
 }
 
 async function ligados(a: Awaited<ReturnType<typeof mesa>>, b: Awaited<ReturnType<typeof mesa>>) {
@@ -34,7 +37,10 @@ async function ligados(a: Awaited<ReturnType<typeof mesa>>, b: Awaited<ReturnTyp
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   vi.stubGlobal("ResizeObserver", class {
-    observe() {}
+    constructor(private readonly avisa: () => void) {}
+    observe(el: Element) {
+      observados.set(el, this.avisa);
+    }
     disconnect() {}
   });
 });
@@ -76,6 +82,34 @@ describe("rolar juntos", () => {
     expect(a.posicao()).toBeCloseTo(7, 2);
     a.porNaPosicao(1.5);
     expect(b.posicao()).toBeCloseTo(1.5, 2);
+  });
+
+  it("puxar o divisor não é rolar: o curto, parado no fim, não leva o outro junto", async () => {
+    const a = await mesa(6);
+    const b = await mesa(2);
+    const juntos = await ligados(a, b);
+    a.porNaPosicao(3.4);
+    for (const largura of [650, 500, 420, 350, 500, 700, 900, 1050, 700]) {
+      a.alarga(largura);
+      b.alarga(1400 - largura);
+      await espera();
+      expect(Math.floor(a.posicao()!), `com ${largura}`).toBe(3);
+    }
+    // E, rolando, os dois continuam juntos.
+    a.porNaPosicao(0.5);
+    expect(b.posicao()).toBeCloseTo(0.5, 2);
+    b.porNaPosicao(0.8);
+    expect(a.posicao()).toBeCloseTo(0.8, 2);
+    a.alarga(500);
+    b.alarga(900);
+    await espera();
+    expect(a.posicao()).toBeCloseTo(b.posicao()!, 2);
+    // Desligado, cada um fica no seu lugar.
+    juntos.mudar(false);
+    a.porNaPosicao(4);
+    b.alarga(600);
+    await espera();
+    expect(a.posicao()).toBeCloseTo(4, 2);
   });
 
   it("desligado, acerta-se um lado à mão; ligado de novo, a diferença fica", async () => {

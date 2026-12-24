@@ -103,17 +103,21 @@ it("a carta e o PDF vão juntos, e voltam iguais", () => {
 
 it("a cópia se oferece na pasta do PDF, mesmo que ele não esteja mais lá; em Documentos, só se a pasta também sumiu", async () => {
   const existe = vi.mocked(invoke);
-  expect([await pastaDaCopia("C:\\Casa\\a.pdf", false), existe.mock.calls.length]).toEqual(["C:\\Casa", 0]);
-  existe.mockResolvedValueOnce(true);
-  expect(await pastaDaCopia("C:\\Casa\\a.pdf", true)).toBe("C:\\Casa");
-  expect(existe).toHaveBeenLastCalledWith("pasta_existe", { pasta: "C:\\Casa" });
-  existe.mockResolvedValueOnce(false);
-  expect(await pastaDaCopia("C:\\Casa\\a.pdf", true)).toBe("C:\\Documentos");
-  // Uma pasta de rede desligada: não se espera por ela.
+  // O programa pode ainda não saber que o PDF sumiu: a resposta é a mesma.
+  for (const sumiu of [true, false]) {
+    existe.mockResolvedValueOnce(true);
+    expect(await pastaDaCopia("C:\\Casa\\a.pdf", sumiu)).toBe("C:\\Casa");
+    expect(existe).toHaveBeenLastCalledWith("pasta_existe", { pasta: "C:\\Casa" });
+    existe.mockResolvedValueOnce(false);
+    expect(await pastaDaCopia("C:\\Casa\\a.pdf", sumiu)).toBe("C:\\Documentos");
+  }
+  // Uma pasta de rede desligada: não se espera por ela. Se o PDF estava lá, ela pode ser só vagarosa.
   vi.useFakeTimers();
-  existe.mockReturnValueOnce(new Promise(() => {}));
-  const onde = pastaDaCopia("Z:\\Rede\\a.pdf", true);
-  await vi.advanceTimersByTimeAsync(2500);
-  expect(await onde).toBe("C:\\Documentos");
+  for (const [sumiu, fica] of [[true, "C:\\Documentos"], [false, "Z:\\Rede"]] as const) {
+    existe.mockReturnValueOnce(new Promise(() => {}));
+    const onde = pastaDaCopia("Z:\\Rede\\a.pdf", sumiu);
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(await onde).toBe(fica);
+  }
   vi.useRealTimers();
 });

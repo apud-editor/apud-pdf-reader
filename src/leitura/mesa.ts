@@ -193,6 +193,9 @@ export class Mesa {
     this.aplicaRolagem();
   };
 
+  /** Outro a cada vez que as folhas mudam de tamanho (a janela, o zoom): é como se sabe que ninguém rolou. */
+  desenho = (): unknown => this.#disposicao;
+
   /** Avisa sempre que o que está à vista pode ter mudado, também dentro de uma folha deitada, em que a vista não muda. */
   aoRolar = (aviso: () => void) => {
     this.#ouvemARolagem.add(aviso);

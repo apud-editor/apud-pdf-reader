@@ -7,7 +7,7 @@ import { comandosDe } from "../../leitura/comandos.ts";
 import { motorDeTela } from "../../leitura/motor/index.ts";
 import { senhaDe as senhaSabida } from "../../leitura/senhas.ts";
 import { fecharAba, guardarAba, semPdf, type AbaDePdf } from "../../moldura/abas.ts";
-import { avisar } from "../../pecas/Aviso.tsx";
+import { avisar, mudouDeLugar } from "../../pecas/Aviso.tsx";
 import { Botao, BotaoDeBarra, BotaoDeIcone, FioEmPe } from "../../pecas/Botao.tsx";
 import { Camada, usarCamada } from "../../pecas/Camada.tsx";
 import { falar } from "../../pecas/falar.tsx";
@@ -69,6 +69,7 @@ function Tela({ aba, leitura, senha }: Props) {
       // O que não se salvou, a pessoa já disse que não quer: ninguém pergunta de novo.
       mesa.salvou(mesa.estado.folhas);
       pararDeOrganizar(caminho);
+      mudouDeLugar();
       if (para === "aba") fecharAba(aba.id);
     },
     [caminho, aba.id, mesa],
@@ -286,7 +287,7 @@ function Tela({ aba, leitura, senha }: Props) {
           aoSair={() => sair(saindo)}
           aoSalvar={() => {
             setSaindo(null);
-            void salvarCopia(mesa, "todas").then((salvou) => salvou && sair(saindo));
+            void salvarCopia(mesa, "todas", () => sair(saindo));
           }}
         />
       )}

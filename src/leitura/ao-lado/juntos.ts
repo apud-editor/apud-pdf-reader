@@ -9,6 +9,8 @@ export interface Rolavel {
   posicao(): number | null;
   porNaPosicao(posicao: number): void;
   aoRolar(aviso: () => void): () => void;
+  /** Outro a cada vez que as folhas mudam de tamanho. */
+  desenho(): unknown;
 }
 
 /** 0 é o lado da aba; 1, o do outro PDF. */
@@ -22,6 +24,10 @@ export class Juntos {
   readonly ligado = criarLoja(true);
   #lados: (Rolavel | null)[] = [null, null];
   #vistos = [0, 0];
+  #desenhos: unknown[] = [null, null];
+  /** O último que a pessoa rolou. Quando as folhas mudam de tamanho, é ele que diz o lugar. */
+  #guia: Qual = 0;
+  #acertando = false;
   /** O lugar do segundo menos o do primeiro. */
   #diferenca = 0;
   /** Só depois de os dois estarem no lugar é que um segue o outro. */
@@ -71,6 +77,7 @@ export class Juntos {
     const [a, b] = this.#lugares();
     if (a === null || b === null) return;
     this.#vistos = [a, b];
+    this.#desenhos = this.#lados.map((l) => l!.desenho());
     this.#alinhado = true;
     if (this.ligado.ler()) this.#poe(1, a + this.#diferenca);
   }
@@ -91,10 +98,39 @@ export class Juntos {
   #rolou(qual: Qual) {
     if (this.#mexendo) return;
     if (!this.#alinhado) return this.#agenda();
-    const lugar = this.#lados[qual]?.posicao() ?? null;
-    if (lugar === null || Math.abs(lugar - this.#vistos[qual]!) < PARADO) return;
+    const lado = this.#lados[qual];
+    const lugar = lado?.posicao() ?? null;
+    if (!lado || lugar === null) return;
+    const desenho = lado.desenho();
+    if (desenho !== this.#desenhos[qual]) {
+      this.#desenhos[qual] = desenho;
+      this.#vistos[qual] = lugar;
+      return this.#acerta();
+    }
+    if (Math.abs(lugar - this.#vistos[qual]!) < PARADO) return;
     this.#vistos[qual] = lugar;
-    const outro = qual === 0 ? 1 : 0;
-    if (this.ligado.ler() && this.#lados[outro]) this.#poe(outro, lugar + (qual === 0 ? this.#diferenca : -this.#diferenca));
+    this.#guia = qual;
+    this.#segue();
+  }
+
+  /** O outro vai para onde o guia manda. */
+  #segue() {
+    const lugar = this.#lados[this.#guia]?.posicao() ?? null;
+    const outro = this.#guia === 0 ? 1 : 0;
+    if (lugar === null || !this.ligado.ler() || !this.#lados[outro]) return;
+    this.#poe(outro, lugar + (outro === 1 ? this.#diferenca : -this.#diferenca));
+  }
+
+  /**
+   * O divisor andou, a janela mudou de tamanho, ou o zoom: ninguém rolou. Um PDF curto, parado no fim dele, muda de lugar
+   * com isso, e não pode levar o outro junto. Espera os dois se medirem, e ainda acerta antes de a tela se desenhar.
+   */
+  #acerta() {
+    if (this.#acertando) return;
+    this.#acertando = true;
+    queueMicrotask(() => {
+      this.#acertando = false;
+      if (this.#alinhado) this.#segue();
+    });
   }
 }
