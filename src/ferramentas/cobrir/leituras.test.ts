@@ -99,6 +99,16 @@ it("cancelar para a oficina, guarda o que se leu, e dá para cobrir outra vez", 
   expect(abertos.map((a) => a.largou)).toEqual([true, false]);
 });
 
+it("a oficina que caiu no meio não atrapalha a tentativa seguinte", async () => {
+  leituras.querer(HORTA, ler);
+  await leituras.esperar(nada);
+  cobrindo = () => Promise.reject(new ErroDaOficina("caiu"));
+  await expect(leituras.cobrir(() => umaArea, nada, () => {})).rejects.toMatchObject({ motivo: "caiu" });
+  cobrindo = async () => {};
+  await leituras.cobrir(() => umaArea, nada, () => {});
+  expect(abertos.map((a) => a.largou)).toEqual([true, false]);
+});
+
 it("cancelar enquanto ainda lê não perde a leitura; quem espera desiste", async () => {
   let soltar!: () => void;
   lendo = () => new Promise((r) => (soltar = r));

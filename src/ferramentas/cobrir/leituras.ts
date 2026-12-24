@@ -102,7 +102,7 @@ export class Leituras {
     }
     const pedidos = trechos(folhas);
     parar.throwIfAborted();
-    // Quem cancelou fechou a oficina: o que ela leu continua valendo, e só ela sobe de novo.
+    // Cancelar ou dar errado fecha a oficina: o que ela leu continua valendo, e só ela sobe de novo.
     if (!aberto) {
       aberto = { cobridor: this.abrir(original, arquivo.senha ?? ""), marca };
       this.#aberto = Promise.resolve(aberto);
@@ -112,6 +112,10 @@ export class Leituras {
     parar.addEventListener("abort", cancelar, { once: true });
     try {
       return { ...(await cobridor.cobrir(pedidos, aoAndar)), gravou };
+    } catch (erro) {
+      // Uma oficina que caiu volta sem o PDF: quem tentar de novo abre outra.
+      this.#fechar();
+      throw erro;
     } finally {
       parar.removeEventListener("abort", cancelar);
     }
