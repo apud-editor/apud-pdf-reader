@@ -113,7 +113,7 @@ describe("a página na barra", () => {
     await abre();
     clicar(achar("button", "Próxima página"));
     clicar(achar("button", "Próxima página"));
-    act(() => document.querySelector<HTMLElement>("[data-foco]")!.focus());
+    act(() => achar("region", "Páginas de horta.pdf").focus());
     apertar("ArrowRight");
     expect(vista().pagina).toBe(4);
     apertar("ArrowLeft");
@@ -158,6 +158,7 @@ describe("voltar", () => {
     clicar(achar("button", "Ficar aqui"));
     expect(voltar()).toBeUndefined();
     expect(vista().pagina).toBe(8);
+    expect(nomeDoFoco()).toBe("Páginas de horta.pdf");
   });
 
   it("quem voltou sozinho não precisa mais do botão", async () => {
@@ -252,6 +253,7 @@ describe("os links", () => {
     expect(procurar("region", "Ao lado: Figura 1")).toBeTruthy();
     expect(vista().pagina).toBe(1);
     expect(document.querySelector("[data-balao]")).toBeNull();
+    expect(nomeDoFoco()).toBe("Páginas de horta.pdf");
   });
 
   it("arrastar por cima de um link, para selecionar, não vai a lugar nenhum", async () => {
