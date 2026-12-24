@@ -1,5 +1,6 @@
 //! O lado de cá: sobe a oficina, manda os pedidos e aguenta quando ela cai.
 
+use crate::diminuir::Diminuido;
 use crate::falha::{Falha, Motivo};
 use crate::mensagens::{escrever, receber};
 use crate::impressora::{Impressora, OQueFaz, Situacao};
@@ -168,6 +169,51 @@ impl Oficina {
             ao_andar(i + 1);
         }
         self.sem_pressa_com_anexo(Pedido::AcabarMontagem { numeros: montagem.numeros.clone() }, parar)
+    }
+
+    /// Uma cópia que só abre com a senha `nova`. Num PDF grande demora: use uma oficina só para isto, e `parar` desiste.
+    pub fn colocar_senha(&self, caminho: &Path, senha: &str, nova: &str, parar: &AtomicBool) -> Result<Vec<u8>, Falha> {
+        self.arquivo_novo(Pedido::ColocarSenha { caminho: caminho.into(), senha: senha.into(), nova: nova.into() }, parar)
+    }
+
+    /// Uma cópia que abre sem senha e em que tudo pode.
+    pub fn tirar_senha(&self, caminho: &Path, senha: &str, parar: &AtomicBool) -> Result<Vec<u8>, Falha> {
+        self.arquivo_novo(Pedido::TirarSenha { caminho: caminho.into(), senha: senha.into() }, parar)
+    }
+
+    /// Abre o PDF e mede quanto cada foto pode encolher. Depois, `diminuir` faz a cópia do tamanho que se quiser. Chama
+    /// `ao_andar` com quanto já foi, de 0 a 1.
+    ///
+    /// Use uma oficina só para isto: o PDF fica aberto nela até ela descansar.
+    pub fn medir_fotos(&self, caminho: &Path, senha: &str, parar: &AtomicBool, ao_andar: impl FnMut(f64)) -> Result<(), Falha> {
+        self.sem_pressa::<()>(Pedido::ComecarDiminuir { caminho: caminho.into(), senha: senha.into() }, parar)?;
+        self.andar_ate_o_fim(parar, ao_andar)
+    }
+
+    /// Uma cópia com até `limite` bytes, ou o mais perto disso. Vem vazia quando não sairia menor que o original.
+    pub fn diminuir(&self, limite: usize, parar: &AtomicBool, mut ao_andar: impl FnMut(f64)) -> Result<(Diminuido, Vec<u8>), Falha> {
+        self.sem_pressa::<()>(Pedido::EscolherTamanho { limite }, parar)?;
+        loop {
+            self.andar_ate_o_fim(parar, &mut ao_andar)?;
+            let fim = Pedido::AcabarDiminuir { limite };
+            if let (Some(resumo), pdf) = self.pedir_ate(fim, &[], SEM_PRESSA.max(self.tempo), Some(parar))? {
+                return Ok((resumo, pdf));
+            }
+        }
+    }
+
+    fn andar_ate_o_fim(&self, parar: &AtomicBool, mut ao_andar: impl FnMut(f64)) -> Result<(), Falha> {
+        loop {
+            let foi: f64 = self.sem_pressa(Pedido::AndarDiminuir, parar)?;
+            ao_andar(foi);
+            if foi >= 1.0 {
+                return Ok(());
+            }
+        }
+    }
+
+    fn arquivo_novo(&self, pedido: Pedido, parar: &AtomicBool) -> Result<Vec<u8>, Falha> {
+        self.pedir_ate(pedido, &[], SEM_PRESSA.max(self.tempo), Some(parar)).map(|((), pdf)| pdf)
     }
 
     /// Fecha o outro processo e devolve a memória dele. O próximo pedido sobe outro.

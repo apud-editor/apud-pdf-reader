@@ -9,6 +9,7 @@ import { achar, apertar, clicar, mostrar, procurar } from "../pecas/para-testes.
 import { ponte } from "../ponte/index.ts";
 import { ErroDaOficina, oficina } from "../ponte/oficina.ts";
 import { paradas } from "./onde-parou.ts";
+import { senhaDe } from "./senhas.ts";
 
 const motor = vi.hoisted(() => ({ abrir: vi.fn<MotorDeTela["abrir"]>() }));
 vi.mock("./motor/index.ts", () => ({ motorDeTela: motor }));
@@ -118,7 +119,7 @@ it("fechar a aba fecha o PDF", async () => {
 
 it("pede a senha, recusa a errada e abre com a certa, lendo o arquivo uma vez só", async () => {
   motor.abrir.mockImplementation(async (_dados, senha) => {
-    if (senha === "vaso") return pdfDeMentira("senha");
+    if (senha === "vaso") return { ...pdfDeMentira("senha"), temSenha: true };
     throw new ErroAoAbrir(senha ? "senha-errada" : "pede-senha");
   });
   mostrar(<App />);
@@ -142,6 +143,11 @@ it("pede a senha, recusa a errada e abre com a certa, lendo o arquivo uma vez s�
   await assenta();
   expect(naFrente().querySelector("[role=region][aria-label^=Páginas]")).toBeTruthy();
   expect(ponte.lerArquivo).toHaveBeenCalledTimes(1);
+  // A ferramenta que vier a seguir não pede de novo; fechada a aba, ninguém mais sabe a senha.
+  const { caminho } = abas().pdfs[0]!;
+  expect(senhaDe(caminho)).toBe("vaso");
+  act(() => fecharAba(abas().ativa));
+  expect(senhaDe(caminho)).toBeUndefined();
 });
 
 it.each([

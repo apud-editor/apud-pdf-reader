@@ -1,7 +1,7 @@
 // MONTAR UM PDF NOVO com páginas de outros: é o que junta, organiza, divide e numera. O trabalho é da oficina, num
 // processo só para ele (src-tauri/src/montar.rs). Devolve os bytes: quem salva é o molde das ferramentas.
 import { Channel } from "@tauri-apps/api/core";
-import type { MotorDeTela } from "../contratos/pdf.ts";
+import { conferirPdf } from "../ferramentas/molde/conferir.ts";
 import { ponte } from "./index.ts";
 import { gravarOQueFalta } from "./loja-no-pdf.ts";
 import { chamar, ErroDaOficina } from "./oficina.ts";
@@ -72,18 +72,6 @@ export function abrirMontado(bytes: ArrayBuffer): Montado {
   return { pdf: new Uint8Array(bytes, 4 + tamanho), avisos };
 }
 
-/** O PDFium já conferiu do lado de lá. Aqui é o PDF.js, que é quem vai mostrá-lo. */
-export async function conferirMontado(motor: MotorDeTela, pdf: Uint8Array, paginas: number) {
-  // O motor fica com os bytes que recebe, e estes ainda vão para o disco.
-  const aberto = await motor.abrir(pdf.slice().buffer as ArrayBuffer);
-  try {
-    if (aberto.paginas !== paginas) throw new ErroDaOficina("outro", `eram ${paginas} páginas, saíram ${aberto.paginas}`);
-    await aberto.pagina(paginas);
-  } finally {
-    void aberto.fechar();
-  }
-}
-
 /** Um por trabalho. Montar vários PDFs com o mesmo é mais rápido: ele não lê o original de novo. */
 function doPrograma(parar?: AbortSignal): Montador {
   const id = crypto.randomUUID();
@@ -96,7 +84,7 @@ function doPrograma(parar?: AbortSignal): Montador {
       const gravou = await Promise.all(montagem.fontes.map((f) => gravarOQueFalta(f.caminho).catch(() => false)));
       const montado = abrirMontado(await chamar<ArrayBuffer>("montar_pdf", { id, montagem, aoAndar: new Channel<number>(aoAndar) }));
       const { motorDeTela } = await import("../leitura/motor/index.ts");
-      await conferirMontado(motorDeTela, montado.pdf, montagem.paginas.length);
+      await conferirPdf(motorDeTela, montado.pdf, montagem.paginas.length, { parar });
       const semAnotacoes = [...gravou.keys()].filter((i) => !gravou[i]).map((fonte) => ({ aviso: "sem-anotacoes" as const, fonte }));
       return { ...montado, avisos: [...montado.avisos, ...semAnotacoes] };
     },

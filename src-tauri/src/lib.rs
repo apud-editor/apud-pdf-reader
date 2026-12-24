@@ -4,6 +4,7 @@
 mod abrir;
 mod arquivos;
 mod copia;
+mod diminuir;
 mod imagens;
 mod imprimir;
 mod informacoes;
@@ -12,6 +13,7 @@ mod mudou_de_pasta;
 mod oficina;
 mod pastas;
 mod salvar;
+mod senhas;
 
 use tauri::Manager;
 
@@ -35,6 +37,9 @@ pub fn run() {
             copia::cancelar_copia,
             copia::ler_da_memoria,
             copia::montar_copia,
+            diminuir::diminuir_pdf,
+            diminuir::largar_diminuir,
+            diminuir::medir_fotos,
             imagens::ler_imagem,
             imprimir::cancelar_impressao,
             imprimir::detalhes_da_impressora,
@@ -60,6 +65,9 @@ pub fn run() {
             salvar::desfazer_grupo,
             salvar::prever_nomes,
             salvar::salvar_arquivo,
+            senhas::cancelar_senha,
+            senhas::colocar_senha,
+            senhas::tirar_senha,
         ])
         .run(tauri::generate_context!())
         .expect("o programa não abriu");

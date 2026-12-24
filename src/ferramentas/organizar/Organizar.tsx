@@ -5,6 +5,7 @@ import { ErroAoAbrir } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { comandosDe } from "../../leitura/comandos.ts";
 import { motorDeTela } from "../../leitura/motor/index.ts";
+import { senhaDe as senhaSabida } from "../../leitura/senhas.ts";
 import { fecharAba, guardarAba, semPdf, type AbaDePdf } from "../../moldura/abas.ts";
 import { avisar } from "../../pecas/Aviso.tsx";
 import { Botao, BotaoDeBarra, BotaoDeIcone, FioEmPe } from "../../pecas/Botao.tsx";
@@ -163,7 +164,7 @@ function Tela({ aba, leitura, senha }: Props) {
   };
 
   // ─── juntar outro ───────────────────────────────────────────────────────────────────────────────────────────────
-  const juntar = async (arquivo: ArquivoEscolhido, senha?: string): Promise<boolean> => {
+  const juntar = async (arquivo: ArquivoEscolhido, senha = senhaSabida(arquivo.caminho)): Promise<boolean> => {
     try {
       const total = await desenhos!.contar(arquivo.caminho, senha);
       const primeira = mesa.juntar({ ...arquivo, senha, total });

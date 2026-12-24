@@ -6,9 +6,9 @@ import { criarLoja, type Loja } from "../../pecas/loja.ts";
 import { eDoTipo, type TipoDeArquivo } from "../../ponte/escolher.ts";
 import type { ArquivoEscolhido } from "../../ponte/index.ts";
 import { comFinal, finalDe, pastaDe, semFinal, type ParaSalvar, type Salvador, type Salvo } from "../../ponte/salvar.ts";
-import type { MotorDeTela } from "../../contratos/pdf.ts";
+import type { MotorDeTela, Quadro } from "../../contratos/pdf.ts";
 import { eEscaneado } from "../../leitura/abrir.ts";
-import { tamanhoNaTela } from "../../leitura/medidas.ts";
+import { quadroNaTela, tamanhoNaTela } from "../../leitura/medidas.ts";
 import { acharImagens } from "./imagens.ts";
 import { Inteiros, type ParaInteirar } from "./inteiro.ts";
 import { fraseDe, mudarResolve, problemaDe } from "./motivos.ts";
@@ -64,6 +64,8 @@ export interface Apoio {
   oficina?: ParaInteirar;
   abrirPdf(caminho: string, nome: string): void;
   mostrarNaPasta(caminho: string): Promise<void>;
+  /** A senha de um PDF que está aberto numa aba: a pessoa já a escreveu lá. */
+  senhaDe?(caminho: string): string | undefined;
   /** Em milésimos: uma espera mais curta que isto é só um susto. */
   menorEspera: number;
 }
@@ -93,6 +95,7 @@ export class Sessao<O extends object> {
   #nome: string | null = null;
   #pasta: string | null = null;
   #vezDoDestino = 0;
+  #pararDeOuvir: (() => void) | undefined;
   /** O que já ficou pronto e só não foi gravado: tentar de novo não refaz o trabalho. */
   #paraSalvar: (Feito & { capas: readonly HTMLCanvasElement[] }) | null = null;
 
@@ -118,6 +121,7 @@ export class Sessao<O extends object> {
       falha: null,
       naoAbriu: null,
     });
+    this.#pararDeOuvir = molde.quandoMudar?.(() => this.#mudar({}));
   }
 
   get estado() {
@@ -140,7 +144,7 @@ export class Sessao<O extends object> {
       const jaEsta = lista.find((a) => a.caminho === caminho);
       // O que tinha dado problema é lido de novo; o que já está bem não entra duas vezes.
       if (jaEsta && !ordem) lista = lista.map((a) => (a === jaEsta && a.estado !== "pronto" ? { ...a, estado: "lendo" as const } : a));
-      else lista.push({ id: `arquivo-${++contador}`, caminho, nome, estado: "lendo", paginas: 0, escaneado: false });
+      else lista.push({ id: `arquivo-${++contador}`, caminho, nome, estado: "lendo", paginas: 0, escaneado: false, senha: this.apoio.senhaDe?.(caminho) });
     }
     if (!varios) lista = lista.slice(-1);
     this.#trocarLista(lista, { fase: "escolher", feito: null, falha: null });
@@ -161,9 +165,17 @@ export class Sessao<O extends object> {
     this.#trocarLista(lista);
   }
 
-  /** Se a senha está certa, o arquivo passa a valer. */
-  darSenha(id: string, senha: string) {
+  /** Se a senha está certa, o arquivo passa a valer. Devolve se ela está. */
+  darSenha(id: string, senha: string): Promise<boolean> {
     this.#trocarLista(this.estado.arquivos.map((a) => (a.id === id ? { ...a, senha, estado: "lendo" as const } : a)));
+    return new Promise((resposta) => {
+      const parar = this.loja.ouvir(() => {
+        const a = this.estado.arquivos.find((x) => x.id === id);
+        if (a?.estado === "lendo") return;
+        parar();
+        resposta(a?.estado === "pronto" && a.senha === senha);
+      });
+    });
   }
 
   #trocarLista(arquivos: readonly ArquivoDaLista[], junto: Partial<Estado<O>> = {}) {
@@ -172,7 +184,8 @@ export class Sessao<O extends object> {
     const outro = arquivos[0]?.caminho !== this.estado.arquivos[0]?.caminho;
     if (outro) this.#nome = null;
     this.#paraSalvar = null;
-    this.#mudar({ ...junto, arquivos, ...((outro || arquivos.length !== 1) && { quais: "todas", escritas: "" }) });
+    const opcoes = outro ? { ...this.estado.opcoes, ...this.molde.esquecer } : this.estado.opcoes;
+    this.#mudar({ ...junto, arquivos, opcoes, ...((outro || arquivos.length !== 1) && { quais: "todas", escritas: "" }) });
     for (const id of this.#capas.keys()) if (!arquivos.some((a) => a.id === id)) this.#capas.delete(id);
     for (const [id, parar] of this.#pararDeProcurar) if (!arquivos.some((a) => a.id === id)) parar.abort();
     this.#fila = arquivos.filter((a) => a.estado === "lendo" && !this.#lendoAgora.has(a.id)).map((a) => a.id);
@@ -231,7 +244,7 @@ export class Sessao<O extends object> {
         const escaneado = this.molde.aceita.tipo === "pdf" && (await eEscaneado(aberto));
         const capa = await this.desenhar({ caminho, senha }, 1, LARGURA_DA_CAPA).catch(() => null);
         if (capa) this.#capas.set(id, capa);
-        return { estado: "pronto", paginas: aberto.paginas, escaneado };
+        return { estado: "pronto", paginas: aberto.paginas, escaneado, ...(senha !== undefined && { temSenha: true }) };
       });
     } catch (erro) {
       const estado = problemaDe(erro);
@@ -252,11 +265,11 @@ export class Sessao<O extends object> {
     return this.#prateleira.com(caminho, senha, async (aberto) => tamanhoNaTela(await aberto.pagina(numero), 1));
   }
 
-  /** Desenha uma página com `largura` pontos de tela. `null` se `parar` foi chamado. */
-  desenhar({ caminho, senha }: Pick<ArquivoDaLista, "caminho" | "senha">, numero: number, largura: number, parar?: AbortSignal): Promise<HTMLCanvasElement | null> {
+  /** Desenha uma página, ou só uma `parte` dela, com `largura` pontos de tela. `null` se `parar` foi chamado. */
+  desenhar({ caminho, senha }: Pick<ArquivoDaLista, "caminho" | "senha">, numero: number, largura: number, parar?: AbortSignal, parte?: Quadro): Promise<HTMLCanvasElement | null> {
     return this.#prateleira.com(caminho, senha, async (aberto) => {
       if (parar?.aborted) return null;
-      const tela = await desenharPagina(aberto, numero, largura, parar);
+      const tela = await desenharPagina(aberto, numero, largura, parar, parte);
       return parar?.aborted ? null : tela;
     });
   }
@@ -310,7 +323,7 @@ export class Sessao<O extends object> {
 
   preparo(): Preparo<O> {
     const { arquivos, opcoes, quais } = this.estado;
-    const bons = arquivos.filter((a) => a.estado === "pronto");
+    const bons = arquivos.filter((a) => a.estado === "pronto" || (this.molde.senhaNoPainel && trancado(a)));
     const { paginas, erro } = this.paginasLidas();
     return { arquivos: bons, opcoes, paginas: quais === "todas" ? null : erro ? [] : paginas };
   }
@@ -342,6 +355,11 @@ export class Sessao<O extends object> {
 
   async comecar(): Promise<void> {
     if (this.estado.fase === "esperar" || (!this.#paraSalvar && !this.podeIr())) return;
+    for (const a of this.molde.senhaNoPainel ? this.estado.arquivos : []) {
+      const escrita = this.molde.senhaNoPainel!(this.estado.opcoes);
+      const conferida = !a.temSenha || (a.estado === "pronto" && (escrita === undefined || escrita === a.senha));
+      if (!conferida && !(await this.darSenha(a.id, escrita ?? ""))) return;
+    }
     const parar = (this.#parar = new AbortController());
     const { signal } = parar;
     const { arquivos, paginas, opcoes } = this.preparo();
@@ -391,6 +409,7 @@ export class Sessao<O extends object> {
       const imagens = salvos.every((x) => eDoTipo("imagem", x.nome));
       this.#mudar({
         fase: "pronto",
+        opcoes: { ...this.estado.opcoes, ...this.molde.esquecer },
         feito: {
           salvos,
           conferir,
@@ -469,6 +488,7 @@ export class Sessao<O extends object> {
   /** Ninguém volta mais para cá. */
   fechar() {
     this.#parar?.abort();
+    this.#pararDeOuvir?.();
     for (const parar of this.#pararDeProcurar.values()) parar.abort();
     this.#fila = [];
     this.#capas.clear();
@@ -476,14 +496,18 @@ export class Sessao<O extends object> {
   }
 }
 
+/** Tem senha, e ainda não se deu a certa. */
+export const trancado = (a: ArquivoDaLista) => !!a.temSenha && a.estado !== "pronto";
+
 /** Mais nítido que duas vezes não se percebe numa página pequena, e pesa. */
 const nitidez = () => Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
 
 /** Desenha a página numa tela nova, com `largura` pontos de tela. */
-export async function desenharPagina(aberto: Aberto, numero: number, largura: number, parar?: AbortSignal) {
+export async function desenharPagina(aberto: Aberto, numero: number, largura: number, parar?: AbortSignal, parte?: Quadro) {
   const tela = document.createElement("canvas");
-  const tamanho = tamanhoNaTela(await aberto.pagina(numero), 1);
-  await aberto.desenhar(numero, tela, (largura / tamanho.largura) * nitidez(), parar);
+  const pagina = await aberto.pagina(numero);
+  const inteira = parte ? quadroNaTela(pagina, 1, parte).width : tamanhoNaTela(pagina, 1).largura;
+  await aberto.desenhar(numero, tela, (largura / inteira) * nitidez(), parar, parte);
   return tela;
 }
 

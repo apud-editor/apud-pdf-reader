@@ -118,6 +118,15 @@ export interface Molde<O extends object> {
   Depois?: ComponentType<DasOpcoes<O>>;
   /** Sem isto, basta ter um arquivo que abre. */
   podeIr?(preparo: Preparo<O>): boolean;
+  /** Quando `podeIr` depende do que se descobre em segundo plano: avisa que a resposta mudou. Devolve como parar. */
+  quandoMudar?(aviso: () => void): () => void;
+  /**
+   * A senha do PDF se pede no painel, e não no cartão dele: devolve o que a pessoa escreveu ali. Quem ainda está trancado
+   * já conta em `Preparo.arquivos`, com zero páginas, e a senha se confere quando ela aperta o botão.
+   */
+  senhaNoPainel?(opcoes: O): string | undefined;
+  /** O que volta ao começo quando o arquivo é outro, e quando fica pronto. É aqui que uma senha se esquece. */
+  esquecer?: Partial<O>;
   frases: {
     /** O botão da tela: "Converter em Word". Uma função, quando ele muda com as escolhas ("Dividir em 2 PDFs"). */
     botao: string | ((preparo: Preparo<O>) => string);

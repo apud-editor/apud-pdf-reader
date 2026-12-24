@@ -207,6 +207,8 @@
   /* o papel dos arquivos nas ferramentas, e o véu que cobre a página enquanto ela é lida */
   --papel: #ffffff;
   --papel-veu: rgba(255, 255, 255, 0.78);
+  /* o contorno do que fica em cima de uma foto (o fio do antes e depois) */
+  --sobre-foto: rgba(20, 20, 20, 0.35);
 
   /* as famílias de letra */
   --letra: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;

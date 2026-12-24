@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LojaNaMemoria } from "../../anotacoes/loja-na-memoria.ts";
 import type { PdfAberto } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
+import { lembrarSenha } from "../../leitura/senhas.ts";
 import { abas, abrirPdf, esvaziarAbas, fecharAba } from "../../moldura/abas.ts";
 import { Avisos } from "../../pecas/Aviso.tsx";
 import { Camada } from "../../pecas/Camada.tsx";
@@ -166,6 +167,17 @@ it("Esc no meio do arrastar devolve as páginas, e não sai da tela", async () =
   await espera();
   expect(ordem()).toBe("123456");
   expect(botao("Desfazer").disabled).toBe(true);
+});
+
+it("o PDF que já está aberto em outra aba, com a senha, entra sem ela ser pedida de novo", async () => {
+  const esquecer = lembrarSenha("C:\\Banco.pdf", "abc");
+  await abrir();
+  mentira.escolher.mockResolvedValueOnce([{ caminho: "C:\\Banco.pdf", nome: "Banco.pdf" }]);
+  clicar(botao("Juntar outro PDF…"));
+  await espera();
+  esquecer();
+  expect(folhas()).toHaveLength(7);
+  expect(document.querySelector("input[type=password]")).toBeNull();
 });
 
 it("junta outro PDF no fim; com senha, pede a senha", async () => {

@@ -6,6 +6,7 @@ import { Icone } from "../../pecas/icones.tsx";
 import { usarAtalhos } from "../../pecas/teclado.ts";
 import { usarSessao } from "./contexto.ts";
 import { noCartao } from "./motivos.ts";
+import { trancado as estaTrancado } from "./sessao.ts";
 import { Papel, Pilha } from "./Pagina.tsx";
 import { SenhaDoArquivo } from "./SenhaDoArquivo.tsx";
 import type { ArquivoDaLista, Problema } from "./tipos.ts";
@@ -146,9 +147,10 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
 
   const cartao = (a: ArquivoDaLista, i: number) => {
     const nome = semFinal(a.nome);
-    const ruim = a.estado !== "pronto" && a.estado !== "lendo";
     // Enquanto a senha é conferida, o campo continua ali, com o que a pessoa escreveu.
-    const trancado = !!a.temSenha && a.estado !== "pronto";
+    const trancado = estaTrancado(a);
+    const { senhaNoPainel } = sessao.molde;
+    const ruim = a.estado !== "pronto" && a.estado !== "lendo" && !(trancado && senhaNoPainel);
     const pilha = (
       <Pilha varias={a.paginas > 1}>
         <Papel imagem={sessao.capa(a.id)} largura={LARGURA} />
@@ -182,7 +184,7 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
           ) : (
             pilha
           )}
-          {trancado && (
+          {(trancado || (senhaNoPainel && a.temSenha)) && (
             <span className={css.cadeado} aria-hidden="true">
               <Icone nome="senha" tamanho={22} />
             </span>
@@ -198,11 +200,11 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
         </span>
         <span className={css.dizeres}>
           <strong>{nome}</strong>
-          {trancado ? (
+          {trancado && !senhaNoPainel ? (
             <SenhaDoArquivo arquivo={a} aoDar={(senha) => sessao.darSenha(a.id, senha)} />
           ) : (
             <span className={ruim ? css.problema : css.paginas}>
-              {ruim ? noCartao(a.estado as Problema, sessao.molde.aceita.tipo) : a.estado === "lendo" || sessao.molde.aceita.tipo === "imagem" ? "\u00a0" : quantasPaginas(a)}
+              {ruim ? noCartao(a.estado as Problema, sessao.molde.aceita.tipo) : a.estado === "lendo" || trancado || sessao.molde.aceita.tipo === "imagem" ? "\u00a0" : quantasPaginas(a)}
             </span>
           )}
         </span>
