@@ -13,4 +13,5 @@ O Apud Editor é a colmeia; o PDF Reader é a abelha, que busca a informação.
 - **A abelha e a flor não entram na espera nem no pronto.** Só aparecem quando não há documento na tela. A busca sem resultado usa só a abelha, com o voo pontilhado.
 - **O fio de mel com a bolinha** mostra em que ponto do PDF a pessoa está, na leitura e nas capas do Início.
 - **Os ícones das ferramentas:** a folha em cera, as linhas em mel e a ação em tinta.
+- **O ícone do arquivo PDF no Windows** (escolhido pelo Francisco em 24/12/2026): a folha branca mergulhada no mel, com "PDF" no mel e a abelha em cima. Montado por `scripts/icone-do-pdf.py`, um desenho por tamanho. Até 24 px a abelha é uma versão simplificada, deitada, aprovada só para este ícone.
 - **O nome:** `nome.svg`. Se o nome do programa mudar, muda esse arquivo.
