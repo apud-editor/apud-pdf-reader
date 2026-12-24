@@ -1,8 +1,11 @@
-import { memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import type { Pagina } from "../contratos/pdf.ts";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties } from "react";
+import type { Pagina, Quadro } from "../contratos/pdf.ts";
 import { encaixesDe, type Leitura } from "../encaixes/index.ts";
+import { usarTelaCheia } from "../moldura/tela-cheia.ts";
+import { usarAparencia, type CorDaPagina } from "../tema/tema.ts";
+import { fotosDe, type Fotos } from "./aparencia/fotos.ts";
 import { contornoSoPeloTab } from "./foco.ts";
-import { quadroNaTela, type Caixa } from "./medidas.ts";
+import { folhaInteira, quadroNaTela, tamanhoNaTela, type Caixa } from "./medidas.ts";
 import { mesaDe, type Mesa } from "./mesa.ts";
 import { ligarARoda, usarZoomPeloTeclado } from "./teclas.ts";
 import { selecaoDe } from "./texto/selecao.ts";
@@ -10,12 +13,16 @@ import { AbrigoDaCamada } from "./AbrigoDaCamada.tsx";
 import type { Imagem } from "./desenhista.ts";
 import css from "./Folhas.module.css";
 
-/** As páginas do PDF, uma embaixo da outra. Ocupa todo o espaço que o pai der. */
+/** As páginas do PDF, uma embaixo da outra ou de duas em duas. Ocupa todo o espaço que o pai der. */
 export function Folhas({ leitura }: { leitura: Leitura }) {
   const mesa = mesaDe(leitura.pdf);
   const janela = useRef<HTMLDivElement>(null);
   const cena = useSyncExternalStore(mesa.ouvirCena, mesa.cena);
+  const { pagina: cor, margens, juntas } = usarAparencia();
+  const cheia = usarTelaCheia();
 
+  // Antes de ligar: o PDF já abre do jeito que a pessoa vê os outros.
+  useLayoutEffect(() => mesa.arranjar({ margens, juntas, cheia }), [mesa, margens, juntas, cheia]);
   useLayoutEffect(() => {
     const el = janela.current!;
     const desliga = [mesa.ligar(el), ligarARoda(mesa, el), selecaoDe(leitura.pdf).ligar(el), contornoSoPeloTab(el)];
@@ -30,10 +37,10 @@ export function Folhas({ leitura }: { leitura: Leitura }) {
   }, [mesa]);
 
   return (
-    <div ref={janela} className={css.mesa} tabIndex={0} data-foco="" role="region" aria-label={`Páginas de ${leitura.nome}`}>
+    <div ref={janela} className={css.mesa} tabIndex={0} data-foco="" data-cheia={cheia || undefined} role="region" aria-label={`Páginas de ${leitura.nome}`}>
       <div className={css.papel} style={{ width: cena.largura, height: cena.altura }}>
-        {cena.montadas.map(({ pagina, caixa, presa }) => (
-          <Folha key={pagina.numero} mesa={mesa} leitura={leitura} pagina={pagina} caixa={caixa} presa={presa} escala={cena.escala} />
+        {cena.montadas.map(({ pagina, inteira, caixa, presa }) => (
+          <Folha key={pagina.numero} mesa={mesa} leitura={leitura} pagina={pagina} inteira={inteira} caixa={caixa} presa={presa} escala={cena.escala} cor={cor} />
         ))}
       </div>
     </div>
@@ -43,13 +50,16 @@ export function Folhas({ leitura }: { leitura: Leitura }) {
 interface PropsDaFolha {
   mesa: Mesa;
   leitura: Leitura;
+  /** Como se vê: sem as margens, se a pessoa as cortou. */
   pagina: Pagina;
+  inteira: Pagina;
   caixa: Caixa;
   presa: boolean;
   escala: number;
+  cor: CorDaPagina;
 }
 
-const Folha = memo(function Folha({ mesa, leitura, pagina, caixa, presa, escala }: PropsDaFolha) {
+const Folha = memo(function Folha({ mesa, leitura, pagina, inteira, caixa, presa, escala, cor }: PropsDaFolha) {
   const { numero } = pagina;
   const desenho = useSyncExternalStore(
     (aviso) => mesa.ouvirFolha(numero, aviso),
@@ -61,14 +71,17 @@ const Folha = memo(function Folha({ mesa, leitura, pagina, caixa, presa, escala 
   const comCamadas = useRef(false);
   comCamadas.current ||= presa || !!desenho?.inteira;
 
+  const fotos: Fotos = cor === "branca" || !desenho?.inteira ? { tipo: "nenhuma" } : fotosDe(desenho.inteira.tela, folhaInteira(inteira), leitura.pdf.fotos?.(numero) ?? null);
+  const naFolha = { pagina, escala, fotos, cor };
+
   return (
-    <section className={css.folha} style={caixa} aria-label={`Página ${numero}`} data-folha={numero}>
+    <section className={css.folha} style={caixa} aria-label={`Página ${numero}`} data-folha={numero} data-foto={(cor === "escura" && fotos.tipo === "pagina-toda") || undefined}>
       {falhou ? (
         <NaoAbriu />
       ) : (
         <>
-          {desenho?.inteira && <Tela imagem={desenho.inteira} style={{ left: 0, top: 0, width: caixa.width, height: caixa.height }} />}
-          {desenho?.detalhe && <Tela imagem={desenho.detalhe} style={quadroNaTela(pagina, escala, desenho.detalhe.parte!)} />}
+          {desenho?.inteira && <Tela {...naFolha} imagem={desenho.inteira} parte={pagina === inteira ? null : folhaInteira(inteira)} />}
+          {desenho?.detalhe && <Tela {...naFolha} imagem={desenho.detalhe} parte={desenho.detalhe.parte} />}
           {comCamadas.current &&
             encaixesDe("folha").map(({ id, Componente }) => (
               <AbrigoDaCamada key={id} nome={id}>
@@ -81,11 +94,71 @@ const Folha = memo(function Folha({ mesa, leitura, pagina, caixa, presa, escala 
   );
 });
 
+interface PropsDaTela {
+  imagem: Imagem;
+  /** O pedaço do papel que ela mostra. Nulo: exatamente a folha. */
+  parte: Quadro | null;
+  pagina: Pagina;
+  escala: number;
+  fotos: Fotos;
+  cor: CorDaPagina;
+}
+
 /** Põe na folha a imagem já pronta. Trocar uma pela outra não deixa a folha vazia nem por um instante. */
-function Tela({ imagem, style }: { imagem: Imagem; style: Caixa }) {
+function Tela({ imagem, parte, pagina, escala, fotos, cor }: PropsDaTela) {
   const lugar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => lugar.current!.replaceChildren(imagem.tela), [imagem]);
-  return <div ref={lugar} className={css.imagem} style={style} aria-hidden="true" />;
+  const onde = parte && emPontosDeLuz(quadroNaTela(pagina, escala, parte));
+  const style: CSSProperties & { "--acerto"?: string } = onde ?? { inset: 0 };
+  if (fotos.tipo === "escaneada") style["--acerto"] = `brightness(${fotos.luz}) contrast(${fotos.contraste})`;
+  return (
+    <div className={css.imagem} style={style} data-fotos={fotos.tipo} aria-hidden="true">
+      <div ref={lugar} className={css.tinta} />
+      {cor === "escura" && fotos.tipo === "no-meio" && <ComoSao imagem={imagem} parte={parte ?? folhaInteira(pagina)} pagina={pagina} quadros={fotos.quadros} />}
+    </div>
+  );
+}
+
+/** Na página escura, as fotos por cima dela, com as cores que têm. */
+function ComoSao({ imagem, parte, pagina, quadros }: { imagem: Imagem; parte: Quadro; pagina: Pagina; quadros: readonly Quadro[] }) {
+  const tela = useRef<HTMLCanvasElement>(null);
+  // O retângulo em volta de todas, em pixels da imagem. É dele o tamanho da tela de cima, e não da página.
+  const lugar = useMemo(() => {
+    const [largura, altura] = [imagem.tela.width, imagem.tela.height];
+    const vista = { ...pagina, origem: { x: parte.x1, y: parte.y1 }, largura: parte.x2 - parte.x1, altura: parte.y2 - parte.y1 };
+    const vezes = largura / tamanhoNaTela(vista, 1).largura;
+    const caixas = quadros
+      .map((q) => quadroNaTela(vista, vezes, q))
+      .map((c) => ({ x1: Math.max(0, Math.ceil(c.left)), y1: Math.max(0, Math.ceil(c.top)), x2: Math.min(largura, Math.floor(c.left + c.width)), y2: Math.min(altura, Math.floor(c.top + c.height)) }))
+      // O ponto da beirada, meio foto e meio papel, fica de fora: sairia como um fio branco.
+      .filter((c) => c.x2 > c.x1 && c.y2 > c.y1);
+    if (!caixas.length) return null;
+    const [x, y] = [Math.min(...caixas.map((c) => c.x1)), Math.min(...caixas.map((c) => c.y1))];
+    return { x, y, l: Math.max(...caixas.map((c) => c.x2)) - x, a: Math.max(...caixas.map((c) => c.y2)) - y, largura, altura, caixas };
+  }, [imagem, parte, pagina, quadros]);
+
+  useLayoutEffect(() => {
+    const t = tela.current;
+    if (!t || !lugar) return;
+    t.width = lugar.l;
+    t.height = lugar.a;
+    const c = t.getContext("2d")!;
+    for (const { x1, y1, x2, y2 } of lugar.caixas) c.drawImage(imagem.tela, x1, y1, x2 - x1, y2 - y1, x1 - lugar.x, y1 - lugar.y, x2 - x1, y2 - y1);
+    // Devolve a memória na hora, sem esperar a faxina do navegador.
+    return () => void (t.width = t.height = 0);
+  }, [imagem, lugar]);
+
+  if (!lugar) return null;
+  const { x, y, l, a, largura, altura } = lugar;
+  const por = (v: number, de: number) => `${(v / de) * 100}%`;
+  return <canvas ref={tela} className={css.comoSao} style={{ left: por(x, largura), top: por(y, altura), width: por(l, largura), height: por(a, altura) }} />;
+}
+
+/** Começa e acaba num ponto de luz da tela, como a folha: senão a imagem sairia borrada. */
+function emPontosDeLuz({ left, top, width, height }: Caixa): Caixa {
+  const certo = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio;
+  const [x, y] = [certo(left), certo(top)];
+  return { left: x, top: y, width: certo(left + width) - x, height: certo(top + height) - y };
 }
 
 function NaoAbriu() {

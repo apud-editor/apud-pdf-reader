@@ -17,7 +17,7 @@ import {
   type Quadro,
   type Trecho,
 } from "../../contratos/pdf.ts";
-import { quadroNaTela } from "../medidas.ts";
+import { quadroNaPagina, quadroNaTela } from "../medidas.ts";
 import { falaDeEstrago } from "./avisos.ts";
 import { emTrechos, type Letras, type Pedaco } from "./trechos.ts";
 
@@ -97,6 +97,7 @@ class PdfDoPdfjs implements PdfAberto {
   #pedidas = new Map<number, number>();
   #perdidas = new Set<number>();
   #quentes: number[] = [];
+  #fotos = new Map<number, Quadro[]>();
 
   constructor(
     private readonly pdfjs: Pdfjs,
@@ -146,7 +147,8 @@ class PdfDoPdfjs implements PdfAberto {
     }
 
     let desenhouAlgo = false;
-    const tarefa = pagina.render({ canvas: tela, viewport: vista, operationsFilter: () => (desenhouAlgo = true) });
+    const anotaAsFotos = !parte && !this.#fotos.has(numero);
+    const tarefa = pagina.render({ canvas: tela, viewport: vista, recordImages: anotaAsFotos, operationsFilter: () => (desenhouAlgo = true) });
     const cancela = () => tarefa.cancel();
     parar?.addEventListener("abort", cancela, { once: true });
     try {
@@ -162,8 +164,25 @@ class PdfDoPdfjs implements PdfAberto {
       this.#perdidas.add(numero);
       throw new ErroDaPagina(numero);
     }
+    if (anotaAsFotos) this.#fotos.set(numero, await this.#ondeEstao(numero, escala, tela, tarefa.imageCoordinates ?? pagina.imageCoordinates));
     this.#esquenta(numero);
   }
+
+  fotos = (numero: number) => this.#fotos.get(numero) ?? null;
+
+  /** O PDF.js dá três cantos de cada foto, em frações da tela. */
+  async #ondeEstao(numero: number, escala: number, tela: HTMLCanvasElement, cantos: ArrayLike<number> | null): Promise<Quadro[]> {
+    const pagina = await this.pagina(numero);
+    const quadros: Quadro[] = [];
+    for (let i = 0; cantos && i + 6 <= cantos.length; i += 6) {
+      const [ax, ay, bx, by, cx, cy] = Array.from({ length: 6 }, (_, k) => cantos[i + k]! * (k % 2 ? tela.height : tela.width)) as [number, number, number, number, number, number];
+      const [xs, ys] = [[ax, bx, cx, bx + cx - ax], [ay, by, cy, by + cy - ay]];
+      quadros.push(quadroNaPagina(pagina, escala, { x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) }));
+    }
+    return quadros;
+  }
+
+  primeiraSozinha = async () => /^Two(Column|Page)Right$/.test(await this.doc.getPageLayout());
 
   /** As figuras abertas de uma página pesam muito mais que ela. Só as últimas ficam. */
   #esquenta(numero: number) {

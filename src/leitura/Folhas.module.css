@@ -19,6 +19,14 @@
   outline-offset: -2px;
 }
 
+/* Em tela cheia só há a folha: a mesa fica da cor dela, e a beirada some. */
+.mesa[data-cheia] {
+  background: var(--pg);
+}
+.mesa[data-cheia] .folha {
+  box-shadow: none;
+}
+
 .papel {
   position: relative;
   contain: layout style;
@@ -34,15 +42,39 @@
   box-shadow: var(--folha);
 }
 
+/* A imagem do PDF e o fundo em que ela se mistura (ver "A cor da página" em tema.css). */
 .imagem {
   position: absolute;
   overflow: hidden;
+  isolation: isolate;
+  background: var(--pg);
   pointer-events: none;
 }
-.imagem canvas {
+.tinta,
+.tinta canvas {
   display: block;
   width: 100%;
   height: 100%;
+}
+.tinta {
+  filter: var(--imagem-filtro);
+  mix-blend-mode: var(--imagem-mistura);
+  opacity: var(--imagem-forca);
+}
+.imagem[data-fotos="escaneada"] .tinta {
+  filter: var(--acerto) var(--imagem-filtro);
+}
+.comoSao {
+  position: absolute;
+}
+/* A foto que é a página inteira fica como é. */
+.folha[data-foto] .tinta {
+  filter: none;
+  mix-blend-mode: normal;
+  opacity: 1;
+}
+.folha[data-foto] {
+  --mistura: difference;
 }
 
 .naoAbriu {

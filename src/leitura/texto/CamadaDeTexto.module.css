@@ -30,7 +30,7 @@
 
 .faixas {
   pointer-events: none;
-  mix-blend-mode: multiply;
+  mix-blend-mode: var(--mistura);
 }
 .faixas i {
   position: absolute;

@@ -11,6 +11,8 @@
 @import "@fontsource/outfit/latin-600.css";
 @import "@fontsource/source-serif-4/latin-ext-400.css";
 @import "@fontsource/source-serif-4/latin-400.css";
+@import "@fontsource/source-serif-4/latin-ext-400-italic.css";
+@import "@fontsource/source-serif-4/latin-400-italic.css";
 @import "@fontsource/source-serif-4/latin-ext-600.css";
 @import "@fontsource/source-serif-4/latin-600.css";
 
@@ -123,12 +125,20 @@
   --folha: 0 0 0 1px #2e2e2e, 0 18px 36px -18px rgba(0, 0, 0, 0.6);
 }
 
-/* A COR DA PÁGINA é outra escolha da pessoa, separada do tema do programa. */
+/* A COR DA PÁGINA é outra escolha da pessoa, separada do tema do programa.
+   A imagem da página é sempre a do PDF, em papel branco. Quem a pinta é a tela, por cima de `--pg`, com as três
+   `--imagem-…`: um filtro, uma mistura e uma força. Na escura, o branco vira o fundo, o preto vira a letra clara, e as
+   cores continuam as mesmas (o `hue-rotate` desfaz a volta que o `invert` dá nelas).
+   `--mistura` é a de tudo o que marca o texto (seleção, grifo, achado): escurece a página clara e clareia a escura. */
 :root,
 [data-pagina="branca"] {
   --pg: #ffffff;
   --pg-texto: #262626;
   --pg-texto-2: #5c5c5c;
+  --imagem-filtro: none;
+  --imagem-mistura: normal;
+  --imagem-forca: 1;
+  --mistura: multiply;
   --selecao: #dedede;
   --achado: #dcdcdc;
   --grifo-amarelo: #fbe5a3;
@@ -142,6 +152,10 @@
   --pg: #f7f2e6;
   --pg-texto: #2b2822;
   --pg-texto-2: #5f594c;
+  --imagem-filtro: opacity(1);
+  --imagem-mistura: multiply;
+  --imagem-forca: 1;
+  --mistura: multiply;
   --selecao: #dcd6c6;
   --achado: #dcd6c6;
   --grifo-amarelo: #f6db8a;
@@ -155,6 +169,10 @@
   --pg: #1e1e1e;
   --pg-texto: #dcdcdc;
   --pg-texto-2: #a8a8a8;
+  --imagem-filtro: invert(1) hue-rotate(180deg) brightness(1.17);
+  --imagem-mistura: screen;
+  --imagem-forca: 0.844;
+  --mistura: lighten;
   --selecao: #424242;
   --achado: #484848;
   --grifo-amarelo: #54431a;
