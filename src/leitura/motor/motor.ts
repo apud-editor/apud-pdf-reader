@@ -243,7 +243,7 @@ class PdfDoPdfjs implements PdfAberto {
     const info = (await this.doc.getMetadata()).info as Record<string, unknown>;
     const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
     const data = (v: unknown) => this.pdfjs.PDFDateString.toDateObject(texto(v) ?? "")?.toISOString() ?? null;
-    return { titulo: texto(info.Title), autor: texto(info.Author), criado: data(info.CreationDate), mudado: data(info.ModDate) };
+    return { titulo: texto(info.Title), autor: texto(info.Author), criado: data(info.CreationDate), mudado: data(info.ModDate), idioma: texto(info.Language) };
   }
 
   async fechar(): Promise<void> {

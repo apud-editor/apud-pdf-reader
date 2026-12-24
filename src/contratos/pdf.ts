@@ -68,6 +68,8 @@ export interface Informacoes {
   autor: string | null;
   criado: string | null;
   mudado: string | null;
+  /** O idioma que o PDF diz ter ("pt-BR", "en"). */
+  idioma?: string | null;
 }
 
 export interface PdfAberto {

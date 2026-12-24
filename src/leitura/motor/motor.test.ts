@@ -137,6 +137,15 @@ describe("o que ele conta das páginas", () => {
     expect([await pdf.primeiraSozinha!(), await (await abre("horta.pdf")).primeiraSozinha!()]).toEqual([true, false]);
   });
 
+  it("o idioma é o que o PDF diz, e nenhum quando não diz", async () => {
+    expect((await (await abre("horta.pdf")).informacoes()).idioma).toBe("pt-BR");
+    expect((await (await motor.abrir(pdfGrande({ paginas: 1 }))).informacoes()).idioma).toBeNull();
+    const dados = new TextDecoder("latin1").decode(pdfGrande({ paginas: 1 })).replace("/Pages 2 0 R>>", "/Pages 2 0 R/Lang(en-US)>>");
+    // O índice do arquivo passa a apontar errado, e o PDF.js o remonta.
+    const pdf = await motor.abrir(Uint8Array.from(dados, (c) => c.charCodeAt(0)).buffer as ArrayBuffer);
+    expect((await pdf.informacoes()).idioma).toBe("en-US");
+  });
+
   it("o PDF comprido dos testes abre inteiro", async () => {
     const pdf = await motor.abrir(pdfGrande({ paginas: 60 }));
     expect(pdf.paginas).toBe(60);
