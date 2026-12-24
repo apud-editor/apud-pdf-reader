@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { encaixesDe, type EncaixeDe, type Leitura } from "../encaixes/index.ts";
 import { BotaoDeIcone } from "../pecas/Botao.tsx";
 import { FioDeMel } from "../pecas/FioDeMel.tsx";
@@ -114,6 +114,11 @@ export function itensDoMais(leitura: Leitura): ItemDeMenu[] {
 }
 
 function Mais({ leitura }: { leitura: Leitura }) {
+  const [, refaz] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const deixam = encaixesDe("mais").flatMap((m) => m.quandoMudar?.(refaz) ?? []);
+    return () => deixam.forEach((deixa) => deixa());
+  }, []);
   const itens = itensDoMais(leitura);
   // O atalho escrito ao lado do item funciona também com o menu fechado.
   usarAtalhos(
