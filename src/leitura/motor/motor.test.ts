@@ -26,6 +26,7 @@ describe("abrir", () => {
     ["anotado-em-outro.pdf", 6],
     ["formulario.pdf", 1],
     ["giradas.pdf", 6],
+    ["cores.pdf", 5],
     ["sem-indice.pdf", 6],
   ])("%s abre com %i páginas, e todas se desenham", async (nome, paginas) => {
     const pdf = await abre(nome);
@@ -126,6 +127,21 @@ describe("o que ele conta das páginas", () => {
     const sumario = await pdf.sumario();
     expect(JSON.stringify(sumario)).toContain('"titulo":"O vaso","lugar":{"pagina":3');
     expect(await pdf.informacoes()).toMatchObject({ titulo: "Horta em vasos", criado: expect.stringMatching(/^20\d\d-/) });
+  });
+
+  it("diz onde estão as fotos, depois de desenhar a página, e se a primeira fica sozinha", async () => {
+    const pdf = await abre("cores.pdf");
+    expect(pdf.fotos!(1)).toBeNull();
+    await pdf.desenhar(1, tela(), 1);
+    const [foto, ...outras] = pdf.fotos!(1)!;
+    expect(outras).toEqual([]);
+    expect(foto!.x2 - foto!.x1).toBeCloseTo(415, -1);
+    // A de página inteira começa e acaba com ela.
+    await pdf.desenhar(4, tela(), 1);
+    expect(pdf.fotos!(4)).toMatchObject([{ x1: expect.closeTo(0, 0), y1: expect.closeTo(0, 0), x2: expect.closeTo(595, 0), y2: expect.closeTo(842, 0) }]);
+    await pdf.desenhar(2, tela(), 1);
+    expect(pdf.fotos!(2)).toEqual([]);
+    expect([await pdf.primeiraSozinha!(), await (await abre("horta.pdf")).primeiraSozinha!()]).toEqual([true, false]);
   });
 
   it("o idioma é o que o PDF diz, e nenhum quando não diz", async () => {

@@ -1,5 +1,5 @@
 // O QUE A ABA DE UM PDF MOSTRA: enquanto abre, a barra vazia; depois as folhas, o pedido de senha ou o que deu errado.
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { LojaNaMemoria } from "../anotacoes/loja-na-memoria.ts";
 import { ErroAoAbrir } from "../contratos/pdf.ts";
 import type { Leitura } from "../encaixes/index.ts";
@@ -10,7 +10,7 @@ import { QuadroDaLeitura } from "../moldura/QuadroDaLeitura.tsx";
 import { usarLoja } from "../pecas/loja.ts";
 import { ponte } from "../ponte/index.ts";
 import { abrirLeitura } from "./abrir.ts";
-import { useVista } from "./comandos.ts";
+import { useSoTexto, useVista } from "./comandos.ts";
 import { Folhas } from "./Folhas.tsx";
 import { encerrarMedida, pedidoDeMedida } from "./medicao.ts";
 import { JanelaDeMedida, Medindo, type Resultado } from "./Medindo.tsx";
@@ -19,6 +19,9 @@ import { lembrarOndeParou } from "./navegar/lembrar.ts";
 import { Voltar } from "./navegar/Voltar.tsx";
 import { NaoDeuParaAbrir, type Motivo } from "./NaoDeuParaAbrir.tsx";
 import { PedirSenha } from "./PedirSenha.tsx";
+
+/** Vem quando a pessoa o pede pela primeira vez: traz junto o que lê e entende o texto. */
+const SoTexto = lazy(() => import("./so-texto/no-programa.tsx"));
 
 /**
  * Cada PDF aberto guarda as imagens das páginas (até 128 MB). Só os últimos que a pessoa viu as guardam: os outros as
@@ -107,7 +110,9 @@ interface DoAberto {
 }
 
 function Aberto({ aba, leitura, senha, comImagens }: DoAberto) {
-  const pagina = useVista(leitura, (v) => v.pagina);
+  // Com duas páginas lado a lado, quem lê a última chegou ao fim. Na primeira linha, ainda não andou nada.
+  const pagina = useVista(leitura, (v) => (v.pagina === 1 && v.ate < leitura.pdf.paginas ? 1 : v.ate));
+  const soTexto = useSoTexto(leitura);
   const paginas = leitura.pdf.paginas;
   const naFrente = usarAbas().ativa === aba.id;
   const medindo = usarLoja(pedidoDeMedida) === leitura;
@@ -132,7 +137,14 @@ function Aberto({ aba, leitura, senha, comImagens }: DoAberto) {
           aoParar={encerrarMedida}
         />
       ) : (
-        comImagens && <Folhas leitura={leitura} />
+        comImagens &&
+        (soTexto ? (
+          <Suspense>
+            <SoTexto leitura={leitura} ler={() => ponte.lerArquivo(aba.caminho)} senha={senha} />
+          </Suspense>
+        ) : (
+          <Folhas leitura={leitura} />
+        ))
       )}
       <Voltar leitura={leitura} />
       {resultado && <JanelaDeMedida resultado={resultado} aoFechar={() => setResultado(null)} />}

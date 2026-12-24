@@ -74,6 +74,8 @@ export function ProcurarNaBarra({ leitura }: { leitura: Leitura }) {
     const selecao = selecaoDe(leitura.pdf);
     const marcado = selecao.atual();
     const copia = marcado && marcado.de.pagina === marcado.ate.pagina && marcado.ate.letra - marcado.de.letra <= TRECHO_CURTO ? selecao.copiar() : null;
+    // No "Só o texto" não há onde marcar os achados: procura-se na página, no mesmo ponto.
+    void comandosDe(leitura).voltarAPagina();
     setAberta(true);
     const oDeAntes = () => void busca.procurar(consulta, pagina(), { esperar: !jaVai });
     if (!copia) return oDeAntes();

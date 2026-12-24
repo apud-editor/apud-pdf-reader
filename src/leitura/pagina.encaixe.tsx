@@ -12,14 +12,17 @@ import css from "./pagina.module.css";
 function PaginaETamanho({ leitura }: { leitura: Leitura }) {
   const comandos = comandosDe(leitura);
   const zoom = useVista(leitura, (v) => Math.round(v.zoom * 100));
-  const { dono, dica } = usarDica({ nome: "Ajustar à largura" });
+  /** No "Só o texto" o que cresce é a letra. */
+  const letra = useVista(leitura, (v) => v.letra);
+  const nome = letra ? "Voltar à letra de sempre" : "Ajustar à largura";
+  const { dono, dica } = usarDica({ nome });
   return (
     <>
       <APagina leitura={leitura} />
       <Grupo nome="Tamanho">
         <BotaoDeIcone nome="Diminuir" atalho="Ctrl+-" icone="menos" tamanho={30} onClick={comandos.diminuir} />
-        <button type="button" className={css.zoom} aria-label={`Ajustar à largura (agora ${zoom}%)`} onClick={comandos.ajustarLargura} {...dono}>
-          {zoom}%
+        <button type="button" className={css.zoom} aria-label={`${nome} (agora ${letra ?? `${zoom}%`})`} onClick={comandos.ajustarLargura} {...dono}>
+          {letra ? `Letra ${letra}` : `${zoom}%`}
         </button>
         {dica}
         <BotaoDeIcone nome="Aumentar" atalho="Ctrl++" icone="adicionar" tamanho={30} onClick={comandos.aumentar} />
@@ -32,6 +35,8 @@ function APagina({ leitura }: { leitura: Leitura }) {
   const { paginas } = leitura.pdf;
   const comandos = comandosDe(leitura);
   const pagina = useVista(leitura, (v) => v.pagina);
+  /** Com duas lado a lado, a última das que se leem. */
+  const ate = useVista(leitura, (v) => v.ate);
   /** O que a pessoa está escrevendo. Nulo: o campo mostra a página em que ela está. */
   const [escrito, setEscrito] = useState<string | null>(null);
   const campo = useRef<HTMLInputElement>(null);
@@ -44,8 +49,7 @@ function APagina({ leitura }: { leitura: Leitura }) {
     // Nada se mexeu desde a última virada: a página ainda não chegou, ou várias cabem juntas na janela. Conta dela.
     const agora = comandos.vista();
     const de = virou.current?.vista === agora ? virou.current.para : agora.pagina;
-    const para = noPdf(de + passo);
-    comandos.irPara({ pagina: para });
+    const para = comandos.virar(passo, de);
     virou.current = { para, vista: comandos.vista() };
   };
 
@@ -65,8 +69,9 @@ function APagina({ leitura }: { leitura: Leitura }) {
     e.stopPropagation();
     if (e.key === "Enter" && /^\s*\d+\s*$/.test(escrito ?? "")) {
       const para = noPdf(Number(escrito));
-      // A página do lado é virar a folha; mais longe que isso é um salto, com volta.
-      if (Math.abs(para - pagina) > 1) saltar(leitura, { pagina: para });
+      // A página do lado, ou a dupla do lado, é virar a folha; mais longe que isso é um salto, com volta.
+      const quantas = ate - pagina + 1;
+      if (para < pagina - quantas || para > ate + quantas) saltar(leitura, { pagina: para });
       else comandos.irPara({ pagina: para });
     }
     setEscrito(null);
@@ -90,7 +95,7 @@ function APagina({ leitura }: { leitura: Leitura }) {
         onBlur={() => setEscrito(null)}
       />
       <span className={css.de}>de {paginas}</span>
-      <BotaoDeIcone nome="Próxima página" atalho="→" icone="seta-direita" tamanho={30} disabled={pagina >= paginas} onClick={() => virar(1)} />
+      <BotaoDeIcone nome="Próxima página" atalho="→" icone="seta-direita" tamanho={30} disabled={ate >= paginas} onClick={() => virar(1)} />
     </Grupo>
   );
 }

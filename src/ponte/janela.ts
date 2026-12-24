@@ -6,6 +6,8 @@ export interface JanelaDoPrograma {
   minimizar(): void;
   alternarMaximizar(): void;
   fechar(): void;
+  /** O monitor inteiro, sem a barra de tarefas do Windows. */
+  telaCheia(sim: boolean): void;
   /** Avisa na hora e a cada mudança, seja pelo botão, pelo teclado ou pelo Windows. Devolve como parar de ouvir. */
   ouvirMaximizada(aviso: (sim: boolean) => void): () => void;
 }
@@ -16,6 +18,7 @@ const doTauri = (): JanelaDoPrograma => {
     minimizar: () => void janela.minimize(),
     alternarMaximizar: () => void janela.toggleMaximize(),
     fechar: () => void janela.close(),
+    telaCheia: (sim) => void janela.setFullscreen(sim),
     ouvirMaximizada(aviso) {
       let ouvindo = true;
       const confere = () => void janela.isMaximized().then((sim) => ouvindo && aviso(sim));
@@ -30,6 +33,6 @@ const doTauri = (): JanelaDoPrograma => {
 };
 
 const nada = () => {};
-const noNavegador: JanelaDoPrograma = { minimizar: nada, alternarMaximizar: nada, fechar: nada, ouvirMaximizada: () => nada };
+const noNavegador: JanelaDoPrograma = { minimizar: nada, alternarMaximizar: nada, fechar: nada, telaCheia: nada, ouvirMaximizada: () => nada };
 
 export const janelaDoPrograma: JanelaDoPrograma = ponte.noPrograma ? doTauri() : noNavegador;

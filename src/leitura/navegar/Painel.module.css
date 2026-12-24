@@ -59,16 +59,11 @@
 .item:focus-visible {
   outline-offset: -2px;
 }
-/* A folha do PDF é branca em qualquer tema, até ela chegar. */
 .capa {
+  position: relative;
   flex: none;
   background: var(--pg);
   box-shadow: var(--folha);
-}
-.capa canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 .numero {
   display: flex;

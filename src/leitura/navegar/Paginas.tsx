@@ -1,9 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { CORES, type Anotacao, type Cor } from "../../contratos/anotacoes.ts";
-import type { PdfAberto } from "../../contratos/pdf.ts";
+import type { Pagina, PdfAberto } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
+import { usarAparencia, type CorDaPagina } from "../../tema/tema.ts";
+import { fotosDe } from "../aparencia/fotos.ts";
+import { Pintada } from "../aparencia/Pintada.tsx";
 import { comandosDe, useVista } from "../comandos.ts";
-import { tamanhoNaTela } from "../medidas.ts";
+import { folhaInteira, tamanhoNaTela } from "../medidas.ts";
 import { mesaDe } from "../mesa.ts";
 import { saltar } from "../saltar.ts";
 import { Miniaturas, type DaLeitura } from "./miniaturas.ts";
@@ -25,9 +28,10 @@ interface Mini {
   altura: number;
   /** Pixels por ponto. */
   escala: number;
+  folha: Pagina | null;
 }
 
-const A4: Mini = { largura: LARGURA, altura: ALTURA, escala: LARGURA / 595.28 };
+const A4: Mini = { folha: null, largura: LARGURA, altura: ALTURA, escala: LARGURA / 595.28 };
 
 /** O tamanho de cada miniatura. Enquanto não se sabe, o da primeira que chegar. */
 function usarMinis(pdf: PdfAberto): readonly Mini[] {
@@ -40,7 +44,7 @@ function usarMinis(pdf: PdfAberto): readonly Mini[] {
         (p): Mini => {
           const t = tamanhoNaTela(p, 1);
           const cabe = Math.min(LARGURA / t.largura, ALTURA / t.altura);
-          return { largura: Math.max(8, Math.round(t.largura * cabe)), altura: Math.max(8, Math.round(t.altura * cabe)), escala: cabe };
+          return { folha: p, largura: Math.max(8, Math.round(t.largura * cabe)), altura: Math.max(8, Math.round(t.altura * cabe)), escala: cabe };
         },
         () => null,
       );
@@ -99,6 +103,7 @@ export function Paginas({ leitura }: { leitura: Leitura }) {
   const anotadas = useSyncExternalStore(anotacoes.ouvir, () => anotacoes.lista());
   const cores = useMemo(() => coresPorPagina(anotadas), [anotadas]);
   const minis = usarMinis(pdf);
+  const { pagina: cor } = usarAparencia();
   /** Onde começa cada uma; o último é o fim da lista. */
   const topos = useMemo(() => {
     const t = [0];
@@ -196,8 +201,8 @@ export function Paginas({ leitura }: { leitura: Leitura }) {
             numero={n}
             total={pdf.paginas}
             topo={topos[n - 1]!}
-            largura={minis[n - 1]!.largura}
-            altura={minis[n - 1]!.altura}
+            mini={minis[n - 1]!}
+            cor={cor}
             atual={n === pagina}
             daVez={n === daVez}
             cores={cores.get(n)}
@@ -214,8 +219,8 @@ interface DaMiniatura {
   numero: number;
   total: number;
   topo: number;
-  largura: number;
-  altura: number;
+  mini: Mini;
+  cor: CorDaPagina;
   atual: boolean;
   daVez: boolean;
   cores?: readonly Cor[];
@@ -224,10 +229,8 @@ interface DaMiniatura {
 
 const nada = () => () => {};
 
-const Miniatura = memo(function Miniatura({ leitura, numero, total, topo, largura, altura, atual, daVez, cores, desenho }: DaMiniatura) {
+const Miniatura = memo(function Miniatura({ leitura, numero, total, topo, mini: { folha, largura, altura, escala }, cor, atual, daVez, cores, desenho }: DaMiniatura) {
   const tela = useSyncExternalStore(desenho?.ouvir ?? nada, () => desenho?.tela(numero) ?? null);
-  const lugar = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => lugar.current!.replaceChildren(...(tela ? [tela] : [])), [tela]);
   const grifos = cores?.length ? `, com grifo ${cores.map((c) => NOMES[c]).join(", ")}` : "";
   return (
     <li style={{ top: topo }} aria-setsize={total} aria-posinset={numero}>
@@ -241,7 +244,9 @@ const Miniatura = memo(function Miniatura({ leitura, numero, total, topo, largur
         data-mini={numero}
         onClick={() => saltar(leitura, { pagina: numero })}
       >
-        <span ref={lugar} className={css.capa} style={{ width: largura, height: altura }} />
+        <span className={css.capa} style={{ width: largura, height: altura }}>
+          {tela && folha && <Pintada tela={tela} parte={null} pagina={folha} escala={escala} cor={cor} fotos={fotosDe(tela, folhaInteira(folha), leitura.pdf.fotos?.(numero) ?? null)} />}
+        </span>
         <span className={css.numero}>
           {numero}
           {cores?.map((c) => <i key={c} style={{ background: `var(--traco-${c})` }} />)}

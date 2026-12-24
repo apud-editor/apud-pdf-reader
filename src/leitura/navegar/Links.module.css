@@ -57,13 +57,9 @@
   text-align: center;
 }
 .pedaco {
+  position: relative;
   display: block;
   margin: 0 auto;
-}
-.pedaco canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 /* ao lado */

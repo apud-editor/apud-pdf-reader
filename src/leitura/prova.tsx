@@ -6,11 +6,12 @@ import { LojaNaMemoria } from "../anotacoes/loja-na-memoria.ts";
 import { ErroAoAbrir } from "../contratos/pdf.ts";
 import type { Leitura } from "../encaixes/index.ts";
 import { abrirLeitura } from "./abrir.ts";
-import { comandosDe, useVista } from "./comandos.ts";
+import { comandosDe, useSoTexto, useVista } from "./comandos.ts";
 import { Folhas } from "./Folhas.tsx";
 import { medir } from "./medidor.ts";
 import { motorDeTela } from "./motor/index.ts";
 import { pdfGrande } from "./pdf-grande.ts";
+import NoPrograma from "./so-texto/no-programa.tsx";
 import { selecaoDe } from "./texto/selecao.ts";
 import "../tema/tema.css";
 import css from "./prova.module.css";
@@ -84,7 +85,7 @@ function Prova() {
         <button onClick={() => void mede()}>Medir</button>
       </header>
       <div className={css.area}>
-        {erro ? <p className={css.erro}>{erro}</p> : leitura && medida === null && <Folhas key={leitura.nome} leitura={leitura} />}
+        {erro ? <p className={css.erro}>{erro}</p> : leitura && medida === null && <PaginaOuTexto key={leitura.nome} leitura={leitura} senha={senha || undefined} />}
         {medida !== null && (
           <>
             <div ref={medidor} className={css.medidor} />
@@ -99,6 +100,10 @@ function Prova() {
       </div>
     </div>
   );
+}
+
+function PaginaOuTexto({ leitura, senha }: { leitura: Leitura; senha?: string }) {
+  return useSoTexto(leitura) ? <NoPrograma leitura={leitura} ler={() => lerDados(leitura.nome)} senha={senha} /> : <Folhas leitura={leitura} />;
 }
 
 function Botoes({ leitura }: { leitura: Leitura }) {
@@ -133,6 +138,7 @@ function Botoes({ leitura }: { leitura: Leitura }) {
       </button>
       <button onClick={c.ajustarLargura}>Ajustar à largura</button>
       <button onClick={c.paginaInteira}>Página inteira</button>
+      <button onClick={() => void (c.vista().letra ? c.voltarAPagina() : c.verSoTexto())}>Só o texto</button>
       {falhas && <span>Não abriu: p. {falhas}</span>}
     </>
   );
