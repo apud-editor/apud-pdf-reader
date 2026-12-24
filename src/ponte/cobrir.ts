@@ -100,15 +100,19 @@ const deMentira: AbrirCobridor = (pdf, senha) => {
   return {
     async ler(aoLer) {
       const { motorDeTela } = await import("../leitura/motor/index.ts");
+      const { regua } = await import("../leitura/texto/regua.ts");
       const aberto = await motorDeTela.abrir(pdf.slice(0), senha || undefined);
       try {
         for (let n = 1; n <= aberto.paginas && !largou; n++) {
           const sinais: number[] = [];
           const quadros: number[] = [];
-          for (const { texto, quadro: q, fimDaLinha } of await aberto.texto(n).catch(() => [])) {
-            const letras = Array.from(texto);
-            const cada = (q.x2 - q.x1) / Math.max(letras.length, 1);
-            letras.forEach((l, i) => (sinais.push(l.codePointAt(0)!), quadros.push(q.x1 + i * cada, q.y1, q.x1 + (i + 1) * cada, q.y2)));
+          for (const { texto, quadro: q, fimDaLinha, letra = "sans-serif" } of await aberto.texto(n).catch(() => [])) {
+            const cada = (q.x2 - q.x1) / (regua(texto, letra) || 1);
+            let antes = "";
+            for (const l of texto) {
+              sinais.push(l.codePointAt(0)!);
+              quadros.push(q.x1 + cada * regua(antes, letra), q.y1, q.x1 + cada * regua((antes += l), letra), q.y2);
+            }
             if (fimDaLinha) (sinais.push(10), quadros.push(q.x2, q.y1, q.x2, q.y2));
           }
           aoLer([{ sinais: Uint32Array.from(sinais), quadros: Float32Array.from(quadros) }]);

@@ -1,0 +1,120 @@
+.paginas {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-24);
+  width: 100%;
+}
+.porCima,
+.palavras {
+  position: absolute;
+  inset: 0;
+}
+.palavra,
+.coberta,
+.tarja,
+.area {
+  position: absolute;
+  padding: 0;
+  border: 0;
+}
+.tarja,
+.coberta,
+.area {
+  background: var(--tarja);
+}
+.tarja {
+  pointer-events: none;
+}
+.palavra {
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+}
+.palavra:hover {
+  box-shadow: 0 0 0 2px var(--tarja);
+}
+.coberta {
+  z-index: 1;
+  cursor: pointer;
+}
+/* A tarja vira o negativo do que está embaixo: o texto aparece claro no escuro, como no protótipo. */
+.coberta:hover {
+  background: transparent;
+  backdrop-filter: invert(0.85);
+}
+.papel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.area {
+  z-index: 1;
+  cursor: pointer;
+}
+/* A página é sempre branca: o contorno do foco não pode clarear com o tema. */
+.palavra:focus-visible,
+.coberta:focus-visible,
+.area:focus-visible {
+  z-index: 2;
+  outline-color: var(--tarja);
+}
+.papel:focus-visible {
+  outline-color: var(--tarja);
+  outline-offset: -4px;
+}
+
+.achados {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.achados li {
+  padding: 6px 0;
+  border-top: 1px solid var(--linha-leve);
+  font: var(--letra-painel);
+}
+.achados label > span {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+}
+.achados label > span > span {
+  color: var(--texto-2);
+}
+.toda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0 var(--esp-8);
+  margin-bottom: var(--esp-24);
+}
+.toda > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.frase,
+.dito {
+  margin: 0;
+  color: var(--texto-2);
+  font: var(--letra-painel);
+}
+.dito {
+  width: 100%;
+}
+.dito:not(:empty) {
+  margin-top: var(--esp-6);
+}
+.achados + .frase {
+  margin-top: var(--esp-8);
+}
+.frase + .frase {
+  margin-top: var(--esp-8);
+}

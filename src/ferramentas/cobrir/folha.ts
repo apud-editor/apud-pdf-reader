@@ -7,6 +7,10 @@ export interface Palavra {
   /** Da primeira letra à última, que não entra. A vírgula depois dela fica de fora. */
   de: number;
   ate: number;
+  /** Até onde ela vai contando a pontuação. */
+  fim: number;
+  /** O que a separa da anterior: nada, um espaço, o que diz `Folha.texto` ou a pontuação que ficou de fora. */
+  vao: string;
   /** As palavras da mesma linha têm o mesmo número. */
   linha: number;
   quadro: Quadro;
@@ -179,7 +183,7 @@ function palavrasDe(visiveis: readonly number[], antes: readonly string[], sinal
       quadro.x2 = Math.max(quadro.x2, quadros[4 * i + 2]!);
       quadro.y2 = Math.max(quadro.y2, quadros[4 * i + 3]!);
     }
-    palavras.push({ de: visiveis[a]!, ate: visiveis[b - 1]! + 1, linha, quadro });
+    palavras.push({ de: visiveis[a]!, ate: visiveis[b - 1]! + 1, fim: visiveis[fim - 1]! + 1, vao: a > k ? sinal(visiveis[k]!) : antes[k]!, linha, quadro });
     k = fim;
   }
   return palavras;

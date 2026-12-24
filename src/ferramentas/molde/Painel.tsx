@@ -99,7 +99,7 @@ interface DoRodape {
 
 export function Rodape({ escolher, palavras }: DoRodape) {
   const sessao = usarSessao();
-  const { fase, feito, arquivos, naoAbriu } = usarLoja(sessao.loja);
+  const { fase, feito, falha, arquivos, naoAbriu } = usarLoja(sessao.loja);
   const { frases } = sessao.molde;
 
   const botao = (nome: string, tipo: "principal" | "neutro" | "quieto", aoClicar: () => void, mais: { disabled?: boolean } = {}): ReactNode => (
@@ -138,7 +138,7 @@ export function Rodape({ escolher, palavras }: DoRodape) {
       }
       case "erro":
         return [
-          botao("Tentar de novo", "principal", () => void sessao.comecar()),
+          botao("Tentar de novo", "principal", () => (falha?.escolhaResolve ? sessao.voltar() : void sessao.comecar())),
           botao(palavras.escolher, "neutro", () => {
             sessao.voltar();
             void escolher();
