@@ -69,7 +69,11 @@ fn achado(b: &[u8], dados: &[&str]) -> Option<String> {
     let jeitos = jeitos(b);
     // Também o primeiro nome, o sobrenome, a rua: "marta" sozinha já conta quem é.
     let pedacos = dados.iter().flat_map(|d| [so_letras(d)].into_iter().chain(d.split(|c: char| !c.is_alphanumeric()).map(so_letras).filter(|p| p.len() > 4)));
-    pedacos.filter(|p| !["exemplo", "ruadas"].contains(&&p[..])).find(|p| jeitos.iter().any(|j| j.contains(p)))
+    // Um número curto se forma sozinho das medidas de um desenho ("129 444.4"): esse só conta se está inteiro.
+    let curto = |p: &str| p.len() < 8 && p.bytes().all(|c| c.is_ascii_digit());
+    let sem_zeros: Vec<u8> = b.iter().copied().filter(|c| *c != 0).collect();
+    let inteiro = |p: &str| sem_zeros.windows(p.len()).any(|j| j == p.as_bytes());
+    pedacos.filter(|p| !["exemplo", "ruadas"].contains(&&p[..])).find(|p| if curto(p) { inteiro(p) } else { jeitos.iter().any(|j| j.contains(p)) })
 }
 
 fn em_objeto(o: &Object, dados: &[&str], onde: &mut Vec<String>) {
@@ -287,6 +291,66 @@ fn nada_sobra_dentro_das_fotos() {
 fn nada_sobra_na_pagina_escaneada() {
     let (coberto, _) = cobrir_cada_uma("escaneado-com-texto", true, |_, l, d| cada_vez(l, d));
     assert_eq!(coberto.imagens, [0; 0]);
+}
+
+fn da_casa(nome: &str) -> Vec<u8> {
+    std::fs::read(format!("{}/../../../testes/pdfs/{nome}.pdf", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
+
+/// O texto escrito na página, com a letra que vai junto com ele, e os comentários: o que se vê fica, sem o dado.
+#[test]
+fn nada_sobra_do_que_se_escreveu_no_proprio_programa() {
+    let anotacao = |mais: serde_json::Value| {
+        let mut a = serde_json::json!({
+            "autor": MARTA[0], "criadaEm": "2026-12-23T18:00:00Z", "mudadaEm": "2026-12-23T18:00:00Z", "deFora": false, "pagina": 1
+        });
+        a.as_object_mut().unwrap().extend(mais.as_object().unwrap().clone());
+        crate::Mudanca::Por { anotacao: serde_json::from_value(a).unwrap() }
+    };
+    let quadro = serde_json::json!({ "x1": 60, "y1": 60, "x2": 420, "y2": 100 });
+    let escrito = format!("Entregar a {}, CPF {}, {}", MARTA[0], MARTA[1], MARTA[2]);
+    let mut pdf = da_casa("horta");
+    pdf.extend(crate::pedidos::anotar(&pdf, "", &[
+        anotacao(serde_json::json!({ "tipo": "texto", "id": "a", "quadro": quadro, "texto": escrito })),
+        anotacao(serde_json::json!({ "tipo": "nota", "id": "b", "texto": format!("Ligar para {}: {}", MARTA[0], MARTA[2]) })),
+    ]).unwrap());
+    // Quem apaga o texto deixa a versão de antes no arquivo.
+    pdf.extend(crate::pedidos::anotar(&pdf, "", &[anotacao(serde_json::json!({ "tipo": "texto", "id": "c", "quadro": quadro, "texto": MARTA[4] }))]).unwrap());
+    pdf.extend(crate::pedidos::anotar(&pdf, "", &[crate::Mudanca::Apagar { id: "c".into() }]).unwrap());
+    assert!(atacar(&pdf, &MARTA).len() > 5);
+    let (coberto, copia) = cobrir(pdf, "", |l| cada_vez(l, &MARTA)).unwrap();
+    assert_eq!(atacar(&copia, &MARTA), [""; 0]);
+    let (tarjas, ruins) = embaixo_das_tarjas(&copia);
+    assert!(tarjas >= 3 && ruins.is_empty(), "{tarjas} tarjas, {ruins:?}");
+    assert_eq!((coberto.imagens, coberto.continuam, coberto.ficou.comentarios), (vec![], vec![], 1));
+    let motor = motor().unwrap();
+    let lido: String = motor.abrir(&copia, None).unwrap().pagina(0).unwrap().letras_lidas().unwrap().iter().map(|l| l.sinal).collect();
+    assert!(lido.contains("Entregar a") && lido.contains("Horta em vasos"), "{lido}");
+}
+
+/// O texto invisível que "Reconhecer o texto" põe por cima da página escaneada.
+#[test]
+fn nada_sobra_do_texto_reconhecido() {
+    let linha = |y: f64, texto: &str| {
+        let mut de = 0.0;
+        let palavras: Vec<_> = texto.split(' ').map(|p| {
+            let mede = 6.0 * p.chars().count() as f64;
+            de += mede + 4.0;
+            serde_json::json!([p, de - mede - 4.0, mede])
+        }).collect();
+        serde_json::json!({ "x": 68, "y": y, "angulo": 0.7, "tamanho": 13.4, "palavras": palavras })
+    };
+    let lida = serde_json::json!([{ "pagina": 1, "linhas": [linha(697.9, &format!("Eu, {}, CPF {},", MARTA[0], MARTA[1])), linha(676.3, MARTA[3]), linha(621.6, "Hortaliças de folha")] }]);
+    let pdf = crate::reconhecido::por_texto(&da_casa("escaneado"), "", &serde_json::from_value::<Vec<_>>(lida).unwrap()).unwrap();
+    assert!(!atacar(&pdf, &MARTA).is_empty());
+    let (coberto, copia) = cobrir(pdf, "", |l| cada_vez(l, &MARTA)).unwrap();
+    assert_eq!(atacar(&copia, &MARTA), [""; 0]);
+    let (tarjas, ruins) = embaixo_das_tarjas(&copia);
+    assert!(tarjas == 3 && ruins.is_empty(), "{tarjas} tarjas, {ruins:?}");
+    assert_eq!((coberto.imagens, coberto.continuam), (vec![], vec![]));
+    let motor = motor().unwrap();
+    let lido: String = motor.abrir(&copia, None).unwrap().pagina(0).unwrap().letras_lidas().unwrap().iter().map(|l| l.sinal).collect();
+    assert!(lido.contains("Hortaliças de folha"), "o resto do texto reconhecido continua: {lido}");
 }
 
 #[test]
