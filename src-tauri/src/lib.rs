@@ -4,6 +4,7 @@
 mod abrir;
 mod arquivos;
 mod oficina;
+mod pastas;
 
 use tauri::Manager;
 
@@ -26,6 +27,12 @@ pub fn run() {
             oficina::gravar_anotacoes,
             oficina::ler_anotacoes,
             oficina::remontar_pdf,
+            pastas::escolher_pasta,
+            pastas::ficha_do_pdf,
+            pastas::ler_pdf_sem_baixar,
+            pastas::listar_pasta,
+            pastas::pastas_escolhidas,
+            pastas::tirar_pasta,
         ])
         .run(tauri::generate_context!())
         .expect("o programa não abriu");

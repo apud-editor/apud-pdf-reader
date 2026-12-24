@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { Botao } from "./Botao.tsx";
-import { Menu } from "./Menu.tsx";
+import { Menu, MenuDeContexto } from "./Menu.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco, procurar } from "./para-testes.tsx";
 
 const dividir = vi.fn();
@@ -70,4 +71,32 @@ it("um clique fora fecha", () => {
   abrirMenu();
   fazer(() => void document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
   expect(procurar("menu", "Mais")).toBeUndefined();
+});
+
+it("o menu do botão direito abre no ponto pedido e devolve o foco", () => {
+  const faz = vi.fn();
+  function Prova() {
+    const [dono, setDono] = useState<HTMLElement | null>(null);
+    return (
+      <>
+        <button type="button" onContextMenu={(e) => setDono(e.currentTarget)}>
+          Capa
+        </button>
+        {dono && (
+          <MenuDeContexto nome="Capa" itens={[{ rotulo: "Favoritar", aoClicar: faz }]} onde={{ x: 40, y: 50 }} dono={dono} teclado aoFechar={() => setDono(null)} />
+        )}
+      </>
+    );
+  }
+  mostrar(<Prova />);
+  const abrir = () => fazer(() => void achar("button", "Capa").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
+  abrir();
+  expect(nomeDoFoco()).toBe("Favoritar");
+  apertar("Escape");
+  expect(nomeDoFoco()).toBe("Capa");
+  expect(procurar("menuitem", "Favoritar")).toBeUndefined();
+  abrir();
+  clicar(achar("menuitem", "Favoritar"));
+  expect(faz).toHaveBeenCalledOnce();
+  expect(nomeDoFoco()).toBe("Capa");
 });
