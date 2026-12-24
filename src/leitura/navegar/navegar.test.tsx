@@ -3,8 +3,9 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
+import { ESCOLHAS_DE_SEMPRE, mudarEscolhas } from "../../configuracoes/escolhas.ts";
 import type { ItemDoSumario, Link, MotorDeTela, PdfAberto, Trecho } from "../../contratos/pdf.ts";
-import { abas, abrirPdf, esvaziarAbas, fecharAba } from "../../moldura/abas.ts";
+import { abas, abrirPdf, esvaziarAbas, fecharAba, reabrirAba, trazerAbas, ativarAba } from "../../moldura/abas.ts";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco, procurar } from "../../pecas/para-testes.tsx";
 import { ponte } from "../../ponte/index.ts";
 import { comandosDe } from "../comandos.ts";
@@ -69,6 +70,7 @@ const passaOMouse = (el: Element) => act(() => void el.dispatchEvent(new Pointer
 beforeEach(() => {
   esvaziarAbas();
   paradas.mudar(() => []);
+  mudarEscolhas(ESCOLHAS_DE_SEMPRE);
   [paginas, sumario] = [9, SUMARIO];
   motor.abrir.mockReset();
   motor.abrir.mockImplementation(async () => pdfNovo());
@@ -397,5 +399,76 @@ describe("reabrir onde parou", () => {
     mostrar(<App />);
     await abre();
     expect(vista()).toMatchObject({ pagina: 1, zoom: 1 });
+  });
+});
+
+describe("começar na primeira página", () => {
+  const parada = { caminho: CAMINHO, nome: "horta.pdf", paginas: 9, pagina: 4, lugar: { pagina: 4, x: 300, y: 431 }, zoom: 1.5, ajuste: "livre" as const, quando: "2026-01-01T00:00:00.000Z" };
+  const guardado = () => paradaDe(CAMINHO)!;
+  beforeEach(() => {
+    mudarEscolhas({ comecar: "primeira" });
+    guardarParada(parada);
+  });
+  const continuar = async () => {
+    act(() => abrirPdf(CAMINHO, "horta.pdf", true));
+    await assenta();
+  };
+
+  it("começa na página 1, no tamanho de antes, e abrir só para olhar não perde o lugar", async () => {
+    mostrar(<App />);
+    await abre();
+    expect(vista()).toMatchObject({ pagina: 1, zoom: 1.5, ajuste: "livre" });
+    act(() => fecharAba(abas().ativa));
+    expect(guardado()).toMatchObject({ pagina: 4, lugar: parada.lugar, zoom: 1.5 });
+    expect(guardado().quando > parada.quando).toBe(true);
+  });
+
+  it("'Continuar a ler' vai aonde parou, com o PDF fechado ou já aberto na página 1", async () => {
+    mostrar(<App />);
+    await continuar();
+    expect(vista().pagina).toBe(4);
+    act(() => fecharAba(abas().ativa));
+    await abre();
+    expect(vista().pagina).toBe(1);
+    await continuar();
+    expect(vista().pagina).toBe(4);
+    expect(vista().lugar.y).toBeCloseTo(431, 0);
+  });
+
+  it("quem andou tem o lugar novo guardado, e a aba fechada por engano volta a ele", async () => {
+    mostrar(<App />);
+    await abre();
+    await escreve("7");
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(guardado().pagina).toBe(7);
+    act(() => fecharAba(abas().ativa));
+    act(() => reabrirAba());
+    await assenta();
+    expect(vista().pagina).toBe(7);
+  });
+
+  it("aumentar a página não é andar", async () => {
+    mostrar(<App />);
+    await abre();
+    fazer(() => comandosDe({ pdf }).mudarZoom(2));
+    await assenta();
+    act(() => fecharAba(abas().ativa));
+    expect(guardado()).toMatchObject({ pagina: 4, zoom: 2 });
+  });
+
+  it("as abas da última vez voltam aonde a pessoa parou", async () => {
+    mostrar(<App />);
+    act(() => ativarAba(trazerAbas([{ caminho: CAMINHO, nome: "horta.pdf" }])[0]!));
+    await assenta();
+    expect(vista().pagina).toBe(4);
+  });
+
+  it("o PDF que nunca se leu começa e se guarda como sempre", async () => {
+    paradas.mudar(() => []);
+    mostrar(<App />);
+    await abre();
+    await escreve("3");
+    act(() => fecharAba(abas().ativa));
+    expect(guardado().pagina).toBe(3);
   });
 });

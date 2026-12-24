@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { trazerDaUltimaVez } from "./configuracoes/ultima-vez.ts";
 import { AbaDoPdf } from "./leitura/AbaDoPdf.tsx";
 import type { AbaDePdf } from "./moldura/abas.ts";
 import { abrirArrastados, abrirTodos } from "./moldura/abrir.ts";
@@ -11,7 +12,17 @@ import { ponte } from "./ponte/index.ts";
 const pdf = (aba: AbaDePdf) => <AbaDoPdf aba={aba} />;
 
 export function App() {
-  useEffect(() => aoAbrirDeFora(abrirTodos), []);
+  useEffect(() => {
+    let parar: (() => void) | undefined;
+    let vale = true;
+    void trazerDaUltimaVez().then(() => {
+      if (vale) parar = aoAbrirDeFora(abrirTodos);
+    });
+    return () => {
+      vale = false;
+      parar?.();
+    };
+  }, []);
   useEffect(() => aoArrastarArquivos(abrirArrastados), []);
   useEffect(() => (ponte.noPrograma ? calarONavegador() : undefined), []);
   return <Moldura pdf={pdf} />;
