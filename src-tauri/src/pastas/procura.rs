@@ -25,6 +25,20 @@ fn vizinhanca(de: &Path) -> Vec<PathBuf> {
     acima[i..].iter().take(if i == 0 { 2 } else { 1 }).map(|p| p.to_path_buf()).collect()
 }
 
+/// O nome sem o que se junta a uma cópia ou a um segundo download: "Horta (1).pdf" e "Horta - Cópia (2).pdf" são "horta".
+fn miolo(nome: &str) -> String {
+    let nome = nome.to_lowercase();
+    let mut n = nome.strip_suffix(".pdf").unwrap_or(&nome).trim_end();
+    loop {
+        let sem_numero = n.strip_suffix(')').and_then(|r| r.rsplit_once('(')).filter(|(_, d)| (1..=2).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit())).map(|(r, _)| r);
+        let menor = [" - cópia", " (cópia)", " - copia", " (copia)", " - copy"].iter().find_map(|f| n.strip_suffix(f)).or(sem_numero).map(str::trim_end);
+        match menor {
+            Some(m) if !m.is_empty() => n = m,
+            _ => return n.to_owned(),
+        }
+    }
+}
+
 /// `tamanho` é o do arquivo quando se abriu ou se gravou nele pela última vez. `igual` lê o arquivo e diz se o conteúdo é
 /// o mesmo; só se chama para os do tamanho certo que estão neste computador.
 pub fn procurar(de: &Path, tamanho: Option<u64>, escolhidas: &[PathBuf], igual: impl Fn(&Path) -> bool) -> Achados {
@@ -39,6 +53,7 @@ pub fn procurar(de: &Path, tamanho: Option<u64>, escolhidas: &[PathBuf], igual: 
 
     let nome = de.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_lowercase();
     let mesmo_nome = |p: &Pdf| p.nome.to_lowercase() == nome;
+    let nome_parecido = |p: &Pdf| miolo(&p.nome) == miolo(&nome);
     let (mut iguais, outros): (Vec<_>, Vec<_>) =
         pdfs.into_iter().partition(|p| Some(p.tamanho) == tamanho && !p.na_nuvem && igual(Path::new(&p.caminho)));
 
@@ -48,7 +63,7 @@ pub fn procurar(de: &Path, tamanho: Option<u64>, escolhidas: &[PathBuf], igual: 
     }
     let certeza = iguais.len() == 1;
     // Do que está só na nuvem, o tamanho é tudo o que se pode saber.
-    let mut pdfs = if iguais.is_empty() { outros.into_iter().filter(|p| mesmo_nome(p) || (p.na_nuvem && Some(p.tamanho) == tamanho)).collect() } else { iguais };
+    let mut pdfs = if iguais.is_empty() { outros.into_iter().filter(|p| nome_parecido(p) || (p.na_nuvem && Some(p.tamanho) == tamanho)).collect() } else { iguais };
     pdfs.sort_by(|a, b| b.mudou.cmp(&a.mudou).then_with(|| a.caminho.cmp(&b.caminho)));
     pdfs.truncate(MAXIMO);
     Achados { certeza, pdfs }
@@ -133,6 +148,23 @@ mod testes {
         assert_eq!(p.procurar("c/horta.pdf", &[]), (false, vec!["a/horta.pdf".into(), "b/horta.pdf".into()]));
         assert_eq!(procurar(&p.0.join("c/horta.pdf"), None, &[], |_| unreachable!()).pdfs.len(), 2);
         assert_eq!(p.procurar("c/nada.pdf", &["não existe"]), (false, vec![]));
+    }
+
+    #[test]
+    fn um_segundo_download_e_uma_copia_sao_parecidos() {
+        for (nome, esperado) in [
+            ("Horta (1).pdf", "horta"),
+            ("horta - Cópia (2).PDF", "horta"),
+            ("Horta (cópia).pdf", "horta"),
+            ("Ata (2026).pdf", "ata (2026)"),
+            ("(1).pdf", "(1)"),
+            ("Horta (nova).pdf", "horta (nova)"),
+        ] {
+            assert_eq!(miolo(nome), esperado);
+        }
+        let p = Prova::nova();
+        p.por("a/horta (1).pdf", "mudou").por("a/hortas.pdf", "outro");
+        assert_eq!(p.procurar("c/horta.pdf", &[]), (false, vec!["a/horta (1).pdf".into()]));
     }
 
     #[test]

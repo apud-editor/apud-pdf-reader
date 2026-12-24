@@ -36,7 +36,7 @@ export function FecharSemGravar({ nome, motivo, aoFicar, aoTentar, aoCopiar, aoF
         </>
       }
     >
-      <p className={css.texto}>{porqueNaoGravou(motivo)} Se fechar agora, elas se perdem.</p>
+      <p className={semTentar ? css.texto : `${css.texto} ${css.largo}`}>{porqueNaoGravou(motivo)} Se fechar agora, elas se perdem.</p>
     </Janela>
   );
 }

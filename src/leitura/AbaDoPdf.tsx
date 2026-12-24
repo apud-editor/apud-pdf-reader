@@ -65,8 +65,9 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
       try {
         dados.current ??= await ponte.lerArquivo(aba.caminho);
       } catch (erro) {
-        console.error(erro);
         const motivo = motivoDaLeitura(erro);
+        // Um arquivo que mudou de lugar não é defeito do programa.
+        (motivo === "sumiu" ? console.warn : console.error)(erro);
         const { certeza, pdfs } = vale && motivo === "sumiu" ? await acharDeNovo(aba.caminho) : { certeza: false, pdfs: [] };
         if (!vale) return;
         if (certeza) {

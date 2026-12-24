@@ -14,7 +14,7 @@ export async function motorDosTestes() {
   return criarMotor({
     pdfjs,
     pastas: fileURLToPath(new URL("../../../node_modules/pdfjs-dist/", import.meta.url)),
-    novoTrabalhador: () => ({ worker: new pdfjs.PDFWorker(), ouvir: (f) => void ouvintes.add(f), quebrou: new Promise<never>(() => {}), fechar: () => {} }),
+    novoTrabalhador: (verbosity) => ({ worker: new pdfjs.PDFWorker({ verbosity }), ouvir: (f) => void ouvintes.add(f), quebrou: new Promise<never>(() => {}), fechar: () => {} }),
   });
 }
 
