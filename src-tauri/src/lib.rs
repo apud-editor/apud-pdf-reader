@@ -80,6 +80,7 @@ pub fn run() {
             salvar::abrir_grupo,
             salvar::concluir_grupo,
             salvar::desfazer_grupo,
+            salvar::pasta_existe,
             salvar::prever_nomes,
             salvar::salvar_arquivo,
             senhas::cancelar_senha,

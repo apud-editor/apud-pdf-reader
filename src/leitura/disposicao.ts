@@ -55,7 +55,9 @@ export function dispor(paginas: readonly Pagina[], escala: number, larguraDaJane
     i = ate + 1;
   }
   const maior = linhas.reduce((m, l) => Math.max(m, l.largura), 0);
-  const largura = Math.max(larguraDaJanela, Math.ceil(maior) + DOS_LADOS);
+  // Ajustada à largura, a folha dá 409,00000000000006 numa conta de 409: sem a folga, o papel ganharia um pixel que a janela
+  // não tem, e com ele uma barra de rolagem embaixo.
+  const largura = Math.max(larguraDaJanela, Math.ceil(maior - 1e-6) + DOS_LADOS);
   const folhas: Caixa[] = [];
   let y = EM_CIMA;
   const prontas = linhas.map((l): Linha => {
