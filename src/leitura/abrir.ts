@@ -19,7 +19,7 @@ export async function abrirLeitura(motor: MotorDeTela, { caminho, nome, dados, s
 const AMOSTRA = 8;
 
 /** Nenhuma página da amostra, espalhada pelo PDF, tem texto. */
-export async function eEscaneado(pdf: PdfAberto): Promise<boolean> {
+export async function eEscaneado(pdf: Pick<PdfAberto, "paginas" | "texto">): Promise<boolean> {
   const quantas = Math.min(AMOSTRA, pdf.paginas);
   let abriu = false;
   for (let i = 0; i < quantas; i++) {
