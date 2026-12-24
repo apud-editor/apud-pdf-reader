@@ -46,7 +46,7 @@ const TUDO = 5;
 
 export function criarMotor({ pdfjs, pastas, novoTrabalhador }: Pecas): MotorDeTela {
   return {
-    async abrir(dados, senha) {
+    async abrir(dados, senha, parar) {
       const trabalhador = novoTrabalhador();
       const estragos = { quantos: 0 };
       trabalhador.ouvir((texto) => {
@@ -71,7 +71,8 @@ export function criarMotor({ pdfjs, pastas, novoTrabalhador }: Pecas): MotorDeTe
         tenta(daSenha ?? senha!);
       };
       try {
-        const doc = await Promise.race([tarefa.promise, trabalhador.quebrou]);
+        const parou = new Promise<never>((_, rejeita) => parar?.addEventListener("abort", () => rejeita(new Error("Desistiu de abrir")), { once: true }));
+        const doc = await Promise.race([tarefa.promise, trabalhador.quebrou, parou]);
         return new PdfDoPdfjs(pdfjs, doc, temSenha, trabalhador, estragos);
       } catch (erro) {
         void tarefa.destroy().catch(() => {});

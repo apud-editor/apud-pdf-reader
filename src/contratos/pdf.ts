@@ -114,6 +114,6 @@ export class ErroDaPagina extends Error {
 }
 
 export interface MotorDeTela {
-  /** Rejeita com ErroAoAbrir. */
-  abrir(dados: ArrayBuffer, senha?: string): Promise<PdfAberto>;
+  /** Rejeita com ErroAoAbrir. `parar` desiste no meio, para um PDF que nunca acaba de abrir. */
+  abrir(dados: ArrayBuffer, senha?: string, parar?: AbortSignal): Promise<PdfAberto>;
 }

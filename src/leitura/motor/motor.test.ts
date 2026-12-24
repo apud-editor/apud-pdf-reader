@@ -50,6 +50,13 @@ describe("abrir", () => {
     expect([pdf.paginas, pdf.temSenha]).toEqual([6, true]);
   });
 
+  it("quem abriu pode desistir no meio, sem esperar o PDF", async () => {
+    const parar = new AbortController();
+    const abrindo = motor.abrir(pdfDeProva("horta.pdf"), undefined, parar.signal);
+    parar.abort();
+    await expect(abrindo).rejects.toMatchObject({ name: "ErroAoAbrir", motivo: "outro" });
+  });
+
   it("uma senha dada a um PDF sem senha não faz dele um PDF com senha", async () => {
     expect((await abre("horta.pdf", "vaso")).temSenha).toBe(false);
   });
