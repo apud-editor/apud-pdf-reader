@@ -56,6 +56,26 @@ const LADO_DO_PEDACO: usize = 20;
 
 /// `None` quando a página não abre em nenhum dos dois.
 pub fn diferenca(antes: &Pdf, depois: &Pdf, indice: usize, com_anotacoes: bool) -> Result<Option<Diferenca>, Falha> {
+    medir(antes, depois, indice, |pdf, medidas| pdf.desenho(indice, medidas, com_anotacoes))
+}
+
+/// O mesmo, também com os campos de formulário, que o PDFium deixa de fora do desenho comum.
+pub fn diferenca_com_campos(antes: &Pdf, depois: &Pdf, indice: usize) -> Result<Option<Diferenca>, Falha> {
+    medir(antes, depois, indice, |pdf, medidas| pdf.desenho_inteiro(indice, medidas))
+}
+
+/// O mesmo, sem olhar para os lugares que `tapar` pinta igual nos dois: quatro bytes por ponto, e a largura e a altura.
+pub fn diferenca_fora_de(antes: &Pdf, depois: &Pdf, indice: usize, tapar: impl Fn(&mut [u8], (i32, i32))) -> Result<Option<Diferenca>, Falha> {
+    medir(antes, depois, indice, |pdf, medidas| {
+        let mut desenho = pdf.desenho_inteiro(indice, medidas)?;
+        if let Some(d) = &mut desenho {
+            tapar(d, medidas);
+        }
+        Ok(desenho)
+    })
+}
+
+fn medir(antes: &Pdf, depois: &Pdf, indice: usize, desenho: impl Fn(&Pdf, (i32, i32)) -> Result<Option<Vec<u8>>, Falha>) -> Result<Option<Diferenca>, Falha> {
     let (largura, altura) = antes.tamanho(indice);
     let (l, a) = depois.tamanho(indice);
     if (largura - l).abs() > 0.01 || (altura - a).abs() > 0.01 {
@@ -66,7 +86,7 @@ pub fn diferenca(antes: &Pdf, depois: &Pdf, indice: usize, com_anotacoes: bool) 
     }
     let escala = LADO / largura.max(altura);
     let medidas = (((largura * escala) as i32).max(1), ((altura * escala) as i32).max(1));
-    let (Some(a), Some(b)) = (antes.desenho(indice, medidas, com_anotacoes)?, depois.desenho(indice, medidas, com_anotacoes)?) else { return Ok(None) };
+    let (Some(a), Some(b)) = (desenho(antes, medidas)?, desenho(depois, medidas)?) else { return Ok(None) };
     let largura = medidas.0 as usize;
     let colunas = largura.div_ceil(LADO_DO_PEDACO);
     // A soma das diferenças, com sinal, de cada cor de cada pedaço, e quantos pontos ele tem.

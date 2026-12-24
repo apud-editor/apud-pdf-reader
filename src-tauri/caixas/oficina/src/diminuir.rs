@@ -379,7 +379,7 @@ fn mais_apertado(s: &Stream) -> Option<Stream> {
 }
 
 /// Faz tudo ao mesmo tempo, na ordem. `None` para o que não deu: uma foto estragada não derruba as outras.
-fn em_paralelo<T: Sync, R: Send>(itens: &[T], fazer: impl Fn(&T) -> Option<R> + Sync) -> Vec<Option<R>> {
+pub(crate) fn em_paralelo<T: Sync, R: Send>(itens: &[T], fazer: impl Fn(&T) -> Option<R> + Sync) -> Vec<Option<R>> {
     let quantos = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8).min(itens.len().max(1));
     let proximo = AtomicUsize::new(0);
     let mut feitos: Vec<(usize, Option<R>)> = std::thread::scope(|s| {
