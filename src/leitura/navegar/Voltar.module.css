@@ -1,0 +1,34 @@
+.lugar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition: transform 0.13s ease-out;
+}
+/* Os avisos do programa aparecem no mesmo canto: a volta sobe e continua à mão. */
+.lugar[data-com-aviso] {
+  transform: translateY(-50px);
+}
+.volta {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  height: 42px;
+  padding: 0 var(--esp-6);
+  border: 1px solid var(--linha);
+  border-radius: var(--canto-m);
+  background: var(--superficie);
+  box-shadow: var(--flutua);
+  pointer-events: auto;
+  animation: surge 0.13s ease-out;
+}
+@keyframes surge {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
