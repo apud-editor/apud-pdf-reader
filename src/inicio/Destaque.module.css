@@ -13,7 +13,7 @@
   background: var(--cera);
   color: var(--texto);
 }
-/* O botão é o quadro inteiro, por baixo do que se vê: só a estrela fica por cima dele. */
+/* O botão é o quadro inteiro, por baixo do que se vê: só a estrela e a capa que a carrega ficam por cima dele. */
 .titulo {
   margin: 0;
 }
@@ -32,6 +32,9 @@
 .capa {
   flex: none;
   width: 172px;
+  /* Ao subir, a capa vira uma camada só dela, e a estrela vai junto: sem isto, as duas passariam para baixo do botão. */
+  z-index: 2;
+  pointer-events: none;
   transition: transform 0.18s var(--curva);
 }
 .destaque:hover .capa {
@@ -44,6 +47,8 @@
   right: 8px;
   box-shadow: var(--solta);
   opacity: 0;
+  /* O clique na capa atravessa até o botão do cartaz; na estrela, não. */
+  pointer-events: auto;
 }
 .destaque:hover .estrela,
 .estrela[data-cheia],
