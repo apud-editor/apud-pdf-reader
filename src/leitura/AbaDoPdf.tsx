@@ -13,6 +13,8 @@ import { Folhas } from "./Folhas.tsx";
 import { encerrarMedida, pedidoDeMedida } from "./medicao.ts";
 import { JanelaDeMedida, Medindo, type Resultado } from "./Medindo.tsx";
 import { motorDeTela } from "./motor/index.ts";
+import { lembrarOndeParou } from "./navegar/lembrar.ts";
+import { Voltar } from "./navegar/Voltar.tsx";
 import { NaoDeuParaAbrir, type Motivo } from "./NaoDeuParaAbrir.tsx";
 import { PedirSenha } from "./PedirSenha.tsx";
 
@@ -47,6 +49,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     if (!veio) return;
     let vale = true;
     let aberta: Leitura | null = null;
+    let pararDeLembrar: (() => void) | null = null;
     const { senha, vez } = tentativa;
     void (async () => {
       try {
@@ -61,6 +64,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
         const leitura = await abrirLeitura(motorDeTela, { caminho: aba.caminho, nome: aba.nome, dados: dados.current, senha, anotacoes: new LojaNaMemoria() });
         if (!vale) return void leitura.pdf.fechar();
         aberta = leitura;
+        pararDeLembrar = lembrarOndeParou(leitura);
         // O motor já tem a cópia dele: guardar a nossa dobraria a memória de cada PDF.
         dados.current = null;
         setEstado({ fase: "aberto", leitura, senha });
@@ -76,6 +80,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     })();
     return () => {
       vale = false;
+      pararDeLembrar?.();
       void aberta?.pdf.fechar();
     };
   }, [veio, aba.caminho, aba.nome, tentativa]);
@@ -139,6 +144,7 @@ function Aberto({ aba, leitura, senha, comImagens }: DoAberto) {
           <Folhas leitura={leitura} />
         ))
       )}
+      <Voltar leitura={leitura} />
       {resultado && <JanelaDeMedida resultado={resultado} aoFechar={() => setResultado(null)} />}
     </QuadroDaLeitura>
   );
