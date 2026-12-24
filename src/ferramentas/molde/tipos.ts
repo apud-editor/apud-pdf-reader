@@ -16,6 +16,8 @@ export interface ArquivoDaLista {
   /** Zero enquanto está lendo. Uma imagem tem uma. */
   paginas: number;
   escaneado: boolean;
+  /** Pediu senha para abrir. Continua assim depois que a pessoa a deu. */
+  temSenha?: boolean;
   /** A que a pessoa escreveu, depois de conferida (`darSenha`). */
   senha?: string;
   /** Só numa imagem que abriu. */

@@ -8,7 +8,7 @@ import { usarSessao } from "./contexto.ts";
 import { noCartao } from "./motivos.ts";
 import { Papel, Pilha } from "./Pagina.tsx";
 import { SenhaDoArquivo } from "./SenhaDoArquivo.tsx";
-import type { ArquivoDaLista } from "./tipos.ts";
+import type { ArquivoDaLista, Problema } from "./tipos.ts";
 import css from "./Arquivos.module.css";
 
 const LARGURA = 180;
@@ -147,6 +147,8 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
   const cartao = (a: ArquivoDaLista, i: number) => {
     const nome = semFinal(a.nome);
     const ruim = a.estado !== "pronto" && a.estado !== "lendo";
+    // Enquanto a senha é conferida, o campo continua ali, com o que a pessoa escreveu.
+    const trancado = !!a.temSenha && a.estado !== "pronto";
     const Folha = a.estado === "pronto" ? sessao.molde.Papel : undefined;
     const pilha = (
       <Pilha varias={a.paginas > 1}>
@@ -157,7 +159,7 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
       <li
         key={a.id}
         data-cartao=""
-        className={[css.cartao, ruim && css.ruim, arrasto?.id === a.id && css.naMao].filter(Boolean).join(" ")}
+        className={[css.cartao, ruim && css.ruim, trancado && css.trancado, arrasto?.id === a.id && css.naMao].filter(Boolean).join(" ")}
         style={{ transform: desvio(i) }}
         aria-busy={a.estado === "lendo"}
       >
@@ -181,6 +183,11 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
           ) : (
             pilha
           )}
+          {trancado && (
+            <span className={css.cadeado} aria-hidden="true">
+              <Icone nome="senha" tamanho={22} />
+            </span>
+          )}
           {ordem && !ruim && (
             <span className={css.numero} aria-hidden="true">
               {numeroDe(i)}
@@ -192,17 +199,13 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
         </span>
         <span className={css.dizeres}>
           <strong>{nome}</strong>
-          <span className={ruim ? css.problema : css.paginas}>
-            {a.estado === "pede-senha" || a.estado === "senha-errada" ? (
-              <SenhaDoArquivo arquivo={a} aoDar={(senha) => sessao.darSenha(a.id, senha)} />
-            ) : ruim ? (
-              noCartao(a.estado as Exclude<typeof a.estado, "pronto" | "lendo">, sessao.molde.aceita.tipo)
-            ) : a.estado === "lendo" || sessao.molde.aceita.tipo === "imagem" ? (
-              "\u00a0"
-            ) : (
-              quantasPaginas(a)
-            )}
-          </span>
+          {trancado ? (
+            <SenhaDoArquivo arquivo={a} aoDar={(senha) => sessao.darSenha(a.id, senha)} />
+          ) : (
+            <span className={ruim ? css.problema : css.paginas}>
+              {ruim ? noCartao(a.estado as Problema, sessao.molde.aceita.tipo) : a.estado === "lendo" || sessao.molde.aceita.tipo === "imagem" ? "\u00a0" : quantasPaginas(a)}
+            </span>
+          )}
         </span>
       </li>
     );
