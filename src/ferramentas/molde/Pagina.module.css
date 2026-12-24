@@ -1,0 +1,35 @@
+.lugar,
+.pilha {
+  position: relative;
+  display: block;
+}
+.papel {
+  position: relative;
+  z-index: 1;
+  display: block;
+  max-width: 100%;
+  border-radius: var(--canto-folha);
+  background: var(--papel);
+  box-shadow: var(--folha);
+}
+.papel canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.varias::before,
+.varias::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--canto-folha);
+  background: var(--papel);
+  box-shadow: 0 0 0 1px var(--linha);
+}
+.varias::before {
+  transform: rotate(3deg);
+}
+.varias::after {
+  transform: rotate(-2.4deg);
+}

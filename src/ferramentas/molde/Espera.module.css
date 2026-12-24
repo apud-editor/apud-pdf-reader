@@ -1,0 +1,99 @@
+.espera {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.folhas {
+  position: relative;
+  margin-bottom: var(--esp-28);
+}
+/* O véu desce junto com o fio: o que fica acima dele já foi lido. */
+.lendo {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(-8px -24px 0);
+  pointer-events: none;
+}
+.lendo::before,
+.lendo i {
+  content: "";
+  position: absolute;
+  inset: 0;
+  animation: desce linear both;
+  animation-duration: inherit;
+}
+.lendo::before {
+  background: var(--papel-veu);
+}
+.lendo i::before {
+  content: "";
+  position: absolute;
+  top: -1.5px;
+  right: -14px;
+  left: -14px;
+  height: var(--medida-fio);
+  border-radius: 2px;
+  background: var(--mel);
+}
+.lendo i::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  right: -19px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--texto);
+}
+.saindo {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  animation: sai 0.4s cubic-bezier(0.4, 0, 0.8, 0.4) both;
+}
+.frase {
+  margin: 0;
+  font: var(--titulo-janela);
+}
+.conta {
+  margin: var(--esp-6) 0 var(--esp-20);
+  color: var(--texto-2);
+  font: var(--letra-painel);
+}
+.barra {
+  width: 240px;
+  height: var(--medida-fio);
+  border-radius: 2px;
+  background: var(--linha);
+  overflow: hidden;
+}
+.barra i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--mel);
+  transform-origin: 0 50%;
+  transition: transform 0.3s;
+}
+/* Com o movimento reduzido, só o número e a barra. */
+@media (prefers-reduced-motion: reduce) {
+  .folhas {
+    display: none;
+  }
+}
+@keyframes desce {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes sai {
+  55% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-236px, -6px) rotate(-7deg);
+    opacity: 0;
+  }
+}

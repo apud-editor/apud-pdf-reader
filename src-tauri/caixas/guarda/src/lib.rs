@@ -12,12 +12,14 @@
 
 mod marca;
 mod motivo;
+mod novos;
 mod sistema;
 #[cfg(test)]
 mod testes;
 
 pub use marca::Marca;
 pub use motivo::NaoGravou;
+pub use novos::{criar_novo, nomes_livres, NaoCriou, Novo};
 
 use motivo::Onde;
 use std::fs::{self, File, OpenOptions};

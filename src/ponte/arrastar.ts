@@ -40,3 +40,26 @@ function doNavegador(ouvinte: Ouvinte): () => void {
 
 /** Devolve como parar de ouvir. */
 export const aoArrastarArquivos = (ouvinte: Ouvinte): (() => void) => (ponte.noPrograma ? doPrograma : doNavegador)(ouvinte);
+
+/** Avisa quando arquivos entram na janela, ainda na mão da pessoa, e quando saem ou são soltos. Devolve como parar. */
+export function aoPassarArquivos(aviso: (porCima: boolean) => void): () => void {
+  if (ponte.noPrograma) {
+    let ouvindo = true;
+    const parar = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      // Depois de entrar vêm muitos "over", iguais.
+      if (ouvindo && payload.type !== "over") aviso(payload.type === "enter");
+    });
+    parar.catch((erro) => console.error("arrastar:", erro));
+    return () => {
+      ouvindo = false;
+      void parar.then((para) => para());
+    };
+  }
+  const parar = new AbortController();
+  const { signal } = parar;
+  window.addEventListener("dragenter", (e) => e.dataTransfer?.types.includes("Files") && aviso(true), { signal });
+  // Sem `relatedTarget`, saiu da janela, e não só de uma peça para outra.
+  window.addEventListener("dragleave", (e) => !e.relatedTarget && aviso(false), { signal });
+  window.addEventListener("drop", () => aviso(false), { signal });
+  return () => parar.abort();
+}
