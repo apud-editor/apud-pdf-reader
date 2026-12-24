@@ -23,7 +23,7 @@ fn todos() -> Vec<(&'static str, String, &'static str)> {
     for qual in ["oficina", "testes"] {
         for arquivo in std::fs::read_dir(pasta(qual)).unwrap() {
             let nome = arquivo.unwrap().file_name().into_string().unwrap();
-            let senha = if nome.starts_with("cifra") || nome == "senha.pdf" || nome == "so-o-dono-anota.pdf" { "vaso" } else { "" };
+            let senha = if nome.starts_with("cifra") || ["senha.pdf", "so-o-dono-anota.pdf", "ficha-com-senha.pdf"].contains(&&nome[..]) { "vaso" } else { "" };
             if nome.ends_with(".pdf") && !["estragado.pdf", "cortado.pdf"].contains(&&nome[..]) {
                 v.push((qual, nome, senha));
             }

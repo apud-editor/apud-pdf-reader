@@ -7,8 +7,9 @@
 use crate::documento::Documento;
 use crate::falha::{Falha, Motivo};
 use crate::folha::{self, Folha};
+use crate::formulario::{self, Formulario};
 use crate::ler::{self, arredondar, arrumar, Achada, NOSSA};
-use crate::pdfium::{Motor, Pdf};
+use crate::pdfium::{CampoVisto, Motor, Pdf};
 use crate::{aparencia, cores, datas, letra, Anotacao, Quadro};
 use lopdf::{dictionary, text_string, Dictionary, Object, ObjectId, Stream};
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,23 @@ pub enum Mudanca {
     /// Cria, ou troca a que tem o mesmo id.
     Por { anotacao: Anotacao },
     Apagar { id: String },
+    /// O que fica escrito, ou escolhido, num campo de formulário. Nenhum valor: o campo fica vazio.
+    Preencher { campo: String, valor: Vec<String> },
+}
+
+impl Mudanca {
+    /// O que ela muda: a anotação ou o campo.
+    pub fn de_quem(&self) -> &str {
+        match self {
+            Self::Por { anotacao } => anotacao.comum().id,
+            Self::Apagar { id } => id,
+            Self::Preencher { campo, .. } => campo,
+        }
+    }
+
+    pub fn preenche(&self) -> bool {
+        matches!(self, Self::Preencher { .. })
+    }
 }
 
 const IMPRIME: i64 = 4;
@@ -40,14 +58,10 @@ const NOSSOS_CAMPOS: [&str; 28] = [
 /// Os bytes que se põem no fim do arquivo, já conferidos; nenhum, se não há nada para mudar.
 pub fn anotar(motor: &Motor, pdf: &Pdf, doc: &Documento, senha: &str, mudancas: &[Mudanca]) -> Result<Vec<u8>, Falha> {
     let mut mesa = Mesa::nova(doc, pdf)?;
-    // Só a última palavra sobre cada anotação interessa.
-    let mut por_id: BTreeMap<&str, (usize, &Mudanca)> = BTreeMap::new();
+    // Só a última palavra sobre cada anotação e cada campo interessa.
+    let mut por_id: BTreeMap<(bool, &str), (usize, &Mudanca)> = BTreeMap::new();
     for (ordem, m) in mudancas.iter().enumerate() {
-        let id = match m {
-            Mudanca::Por { anotacao } => anotacao.comum().id,
-            Mudanca::Apagar { id } => id,
-        };
-        por_id.insert(id, (ordem, m));
+        por_id.insert((m.preenche(), m.de_quem()), (ordem, m));
     }
     let mut em_ordem: Vec<_> = por_id.into_values().collect();
     em_ordem.sort_by_key(|(ordem, _)| *ordem);
@@ -55,9 +69,10 @@ pub fn anotar(motor: &Motor, pdf: &Pdf, doc: &Documento, senha: &str, mudancas: 
         match m {
             Mudanca::Por { anotacao } => mesa.por(anotacao)?,
             Mudanca::Apagar { id } => mesa.apagar(id),
+            Mudanca::Preencher { campo, valor } => mesa.preencher(campo, valor)?,
         }
     }
-    if mesa.listas.is_empty() {
+    if mesa.mudados.is_empty() && mesa.listas.is_empty() {
         return Ok(Vec::new());
     }
     mesa.fechar_as_listas();
@@ -68,8 +83,8 @@ pub fn anotar(motor: &Motor, pdf: &Pdf, doc: &Documento, senha: &str, mudancas: 
 }
 
 /// Onde se junta o que vai mudar, sem mexer no documento.
-struct Mesa<'d, 'b> {
-    doc: &'d Documento<'b>,
+pub(crate) struct Mesa<'d, 'b> {
+    pub doc: &'d Documento<'b>,
     pdf: &'d Pdf<'b>,
     achadas: Vec<Achada>,
     /// A lista de anotações de cada página tocada. Um lugar vazio é uma anotação apagada.
@@ -78,12 +93,16 @@ struct Mesa<'d, 'b> {
     /// A dos textos escritos na página, assim que um deles precisou dela.
     letra: Option<ObjectId>,
     proximo: u32,
+    /// Só se lê se há o que preencher.
+    formulario: Option<Formulario>,
+    /// A posição de cada campo preenchido em `formulario`.
+    preenchidos: BTreeSet<usize>,
 }
 
 impl<'d, 'b> Mesa<'d, 'b> {
     fn nova(doc: &'d Documento<'b>, pdf: &'d Pdf<'b>) -> Result<Self, Falha> {
         let (listas, mudados) = (BTreeMap::new(), BTreeMap::new());
-        Ok(Self { achadas: ler::ler(doc), listas, mudados, letra: None, proximo: doc.proximo_numero()?, doc, pdf })
+        Ok(Self { achadas: ler::ler(doc), listas, mudados, letra: None, proximo: doc.proximo_numero()?, doc, pdf, formulario: None, preenchidos: BTreeSet::new() })
     }
 
     fn lista(&mut self, indice: usize) -> &mut Vec<Option<Object>> {
@@ -91,9 +110,34 @@ impl<'d, 'b> Mesa<'d, 'b> {
         self.listas.entry(indice).or_insert_with(|| ler::lista_da_pagina(doc, indice).into_iter().map(Some).collect())
     }
 
-    fn numero_novo(&mut self) -> ObjectId {
+    pub fn numero_novo(&mut self) -> ObjectId {
         self.proximo += 1;
         (self.proximo - 1, 0)
+    }
+
+    /// O objeto como ele está agora, já com o que mudou.
+    pub fn agora(&self, id: ObjectId) -> Option<&Object> {
+        self.mudados.get(&id).or_else(|| self.doc.objeto(id))
+    }
+
+    pub fn trocar(&mut self, id: ObjectId, objeto: Object) {
+        self.mudados.insert(id, objeto);
+    }
+
+    fn preencher(&mut self, id: &str, valor: &[String]) -> Result<(), Falha> {
+        let mut f = self.formulario.take().unwrap_or_else(|| formulario::ler(self.doc));
+        let feito = match f.achados.iter().position(|a| a.campo.id == id) {
+            None => Err(Falha::nova(Motivo::PedidoErrado, "o PDF não tem esse campo")),
+            Some(i) => formulario::valor_certo(&f.achados[i].campo, valor).map(|valor| {
+                if f.achados[i].campo.valor != valor {
+                    formulario::preencher(self, &f.achados[i], &valor);
+                    f.achados[i].campo.valor = valor;
+                    self.preenchidos.insert(i);
+                }
+            }),
+        };
+        self.formulario = Some(f);
+        feito
     }
 
     fn por(&mut self, a: &Anotacao) -> Result<(), Falha> {
@@ -338,7 +382,7 @@ impl<'d, 'b> Mesa<'d, 'b> {
     }
 
     /// A letra vai uma vez só em cada PDF, e serve a todos os textos dele.
-    fn letra(&mut self) -> ObjectId {
+    pub fn letra(&mut self) -> ObjectId {
         let doc = self.doc;
         let letra = self.letra.or_else(|| letra::no_pdf(doc.objetos(), |id| doc.objeto(id))).unwrap_or_else(|| {
             let numeros = [(); 5].map(|_| self.numero_novo());
@@ -435,6 +479,7 @@ impl<'d, 'b> Mesa<'d, 'b> {
         if pdf.paginas() != depois.paginas().len() {
             return errado("o PDFium vê outro número de páginas");
         }
+        self.conferir_os_campos(&depois, &pdf)?;
         for (&indice, lista) in &self.listas {
             let Some(pagina) = pdf.pagina(indice) else { return errado("o PDFium não abre a página anotada") };
             let vistos: BTreeSet<String> = pagina.codigos().into_iter().collect();
@@ -446,6 +491,69 @@ impl<'d, 'b> Mesa<'d, 'b> {
         }
         Ok(())
     }
+
+    /// Cada campo tem o valor que se pediu, para os dois motores, e nada mais mudou nele nem nos outros.
+    fn conferir_os_campos(&self, depois: &Documento, pdf: &Pdf) -> Result<(), Falha> {
+        let errado = |o_que: String| Err(Falha::nova(Motivo::Estrutura, format!("ao conferir: {o_que}")));
+        let Some(f) = self.formulario.as_ref().filter(|_| !self.preenchidos.is_empty()) else { return Ok(()) };
+        let lidos = formulario::ler(depois);
+        if lidos.achados.len() != f.achados.len() {
+            return errado("os campos do formulário são outros".into());
+        }
+        if let Some((a, _)) = f.achados.iter().zip(&lidos.achados).find(|(a, l)| a.campo != l.campo) {
+            return errado(format!("o campo {} não ficou como se pediu", a.campo.id));
+        }
+        let paginas: BTreeSet<ObjectId> = self.doc.paginas().iter().copied().collect();
+        for (id, objeto) in self.mudados.iter().filter(|(id, _)| !paginas.contains(id)) {
+            let Some(antes @ Object::Dictionary(d)) = self.doc.objeto(*id) else { continue };
+            // As anotações têm a conferência delas.
+            let e_anotacao = d.has(b"Rect") && !matches!(self.doc.campo(d, "Subtype"), Some(Object::Name(n)) if n == b"Widget");
+            if !e_anotacao && !so_preencheu(antes, objeto) {
+                return errado(format!("o objeto {} mudou mais do que devia", id.0));
+            }
+        }
+        let mut por_pagina: BTreeMap<usize, Vec<(usize, CampoVisto)>> = BTreeMap::new();
+        for a in self.preenchidos.iter().map(|i| &f.achados[*i]) {
+            for (w, lugar) in a.widgets.iter().zip(&a.campo.lugares) {
+                // Apagar uma anotação muda a posição das que vinham depois dela.
+                let posicao = self.listas.get(&w.indice).map_or(w.posicao, |l| l[..w.posicao].iter().flatten().count());
+                let valor = a.campo.valor.first();
+                let certo = match &lugar.estado {
+                    Some(estado) => CampoVisto::Marca(Some(estado) == valor),
+                    None => CampoVisto::Texto(valor.cloned().unwrap_or_default()),
+                };
+                por_pagina.entry(w.indice).or_default().push((posicao, certo));
+            }
+        }
+        for (indice, certos) in por_pagina {
+            let posicoes: Vec<usize> = certos.iter().map(|(p, _)| *p).collect();
+            let vistos = pdf.campos(indice, &posicoes);
+            // Um campo solto, fora da árvore do formulário, o PDFium não conhece.
+            let outro = vistos.iter().zip(&certos).find(|(v, (_, certo))| v.as_ref().is_some_and(|v| v != certo));
+            if vistos.len() != certos.len() || outro.is_some() {
+                return errado(format!("o PDFium vê outro valor num campo da página {}: {outro:?}", indice + 1));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// O campo, o lugar dele ou o formulário só mudaram no que preencher muda.
+fn so_preencheu(antes: &Object, depois: &Object) -> bool {
+    let (Object::Dictionary(antes), Object::Dictionary(depois)) = (antes, depois) else { return antes == depois };
+    let resto = |d: &Dictionary| {
+        let mut d = d.clone();
+        formulario::SO_MUDA.iter().for_each(|c| {
+            d.remove(c);
+        });
+        d
+    };
+    // Quando o formulário está escrito dentro do catálogo, o resto dele também tem de ser o mesmo.
+    let dentro = match (antes.get(b"AcroForm"), depois.get(b"AcroForm")) {
+        (Ok(a), Ok(b)) => so_preencheu(a, b),
+        (a, b) => a.is_err() == b.is_err(),
+    };
+    dentro && resto(antes) == resto(depois)
 }
 
 /// O balãozinho fica onde está, se o que ele comenta não saiu do lugar. A pessoa pode tê-lo arrastado em outro programa.

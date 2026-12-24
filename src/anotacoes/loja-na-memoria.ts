@@ -1,24 +1,33 @@
 // Uma loja completa que não grava nada. Serve para fazer e testar as telas sem o programa (no Chrome) e é a base
 // da loja de verdade, que acrescenta a gravação pela oficina.
 import { ficouVazia, type Anotacao, type EstadoDaGravacao, type LojaDeAnotacoes } from "../contratos/anotacoes.ts";
+import { mesmoValor, type Campo } from "../contratos/formulario.ts";
 
-const iguais = (a: readonly Anotacao[], b: readonly Anotacao[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** O que o desfazer guarda de cada passo: as anotações e os campos juntos, para voltarem na ordem em que foram feitos. */
+interface Tudo {
+  lista: readonly Anotacao[];
+  campos: readonly Campo[];
+}
+
+const iguais = (a: Tudo, b: Tudo) =>
+  a.lista.length === b.lista.length && a.lista.every((x, i) => x === b.lista[i]) && a.campos.every((c, i) => c === b.campos[i] || mesmoValor(c.valor, b.campos[i]!.valor));
 
 export class LojaNaMemoria implements LojaDeAnotacoes {
-  #agora: readonly Anotacao[];
-  #antes: (readonly Anotacao[])[] = [];
-  #depois: (readonly Anotacao[])[] = [];
+  #agora: Tudo;
+  #antes: Tudo[] = [];
+  #depois: Tudo[] = [];
   #ouvintes = new Set<() => void>();
   #estado: EstadoDaGravacao = "gravado";
   #juntando = false;
   /** A chave do último passo, enquanto ele ainda pode continuar. */
   #chave: string | undefined;
 
-  constructor(inicio: readonly Anotacao[] = []) {
-    this.#agora = inicio;
+  constructor(lista: readonly Anotacao[] = [], campos: readonly Campo[] = []) {
+    this.#agora = { lista, campos };
   }
 
-  lista = () => this.#agora;
+  lista = () => this.#agora.lista;
+  campos = () => this.#agora.campos;
   estado = () => this.#estado;
   podeDesfazer = () => this.#antes.length > 0;
 
@@ -28,17 +37,24 @@ export class LojaNaMemoria implements LojaDeAnotacoes {
   };
 
   criar(a: Anotacao) {
-    if (this.#agora.some((x) => x.id === a.id)) throw new Error(`Já há uma anotação com o código ${a.id}`);
-    this.#troca([...this.#agora, a]);
+    if (this.lista().some((x) => x.id === a.id)) throw new Error(`Já há uma anotação com o código ${a.id}`);
+    this.#trocaALista([...this.lista(), a]);
   }
 
   mudar(a: Anotacao) {
-    if (!this.#agora.some((x) => x.id === a.id)) return;
-    this.#troca(ficouVazia(a) ? this.#agora.filter((x) => x.id !== a.id) : this.#agora.map((x) => (x.id === a.id ? a : x)));
+    const lista = this.lista();
+    if (!lista.some((x) => x.id === a.id)) return;
+    this.#trocaALista(ficouVazia(a) ? lista.filter((x) => x.id !== a.id) : lista.map((x) => (x.id === a.id ? a : x)));
   }
 
   apagar(id: string) {
-    if (this.#agora.some((x) => x.id === id)) this.#troca(this.#agora.filter((x) => x.id !== id));
+    if (this.lista().some((x) => x.id === id)) this.#trocaALista(this.lista().filter((x) => x.id !== id));
+  }
+
+  preencher(id: string, valor: readonly string[], chave?: string) {
+    const campo = this.campos().find((c) => c.id === id);
+    if (!campo || mesmoValor(campo.valor, valor)) return;
+    this.juntar(() => this.#troca({ ...this.#agora, campos: this.campos().map((c) => (c === campo ? { ...c, valor } : c)) }), chave);
   }
 
   juntar(faz: () => void, chave?: string) {
@@ -79,12 +95,12 @@ export class LojaNaMemoria implements LojaDeAnotacoes {
     this.#poe(depois);
   }
 
-  /** Outra lista no lugar desta, sem volta: o que havia para desfazer era da antiga. */
-  protected recomecar(lista: readonly Anotacao[]) {
+  /** Outras anotações e outros campos no lugar destes, sem volta: o que havia para desfazer era dos antigos. */
+  protected recomecar(lista: readonly Anotacao[], campos: readonly Campo[]) {
     this.#antes = [];
     this.#depois = [];
     this.#chave = undefined;
-    this.#poe(lista);
+    this.#poe({ lista, campos });
   }
 
   protected mudaEstado(estado: EstadoDaGravacao) {
@@ -92,7 +108,9 @@ export class LojaNaMemoria implements LojaDeAnotacoes {
     this.#avisa();
   }
 
-  #troca(nova: readonly Anotacao[]) {
+  #trocaALista = (lista: readonly Anotacao[]) => this.#troca({ ...this.#agora, lista });
+
+  #troca(nova: Tudo) {
     if (this.#juntando) return void (this.#agora = nova);
     this.#chave = undefined;
     this.#antes.push(this.#agora);
@@ -100,7 +118,7 @@ export class LojaNaMemoria implements LojaDeAnotacoes {
     this.#poe(nova);
   }
 
-  #poe(nova: readonly Anotacao[]) {
+  #poe(nova: Tudo) {
     this.#agora = nova;
     this.#avisa();
   }

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
 import { grifo } from "../anotacoes/pagina/para-testes.ts";
 import type { MotorDeTela, PdfAberto } from "../contratos/pdf.ts";
+import { campo, formularioDe } from "../formulario/para-testes.ts";
 import { comandosDe } from "../leitura/comandos.ts";
 import { guardarParada, paradaDe, paradas } from "../leitura/onde-parou.ts";
 import { abas, abrirPdf, esvaziarAbas } from "../moldura/abas.ts";
@@ -186,6 +187,26 @@ it("o PDF que não aceita mudanças: a pessoa continua na cópia, na mesma aba, 
   expect(abas().pdfs).toEqual([{ id: aba, caminho: COPIA.caminho, nome: COPIA.nome }]);
   expect(paradaDe(COPIA.caminho)?.pagina).toBe(2);
   expect([avisoNaTela(), procurar("button", "Abrir")]).toEqual(["Salvo. Agora você está na cópia.", undefined]);
+});
+
+it("o formulário protegido: o que se preencheu vai na cópia, com ou sem as anotações, e a pessoa continua nela", async () => {
+  falha = "protegido";
+  const ler = vi.mocked(oficina.ler).getMockImplementation()!;
+  vi.spyOn(oficina, "ler").mockImplementation(async (...a) => ({ ...(await ler(...a)), formulario: { ...formularioDe(campo("aceito", { tipo: "marcar" })), recusa: "protegido" } }));
+  await abrir();
+  await abrirAJanela();
+  const { anotacoes } = leitura();
+  apertar("Escape");
+  act(() => anotacoes.preencher!("aceito", ["Sim"]));
+  expect(avisoNaTela()).toBe("Este PDF não aceita mudanças. O que você preencheu não foi gravado.");
+  clicar(achar("button", "Salvar uma cópia…"));
+  await assenta();
+  clicar(document.querySelector<HTMLElement>("[role=dialog] input[type=checkbox]")!);
+  clicar(achar("button", "Salvar cópia"));
+  await assenta(80);
+  expect(pedido()).toMatchObject({ anotacoes: "nenhuma", faltam: [{ fazer: "preencher", campo: "aceito", valor: ["Sim"] }] });
+  expect(await pedido().daMemoria!()).toMatchObject({ faltam: [{ fazer: "preencher", campo: "aceito", valor: ["Sim"] }] });
+  expect([avisoNaTela(), abas().pdfs[0]!.caminho]).toEqual(["Salvo. Agora você está na cópia.", COPIA.caminho]);
 });
 
 it("com algo por gravar e sem levar as anotações, a pessoa fica no original e continua avisada", async () => {

@@ -1,15 +1,32 @@
 //! Os PDFs em que não se grava, para a tela saber antes de a pessoa começar a anotar.
 
+use crate::anotar::Mudanca;
 use crate::documento::Documento;
 use crate::falha::Motivo;
 use crate::pdfium::Pdf;
 use lopdf::{Dictionary, Object, ObjectId};
 
+/// Por que não se anota nele.
 pub fn recusa(doc: &Documento, pdf: &Pdf) -> Option<Motivo> {
     if !pdf.deixa_anotar() {
         return Some(Motivo::Protegido);
     }
-    a_assinatura_proibe(doc).then_some(Motivo::Assinado)
+    a_assinatura_proibe(doc, ANOTAR_PODE).then_some(Motivo::Assinado)
+}
+
+/// Por que não se preenche o formulário dele.
+pub fn recusa_ao_preencher(doc: &Documento, pdf: &Pdf) -> Option<Motivo> {
+    if !pdf.deixa_preencher() {
+        return Some(Motivo::Protegido);
+    }
+    a_assinatura_proibe(doc, PREENCHER_PODE).then_some(Motivo::Assinado)
+}
+
+/// Por que estas mudanças não se gravam nele.
+pub fn recusa_a(doc: &Documento, pdf: &Pdf, mudancas: &[Mudanca]) -> Option<Motivo> {
+    let ao_anotar = || recusa(doc, pdf).filter(|_| mudancas.iter().any(|m| !m.preenche()));
+    let ao_preencher = || recusa_ao_preencher(doc, pdf).filter(|_| mudancas.iter().any(|m| m.preenche()));
+    ao_anotar().or_else(ao_preencher)
 }
 
 /// Os campos já assinados, cada um com a assinatura dele.
@@ -22,8 +39,8 @@ pub fn assinaturas<'d>(doc: &'d Documento) -> impl Iterator<Item = (ObjectId, &'
 
 /// Acrescentar no fim não toca nos bytes que a assinatura cobre, e a conta dela continua certa. Mas o validador do
 /// governo (ITI) e outros deixam de confirmar um arquivo que cresceu depois de assinado, a menos que quem certificou
-/// tenha escrito nele que anotar pode. Só esse se aceita.
-fn a_assinatura_proibe(doc: &Documento) -> bool {
+/// tenha escrito nele que isto pode (`precisa`). Só esse se aceita.
+fn a_assinatura_proibe(doc: &Documento, precisa: i64) -> bool {
     // Os direitos de uso que a Adobe dava a um arquivo, uma assinatura antiga que qualquer mudança desfaz.
     let direitos = doc.catalogo().and_then(|c| doc.campo(c, "Perms")).and_then(|p| doc.dicionario(p));
     if direitos.is_some_and(|p| p.has(b"UR3") || p.has(b"UR")) {
@@ -38,10 +55,11 @@ fn a_assinatura_proibe(doc: &Documento) -> bool {
         let campo = doc.objeto(id).and_then(|o| doc.dicionario(o));
         regras.extend(campo.and_then(|c| doc.campo(c, "Lock")).and_then(|l| numero(doc, doc.dicionario(l)?, "P")));
     }
-    assinado && (regras.is_empty() || regras.iter().any(|r| *r < ANOTAR_PODE))
+    assinado && (regras.is_empty() || regras.iter().any(|r| *r < precisa))
 }
 
 /// O que quem certifica deixa fazer depois: 1 é nada, 2 é preencher e assinar, 3 é também anotar.
+const PREENCHER_PODE: i64 = 2;
 const ANOTAR_PODE: i64 = 3;
 
 fn da_certificacao(doc: &Documento, assinatura: &Dictionary) -> Option<i64> {

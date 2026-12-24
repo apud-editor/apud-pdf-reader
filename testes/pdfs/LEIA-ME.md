@@ -1,5 +1,5 @@
 # PDFs de prova
-Todos inventados por `scripts/pdfs-de-prova.py`. **Nunca ponha aqui um documento de pessoa de verdade.**
+Todos inventados por `scripts/pdfs-de-prova.py` (as fichas, por `scripts/pdfs-de-formulario.py`). **Nunca ponha aqui um documento de pessoa de verdade.**
 
 | Arquivo | Para quê |
 |---|---|
@@ -10,6 +10,9 @@ Todos inventados por `scripts/pdfs-de-prova.py`. **Nunca ponha aqui um documento
 | `nao-aceita-mudancas.pdf` | Abre sem senha, mas não deixa anotar |
 | `anotado-em-outro.pdf` | Anotações com cara de outro programa: grifo comentado, sublinhado, nota e desenho |
 | `formulario.pdf` | Campos de texto, opções, caixa de marcar e lista |
+| `ficha.pdf` | A ficha da tela aprovada, com todos os tipos de campo: o mesmo nome em duas páginas, casas separadas, senha, só leitura, valores que já vêm escritos, botão de enviar e uma folha girada |
+| `ficha-com-senha.pdf` | A mesma ficha, que pede senha para abrir: `vaso` |
+| `ficha-com-contas.pdf` | Um pedido que somaria o total e arrumaria a data sozinho, com JavaScript que aqui não roda |
 | `cores.pdf` | Foto no meio do texto, tabela de fundo colorido, nota na margem, foto de página inteira e folha deitada. Pede a primeira página sozinha |
 | `giradas.pdf` | Páginas giradas em 90, 180 e 270 graus |
 | `pagina-estragada.pdf` | O objeto da página 4 virou lixo. As outras cinco têm de abrir |

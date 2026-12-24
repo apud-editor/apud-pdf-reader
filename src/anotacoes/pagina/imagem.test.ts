@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import type { Anotacao } from "../../contratos/anotacoes.ts";
+import type { Campo } from "../../contratos/formulario.ts";
+import { campo, lugar } from "../../formulario/para-testes.ts";
 import { foraDaImagem } from "./imagem.ts";
 import { grifo } from "./para-testes.ts";
 
@@ -14,7 +16,7 @@ const LIDAS: Anotacao[] = [
   { ...comum, tipo: "texto", id: "texto", pagina: 3, quadro, texto: "Oi" } as Anotacao,
   { ...comum, tipo: "nota", id: "nota-do-pdf", pagina: null, texto: "Do PDF todo" },
 ];
-const fora = (lista: readonly Anotacao[]) => Object.fromEntries(foraDaImagem({ lidas: () => LIDAS, lista: () => lista, noPdfJs: (id) => (id === "sem-nome" ? undefined : `${id} R`) }));
+const fora = (lista: readonly Anotacao[], campos: readonly Campo[] = []) => Object.fromEntries(foraDaImagem({ lidas: () => LIDAS, lista: () => lista, campos: () => campos, noPdfJs: (id) => (id === "sem-nome" ? undefined : `${id} R`) }));
 
 it("saem da imagem as que a tela desenha; as outras coisas do PDF ficam nela", () => {
   expect(fora(LIDAS)).toEqual({ 1: ["grifo R", "sub R", "nota-do-pdf R"], 2: ["grifo-de-fora R"], 3: ["texto R"] });
@@ -27,4 +29,10 @@ it("a apagada sai, seja de quem for", () => {
 
 it("a que nasceu agora não está na imagem: não há o que tirar", () => {
   expect(fora([...LIDAS, grifo("nova")])).toEqual(fora(LIDAS));
+});
+
+it("os campos que a tela mostra saem de todas as páginas em que estão; o só de leitura fica", () => {
+  const campos = [campo("nome", { lugares: [lugar({ noPdfJs: "8R" }), lugar({ noPdfJs: "9R", pagina: 3 })] }), campo("numero", { soLeitura: true })];
+  expect(fora([], campos)).toMatchObject({ 1: expect.arrayContaining(["grifo R", "8R"]), 3: ["texto R", "9R"] });
+  expect(Object.values(fora([], campos)).flat()).not.toContain("numeroR");
 });

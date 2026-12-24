@@ -1,10 +1,11 @@
 // O que se diz a quem está anotando quando algo não vai para o arquivo.
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { campo, formularioDe } from "../../formulario/para-testes.ts";
 import { tirarAviso, type Aviso } from "../../pecas/Aviso.tsx";
 import { abrirLoja, aJanelaFicou } from "../../ponte/loja-no-pdf.ts";
 import { ErroDaOficina, MOTIVOS, oficinaDeMentira, type Motivo } from "../../ponte/oficina.ts";
-import { porqueNaoGravou, vigiarAGravacao } from "./gravacao.ts";
+import { gravandoAinda, porqueNaoGravou, SO_ANOTOU, vigiarAGravacao } from "./gravacao.ts";
 import { LojaDaAba } from "./loja-da-aba.ts";
 import { grifo } from "./para-testes.ts";
 
@@ -20,7 +21,7 @@ let quantos = 0;
 const parar: (() => void)[] = [];
 async function prova({ falhaAoLer = null as Motivo | null } = {}) {
   const caminho = `g${++quantos}.pdf`;
-  const base = oficinaDeMentira();
+  const base = oficinaDeMentira({}, async () => formularioDe(campo("nome")));
   const p = {
     falha: null as Motivo | null,
     falhaAoLer,
@@ -35,7 +36,12 @@ async function prova({ falhaAoLer = null as Motivo | null } = {}) {
   };
   p.oficina = {
     ...base,
-    ler: async (...a) => (p.falhaAoLer ? Promise.reject(new ErroDaOficina(p.falhaAoLer)) : { ...(await base.ler(...a)), paginas: p.paginas, recusa: p.falha === "protegido" ? "protegido" : null }),
+    ler: async (...a) => {
+      if (p.falhaAoLer) throw new ErroDaOficina(p.falhaAoLer);
+      const lido = await base.ler(...a);
+      const recusa = p.falha === "protegido" ? "protegido" : null;
+      return { ...lido, paginas: p.paginas, recusa, formulario: { ...lido.formulario!, recusa } };
+    },
     gravar: async (...a) => (p.falha ? Promise.reject(new ErroDaOficina(p.falha)) : base.gravar(...a)),
   };
   p.loja = new LojaDaAba(caminho, undefined, (c, s) => abrirLoja(c, s, p.oficina));
@@ -153,5 +159,29 @@ it("a janela não fechou por causa dele: diz, mesmo que o aviso já tenha sido f
 });
 
 it("todo motivo tem uma frase inteira", () => {
-  for (const m of MOTIVOS) for (const nome of [undefined, "horta"]) expect(porqueNaoGravou(m, nome)).toMatch(/^[A-Z“].*não foram gravadas\.$/);
+  for (const m of MOTIVOS)
+    for (const nome of [undefined, "horta"]) {
+      expect(porqueNaoGravou(m, SO_ANOTOU, nome)).toMatch(/^[A-Z“].*Suas anotações( em “horta”)? não foram gravadas\.$|^Suas anotações/);
+      expect(porqueNaoGravou(m, { anotou: false, preencheu: true }, nome)).toMatch(/^(.*\. )?O que você preencheu( em “horta”)? não foi gravado\.$/);
+      expect(porqueNaoGravou(m, { anotou: true, preencheu: true }, nome)).toMatch(/^(.*\. )?O que você preencheu e anotou( em “horta”)? não foi gravado\.$/);
+    }
+});
+
+it("com um campo por gravar, as frases falam dele, e mudam se a pessoa também anotou", async () => {
+  const p = await prova();
+  p.falha = "trancado";
+  p.loja.preencher("nome", ["Ana"]);
+  await passar(1000);
+  expect(naTela()).toEqual([["Outro programa está usando este PDF. O que você preencheu não foi gravado.", "Tentar de novo", COPIA]]);
+  p.loja.criar(grifo("a"));
+  expect(naTela()[0]![0]).toBe("Outro programa está usando este PDF. O que você preencheu e anotou não foi gravado.");
+  expect(gravandoAinda("Ficha", p.loja.oQueFalta())).toBe("Gravando o que você preencheu e anotou em “Ficha”…");
+  expect(gravandoAinda("Ficha", SO_ANOTOU)).toBe("Gravando as anotações de “Ficha”…");
+  p.falha = null;
+  await fazer("Tentar de novo");
+  expect(naTela()).toEqual([]);
+});
+
+it("o PDF que só se preenche: a frase não diz que ele não aceita mudanças", () => {
+  expect(porqueNaoGravou("protegido", { anotou: true, preencheu: false, soSePreenche: true })).toBe("Este PDF não aceita anotações. Suas anotações não foram gravadas.");
 });

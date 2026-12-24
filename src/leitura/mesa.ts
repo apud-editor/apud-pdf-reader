@@ -218,6 +218,8 @@ export class Mesa {
   segurar(quem: string, paginas: readonly number[]) {
     if ((this.#presas.get(quem) ?? []).join() === paginas.join()) return;
     this.#presas.set(quem, paginas);
+    // A janela pode ter acabado de rolar, com o aviso dela ainda por vir: publicar a rolagem de antes a puxaria de volta.
+    if (this.#el) this.#rolou(this.#el.scrollLeft, this.#el.scrollTop);
     this.#publica();
   }
 
