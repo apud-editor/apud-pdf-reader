@@ -1,7 +1,7 @@
 // O TEXTO DO PDF, AOS POUCOS. Quem lê e entende é o miolo do "PDF em Word" (src/conversor): a ordem das colunas, a palavra
 // partida no fim da linha, o título, a lista, a nota. Aqui se escolhe o que ler: só algumas páginas de cada vez, as de
 // perto da pessoa primeiro. Um livro comprido começa a aparecer tão depressa quanto um folheto.
-import type { Bloco, Documento, NivelDaLista, Paragrafo } from "../../conversor/entender/documento.ts";
+import { emFila, type Bloco, type Documento, type NivelDaLista, type Paragrafo } from "../../conversor/entender/documento.ts";
 import { entender } from "../../conversor/entender/index.ts";
 import { separar, type PaginaSeparada } from "../../conversor/entender/separar.ts";
 import { LeitorDoPdf, type Imagem } from "../../conversor/ler/index.ts";
@@ -109,14 +109,14 @@ export class LeitorDeTexto {
   /** `comFiguras`: as vizinhas só ajudam com o texto, e o desenho delas fica para a vez delas. */
   async #le(numero: number, comFiguras: boolean): Promise<Lida> {
     const guardada = this.#lidas.get(numero);
-    if (guardada === null || (guardada && (!comFiguras || guardada.figuras.every((f) => f.imagem)))) return guardada;
+    if (guardada === null || (guardada && (!comFiguras || [...guardada.figuras, ...guardada.figurasDaGrade].every((f) => f.imagem)))) return guardada;
     try {
       const folha = await this.#leitor!.pagina(numero);
       try {
         const p = separar(folha.lida);
         // O que é da folha, e não do texto, fica nela: o fundo colorido, o rabisco que alguém fez por cima.
         if (!p.ehImagem) p.figuras = p.figuras.filter((f) => !f.solta);
-        for (const f of comFiguras ? p.figuras : []) {
+        for (const f of comFiguras ? [...p.figuras, ...p.figurasDaGrade] : []) {
           if (this.#fechado) break;
           f.imagem = await folha.desenhar(f, f.oQue, { densidade: f.densidade, temFoto: f.temFoto, transparente: false }).catch(() => undefined);
           if (f.imagem && !f.temFoto && !p.ehImagem) this.#desenhos.add(f.imagem);
@@ -146,6 +146,7 @@ const copia = (p: PaginaSeparada): PaginaSeparada => ({
   quadros: [...p.quadros],
   reguas: [...p.reguas],
   figuras: p.figuras.map((f) => ({ ...f })),
+  figurasDaGrade: p.figurasDaGrade.map((f) => ({ ...f })),
   tracosDaPagina: [...p.tracosDaPagina],
   fundosDaPagina: [...p.fundosDaPagina],
 });
@@ -174,7 +175,8 @@ export function porPagina(d: Documento | null, de: number, ate: number): PaginaE
       }
     }
   };
-  for (const { blocos } of d.secoes) {
+  for (const secao of d.secoes) {
+    const blocos = emFila(secao.blocos);
     numera(blocos);
     for (const bloco of blocos) {
       const marcador = bloco.tipo === "paragrafo" && bloco.papel === "lista" ? marcadorDe(d.listas, bloco, contas) : undefined;
@@ -203,6 +205,7 @@ function romano(n: number) {
 
 function escreve(n: number, formato: NivelDaLista["formato"]): string {
   if (formato === "decimal") return String(n);
+  if (formato === "decimal0") return String(n).padStart(2, "0");
   const minusculo = /^r/i.test(formato) ? romano(n) : String.fromCharCode(97 + ((n - 1) % 26)).repeat(Math.ceil(n / 26));
   return formato === formato.toUpperCase() ? minusculo.toUpperCase() : minusculo;
 }

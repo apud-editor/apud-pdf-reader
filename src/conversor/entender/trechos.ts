@@ -51,13 +51,14 @@ export function estiloDo(p: Pedaco, linha: { tamanho: number; base: number }): E
   if (p.riscado) e.riscado = true;
   if (p.fundo) e.fundo = p.fundo;
   if (p.grifo) e.grifo = p.grifo;
+  if (p.sobreFaixa) e.sobreFaixa = true;
   if (p.link) e.link = p.link;
   if (p.comentarios) e.comentarios = p.comentarios;
   return e;
 }
 
 export function mesmoEstilo(a: Estilo, b: Estilo): boolean {
-  return a.tamanho === b.tamanho && a.cor === b.cor && a.letra.nome === b.letra.nome && a.letra.negrito === b.letra.negrito && a.letra.italico === b.letra.italico && !a.sublinhado === !b.sublinhado && !a.riscado === !b.riscado && a.posicao === b.posicao && a.fundo === b.fundo && a.grifo === b.grifo && JSON.stringify(a.link) === JSON.stringify(b.link) && a.comentarios?.join() === b.comentarios?.join();
+  return a.tamanho === b.tamanho && a.cor === b.cor && a.letra.nome === b.letra.nome && a.letra.negrito === b.letra.negrito && a.letra.italico === b.letra.italico && !a.sublinhado === !b.sublinhado && !a.riscado === !b.riscado && a.posicao === b.posicao && a.fundo === b.fundo && a.grifo === b.grifo && !a.sobreFaixa === !b.sobreFaixa && JSON.stringify(a.link) === JSON.stringify(b.link) && a.comentarios?.join() === b.comentarios?.join();
 }
 
 export function acrescentar(trechos: Trecho[], texto: string, estilo: Estilo): void {
@@ -76,8 +77,8 @@ export interface ComoEscrever {
   vocabulario: Vocabulario;
   /** Diz se depois da linha a pessoa quis quebrar, sem abrir outro parágrafo. */
   quebraDepois?: (i: number) => boolean;
-  /** Vão largo dentro da linha vira tabulação. Em texto justificado, os espaços é que esticam. */
-  tabulacoes?: boolean;
+  /** Vão largo dentro da linha vira tabulação. Em texto justificado, os espaços é que esticam: só vale depois do número que abre o parágrafo. */
+  tabulacoes?: boolean | "numero";
 }
 
 export function escreverLinhas(linhas: Linha[], como: ComoEscrever, em: Trecho[] = []): Trecho[] {
@@ -100,7 +101,7 @@ export function escreverLinhas(linhas: Linha[], como: ComoEscrever, em: Trecho[]
         } else if (!terminaEmEspaco(em)) espaco(em, e);
       } else if (fim !== null) {
         const vao = p.xs[0]! - fim;
-        if (como.tabulacoes && vao > Math.max(l.tamanho * 2.2, 18)) {
+        if ((como.tabulacoes === true || (como.tabulacoes === "numero" && i === 0 && k === 1 && /^[\d.()a-zA-Z]{1,6}\s*$/.test(l.pedacos[0]!.texto))) && vao > Math.max(l.tamanho * 2.2, 18)) {
           tirarEspaco(em);
           em.push({ tipo: "tab" });
         } else if (vao > Math.max(p.tamanho, l.tamanho * 0.7) * 0.15 && !terminaEmEspaco(em) && !/^\s/.test(texto)) espaco(em, e);

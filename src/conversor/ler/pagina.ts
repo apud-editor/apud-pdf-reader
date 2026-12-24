@@ -5,7 +5,7 @@
 import type { FolhaPdf, ModuloPdfJs } from "./pdfjs.ts";
 import { acentuar, ehAcento, letraDoPdf, traduzir } from "./letras.ts";
 import type { Caixa, Desenho, Fundo, ImagemLida, LetraLida, Pedaco, Traco } from "./tipos.ts";
-import { area, caixaDo, intersecao } from "./tipos.ts";
+import { altura, area, caixaDo, intersecao, largura } from "./tipos.ts";
 
 type Matriz = [number, number, number, number, number, number];
 const vezes = (m: Matriz, n: ArrayLike<number>): Matriz => [
@@ -169,9 +169,12 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
       if (enfeite) aberto.enfeite = true;
       if (torto) aberto.torto = true;
       if (invisivel) aberto.invisivel = true;
-    } else if (espaco || vao > tamanho * 0.15) {
-      p.texto += " ";
-      p.xs.push(Math.max(de, p.xs[p.xs.length - 1]!));
+    } else {
+      if (op !== p.op && p.outrosOps?.at(-1) !== op) (p.outrosOps ??= []).push(op);
+      if (espaco || vao > tamanho * 0.15) {
+        p.texto += " ";
+        p.xs.push(Math.max(de, p.xs[p.xs.length - 1]!));
+      }
     }
     espaco = false;
     const q = aberto!;
@@ -262,7 +265,7 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
     return v.x2 - v.x1 > -0.01 && v.y2 - v.y1 > -0.01 ? v : null;
   };
 
-  function umCaminho(pontos: [number, number][], curvo: boolean, fechado: boolean, pinta: boolean, risca: boolean, op: number) {
+  function umCaminho(pontos: [number, number][], curvo: boolean, retas: number, fechado: boolean, pinta: boolean, risca: boolean, op: number) {
     if (!pontos.length) return;
     const xs = pontos.map((p) => p[0]);
     const ys = pontos.map((p) => p[1]);
@@ -273,6 +276,8 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
     const a = c.y2 - c.y1;
     const reto = !curvo && pontos.every((p, i) => i === 0 || Math.abs(p[0] - pontos[i - 1]![0]) < 0.3 || Math.abs(p[1] - pontos[i - 1]![1]) < 0.3);
     const caixote = reto && pontos.length >= 4 && pontos.length <= 6 && pontos.every((p) => (Math.abs(p[0] - inteira.x1) < 0.4 || Math.abs(p[0] - inteira.x2) < 0.4) && (Math.abs(p[1] - inteira.y1) < 0.4 || Math.abs(p[1] - inteira.y2) < 0.4));
+    // Um retângulo de cantos redondos: todos os pontos estão na borda da caixa dele, e quase tudo é reta.
+    const redondo = curvo && l > 12 && a > 12 && retas > (largura(inteira) + altura(inteira)) && pontos.every((p) => Math.min(Math.abs(p[0] - inteira.x1), Math.abs(p[0] - inteira.x2), Math.abs(p[1] - inteira.y1), Math.abs(p[1] - inteira.y2)) < 0.4 + Math.min(l, a) * 0.04);
     if (pinta) {
       const cor = e.pinta === null ? null : corNoPapel(e.pinta, e.alfaPinta);
       if (e.alfaPinta < 0.02) return;
@@ -281,13 +286,17 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
         if (Math.min(l, a) <= 2.2 && Math.max(l, a) > 4) {
           if (cor !== "ffffff") saida.tracos.push(l > a ? { x1: c.x1, x2: c.x2, y1: (c.y1 + c.y2) / 2, y2: (c.y1 + c.y2) / 2, grossura: a, cor, op, marca } : { x1: (c.x1 + c.x2) / 2, x2: (c.x1 + c.x2) / 2, y1: c.y1, y2: c.y2, grossura: l, cor, op, marca });
         } else saida.fundos.push({ ...c, cor, op, marca });
-      } else saida.desenhos.push({ ...c, op, marca });
+      } else saida.desenhos.push({ ...c, op, marca, ...(redondo && cor !== null ? { redondo: { cor, linha: null } } : {}) });
       if (!risca) return;
     }
     if (!risca || e.alfaRisca < 0.02) return;
     const cor = corNoPapel(e.risca ?? "#000000", e.alfaRisca);
     const grossura = Math.max(0.1, e.grossura * Math.sqrt(Math.abs(e.ctm[0] * e.ctm[3] - e.ctm[1] * e.ctm[2])));
-    if (cor === "ffffff") return;
+    if (cor === "ffffff") {
+      // Um traço branco fino só separa; um grosso é desenho: as ruas de um mapa.
+      if (grossura > 4) saida.desenhos.push({ ...(naFolha({ x1: inteira.x1 - grossura / 2, y1: inteira.y1 - grossura / 2, x2: inteira.x2 + grossura / 2, y2: inteira.y2 + grossura / 2 }) ?? c), op, marca, branco: true });
+      return;
+    }
     if (reto && (pontos.length === 2 || caixote) && grossura < 6) {
       const ps = caixote && fechado ? [...pontos, pontos[0]!] : pontos;
       for (let i = 1; i < ps.length; i++) {
@@ -297,7 +306,7 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
         const deitado = t.x2 - t.x1 > t.y2 - t.y1;
         saida.tracos.push(deitado ? { x1: t.x1, x2: t.x2, y1: t.y1, y2: t.y1, grossura, cor, op, marca } : { x1: t.x1, x2: t.x1, y1: t.y1, y2: t.y2, grossura, cor, op, marca });
       }
-    } else saida.desenhos.push({ ...c, op, marca });
+    } else saida.desenhos.push({ ...c, op, marca, ...(redondo ? { redondo: { cor: null, linha: { cor, grossura } } } : {}) });
   }
 
   function caminho(como: number, dados: ArrayLike<number> | null | undefined, limites: ArrayLike<number> | null | undefined, op: number) {
@@ -312,11 +321,13 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
     let pontos: [number, number][] = [];
     let curvo = false;
     let fechado = false;
+    let retas = 0;
     const solta = () => {
-      if (pontos.length > 1) umCaminho(pontos, curvo, fechado || sempreFecha, pinta, risca, op);
+      if (pontos.length > 1) umCaminho(pontos, curvo, retas, fechado || sempreFecha, pinta, risca, op);
       pontos = [];
       curvo = false;
       fechado = false;
+      retas = 0;
     };
     for (let i = 0; i < dados.length; ) {
       const cod = dados[i++]!;
@@ -325,7 +336,9 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
         pontos.push(ponto(e.ctm, dados[i]!, dados[i + 1]!));
         i += 2;
       } else if (cod === 1) {
-        pontos.push(ponto(e.ctm, dados[i]!, dados[i + 1]!));
+        const [de, ate] = [pontos.at(-1), ponto(e.ctm, dados[i]!, dados[i + 1]!)];
+        if (de) retas += Math.hypot(ate[0] - de[0], ate[1] - de[1]);
+        pontos.push(ate);
         i += 2;
       } else if (cod === 2 || cod === 3) {
         const n = cod === 2 ? 6 : 4;
@@ -534,7 +547,7 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
         break;
       case OPS.paintSolidColorImageMask: {
         const c = some() || anotacao ? null : naFolha(caixaPela(e.ctm, 0, 0, 1, 1));
-        if (c && e.pinta) umCaminho([[c.x1, c.y1], [c.x2, c.y1], [c.x2, c.y2], [c.x1, c.y2]], false, true, true, false, i);
+        if (c && e.pinta) umCaminho([[c.x1, c.y1], [c.x2, c.y1], [c.x2, c.y2], [c.x1, c.y2]], false, 0, true, true, false, i);
         break;
       }
     }

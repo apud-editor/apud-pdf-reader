@@ -17,3 +17,16 @@ Todos inventados por `scripts/pdfs-de-prova.py`. **Nunca ponha aqui um documento
 | `sem-indice.pdf` | O índice do arquivo está errado, mas dá para remontar: abre inteiro |
 | `cortado.pdf` | O arquivo termina no meio, como um download que caiu: não abre |
 | `estragado.pdf` | Nada abre |
+
+## `dia-a-dia/`
+Parecidos com os que as pessoas mais convertem em Word. Inventados por `scripts/pdfs-do-dia-a-dia.py` (pede o LibreOffice, o Chrome e `python-docx`, `reportlab` e `pikepdf`).
+
+| Arquivo | Para quê |
+|---|---|
+| `oficio.pdf` | Ofício com brasão, parágrafos numerados, itens com letra e um telefone no começo da linha |
+| `contrato.pdf` | 2 páginas de cláusulas, com as assinaturas lado a lado |
+| `apostila.pdf` | Tabela com células juntas, quadro de aviso e exercícios que passam de uma página para outra |
+| `curriculo.pdf` | Lateral colorida com retrato e barrinhas, ao lado do texto |
+| `folheto.pdf` | Folha deitada em três partes, com fundo colorido e mapa desenhado |
+| `nota-fiscal.pdf` | Muitas tabelas justas, código de barras e um produto por linha sem traço entre eles |
+| `misturado.pdf` | Uma página de texto, uma escaneada e uma em branco de propósito |
