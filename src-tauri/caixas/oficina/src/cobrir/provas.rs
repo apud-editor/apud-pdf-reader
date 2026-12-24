@@ -20,7 +20,7 @@ fn provas(pasta: &str) -> Vec<(String, Vec<u8>, &'static str)> {
     v.sort();
     v.into_iter().map(|c| {
         let nome = c.file_stem().unwrap().to_string_lossy().into_owned();
-        let senha = if nome == "senha" || nome.starts_with("cifra-") || nome == "so-o-dono-anota" { "vaso" } else { "" };
+        let senha = if nome == "senha" || nome == "ficha-com-senha" || nome.starts_with("cifra-") || nome == "so-o-dono-anota" { "vaso" } else { "" };
         (nome, std::fs::read(c).unwrap(), senha)
     }).collect()
 }

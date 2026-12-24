@@ -485,21 +485,29 @@ def letras():
     simples(f, f.fluxo(claro + dentro + fim, Length1=len(claro), Length2=len(dentro), Length3=len(fim)), "FontFile", "Type1")
     f.guardar("letra-tipo1")
 
-    # Cada letra é um desenho, e um deles é o nome inteiro, escrito com outra letra.
-    f = Folha()
-    sinais = list(dict.fromkeys(texto))
-    glifos, desenhos = pequena.getGlyphSet(), Dictionary()
-    for i, s in enumerate(sinais):
-        p = NoPdf(glifos)
-        glifos[mapa[ord(s)]].draw(p)
-        desenhos[f"/{junto()}{i}"] = f.fluxo(latino(f"{glifos[mapa[ord(s)]].width} 0 -200 -300 1200 1000 d1 % {NOME}\n{p.s}f"))
-    desenhos["/inteiro"] = f.fluxo(latino(f"6000 0 0 -300 6000 1000 d1 BT /F1 1000 Tf ({NOME}) Tj ET"))
-    escala = 1 / pequena["head"].unitsPerEm
-    larg = [glifos[mapa[ord(s)]].width for s in sinais]
-    f.recursos.Font = Dictionary(F1=f.letra, F3=f.ind(Dictionary(Type=Name.Font, Subtype=Name.Type3, FontBBox=[-200, -300, 1200, 1000], FontMatrix=[escala, 0, 0, escala, 0, 0], CharProcs=desenhos, Encoding=Dictionary(Type=Name.Encoding, Differences=Array([33] + [Name(f"/{junto()}{i}") for i in range(len(sinais))] + [Name.inteiro])), FirstChar=33, LastChar=33 + len(sinais), Widths=Array([*larg, 6000]), Resources=Dictionary(Font=Dictionary(F1=f.letra)), ToUnicode=f.fluxo(unicode([(i + 33, s) for i, s in enumerate(sinais)], 1)))))
-    b = "".join(f"BT /F3 {c} Tf {x} {y} Td <{''.join(f'{sinais.index(s) + 33:02x}' for s in t)}> Tj ET\n" for x, y, c, t in LINHAS)
-    f.pagina(latino(b))
+    def desenhada(inicio):
+        """Cada letra é um desenho, e um deles é o nome inteiro, escrito com outra letra."""
+        f = Folha()
+        sinais = list(dict.fromkeys(texto))
+        glifos, desenhos = pequena.getGlyphSet(), Dictionary()
+        for i, s in enumerate(sinais):
+            p = NoPdf(glifos)
+            glifos[mapa[ord(s)]].draw(p)
+            desenhos[f"/{junto()}{i}"] = f.fluxo(latino(f"{glifos[mapa[ord(s)]].width} 0 {inicio} % {NOME}\n{p.s}f"))
+        desenhos["/inteiro"] = f.fluxo(latino(f"6000 0 0 -300 6000 1000 d1 BT /F1 1000 Tf ({NOME}) Tj ET"))
+        escala = 1 / pequena["head"].unitsPerEm
+        larg = [glifos[mapa[ord(s)]].width for s in sinais]
+        f.recursos.Font = Dictionary(F1=f.letra, F3=f.ind(Dictionary(Type=Name.Font, Subtype=Name.Type3, FontBBox=[-200, -300, 1200, 1000], FontMatrix=[escala, 0, 0, escala, 0, 0], CharProcs=desenhos, Encoding=Dictionary(Type=Name.Encoding, Differences=Array([33] + [Name(f"/{junto()}{i}") for i in range(len(sinais))] + [Name.inteiro])), FirstChar=33, LastChar=33 + len(sinais), Widths=Array([*larg, 6000]), Resources=Dictionary(Font=Dictionary(F1=f.letra)), ToUnicode=f.fluxo(unicode([(i + 33, s) for i, s in enumerate(sinais)], 1)))))
+        return f, latino("".join(f"BT /F3 {c} Tf {x} {y} Td <{''.join(f'{sinais.index(s) + 33:02x}' for s in t)}> Tj ET\n" for x, y, c, t in LINHAS))
+
+    f, b = desenhada("-200 -300 1200 1000 d1")
+    f.pagina(b)
     f.guardar("letra-desenhada")
+    # Com cor própria. Na segunda página, escrita de lado, um texto que recorta: ela só pode virar imagem.
+    f, b = desenhada("d0 0.1 0.2 0.5 rg")
+    f.pagina(b)
+    f.pagina(b"q 0 1 -1 0 400 0 cm\n" + b + b"BT 7 Tr /F3 11 Tf 50 60 Td <21> Tj ET Q\n", Rotate=90)
+    f.guardar("letra-colorida")
 
 
 def disfarces():

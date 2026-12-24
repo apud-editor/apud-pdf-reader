@@ -4,6 +4,7 @@
 use super::dado::{dobrado, sem_porcento, Dado};
 use super::desenho::{comandos_de_tabela, Valor};
 use super::figuras::{e_figura, CINZA_DA_TARJA};
+use super::foto::lado;
 use super::geometria::{tamanho, Caixa, Matriz, Ponto, Tarja};
 use super::letra::sinal_de_sempre;
 use super::limpo::{aberto, nome, texto};
@@ -19,8 +20,6 @@ use std::sync::OnceLock;
 
 /// Quanto a cor de um pedaço da página pode mudar, de 0 a 255, sem ser outra coisa: uma foto escrita de novo.
 const PARECIDO: f64 = 4.0;
-/// Uma página que virou imagem se compara de perto: de longe, as linhas finas de uma foto encolhida saem mais claras.
-const LADO_DA_FOTO: f64 = 1600.0;
 /// Quanto uma letra pode estar longe de onde se mandou, em pontos.
 const LONGE: f64 = 0.6;
 
@@ -48,7 +47,8 @@ pub fn pagina(antes: &Pdf, depois: &Pdf, indice: usize, lugar: Matriz, esperada:
     let na_imagem = |(l, a): (i32, i32)| volta.depois(Matriz([f64::from(l), 0.0, 0.0, -f64::from(a), 0.0, f64::from(a)]));
     let tarja_ruim = Cell::new(false);
     let vez = Cell::new(0);
-    let d = diferenca_fora_de(antes, depois, indice, if esperada.imagem { LADO_DA_FOTO } else { LADO }, |desenho, medidas| {
+    // Uma página que virou imagem se compara no tamanho dela: encolhida, as linhas finas sairiam mais claras.
+    let d = diferenca_fora_de(antes, depois, indice, if esperada.imagem { lado(antes, indice) } else { LADO }, |desenho, medidas| {
         let m = na_imagem(medidas);
         // O segundo desenho é o da cópia.
         vez.set(vez.get() + 1);

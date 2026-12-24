@@ -71,6 +71,12 @@ pub fn diferenca_fora_de(antes: &Pdf, depois: &Pdf, indice: usize, lado: f64, ta
     })
 }
 
+/// Largura e altura, em pontos, do desenho de uma página com este lado maior.
+pub fn medidas((largura, altura): (f64, f64), lado: f64) -> (i32, i32) {
+    let escala = lado / largura.max(altura);
+    (((largura * escala) as i32).max(1), ((altura * escala) as i32).max(1))
+}
+
 fn medir(antes: &Pdf, depois: &Pdf, indice: usize, lado: f64, desenho: impl Fn(&Pdf, (i32, i32)) -> Result<Option<Vec<u8>>, Falha>) -> Result<Option<Diferenca>, Falha> {
     let (largura, altura) = antes.tamanho(indice);
     let (l, a) = depois.tamanho(indice);
@@ -80,8 +86,7 @@ fn medir(antes: &Pdf, depois: &Pdf, indice: usize, lado: f64, desenho: impl Fn(&
     if largura <= 0.0 || altura <= 0.0 {
         return Ok(None);
     }
-    let escala = lado / largura.max(altura);
-    let medidas = (((largura * escala) as i32).max(1), ((altura * escala) as i32).max(1));
+    let medidas = medidas((largura, altura), lado);
     let (Some(a), Some(b)) = (desenho(antes, medidas)?, desenho(depois, medidas)?) else { return Ok(None) };
     let largura = medidas.0 as usize;
     let lado_do_pedaco = largura.max(medidas.1 as usize).div_ceil(PEDACOS);

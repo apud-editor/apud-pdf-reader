@@ -684,11 +684,16 @@ pub struct LetraLida {
     /// O ponto em que ela se apoia.
     pub origem: [f64; 2],
     pub quadro: Quadro,
+    /// Para onde a linha corre, em radianos, no sentido dos ponteiros do relógio.
+    pub angulo: f64,
+    /// Só marca o lugar, sem tinta.
+    pub invisivel: bool,
 }
 
 impl Pagina<'_> {
     /// As letras da página, na ordem em que se leem.
     pub fn letras_lidas(&self) -> Option<Vec<LetraLida>> {
+        const SEM_TINTA: c_int = 3; // FPDF_TEXTRENDERMODE_INVISIBLE
         let b = &self.motor.0;
         // SAFETY: o texto está aberto, e só se pedem as letras que ele diz ter.
         self.com_o_texto(|texto| unsafe {
@@ -703,10 +708,34 @@ impl Pagina<'_> {
                         2 => '-', // o PDFium marca assim o hífen que parte uma palavra no fim da linha
                         outro => char::from_u32(outro).unwrap_or('\u{fffd}'),
                     };
-                    LetraLida { sinal, suposta: b.FPDFText_IsGenerated(texto.cast(), i) == 1, origem: [x, y], quadro: Quadro { x1, y1, x2, y2 } }
+                    let peca = b.FPDFText_GetTextObject(texto.cast(), i);
+                    LetraLida {
+                        sinal,
+                        suposta: b.FPDFText_IsGenerated(texto.cast(), i) == 1,
+                        origem: [x, y],
+                        quadro: Quadro { x1, y1, x2, y2 },
+                        angulo: b.FPDFText_GetCharAngle(texto.cast(), i).into(),
+                        invisivel: !peca.is_null() && b.FPDFTextObj_GetTextRenderMode(peca) == SEM_TINTA,
+                    }
                 })
                 .collect()
         })
+    }
+
+    /// Um pedaço do desenho que a página tem com esta largura e esta altura, com tudo fora do lugar por `anda` pontos da
+    /// imagem, que podem não ser inteiros. O pedaço: x, y, largura e altura.
+    pub fn pedaco(&self, (largura, altura): (i32, i32), anda: [f64; 2], [x, y, l, a]: [i32; 4]) -> Result<Vec<u8>, Falha> {
+        let imagem = self.motor.imagem(l, a)?;
+        let b = &self.motor.0;
+        // SAFETY: a página e a imagem estão abertas. Os seis números são como em FS_MATRIX, e os quatro, como em FS_RECTF.
+        unsafe {
+            // O PDFium parte de um desenho do tamanho da página.
+            let (de_l, de_a) = (f64::from(b.FPDF_GetPageWidthF(self.pagina.cast())).max(1.0), f64::from(b.FPDF_GetPageHeightF(self.pagina.cast())).max(1.0));
+            let matriz = [f64::from(largura) / de_l, 0.0, 0.0, f64::from(altura) / de_a, anda[0] - f64::from(x), anda[1] - f64::from(y)].map(|n| n as f32);
+            let recorte = [0.0, 0.0, l as f32, a as f32];
+            b.FPDF_RenderPageBitmapWithMatrix(imagem.imagem.cast(), self.pagina.cast(), matriz.as_ptr().cast(), recorte.as_ptr().cast(), COM_ANOTACOES);
+        }
+        Ok(imagem.bytes().to_vec())
     }
 
     /// Os pontos da primeira figura da página, sem a transparência dela: largura, altura, quantas cores por ponto (uma

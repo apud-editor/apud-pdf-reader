@@ -20,6 +20,7 @@ mod mapa;
 mod pagina;
 #[cfg(test)]
 mod provas;
+mod recortes;
 mod tipo1;
 mod trabalho;
 mod tracos;

@@ -2,14 +2,14 @@
 //!
 //! Se as outras ficassem exatamente onde estavam, o buraco teria a largura exata do que havia ali, e com uma lista de
 //! nomes e as medidas da letra se descobriria qual cabe. Por isso a tarja tem sempre uma largura redonda, e o resto da
-//! linha encosta nela: anda no máximo um quarto do tamanho da letra. Numa linha esticada até a margem, o espaço entre as
+//! linha encosta nela: anda no máximo metade do tamanho da letra. Numa linha esticada até a margem, o espaço entre as
 //! palavras também contaria (o que sobra na linha é a largura de tudo junto), e ele também vira um número redondo.
 
 use super::geometria::{tamanho, Caixa, Matriz, Ponto, Tarja};
 use super::pagina::{Destino, Glifo};
 
 /// A largura das tarjas é um múltiplo disto, em tamanhos da letra.
-const PASSO: f64 = 0.5;
+const PASSO: f64 = 1.0;
 /// O mesmo para o espaço entre as palavras e entre as letras de uma linha esticada.
 const PASSO_DO_ESPACO: f64 = 0.05;
 const PASSO_DAS_LETRAS: f64 = 0.02;
@@ -17,8 +17,9 @@ const PASSO_DAS_LETRAS: f64 = 0.02;
 const OUTRA_COLUNA: f64 = 2.0;
 /// E para o que acompanha a linha sem ter a medida das palavras, em alturas dela.
 const PASSO_DO_RISCO: f64 = 0.1;
-/// Numa página que é foto, o texto por trás dela cai só mais ou menos em cima do que se vê.
-const FOLGA_NA_FOTO: f64 = 0.08;
+/// Numa página que é foto, o texto por trás dela cai só mais ou menos em cima do que se vê. Para os lados, e para cima e
+/// para baixo: a perna de um "j" passa mais.
+const FOLGA_NA_FOTO: Ponto = [0.08, 0.14];
 /// Quanto de uma letra precisa estar embaixo de uma área para ela sumir. O meio dela sempre basta.
 const EMBAIXO: f64 = 0.25;
 
@@ -46,6 +47,8 @@ pub struct Faixa {
     pares: Vec<(f64, f64)>,
     /// Onde estava o que sumiu.
     tapados: Vec<(f64, f64)>,
+    /// As tarjas dela, na lista das da página.
+    pub tarjas: std::ops::Range<usize>,
 }
 
 impl Faixa {
@@ -88,6 +91,21 @@ impl Faixa {
         let ponto = |u: f64, v: f64| [d[0] * u - d[1] * v, d[1] * u + d[0] * v];
         let folga = 0.15 * (self.alto - self.pe);
         Caixa::de([ponto(u1, self.pe), ponto(u2, self.pe), ponto(u1, self.alto), ponto(u2, self.alto)]).expect("tem quatro cantos").folgada(folga)
+    }
+
+    pub fn altura(&self) -> f64 {
+        self.alto - self.pe
+    }
+
+    /// De um lugar da linha a outro.
+    pub fn pedaco(&self, u1: f64, u2: f64) -> Tarja {
+        let (d, a) = (self.d, self.alto - self.pe);
+        Tarja { m: Matriz([d[0] * (u2 - u1), d[1] * (u2 - u1), -d[1] * a, d[0] * a, d[0] * u1 - d[1] * self.pe, d[1] * u1 + d[0] * self.pe]) }
+    }
+
+    /// De onde a onde estes quadros vão, ao longo dela.
+    pub fn alcance(&self, quadros: impl IntoIterator<Item = Tarja>) -> (f64, f64) {
+        quadros.into_iter().flat_map(|q| q.cantos()).map(|p| ao_longo(self.d, p)).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), u| (a.min(u), b.max(u)))
     }
 }
 
@@ -276,6 +294,7 @@ impl Vao {
 fn arrumar(coluna: &[NaLinha], glifos: &[Glifo], d: Ponto, some: &[bool], com_tarja: &[bool], figuras: &[Caixa], m: &mut Mudancas) {
     let blocos = em_blocos(coluna, glifos, some);
     let (Some(primeiro), Some(ultimo)) = (blocos.first(), blocos.last()) else { return };
+    let primeira_tarja = m.tarjas.len();
     let corpo = coluna.iter().filter(|n| some[n.qual]).map(|n| n.corpo).fold(0.0, f64::max);
     let passo = PASSO * corpo;
     let redondo = |n: f64, passo: f64| (n / passo).round() * passo;
@@ -336,10 +355,10 @@ fn arrumar(coluna: &[NaLinha], glifos: &[Glifo], d: Ponto, some: &[bool], com_ta
                 let meio_passo = passo / 2.0;
                 m.tarjas.push(if b.letras.iter().all(|n| glifos[n.qual].invisivel) {
                     // Atrás de uma foto o que se vê não anda: a tarja fica no lugar do dado, com uma folga.
-                    let folga = FOLGA_NA_FOTO * corpo;
+                    let folga = FOLGA_NA_FOTO[0] * corpo;
                     let sobra = ((b.fim - b.ini + 2.0 * folga) / meio_passo).ceil() * meio_passo - (b.fim - b.ini);
                     let t = quadro(maior, d, b.ini - sobra / 2.0, b.fim + sobra / 2.0);
-                    Tarja { m: Matriz([1.0, 0.0, 0.0, 1.0 + 2.0 * FOLGA_NA_FOTO, 0.0, -FOLGA_NA_FOTO]).depois(t.m) }
+                    Tarja { m: Matriz([1.0, 0.0, 0.0, 1.0 + 2.0 * FOLGA_NA_FOTO[1], 0.0, -FOLGA_NA_FOTO[1]]).depois(t.m) }
                 } else if sobre_figura(b) {
                     // A foto pode ter as mesmas letras: nenhuma ponta delas fica de fora.
                     let antes = (((lugar - b.ini) / meio_passo - 1e-6).ceil() * meio_passo).max(0.0);
@@ -390,27 +409,26 @@ fn arrumar(coluna: &[NaLinha], glifos: &[Glifo], d: Ponto, some: &[bool], com_ta
     let alturas = |f: fn(&Glifo) -> f64| coluna.iter().map(move |n| &glifos[n.qual]).map(move |g| de_traves(d, g.m.ponto([0.0, f(g)])));
     pares.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     pares.dedup_by(|a, b| a.0 - b.0 < 1e-6);
-    m.faixas.push(Faixa { d, pe: alturas(|g| g.pe).fold(f64::INFINITY, f64::min), alto: alturas(|g| g.alto).fold(f64::NEG_INFINITY, f64::max), pares, tapados });
+    m.faixas.push(Faixa { d, pe: alturas(|g| g.pe).fold(f64::INFINITY, f64::min), alto: alturas(|g| g.alto).fold(f64::NEG_INFINITY, f64::max), pares, tapados, tarjas: primeira_tarja..m.tarjas.len() });
 }
 
-/// As tarjas de um trecho numa página em que nada anda: uma por linha, de medida redonda, no lugar do dado.
-pub fn quadros_parados(letras: impl Iterator<Item = Caixa>) -> Vec<Tarja> {
-    let mut linhas: Vec<Caixa> = Vec::new();
-    for c in letras {
+/// As tarjas de um trecho numa página em que nada anda: uma por linha, de medida redonda, no lugar do dado. De cada letra,
+/// o quadro dela e se a linha corre de baixo para cima ou de cima para baixo.
+pub fn quadros_parados(letras: impl Iterator<Item = (Caixa, bool)>) -> Vec<Tarja> {
+    let mut linhas: Vec<(Caixa, bool)> = Vec::new();
+    for (c, em_pe) in letras {
+        let mesma = |l: &Caixa| if em_pe { c.x1 < l.meio()[0] && c.x2 > l.meio()[0] } else { c.y1 < l.meio()[1] && c.y2 > l.meio()[1] };
         match linhas.last_mut() {
-            Some(l) if c.y1 < (l.y1 + l.y2) / 2.0 && c.y2 > (l.y1 + l.y2) / 2.0 || c.x1 < (l.x1 + l.x2) / 2.0 && c.x2 > (l.x1 + l.x2) / 2.0 => {
-                *l = Caixa { x1: l.x1.min(c.x1), y1: l.y1.min(c.y1), x2: l.x2.max(c.x2), y2: l.y2.max(c.y2) };
-            }
-            _ => linhas.push(c),
+            Some((l, e)) if *e == em_pe && mesma(l) => *l = Caixa { x1: l.x1.min(c.x1), y1: l.y1.min(c.y1), x2: l.x2.max(c.x2), y2: l.y2.max(c.y2) },
+            _ => linhas.push((c, em_pe)),
         }
     }
-    linhas.into_iter().map(|c| {
-        // Em pé ou deitada, a linha é mais comprida que alta; o passo sai do lado menor.
-        let (l, a) = (c.x2 - c.x1, c.y2 - c.y1);
-        let passo = l.min(a) / 1.2 * PASSO / 2.0;
-        let folga = FOLGA_NA_FOTO * l.min(a);
-        let redondo = |n: f64| (((n + 2.0 * folga) / passo.max(1e-6)).ceil() * passo - n) / 2.0;
-        let (x, y) = if l >= a { (redondo(l), folga) } else { (folga, redondo(a)) };
+    linhas.into_iter().map(|(c, em_pe)| {
+        let (comprida, alta) = if em_pe { (c.y2 - c.y1, c.x2 - c.x1) } else { (c.x2 - c.x1, c.y2 - c.y1) };
+        let passo = (alta / 1.2 * PASSO / 2.0).max(1e-6);
+        let ao_lado = (((comprida + 2.0 * FOLGA_NA_FOTO[0] * alta) / passo).ceil() * passo - comprida) / 2.0;
+        let acima = FOLGA_NA_FOTO[1] * alta;
+        let (x, y) = if em_pe { (acima, ao_lado) } else { (ao_lado, acima) };
         Tarja::reta(Caixa { x1: c.x1 - x, y1: c.y1 - y, x2: c.x2 + x, y2: c.y2 + y })
     }).collect()
 }
@@ -573,7 +591,7 @@ mod testes {
         g.extend(linha("Azul", 135.0, 100.0, 0.0));
         let m = planejar(&g, &[Pedido::Letras((4..8).collect())], &[]);
         for (de, para) in g.iter().zip(lugares(&g, &m)) {
-            assert!(para.is_none_or(|p| (p - de.origem()[0]).abs() <= 2.6), "{:?} {para:?}", de.origem());
+            assert!(para.is_none_or(|p| (p - de.origem()[0]).abs() <= 5.1), "{:?} {para:?}", de.origem());
         }
     }
 
@@ -624,6 +642,17 @@ mod testes {
         let m = planejar(&g, &[Pedido::Letras(vec![5]), Pedido::Letras((13..17).collect())], &[]);
         assert!(m.destinos[6..13].iter().all(|d| *d == Destino::Fica));
         assert_eq!(m.tarjas.len(), 2);
+    }
+
+    #[test]
+    fn onde_nada_anda_a_tarja_tambem_e_redonda() {
+        // Duas letras estreitas são uma linha deitada, mesmo mais altas que compridas.
+        let letras = [(50.0, 53.0), (53.0, 56.0)].map(|(x1, x2)| Caixa { x1, y1: 100.0, x2, y2: 112.0 });
+        let deitada = quadros_parados(letras.iter().map(|c| (*c, false)));
+        assert_eq!(deitada.len(), 1);
+        let c = deitada[0].caixa();
+        assert!((c.x2 - c.x1 - 10.0).abs() < 1e-6 && (c.meio()[0] - 53.0).abs() < 1e-6 && c.y1 < 98.5 && c.y2 > 113.5, "{c:?}");
+        assert_eq!(quadros_parados(letras.iter().map(|c| (*c, true))).len(), 2);
     }
 
     #[test]

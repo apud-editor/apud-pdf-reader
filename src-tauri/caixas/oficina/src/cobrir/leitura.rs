@@ -1,6 +1,6 @@
 //! As letras da página como a pessoa as escolhe, cada uma ligada ao que está escrito no PDF.
 
-use super::geometria::{tamanho, Caixa};
+use super::geometria::{tamanho, Caixa, Matriz, Ponto};
 use super::pagina::{olhar, Banca, Duvida, Glifo, Olhada};
 use crate::inteiro::Inteiro;
 use crate::pdfium::{LetraLida, Motor, Pdf};
@@ -16,6 +16,10 @@ pub struct NaTela {
     pub suposta: bool,
     pub quadro: Caixa,
     pub glifo: Option<usize>,
+    /// O ponto em que ela se apoia, e para onde a linha corre, em radianos, como os ponteiros do relógio.
+    pub origem: Ponto,
+    pub angulo: f64,
+    pub invisivel: bool,
 }
 
 pub struct Lida {
@@ -36,6 +40,9 @@ pub fn ler(motor: &Motor, pdf: &Pdf, base: &Inteiro, banca: &mut Banca, indice: 
         suposta: l.suposta,
         quadro: par.map_or_else(|| Caixa::from(l.quadro), |g| glifos[g].quadro().caixa()),
         glifo: *par,
+        origem: l.origem,
+        angulo: l.angulo,
+        invisivel: l.invisivel,
     }).collect();
     // O PDFium leu uma letra onde aqui não há nenhuma: um dos dois entendeu errado.
     if olhada.is_ok() && letras.iter().any(|l| !l.suposta && l.glifo.is_none()) {
@@ -48,6 +55,52 @@ pub fn ler(motor: &Motor, pdf: &Pdf, base: &Inteiro, banca: &mut Banca, indice: 
 /// a pessoa não precisa escolher.
 pub fn esconde(g: &Glifo, figuras: &[Caixa]) -> bool {
     g.fora || g.invisivel && !figuras.iter().any(|f| f.toca(&g.quadro().caixa()))
+}
+
+/// As letras de uma página que virou imagem, montadas com o que se sabe do lugar delas, e a posição de cada uma na lista.
+/// Ficam de fora a que está inclinada e a que não tem tinta.
+pub fn so_pelo_lugar(letras: &[NaTela]) -> (Vec<Glifo>, Vec<usize>) {
+    let (mut glifos, mut quais) = (Vec::<Glifo>::new(), Vec::new());
+    // Onde acabou a letra de antes, ao longo da linha e de través.
+    let mut antes: Option<(Ponto, f64, f64)> = None;
+    for (i, l) in letras.iter().enumerate() {
+        let quartos = l.angulo / std::f64::consts::FRAC_PI_2;
+        if l.suposta || l.invisivel || (quartos - quartos.round()).abs() > 0.01 {
+            antes = None;
+            continue;
+        }
+        let d: Ponto = [[1.0, 0.0], [0.0, -1.0], [-1.0, 0.0], [0.0, 1.0]][(quartos.round() as i64).rem_euclid(4) as usize];
+        let regua = |p: Ponto| [p[0] * d[0] + p[1] * d[1], p[1] * d[0] - p[0] * d[1]];
+        let cantos = l.quadro.cantos().map(regua);
+        let q = Caixa::de(cantos).expect("tem quatro cantos");
+        let [u, v] = regua(l.origem);
+        // De algumas letras o PDFium só dá a caixa em que qualquer uma delas cabe: vale até onde começa a seguinte.
+        let ini = if (q.x1..q.x2).contains(&u) { u } else { q.x1 };
+        let da_seguinte = letras.get(i + 1).filter(|s| !s.suposta && s.angulo == l.angulo).map(|s| regua(s.origem)).filter(|s| (s[1] - v).abs() < 0.1 && s[0] > ini && s[0] < q.x2);
+        let fim = da_seguinte.map_or(q.x2, |s| s[0]);
+        let corpo = (q.y2 - q.y1) / 1.2;
+        if !(corpo > 0.1 && fim > ini && corpo.is_finite()) {
+            antes = None;
+            continue;
+        }
+        let v = if (q.y1..=q.y2).contains(&v) { v } else { q.y1 };
+        let novo = !antes.is_some_and(|(da, ua, va)| da == d && (va - v).abs() < 0.1 * corpo && (ini - ua).abs() < 0.5 * corpo);
+        antes = Some((d, fim, v));
+        glifos.push(Glifo {
+            m: Matriz([corpo * d[0], corpo * d[1], -corpo * d[1], corpo * d[0], ini * d[0] - v * d[1], ini * d[1] + v * d[0]]),
+            avanco: (fim - ini) / corpo,
+            alto: (q.y2 - v) / corpo,
+            pe: (q.y1 - v) / corpo,
+            espaco: l.sinal.is_whitespace(),
+            novo,
+            invisivel: false,
+            fora: false,
+            letra: (0, 0),
+            codigo: 0,
+        });
+        quais.push(i);
+    }
+    (glifos, quais)
 }
 
 fn casar(lidas: &[LetraLida], glifos: &[Glifo]) -> Vec<Option<usize>> {

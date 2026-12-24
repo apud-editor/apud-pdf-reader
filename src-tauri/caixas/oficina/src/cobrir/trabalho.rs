@@ -8,12 +8,13 @@ use super::conferencia::{self, Esperada};
 use super::dado::{Cobertos, Dado};
 use super::fechar;
 use super::fontes::{self, Nova, Refeita};
-use super::foto::fotografar;
+use super::foto::{da_tela, Chapa};
 use super::geometria::{Caixa, Tarja};
 use super::leitura::{esconde, ler, usados, Lida, NaTela, Usados};
 use super::limpo::{faltam_desenhos, limpar, Ficou, Folha, Titulo};
-use super::linhas::{planejar, quadros_parados, Mudancas, Pedido};
+use super::linhas::{planejar, Faixa, Mudancas, Pedido};
 use super::pagina::{folha, refazer, Banca, Destino, Duvida, Glifo, Plano};
+use super::recortes::{arrumar, Arrumada};
 use crate::diminuir::em_paralelo;
 use crate::falha::{Falha, Motivo};
 use crate::inteiro::Inteiro;
@@ -115,6 +116,8 @@ struct Tentativa {
     as_cegas: bool,
     cobertos: Cobertos,
     imagens: BTreeMap<usize, &'static str>,
+    /// Onde ficaram as tarjas nas que já viraram.
+    fotos: BTreeMap<usize, Arrumada>,
     novas: HashMap<ObjectId, Nova>,
     trocas: BTreeMap<ObjectId, Object>,
     /// O que apareceu de errado na conferência desta vez.
@@ -212,6 +215,7 @@ impl Cobrindo {
             as_cegas: false,
             cobertos: Cobertos::default(),
             imagens: BTreeMap::new(),
+            fotos: BTreeMap::new(),
             novas: HashMap::new(),
             trocas: BTreeMap::new(),
             estranhas: BTreeMap::new(),
@@ -587,21 +591,18 @@ impl Cobrindo {
         t.trocas.insert(id, pagina.into());
     }
 
-    /// As tarjas de uma página que vira imagem. Nela nada anda.
-    fn paradas(&mut self, motor: &Motor, t: &Tentativa, i: usize) -> Result<Vec<Tarja>, Falha> {
+    fn fotografar_pagina(&mut self, motor: &Motor, original: &Pdf, t: &mut Tentativa, i: usize) -> Result<(), Falha> {
+        let mut chapa = Chapa::nova(original, i, folha(&self.base, i), self.giro(i))?;
         let bytes = self.bytes.clone();
         let pdf = motor.abrir(&bytes, None)?;
         let lida = ler(motor, &pdf, &self.base, &mut self.banca, i);
-        Ok(t.trechos.get(&i).map_or(&[][..], |v| v).iter().flat_map(|onde| match onde {
-            Onde::Letras(de, ate) => quadros_parados(lida.letras.get(*de..*ate).unwrap_or(&[]).iter().filter(|l| !l.suposta).map(|l| l.quadro)),
-            Onde::Area(q) => vec![Tarja::reta((*q).into())],
-        }).collect())
-    }
-
-    fn fotografar_pagina(&mut self, motor: &Motor, original: &Pdf, t: &mut Tentativa, i: usize) -> Result<(), Falha> {
-        let tarjas = self.paradas(motor, t, i)?;
-        let giro = self.base.pagina(i).and_then(|p| self.base.herdado(p, "Rotate")?.as_i64().ok()).unwrap_or(0);
-        let foto = fotografar(original, i, folha(&self.base, i), giro, &tarjas)?;
+        let trechos = t.trechos.get(&i).map_or(&[][..], |v| v);
+        let arrumada = match pdf.pagina(i) {
+            Some(p) if !trechos.is_empty() => arrumar(&p, &mut chapa, &lida.letras, trechos)?,
+            _ => Arrumada::default(),
+        };
+        chapa.tapar(&arrumada.tarjas);
+        let foto = chapa.revelar()?;
         let figura = self.banca.por(foto.figura);
         let mut desenho = b"q\n".to_vec();
         for n in foto.lugar.0 {
@@ -609,14 +610,15 @@ impl Cobrindo {
             desenho.push(b' ');
         }
         desenho.extend_from_slice(b"cm\n/X1 Do\nQ\n");
-        desenhar_tarjas(&tarjas, &mut desenho);
+        desenhar_tarjas(&arrumada.tarjas, &mut desenho);
         let desenho = self.banca.por(Stream::new(Dictionary::new(), desenho));
         let (mut recursos, mut figuras) = (Dictionary::new(), Dictionary::new());
         figuras.set("X1", figura);
         recursos.set("XObject", figuras);
         let nova = fechar::com_outro_desenho(&self.base, self.folhas[i].id, desenho, recursos);
-        let links = fechar::links(&self.folhas[i].links, &tarjas, &[], &t.cobertos);
+        let links = fechar::links(&self.folhas[i].links, &arrumada.tarjas, &arrumada.faixas, &t.cobertos);
         self.por_links(t, i, Some(nova), links);
+        t.fotos.insert(i, arrumada);
         Ok(())
     }
 
@@ -644,11 +646,12 @@ impl Cobrindo {
         let imagem = t.imagens.contains_key(&i);
         let mut fora: Vec<Caixa> = self.folhas[i].tirados.clone();
         let esperada = if imagem {
-            let tarjas = self.paradas(motor, t, i)?;
+            let Arrumada { tarjas, faixas } = t.fotos.get(&i).cloned().unwrap_or_default();
+            fora.extend(faixas.iter().map(Faixa::caixa));
             Esperada { letras: Vec::new(), tarjas, imagem }
         } else if t.depois.contains_key(&i) {
             let Preparada { lida, mudancas } = self.preparar(motor, base, t, i);
-            fora.extend(mudancas.faixas.iter().map(super::linhas::Faixa::caixa));
+            fora.extend(mudancas.faixas.iter().map(Faixa::caixa));
             let letras = lida.letras.iter().filter_map(|l| {
                 let i = l.glifo?;
                 let g = &lida.olhada.as_ref().ok()?.glifos[i];
@@ -664,8 +667,12 @@ impl Cobrindo {
             let lidas = base.pagina(i).and_then(|p| p.letras_lidas()).unwrap_or_default();
             Esperada { letras: lidas.iter().filter(|l| !l.suposta).map(|l| (Some(l.sinal), l.origem)).collect(), tarjas: Vec::new(), imagem }
         };
-        let giro = self.base.pagina(i).and_then(|p| self.base.herdado(p, "Rotate")?.as_i64().ok()).unwrap_or(0);
-        conferencia::pagina(antes, depois, i, super::foto::da_tela(folha(&self.base, i), giro), &esperada, &fora)
+        conferencia::pagina(antes, depois, i, da_tela(folha(&self.base, i), self.giro(i)), &esperada, &fora)
+    }
+
+    /// Quanto a página se vira para se ler, em graus.
+    fn giro(&self, i: usize) -> i64 {
+        self.base.pagina(i).and_then(|p| self.base.herdado(p, "Rotate")?.as_i64().ok()).unwrap_or(0)
     }
 }
 

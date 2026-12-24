@@ -181,13 +181,28 @@ fn embaixo_das_tarjas(copia: &[u8]) -> (usize, Vec<String>) {
     (quantas, ruins)
 }
 
-/// Cobre o mesmo nos dois PDFs que só diferem na pessoa, e ataca as duas cópias. Elas têm de ser uma só. Só a página que é
-/// imagem (`parada`) escapa: nela nada sai do lugar, e o espaço que o dado ocupava se vê.
-fn cobrir_as_duas(nome: &str, o_que: impl Fn(&str, &[Vec<NaTela>], &[&str]) -> Vec<Trecho>) -> (Coberto, Vec<u8>) {
-    cobrir_cada_uma(nome, false, o_que)
+#[derive(PartialEq)]
+enum Iguais {
+    NosBytes,
+    /// Na página que virou imagem, uma cor pode sair um tom diferente quando a letra vem de outro lugar.
+    NaVista,
+    /// Numa página escaneada nada sai do lugar, e o espaço que o dado ocupava se vê.
+    Nao,
 }
 
-fn cobrir_cada_uma(nome: &str, parada: bool, o_que: impl Fn(&str, &[Vec<NaTela>], &[&str]) -> Vec<Trecho>) -> (Coberto, Vec<u8>) {
+/// Cobre o mesmo nos dois PDFs que só diferem na pessoa, e ataca as duas cópias. Elas têm de ser uma só.
+fn cobrir_as_duas(nome: &str, o_que: impl Fn(&str, &[Vec<NaTela>], &[&str]) -> Vec<Trecho>) -> (Coberto, Vec<u8>) {
+    cobrir_cada_uma(nome, Iguais::NosBytes, o_que)
+}
+
+/// A maior diferença entre dois desenhos da mesma página, de perto.
+fn na_vista(a: &[u8], b: &[u8]) -> u8 {
+    let motor = motor().unwrap();
+    let (a, b) = (motor.abrir(a, None).unwrap(), motor.abrir(b, None).unwrap());
+    (0..a.paginas()).map(|i| crate::conferir::diferenca_fora_de(&a, &b, i, 1600.0, |_, _| {}).unwrap().unwrap().maior).max().unwrap()
+}
+
+fn cobrir_cada_uma(nome: &str, iguais: Iguais, o_que: impl Fn(&str, &[Vec<NaTela>], &[&str]) -> Vec<Trecho>) -> (Coberto, Vec<u8>) {
     let feitas = [("marta", MARTA), ("diana", DIANA)].map(|(pessoa, dados)| {
         let (coberto, copia) = cobrir(ler(&format!("cobrir/{pessoa}/{nome}")), "", |l| o_que(pessoa, l, &dados)).unwrap_or_else(|e| panic!("{pessoa}/{nome}: {e}"));
         assert_eq!(atacar(&copia, &dados), [""; 0], "{pessoa}/{nome}");
@@ -196,7 +211,12 @@ fn cobrir_cada_uma(nome: &str, parada: bool, o_que: impl Fn(&str, &[Vec<NaTela>]
         (coberto, copia)
     });
     let [a, b] = &feitas;
-    if !parada && sem_identidade(&a.1) != sem_identidade(&b.1) {
+    let difere = match iguais {
+        Iguais::NosBytes => sem_identidade(&a.1) != sem_identidade(&b.1),
+        Iguais::NaVista => na_vista(&a.1, &b.1) > 2,
+        Iguais::Nao => false,
+    };
+    if difere {
         if let Ok(pasta) = std::env::var("GUARDAR") {
             std::fs::write(format!("{pasta}/{nome}-marta.pdf"), &a.1).unwrap();
             std::fs::write(format!("{pasta}/{nome}-diana.pdf"), &b.1).unwrap();
@@ -289,7 +309,7 @@ fn nada_sobra_dentro_das_fotos() {
 
 #[test]
 fn nada_sobra_na_pagina_escaneada() {
-    let (coberto, _) = cobrir_cada_uma("escaneado-com-texto", true, |_, l, d| cada_vez(l, d));
+    let (coberto, _) = cobrir_cada_uma("escaneado-com-texto", Iguais::Nao, |_, l, d| cada_vez(l, d));
     assert_eq!(coberto.imagens, [0; 0]);
 }
 
@@ -377,13 +397,16 @@ fn nada_sobra_do_texto_reconhecido() {
 #[test]
 fn a_pagina_que_nao_da_para_limpar_vira_imagem() {
     // Um texto que serve de recorte, e um fundo repetido feito de texto.
-    let (coberto, _) = cobrir_cada_uma("invisivel", true, |_, l, d| cada_vez(l, d));
+    let (coberto, _) = cobrir_as_duas("invisivel", |_, l, d| cada_vez(l, d));
     assert_eq!(coberto.imagens, [1]);
     let fundo = |_: &str, l: &[Vec<NaTela>], d: &[&str]| {
         let mut t = cada_vez(l, d);
         t.push(area(0, [40.0, 50.0, 240.0, 110.0]));
         t
     };
-    let (coberto, _) = cobrir_cada_uma("disfarces", true, fundo);
+    let (coberto, _) = cobrir_as_duas("disfarces", fundo);
     assert_eq!(coberto.imagens, [1, 2]);
+    // Letras feitas de desenhos, numa página escrita de lado.
+    let (coberto, _) = cobrir_cada_uma("letra-colorida", Iguais::NaVista, |_, l, d| cada_vez(l, d));
+    assert_eq!(coberto.imagens, [2]);
 }
