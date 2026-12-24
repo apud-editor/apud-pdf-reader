@@ -2,7 +2,7 @@
 //! Imprimir de verdade só se testa no Windows, em `no_windows`.
 
 use leitor_oficina::pedidos::Jeito;
-use leitor_oficina::{Falha, Motivo, NoPapel, Oficina, Papel, Trabalho, Util};
+use leitor_oficina::{Falha, Motivo, Mudanca, NoPapel, Oficina, Papel, Trabalho, Util};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +19,20 @@ fn prova(nome: &str) -> PathBuf {
     let aqui = Path::new(env!("CARGO_MANIFEST_DIR"));
     let daqui = aqui.join("tests/pdfs").join(nome);
     if daqui.exists() { daqui } else { aqui.join("../../../testes/pdfs").join(nome) }
+}
+
+/// A horta com as anotações do exemplo do contrato, gravadas como o leitor grava.
+fn anotada(quem_pede: &str) -> PathBuf {
+    let pdf = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("anotada {quem_pede}.pdf"));
+    fs::write(&pdf, fs::read(prova("horta.pdf")).unwrap()).unwrap();
+    let exemplo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../testes/contratos/anotacoes.json");
+    let mut todas: Vec<serde_json::Value> = serde_json::from_slice(&fs::read(exemplo).unwrap()).unwrap();
+    todas.retain(|a| a["pagina"].as_u64().is_none_or(|p| p <= 6));
+    let mudancas = todas.into_iter().map(|a| Mudanca::Por { anotacao: serde_json::from_value(a).unwrap() }).collect();
+    let o = oficina();
+    let marca = o.ler(&pdf, "").unwrap().marca;
+    o.gravar(&pdf, "", &marca, mudancas).unwrap();
+    pdf
 }
 
 struct Foto {
@@ -101,6 +115,19 @@ fn o_grifo_de_outro_programa_e_o_preto_e_branco() {
     assert_eq!(colorido(&foto(Jeito { grifos: true, cor: false })), 0);
     assert!(colorido(&Foto::de("horta.pdf", 1, (595, 842), COM_TUDO)) > 10_000);
     assert_eq!(colorido(&Foto::de("horta.pdf", 1, (595, 842), Jeito { grifos: true, cor: false })), 0);
+}
+
+/// As anotações do leitor também: saem com os grifos ligados, e sem eles a página volta a ser a que era.
+#[test]
+fn as_nossas_anotacoes_saem_ou_nao() {
+    let pdf = anotada("na previa");
+    for numero in [1, 2] {
+        let foto = |pdf: &Path, jeito| oficina().previa(pdf, "", numero, (595, 842), jeito).unwrap().unwrap();
+        let limpa = foto(&prova("horta.pdf"), COM_TUDO);
+        assert!(foto(&pdf, SEM_GRIFOS) == limpa, "p. {numero}: sobrou alguma marca");
+        let mudou = foto(&pdf, COM_TUDO).chunks_exact(4).zip(limpa.chunks_exact(4)).filter(|(a, b)| a != b).count();
+        assert!(numero == 1 || mudou > 300, "p. {numero}: {mudou} pontos");
+    }
 }
 
 const A4: Papel = Papel { largura: 595.0, altura: 842.0, util: Util { x: 12.0, y: 12.0, largura: 571.0, altura: 818.0 } };
@@ -290,8 +317,9 @@ mod no_windows {
 
         let u = faz.papel.util;
         let metade = |i: f64| [u.x, u.y + i * u.altura / 2.0, u.largura, u.altura / 2.0];
-        for (nome, jeito) in [("horta-anotada.pdf", COM_TUDO), ("horta-anotada.pdf", Jeito { grifos: false, cor: false }), ("ficha-preenchida.pdf", SEM_GRIFOS)] {
-            let pdf = prova(nome);
+        let horta = anotada("para imprimir");
+        for (nome, jeito) in [("horta", COM_TUDO), ("horta em cinza", Jeito { grifos: false, cor: false }), ("ficha", SEM_GRIFOS)] {
+            let pdf = if nome == "ficha" { prova("ficha-preenchida.pdf") } else { horta.clone() };
             let paginas = o.para_imprimir(&pdf, "").unwrap().paginas;
             let p = |numero: u32, onde, giro| encaixada(numero, paginas[numero as usize - 1], onde, giro);
             let inteira = [u.x, u.y, u.largura, u.altura];
@@ -299,7 +327,7 @@ mod no_windows {
             if paginas.len() > 3 {
                 lados.extend([vec![p(2, inteira, 0)], vec![p(2, metade(1.0), 3), p(3, metade(0.0), 3)], vec![p(2, metade(0.0), 1)]]);
             }
-            let arquivo = papel(&format!("impresso {nome} {} {}.pdf", jeito.grifos, jeito.cor));
+            let arquivo = papel(&format!("{nome} impressa.pdf"));
             let trabalho = Trabalho { papel: faz.papel, cor: jeito.cor, grifos: jeito.grifos, lados: lados.clone(), ..trabalho(IMPRESSORA, &arquivo, &[]) };
             oficina().imprimir(&pdf, "", trabalho.clone(), &AtomicBool::new(false), |_| {}).unwrap();
             assert!(espera(&arquivo), "o arquivo não apareceu");
@@ -325,7 +353,7 @@ mod no_windows {
         }
         let faz = o.o_que_faz(IMPRESSORA).unwrap();
         let lados = |n: u32| (0..n).map(|i| vec![encaixada(i % 6 + 1, (595.0, 842.0), [faz.papel.util.x, faz.papel.util.y, faz.papel.util.largura, faz.papel.util.altura], 0)]).collect();
-        let pdf = prova("horta-anotada.pdf");
+        let pdf = anotada("comprida");
 
         let (arquivo, parar) = (papel("cancelado.pdf"), AtomicBool::new(false));
         let t = Trabalho { papel: faz.papel, lados: lados(50), ..trabalho(IMPRESSORA, &arquivo, &[]) };

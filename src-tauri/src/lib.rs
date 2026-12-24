@@ -3,6 +3,8 @@
 
 mod abrir;
 mod arquivos;
+mod imprimir;
+mod informacoes;
 mod oficina;
 
 use tauri::Manager;
@@ -23,6 +25,14 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             abrir::arquivos_para_abrir,
             arquivos::ler_arquivo,
+            imprimir::cancelar_impressao,
+            imprimir::detalhes_da_impressora,
+            imprimir::fechar_impressao,
+            imprimir::impressoras,
+            imprimir::imprimir,
+            imprimir::pdf_para_imprimir,
+            imprimir::previa_da_pagina,
+            informacoes::dados_do_arquivo,
             oficina::gravar_anotacoes,
             oficina::ler_anotacoes,
             oficina::remontar_pdf,
