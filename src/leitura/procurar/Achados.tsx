@@ -6,6 +6,7 @@ import { matriz } from "../medidas.ts";
 import { faixas, type Faixa, type TextoDaPagina } from "../texto/linhas.ts";
 import { regua } from "../texto/regua.ts";
 import { selecaoDe } from "../texto/selecao.ts";
+import { usarVersaoDoTexto } from "../texto/usar-versao.ts";
 import { buscaDe } from "./busca.ts";
 import css from "./Procurar.module.css";
 
@@ -21,6 +22,7 @@ export function Achados({ leitura, pagina, escala }: { leitura: Leitura; pagina:
     const { achados, atual } = busca.naPagina(numero);
     return achados.length ? `${atual} ${achados.map((a) => `${a.de}-${a.ate}`).join()}` : "";
   });
+  const versao = usarVersaoDoTexto(leitura.pdf, numero);
   const [texto, setTexto] = useState<TextoDaPagina | null>(null);
   const camada = useRef<HTMLDivElement>(null);
   const tem = chave !== "";
@@ -35,7 +37,7 @@ export function Achados({ leitura, pagina, escala }: { leitura: Leitura; pagina:
         () => {},
       );
     return () => void (vale = false);
-  }, [leitura.pdf, numero, tem]);
+  }, [leitura.pdf, numero, tem, versao]);
 
   // A tela vai até a altura do achado sozinha. Numa folha mais larga que a janela, falta ir para o lado.
   useLayoutEffect(() => {

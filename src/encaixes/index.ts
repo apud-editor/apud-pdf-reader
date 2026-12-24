@@ -60,6 +60,8 @@ export type Encaixe =
       aparece?: (l: Leitura) => boolean;
       /** Pelo menu "Mais" de um PDF, em vez de ir para a tela dela: abre por cima da leitura (Organizar páginas). */
       naLeitura?: (l: Leitura) => void;
+      /** Como no "mais": avisa quando a resposta de `aparece` muda sozinha. */
+      quandoMudar?: (aviso: () => void) => () => void;
       Componente: ComponentType<{ arquivo?: string }>;
     });
 

@@ -9,9 +9,10 @@ export interface PedidoDeWord {
   paginas?: number[];
   /**
    * O texto lido de uma página que é imagem, em pixels da imagem desenhada na escala dada. Sem isto, ela vai como imagem.
-   * `giro` (o do `Exame`) diz quanto girar a página para o texto ficar em pé: a folha do Word sai virada.
+   * `giro` (o do `Exame`) diz quanto girar a página para o texto ficar em pé: a folha do Word sai virada. `inclinacao`
+   * (a do `Exame`), quanto ela ainda está torta.
    */
-  reconhecido?: (pagina: number) => Promise<{ blocos: Bloco[]; escala: number; giro?: Giro } | null>;
+  reconhecido?: (pagina: number) => Promise<{ blocos: Bloco[]; escala: number; giro?: Giro; inclinacao?: number } | null>;
   /** Chamado a cada página pronta. */
   aoAndar?: (prontas: number, total: number) => void;
   parar?: AbortSignal;

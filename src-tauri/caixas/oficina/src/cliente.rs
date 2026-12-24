@@ -11,6 +11,7 @@ use crate::copia::Levar;
 use crate::montar::{Aviso, Montagem};
 use crate::pedidos::{Copiado, Jeito, Lido, Pedido, Perdidas};
 use crate::processo::Numerado;
+use crate::reconhecido::PaginaLida;
 use crate::Mudanca;
 use leitor_guarda::Marca;
 use serde::de::DeserializeOwned;
@@ -201,6 +202,12 @@ impl Oficina {
     /// Uma cópia que abre sem senha e em que tudo pode.
     pub fn tirar_senha(&self, caminho: &Path, senha: &str, parar: &AtomicBool) -> Result<Vec<u8>, Falha> {
         self.arquivo_novo(Pedido::TirarSenha { caminho: caminho.into(), senha: senha.into() }, parar)
+    }
+
+    /// Uma cópia com o texto reconhecido por trás das imagens. `pdf`: os bytes em que se leu, para nada sair do lugar.
+    pub fn por_texto(&self, pdf: &[u8], senha: &str, paginas: Vec<PaginaLida>, parar: &AtomicBool) -> Result<Vec<u8>, Falha> {
+        let pedido = Pedido::PorTexto { senha: senha.into(), paginas };
+        self.pedir_ate(pedido, pdf, SEM_PRESSA.max(self.tempo), Some(parar)).map(|((), novo)| novo)
     }
 
     /// Abre o PDF e mede quanto cada foto pode encolher. Depois, `diminuir` faz a cópia do tamanho que se quiser. Chama

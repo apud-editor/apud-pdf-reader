@@ -29,7 +29,7 @@ const pdfDeMentira = () =>
     temSenha: false,
     pagina: async (numero: number) => ({ numero, largura: 600, altura: 800, giro: 0 }),
     desenhar: async () => {},
-    texto: async () => [],
+    texto: async () => [{ texto: "A horta", quadro: { x1: 50, y1: 700, x2: 100, y2: 712 }, fimDaLinha: true }],
     sumario: async () => [],
     links: async () => [],
     bytes: async () => new Uint8Array([1, 2]),

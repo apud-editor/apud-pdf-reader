@@ -129,7 +129,7 @@ export function itensDoMais(leitura: Leitura): ItemDeMenu[] {
 function Mais({ leitura }: { leitura: Leitura }) {
   const [, refaz] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    const deixam = encaixesDe("mais").flatMap((m) => m.quandoMudar?.(refaz) ?? []);
+    const deixam = [...encaixesDe("mais"), ...encaixesDe("ferramenta")].flatMap((m) => m.quandoMudar?.(refaz) ?? []);
     return () => deixam.forEach((deixa) => deixa());
   }, []);
   const itens = itensDoMais(leitura);

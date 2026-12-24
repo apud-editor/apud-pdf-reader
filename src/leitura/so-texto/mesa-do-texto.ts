@@ -63,6 +63,10 @@ export class MesaDoTexto {
   constructor(readonly pdf: PdfAberto) {
     this.#mesa = mesaDe(pdf);
     this.#vista = this.#nova(1, { pagina: 1 });
+    selecaoDe(pdf).aoMudarTexto((numero) => {
+      this.#daPagina.delete(numero);
+      this.#noPapel.delete(numero);
+    });
   }
 
   // ── O que os comandos usam ──

@@ -16,6 +16,7 @@ use crate::imprimir::{self, Lado, Trabalho};
 use crate::montar;
 use crate::pdfium::{motor, Pdf};
 pub use crate::pdfium::Jeito;
+use crate::reconhecido::{self, PaginaLida};
 use crate::recusa::{assinaturas, recusa};
 use crate::remontar;
 use crate::senha;
@@ -60,6 +61,8 @@ pub enum Pedido {
     AcabarImagens,
     ColocarSenha { caminho: PathBuf, senha: String, nova: String },
     TirarSenha { caminho: PathBuf, senha: String },
+    /// O PDF é o do anexo do pedido.
+    PorTexto { senha: String, paginas: Vec<PaginaLida> },
     /// Diminuir vai em passos, sobre o PDF que este deixa aberto: andar até 1, escolher, andar até 1, acabar.
     ComecarDiminuir { caminho: PathBuf, senha: String },
     AndarDiminuir,
@@ -86,7 +89,7 @@ pub struct Copiado {
     pub ficaram: Vec<String>,
 }
 
-/// `anexo`: os bytes que vieram junto do pedido. Só "LerDaMemoria" e "Copiar" os usam.
+/// `anexo`: os bytes que vieram junto do pedido. Só "LerDaMemoria", "Copiar" e "PorTexto" os usam.
 pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
     match pedido {
         Pedido::Ler { caminho, senha } => {
@@ -143,6 +146,7 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         Pedido::AcabarImagens => Ok((Value::Null, imagens_em_pdf::acabar()?)),
         Pedido::ColocarSenha { caminho, senha, nova } => so_o_anexo(senha::colocar(&abrir(&caminho)?, &senha, &nova)?),
         Pedido::TirarSenha { caminho, senha } => so_o_anexo(senha::tirar(&abrir(&caminho)?, &senha)?),
+        Pedido::PorTexto { senha, paginas } => so_o_anexo(reconhecido::por_texto(&anexo, &senha, &paginas)?),
         Pedido::ComecarDiminuir { caminho, senha } => sem_anexo(diminuir::comecar(abrir(&caminho)?, &senha)?),
         Pedido::AndarDiminuir => sem_anexo(diminuir::com_o_aberto(|d| d.andar())?),
         Pedido::EscolherTamanho { limite } => sem_anexo(diminuir::com_o_aberto(|d| d.escolher(limite))?),
