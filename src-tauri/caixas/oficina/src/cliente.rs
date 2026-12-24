@@ -227,6 +227,9 @@ impl Viva {
     fn perguntar(&mut self, pedido: Pedido, tempo: Duration, parar: Option<&AtomicBool>) -> Result<(Result<Value, Falha>, Vec<u8>), Falha> {
         self.ultimo += 1;
         let caiu = |o_que: &str| Falha::nova(Motivo::Caiu, o_que);
+        // Montar um PDF não deixa nada pela metade fora deste processo: pode acabar na hora.
+        let monta = matches!(pedido, Pedido::LargarMontagem | Pedido::Montar { .. } | Pedido::AcabarMontagem { .. });
+        let desiste = if monta { Duration::ZERO } else { DESISTE };
         escrever(&mut self.entrada, &Numerado { numero: self.ultimo, conteudo: pedido }, &[]).map_err(|e| caiu(&e.to_string()))?;
         let (inicio, mut parou) = (Instant::now(), None);
         let resposta = loop {
@@ -235,8 +238,8 @@ impl Viva {
             if !matches!(resposta, Err(RecvTimeoutError::Timeout)) || inicio.elapsed() >= tempo {
                 break resposta;
             }
-            if parar.is_some_and(|p| p.load(Ordering::Relaxed)) && parou.get_or_insert_with(Instant::now).elapsed() >= DESISTE {
-                return Err(Falha::nova(Motivo::Cancelou, "a pessoa parou, e a impressora não respondia"));
+            if parar.is_some_and(|p| p.load(Ordering::Relaxed)) && parou.get_or_insert_with(Instant::now).elapsed() >= desiste {
+                return Err(Falha::nova(Motivo::Cancelou, "a pessoa parou no meio do pedido"));
             }
         };
         match resposta {
