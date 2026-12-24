@@ -14,6 +14,8 @@ path = "tests/prova/oficina.rs"
 test = false
 
 [dependencies]
+# O acaso do computador, para a chave de uma cópia com senha.
+getrandom = "0.4"
 leitor-guarda = { path = "../guarda" }
 # Lê a estrutura do arquivo, para acrescentar só o que mudou.
 lopdf = { version = "0.48", default-features = false }

@@ -1,7 +1,7 @@
 //! Montar um PDF novo com páginas de outros: nada do que o original tinha se perde calado, e o que saiu saiu mesmo.
 
 use leitor_oficina::pedidos::{anotar, atender, ler, remontar, Jeito, Pedido};
-use leitor_oficina::{Anotacao, Aviso, Falha, Fonte, Montagem, Motivo, Mudanca, Numero, Oficina, Pagina};
+use leitor_oficina::{Anotacao, Aviso, Falha, Montagem, Motivo, Mudanca, Numero, Oficina, Origem, Pagina};
 use lopdf::{decode_text_string, Dictionary, Document, Object, ObjectId};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -22,12 +22,12 @@ fn senha(nome: &str) -> &'static str {
     }
 }
 
-fn fonte(nome: &str, total: u32) -> Fonte {
-    Fonte { caminho: prova(nome), senha: senha(nome).into(), total, titulo: None, anexos: true }
+fn fonte(nome: &str, total: u32) -> Origem {
+    Origem { caminho: prova(nome), senha: senha(nome).into(), total, titulo: None, anexos: true }
 }
 
-fn com_titulo(nome: &str, total: u32, titulo: &str) -> Fonte {
-    Fonte { titulo: Some(titulo.into()), ..fonte(nome, total) }
+fn com_titulo(nome: &str, total: u32, titulo: &str) -> Origem {
+    Origem { titulo: Some(titulo.into()), ..fonte(nome, total) }
 }
 
 fn pagina(fonte: usize, numero: u32) -> Pagina {
@@ -35,7 +35,7 @@ fn pagina(fonte: usize, numero: u32) -> Pagina {
 }
 
 /// Todas as páginas de todas as fontes, em ordem.
-fn todas(fontes: Vec<Fonte>) -> Montagem {
+fn todas(fontes: Vec<Origem>) -> Montagem {
     let paginas = fontes.iter().enumerate().flat_map(|(i, f)| (1..=f.total).map(move |n| pagina(i, n))).collect();
     Montagem { fontes, paginas, numeros: vec![] }
 }
@@ -49,11 +49,11 @@ static UM_DE_CADA_VEZ: Mutex<()> = Mutex::new(());
 
 fn montar(m: &Montagem) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
     let _vez = UM_DE_CADA_VEZ.lock().unwrap_or_else(|e| e.into_inner());
-    atender(Pedido::LargarMontagem)?;
+    atender(Pedido::LargarMontagem, Vec::new())?;
     for passo in m.em_passos()? {
-        atender(Pedido::Montar { passo })?;
+        atender(Pedido::Montar { passo }, Vec::new())?;
     }
-    let (avisos, bytes) = atender(Pedido::AcabarMontagem { numeros: m.numeros.clone() })?;
+    let (avisos, bytes) = atender(Pedido::AcabarMontagem { numeros: m.numeros.clone() }, Vec::new())?;
     Ok((serde_json::from_value(avisos).unwrap(), bytes))
 }
 
@@ -258,7 +258,7 @@ impl Novo {
 /// A página desenhada, com largura e altura.
 fn retrato(caminho: &Path, senha: &str, numero: u32, (l, a): (u32, u32)) -> Vec<u8> {
     let pedido = Pedido::Previa { caminho: caminho.into(), senha: senha.into(), numero, largura: l, altura: a, jeito: Jeito { grifos: true, cor: true } };
-    atender(pedido).unwrap().1
+    atender(pedido, Vec::new()).unwrap().1
 }
 
 fn girada(imagem: &[u8], (l, a): (u32, u32), giro: u16) -> Vec<u8> {
@@ -439,7 +439,7 @@ fn o_mesmo_pdf_duas_vezes_quase_nao_cresce() {
 
 #[test]
 fn junta_todos_e_nao_passa_da_soma() {
-    let todos: Vec<Fonte> = QUE_ABREM.iter().map(|(nome, total)| com_titulo(nome, *total, nome)).collect();
+    let todos: Vec<Origem> = QUE_ABREM.iter().map(|(nome, total)| com_titulo(nome, *total, nome)).collect();
     let soma: u64 = todos.iter().map(|f| std::fs::metadata(&f.caminho).unwrap().len()).sum();
     let m = todas(todos);
     let n = novo("todos", &m);
@@ -479,7 +479,7 @@ fn avisa_da_senha_da_assinatura_e_da_pagina_perdida() {
 #[test]
 fn recusa_o_que_nao_pode() {
     let motivo = |m: &Montagem| montar(m).unwrap_err().motivo;
-    let com_senha = |s: &str| Montagem { fontes: vec![Fonte { senha: s.into(), ..fonte("senha.pdf", 6) }], ..todas(vec![fonte("senha.pdf", 6)]) };
+    let com_senha = |s: &str| Montagem { fontes: vec![Origem { senha: s.into(), ..fonte("senha.pdf", 6) }], ..todas(vec![fonte("senha.pdf", 6)]) };
     assert_eq!(motivo(&todas(vec![fonte("nao-aceita-mudancas.pdf", 6)])), Motivo::Protegido);
     assert_eq!(motivo(&com_senha("")), Motivo::PedeSenha);
     assert_eq!(motivo(&com_senha("errada")), Motivo::SenhaErrada);
@@ -557,7 +557,7 @@ fn aguenta_arquivo_com_defeito() {
         }
         let caminho = pasta.join(format!("defeito-{vez}.pdf"));
         std::fs::write(&caminho, &b).unwrap();
-        let m = Montagem { fontes: vec![Fonte { caminho: caminho.clone(), ..fonte("inteiro.pdf", 6) }], ..algumas("inteiro.pdf", 6, &[6, 1, 3, 2]) };
+        let m = Montagem { fontes: vec![Origem { caminho: caminho.clone(), ..fonte("inteiro.pdf", 6) }], ..algumas("inteiro.pdf", 6, &[6, 1, 3, 2]) };
         if let Err(f) = montar(&m) {
             assert!(!f.detalhe.contains("parou no meio"), "{vez}: {f}");
         }
@@ -586,7 +586,7 @@ fn as_nossas_anotacoes_continuam_nossas() {
     };
     let (um, bytes) = anotado("anotado-1.pdf");
     let (dois, _) = anotado("anotado-2.pdf");
-    let fontes = [um, dois].map(|caminho| Fonte { caminho, senha: String::new(), total: 6, titulo: Some("Horta".into()), anexos: true });
+    let fontes = [um, dois].map(|caminho| Origem { caminho, senha: String::new(), total: 6, titulo: Some("Horta".into()), anexos: true });
     let (_, novo) = montar(&todas(fontes.to_vec())).unwrap();
 
     // Sem o código, que não pode se repetir, e com a página contada desde o começo de cada um.
@@ -614,7 +614,7 @@ fn as_nossas_anotacoes_continuam_nossas() {
 
     // A nota do PDF todo mora na primeira página, mas não é dela: sem a página, a nota continua. Num PDF separado, não.
     let sem_a_primeira = |anexos| {
-        let fonte = Fonte { titulo: None, anexos, ..fontes[0].clone() };
+        let fonte = Origem { titulo: None, anexos, ..fontes[0].clone() };
         lidas(&montar(&Montagem { fontes: vec![fonte], paginas: vec![pagina(0, 5), pagina(0, 4)], numeros: vec![] }).unwrap().1)
     };
     assert_eq!(sem_codigo(&sem_a_primeira(true), 0), sem_codigo(&do_todo, 0));

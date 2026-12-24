@@ -3,10 +3,12 @@
 
 mod abrir;
 mod arquivos;
+mod copia;
 mod imagens;
 mod imprimir;
 mod informacoes;
 mod montar;
+mod mudou_de_pasta;
 mod oficina;
 mod pastas;
 mod salvar;
@@ -30,6 +32,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             abrir::arquivos_para_abrir,
             arquivos::ler_arquivo,
+            copia::cancelar_copia,
+            copia::ler_da_memoria,
+            copia::montar_copia,
             imagens::ler_imagem,
             imprimir::cancelar_impressao,
             imprimir::detalhes_da_impressora,
@@ -41,6 +46,7 @@ pub fn run() {
             informacoes::dados_do_arquivo,
             montar::largar_montagem,
             montar::montar_pdf,
+            mudou_de_pasta::procurar_pdf,
             oficina::gravar_anotacoes,
             oficina::ler_anotacoes,
             oficina::remontar_pdf,

@@ -38,7 +38,7 @@ use std::time::SystemTime;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Montagem {
-    pub fontes: Vec<Fonte>,
+    pub fontes: Vec<Origem>,
     /// As páginas do PDF novo, na ordem.
     pub paginas: Vec<Pagina>,
     #[serde(default)]
@@ -48,7 +48,7 @@ pub struct Montagem {
 /// Um dos PDFs de onde vêm as páginas.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Fonte {
+pub struct Origem {
     pub caminho: PathBuf,
     pub senha: String,
     /// Quantas páginas a pessoa viu nele. Se o motor vê outro número, não se monta nada.
@@ -114,7 +114,7 @@ pub struct Passo {
     pub fontes: usize,
     /// Quantas páginas o PDF novo vai ter.
     pub lugares: usize,
-    pub de: Fonte,
+    pub de: Origem,
     pub paginas: Vec<Escolhida>,
 }
 
@@ -226,7 +226,7 @@ pub fn acabar(numeros: &[Numero]) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
     })
 }
 
-fn ler_ou_lembrar(fonte: &Fonte, abrir: impl Fn(&Path) -> Result<Vec<u8>, Falha>) -> Result<Arc<Lida>, Falha> {
+fn ler_ou_lembrar(fonte: &Origem, abrir: impl Fn(&Path) -> Result<Vec<u8>, Falha>) -> Result<Arc<Lida>, Falha> {
     let mudou = std::fs::metadata(&fonte.caminho).and_then(|m| m.modified()).ok();
     let mut ultima = aberto(&ULTIMA);
     if let Some(l) = ultima.as_ref().filter(|l| l.caminho == fonte.caminho && l.senha == fonte.senha && mudou.is_some() && l.mudou == mudou) {
@@ -238,7 +238,7 @@ fn ler_ou_lembrar(fonte: &Fonte, abrir: impl Fn(&Path) -> Result<Vec<u8>, Falha>
     Ok(lida)
 }
 
-fn ler(bytes: &[u8], fonte: &Fonte, mudou: Option<SystemTime>) -> Result<Lida, Falha> {
+fn ler(bytes: &[u8], fonte: &Origem, mudou: Option<SystemTime>) -> Result<Lida, Falha> {
     let motor = motor()?;
     let senha = &fonte.senha[..];
     let remontado;
@@ -263,7 +263,7 @@ fn ler(bytes: &[u8], fonte: &Fonte, mudou: Option<SystemTime>) -> Result<Lida, F
     let pede_senha = !senha.is_empty() && motor.abrir(bytes, None).is_err_and(|f| f.motivo == Motivo::PedeSenha);
 
     let com_todas = |doc: Documento<'static>| (doc.paginas().len() == paginas).then_some(doc).ok_or_else(|| Falha::nova(Motivo::Estrutura, "os dois motores veem números de páginas diferentes"));
-    let refeito = || -> Result<Documento<'static>, Falha> { Documento::inteiro(&pdf.refazer_sem_senha()?, "", false).and_then(com_todas) };
+    let refeito = || -> Result<Documento<'static>, Falha> { Documento::inteiro(&pdf.refazer_sem_cifra()?, "", false).and_then(com_todas) };
     let lido = Documento::inteiro(bytes, senha, false).and_then(com_todas).or_else(|_| Documento::inteiro(bytes, senha, true).and_then(com_todas));
     let doc = match lido {
         Ok(mut doc) => {

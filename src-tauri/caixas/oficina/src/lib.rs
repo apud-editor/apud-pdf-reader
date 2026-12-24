@@ -12,9 +12,11 @@
 mod anotar;
 mod aparencia;
 mod cliente;
+mod copia;
 mod cores;
 mod datas;
 mod documento;
+pub mod envelope;
 mod falha;
 mod folha;
 mod impressora;
@@ -30,11 +32,12 @@ mod recusa;
 mod remontar;
 
 pub use anotar::Mudanca;
-pub use cliente::{Aberto, Oficina, Remontado};
+pub use cliente::{Aberto, Fonte, Oficina, Remontado};
+pub use copia::Levar;
 pub use falha::{Falha, Motivo};
 pub use impressora::{Impressora, OQueFaz, Papel, Situacao, Util};
 pub use imprimir::{Lado, NoPapel, ParaImprimir, Trabalho};
-pub use montar::{Aviso, Fonte, Montagem, Numero, Pagina};
+pub use montar::{Aviso, Montagem, Numero, Origem, Pagina};
 pub use processo::servir;
 use serde::{Deserialize, Serialize};
 

@@ -3,7 +3,7 @@
 // depois; se falha, ele abre assim mesmo. O que a pessoa anotar nesse meio-tempo passa para a de verdade quando ela vem.
 import type { Anotacao, EstadoDaGravacao, LojaDeAnotacoes } from "../../contratos/anotacoes.ts";
 import { abrirLoja, semLojaAinda, type LojaNoPdf } from "../../ponte/loja-no-pdf.ts";
-import { ErroDaOficina, type Motivo } from "../../ponte/oficina.ts";
+import { ErroDaOficina, type Motivo, type Mudanca } from "../../ponte/oficina.ts";
 import { LojaNaMemoria } from "../loja-na-memoria.ts";
 
 /** Quanto o PDF, já pronto, espera pelas anotações para não aparecer sem elas e piscar. */
@@ -21,7 +21,7 @@ export class LojaDaAba implements LojaDeAnotacoes {
 
   constructor(
     readonly caminho: string,
-    private readonly senha?: string,
+    readonly senha?: string,
     private readonly abrir = abrirLoja,
   ) {
     this.#provisoria.ouvir(this.#avisa);
@@ -66,6 +66,22 @@ export class LojaDaAba implements LojaDeAnotacoes {
   /** As que estavam no arquivo ao abrir, e o nome que o PDF.js dá a cada uma. */
   lidas = () => this.#real?.lidas ?? NENHUMA;
   noPdfJs = (id: string): string | undefined => this.#real?.noPdfJs[id];
+  /** O que identifica o arquivo do disco. Nulo enquanto as anotações não chegaram. */
+  marca = () => this.#real?.marca() ?? null;
+  /** Quantas páginas a oficina conta no PDF. O PDF.js pode não achar todas num arquivo estragado. */
+  paginas = () => this.#real?.paginas ?? 0;
+  assinado = () => !!this.#real?.assinado;
+  /** O PDF não aceita que se grave nele. */
+  recusa = () => this.#real?.recusa ?? null;
+  /** Outro programa tirou páginas do PDF, e nada foi gravado na versão nova. */
+  perdeuPaginas = () => !!this.#real?.perdeuPaginas();
+
+  /** O que falta ao arquivo do disco e, para quando ele não serve, ao PDF que está na memória. */
+  paraCopiar(): { faltam: Mudanca[]; faltamNaMemoria: Mudanca[] } {
+    if (this.#real) return { faltam: this.#real.falta(), faltamNaMemoria: this.#real.faltaAoAbrir() };
+    const escritas = this.lista().map((anotacao) => ({ fazer: "por", anotacao }) as const);
+    return { faltam: escritas, faltamNaMemoria: escritas };
+  }
 
   /** Tenta ler, se não tinha lido, e gravar o que falta. Devolve se ficou tudo gravado. */
   async tentarDeNovo(): Promise<boolean> {

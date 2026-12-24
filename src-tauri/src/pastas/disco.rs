@@ -4,6 +4,9 @@
 //! Só usa a biblioteca padrão, para o teste rodar sozinho, sem montar o programa (ver .github/workflows/testes.yml):
 //! `rustc --edition 2021 --test src-tauri/src/pastas/disco.rs`
 
+#[path = "procura.rs"]
+pub mod procura;
+
 use std::collections::VecDeque;
 use std::fs::{self, File, Metadata};
 use std::io::{self, Read, Write};

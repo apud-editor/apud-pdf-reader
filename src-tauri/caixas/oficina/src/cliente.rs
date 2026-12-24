@@ -4,8 +4,9 @@ use crate::falha::{Falha, Motivo};
 use crate::mensagens::{escrever, receber};
 use crate::impressora::{Impressora, OQueFaz, Situacao};
 use crate::imprimir::{ParaImprimir, Trabalho};
+use crate::copia::Levar;
 use crate::montar::{Aviso, Montagem};
-use crate::pedidos::{Jeito, Lido, Pedido, Perdidas};
+use crate::pedidos::{Copiado, Jeito, Lido, Pedido, Perdidas};
 use crate::processo::Numerado;
 use crate::Mudanca;
 use leitor_guarda::Marca;
@@ -41,6 +42,14 @@ pub struct Remontado {
     pub pdf: Vec<u8>,
     /// As páginas que se perderam e estão em branco, a partir de 1.
     pub perdidas: Vec<u32>,
+}
+
+/// De onde sai uma cópia.
+pub enum Fonte<'a> {
+    /// `marca`: a do arquivo como o leitor o conhece. Se ele já é outro, volta `MudouNoDisco`.
+    Disco { caminho: &'a Path, marca: Option<&'a str> },
+    /// O que o leitor abriu, quando o do disco sumiu ou mudou.
+    Memoria(&'a [u8]),
 }
 
 pub struct Oficina {
@@ -89,6 +98,22 @@ impl Oficina {
     pub fn remontar(&self, caminho: &Path, senha: &str) -> Result<Remontado, Falha> {
         let (Perdidas { perdidas }, pdf) = self.pedir(Pedido::Remontar { caminho: caminho.into(), senha: senha.into() })?;
         Ok(Remontado { pdf, perdidas })
+    }
+
+    /// O mesmo que [`Self::ler`], de um PDF remontado, que só existe na memória. Ele não tem marca.
+    pub fn ler_da_memoria(&self, pdf: &[u8], senha: &str) -> Result<Aberto, Falha> {
+        self.pedir_ate(Pedido::LerDaMemoria { senha: senha.into() }, pdf, self.tempo, None).map(|(aberto, _)| aberto)
+    }
+
+    /// O PDF novo de "Salvar uma cópia…", já conferido, na memória. O arquivo da pessoa só é lido. `parar` desiste.
+    ///
+    /// Use uma oficina só para isto: um PDF grande demora, e esta fica ocupada até o fim.
+    pub fn copiar(&self, de: Fonte, senha: &str, levar: Levar, faltam: Vec<Mudanca>, parar: &AtomicBool) -> Result<(Copiado, Vec<u8>), Falha> {
+        let (caminho, marca, anexo) = match de {
+            Fonte::Disco { caminho, marca } => (Some(caminho.into()), marca.map(Into::into), &[][..]),
+            Fonte::Memoria(pdf) => (None, None, pdf),
+        };
+        self.pedir_ate(Pedido::Copiar { caminho, senha: senha.into(), marca, levar, faltam }, anexo, SEM_PRESSA, Some(parar))
     }
 
     pub fn para_imprimir(&self, caminho: &Path, senha: &str) -> Result<ParaImprimir, Falha> {
@@ -166,15 +191,15 @@ impl Oficina {
         if parar.load(Ordering::Relaxed) {
             return Err(Falha::nova(Motivo::Cancelou, "a pessoa parou"));
         }
-        self.pedir_ate(pedido, SEM_PRESSA.max(self.tempo), Some(parar))
+        self.pedir_ate(pedido, &[], SEM_PRESSA.max(self.tempo), Some(parar))
     }
 
     fn pedir<T: DeserializeOwned>(&self, pedido: Pedido) -> Result<(T, Vec<u8>), Falha> {
-        self.pedir_ate(pedido, self.tempo, None)
+        self.pedir_ate(pedido, &[], self.tempo, None)
     }
 
     /// Um pedido de cada vez. Se a oficina cair ou se prender, este volta com erro e o próximo sobe outra.
-    fn pedir_ate<T: DeserializeOwned>(&self, pedido: Pedido, tempo: Duration, parar: Option<&AtomicBool>) -> Result<(T, Vec<u8>), Falha> {
+    fn pedir_ate<T: DeserializeOwned>(&self, pedido: Pedido, anexo: &[u8], tempo: Duration, parar: Option<&AtomicBool>) -> Result<(T, Vec<u8>), Falha> {
         let mut vaga = self.viva.lock().unwrap_or_else(|e| e.into_inner());
         // Se ela morreu à toa, entre dois pedidos, ninguém precisa saber.
         if vaga.as_mut().is_some_and(|v| !matches!(v.filho.try_wait(), Ok(None))) {
@@ -184,7 +209,7 @@ impl Oficina {
             Some(v) => v,
             vazia => vazia.insert(Viva::subir(&self.programa)?),
         };
-        match viva.perguntar(pedido, tempo, parar) {
+        match viva.perguntar(pedido, anexo, tempo, parar) {
             Ok((conteudo, anexo)) => {
                 let carta = serde_json::from_value(conteudo?).map_err(|e| Falha::nova(Motivo::Outro, e.to_string()))?;
                 Ok((carta, anexo))
@@ -224,13 +249,13 @@ impl Viva {
     }
 
     /// `Err` quando esta oficina não serve mais. Se a pessoa mandar parar, espera só mais um pouco pela resposta.
-    fn perguntar(&mut self, pedido: Pedido, tempo: Duration, parar: Option<&AtomicBool>) -> Result<(Result<Value, Falha>, Vec<u8>), Falha> {
+    fn perguntar(&mut self, pedido: Pedido, anexo: &[u8], tempo: Duration, parar: Option<&AtomicBool>) -> Result<(Result<Value, Falha>, Vec<u8>), Falha> {
         self.ultimo += 1;
         let caiu = |o_que: &str| Falha::nova(Motivo::Caiu, o_que);
         // Montar um PDF não deixa nada pela metade fora deste processo: pode acabar na hora.
         let monta = matches!(pedido, Pedido::LargarMontagem | Pedido::Montar { .. } | Pedido::AcabarMontagem { .. });
         let desiste = if monta { Duration::ZERO } else { DESISTE };
-        escrever(&mut self.entrada, &Numerado { numero: self.ultimo, conteudo: pedido }, &[]).map_err(|e| caiu(&e.to_string()))?;
+        escrever(&mut self.entrada, &Numerado { numero: self.ultimo, conteudo: pedido }, anexo).map_err(|e| caiu(&e.to_string()))?;
         let (inicio, mut parou) = (Instant::now(), None);
         let resposta = loop {
             let falta = tempo.saturating_sub(inicio.elapsed());

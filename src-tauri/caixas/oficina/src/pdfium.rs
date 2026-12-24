@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 const ACRESCENTAR_NAO: c_ulong = 2; // FPDF_NO_INCREMENTAL
+const SEM_CIFRA: c_ulong = 4; // FPDF_REMOVE_SECURITY
 const ERRO_DE_SENHA: c_ulong = 4; // FPDF_ERR_PASSWORD
 /// O sexto bit das permissões do PDF: criar e mudar anotações.
 const DEIXA_ANOTAR: c_ulong = 1 << 5;
@@ -18,7 +19,6 @@ const DEIXA_IMPRIMIR: c_ulong = 1 << 2;
 const DEIXA_IMPRIMIR_NITIDO: c_ulong = 1 << 11;
 /// O quarto bit: mudar o PDF. O décimo primeiro: só pôr, tirar e girar páginas.
 const DEIXA_MONTAR: c_ulong = 1 << 3 | 1 << 10;
-const SEM_SENHA: c_ulong = 3; // FPDF_REMOVE_SECURITY
 
 pub struct Motor(Box<dyn PdfiumLibraryBindings>);
 
@@ -89,12 +89,22 @@ impl Pdf<'_> {
     }
 
     pub fn deixa_anotar(&self) -> bool {
-        (unsafe { self.motor.0.FPDF_GetDocPermissions(self.documento.cast()) } as c_ulong) & DEIXA_ANOTAR != 0
+        self.permissoes() & DEIXA_ANOTAR != 0
+    }
+
+    /// O que quem fez o PDF deixa fazer, um bit para cada coisa (ISO 32000, tabela 22).
+    pub fn permissoes(&self) -> c_ulong {
+        (unsafe { self.motor.0.FPDF_GetDocPermissions(self.documento.cast()) }) as c_ulong
+    }
+
+    /// Tem senha para abrir ou proibições de quem o fez.
+    pub fn cifrado(&self) -> bool {
+        (unsafe { self.motor.0.FPDF_GetSecurityHandlerRevision(self.documento.cast()) }) != -1
     }
 
     /// Quem fez o PDF deixa mudar as páginas dele de lugar.
     pub fn deixa_montar(&self) -> bool {
-        (unsafe { self.motor.0.FPDF_GetDocPermissions(self.documento.cast()) } as c_ulong) & DEIXA_MONTAR != 0
+        self.permissoes() & DEIXA_MONTAR != 0
     }
 
     /// `None` quando a página está estragada.
@@ -103,14 +113,14 @@ impl Pdf<'_> {
         (!pagina.is_null()).then(|| Pagina { motor: self.motor, pagina: pagina.cast(), _pdf: std::marker::PhantomData })
     }
 
-    /// Escreve o PDF inteiro de novo, sem o que estava estragado ou sobrando.
+    /// Escreve o PDF inteiro de novo, sem o que estava estragado ou sobrando. A senha continua a mesma.
     pub fn refazer(&self) -> Result<Vec<u8>, Falha> {
         self.escrever(ACRESCENTAR_NAO)
     }
 
-    /// O mesmo, e o que sai não pede mais senha.
-    pub fn refazer_sem_senha(&self) -> Result<Vec<u8>, Falha> {
-        self.escrever(SEM_SENHA)
+    /// O mesmo, aberto: sem senha e sem proibições. Quem chama o fecha de novo (`copia.rs`).
+    pub fn refazer_sem_cifra(&self) -> Result<Vec<u8>, Falha> {
+        self.escrever(ACRESCENTAR_NAO | SEM_CIFRA)
     }
 
     fn escrever(&self, como: c_ulong) -> Result<Vec<u8>, Falha> {
