@@ -1,0 +1,130 @@
+// O QUE UMA FERRAMENTA PREENCHE. O resto (escolher, esperar, salvar, abrir, o que não deu certo) é do molde.
+// O passo a passo, com um exemplo, está em documentos/estado/4a.md.
+import type { ComponentType } from "react";
+import type { TipoDeArquivo } from "../../ponte/escolher.ts";
+import type { NomeDoSelo } from "../desenhos.tsx";
+
+/** Por que um arquivo da lista não pode ser usado. Os outros seguem sem ele. */
+export type Problema = "pede-senha" | "senha-errada" | "estragado" | "sumiu" | "nao-serve" | "outro";
+
+export interface ArquivoDaLista {
+  id: string;
+  caminho: string;
+  nome: string;
+  estado: "lendo" | "pronto" | Problema;
+  /** Zero enquanto está lendo. Uma imagem tem uma. */
+  paginas: number;
+  escaneado: boolean;
+  /** A que a pessoa escreveu, depois de conferida (`darSenha`). */
+  senha?: string;
+}
+
+/** O que a pessoa escolheu até aqui. */
+export interface Preparo<O> {
+  /** Só os que abriram, na ordem da tela. */
+  arquivos: readonly ArquivoDaLista[];
+  /** As de "Só algumas". `null` quando são todas. */
+  paginas: readonly number[] | null;
+  opcoes: O;
+}
+
+export interface ArquivoDoTrabalho {
+  nome: string;
+  caminho: string;
+  /** As que a pessoa quer, em ordem. Sem "Só algumas", todas. */
+  paginas: readonly number[];
+  /** Quantas o arquivo tem. */
+  total: number;
+  senha?: string;
+  /** Lê do disco na hora. Peça um arquivo de cada vez, para não ter todos na memória. */
+  ler(): Promise<ArrayBuffer>;
+}
+
+export interface Trabalho<O> {
+  arquivos: readonly ArquivoDoTrabalho[];
+  opcoes: O;
+  /** Quantas páginas já ficaram prontas, somando as de todos os arquivos. É o que move a tela da espera. */
+  andar(prontas: number): void;
+  /** A pessoa cancelou. Pare o quanto antes: passe adiante ou chame `parar.throwIfAborted()` a cada página. */
+  parar: AbortSignal;
+}
+
+export interface Conferir {
+  texto: string;
+  pagina?: number;
+}
+
+export interface Feito {
+  /** Um para cada nome de `saida`, na mesma ordem. */
+  arquivos: readonly (Uint8Array | Blob)[];
+  /** O que saiu diferente do original: vira o "Vale conferir". */
+  conferir?: readonly Conferir[];
+  /** A linha embaixo do nome, no lugar de "Salvo em Documentos › Casa". Recebe a pasta já escrita. */
+  legenda?: (pasta: string) => string;
+}
+
+export interface Saida {
+  /** Os nomes dos arquivos novos, com o final (`pdf`, `docx`, `png` ou `jpg`). Pelo menos um. */
+  nomes: readonly string[];
+  /** Quando são vários: "2 arquivos do Word". */
+  resumo?: string;
+  /** No lugar de "Vai se chamar" ("Vão sair"). */
+  titulo?: string;
+}
+
+export interface DasOpcoes<O> extends Preparo<O> {
+  mudar(parte: Partial<O>): void;
+  /** A ferramenta está trabalhando, ou não deu certo: a pessoa vê o que escolheu, mas não mexe. */
+  desligada: boolean;
+}
+
+export interface Molde<O extends object> {
+  aceita: {
+    tipo: TipoDeArquivo;
+    varios?: boolean;
+    /** A ordem importa: os arquivos ganham número, mudam de lugar, e o mesmo pode entrar duas vezes. */
+    ordem?: boolean;
+  };
+  /** Mostra "Páginas: Todas ou Só algumas" quando há um PDF só. */
+  paginas?: boolean;
+  /** Como as opções começam. */
+  opcoes: O;
+  /** As opções da ferramenta, no painel. Use as peças de src/pecas dentro de `<Bloco nome="…">`. */
+  Opcoes?: ComponentType<DasOpcoes<O>>;
+  /** No lugar da lista de arquivos, quando a ferramenta mostra outra coisa. Desenhe as páginas com `<PaginaDoArquivo>`. */
+  Centro?: ComponentType<DasOpcoes<O>>;
+  /** Sem isto, basta ter um arquivo que abre. */
+  podeIr?(preparo: Preparo<O>): boolean;
+  frases: {
+    /** O botão da tela: "Converter em Word". */
+    botao: string;
+    /** "Convertendo em Word…" */
+    espera: string;
+    /** "Não deu para converter" */
+    falha: string;
+    /** "Abrir no Word". Com vários arquivos, o botão é sempre "Abrir a pasta". */
+    abrir: string;
+    /** Começar de novo. Sem isto, "Fazer com outro PDF…" ou "Fazer com outras imagens…". */
+    outro?: string;
+  };
+  saida(preparo: Preparo<O>): Saida;
+  /** A caixa "Abrir no Word ao terminar", já marcada. Só com um arquivo de saída. */
+  abrirAoTerminar?: string;
+  /** Em cima do arquivo pronto. */
+  selo: NomeDoSelo;
+  /** O arquivo pronto se mostra como um leque das capas de todos (Juntar). */
+  leque?: boolean;
+  /**
+   * Faz o arquivo novo. Quando não der, `throw new ErroDaFerramenta("O motivo em palavras simples.")`; de outro erro a
+   * pessoa só lê uma frase geral.
+   */
+  trabalho(trabalho: Trabalho<O>): Promise<Feito>;
+}
+
+/** A frase aparece na tela, como está. */
+export class ErroDaFerramenta extends Error {
+  constructor(readonly frase: string) {
+    super(frase);
+    this.name = "ErroDaFerramenta";
+  }
+}

@@ -525,3 +525,144 @@ mod no_windows {
         assert_eq!(fs::read_dir(&fundo).unwrap().count(), 2);
     }
 }
+
+// ─── Os arquivos novos das ferramentas ──────────────────────────────────────────────────────────────────────────────
+
+const DOCX: &[u8] = b"PK\x03\x04 um documento do Word";
+
+fn nome_de(n: &Novo) -> String {
+    n.caminho.file_name().unwrap().to_string_lossy().into_owned()
+}
+
+#[test]
+fn o_nome_usado_ganha_um_numero_e_o_que_existia_fica() {
+    let p = Pasta::nova();
+    fs::write(p.0.join("Horta em vasos.docx"), ANTIGO).unwrap();
+    assert_eq!(nomes_livres(&p.0, &["Horta em vasos.docx".into()]), ["Horta em vasos (2).docx"]);
+    for esperado in ["Horta em vasos (2).docx", "Horta em vasos (3).docx"] {
+        let novo = criar_novo(&p.0, "Horta em vasos.docx", DOCX).unwrap();
+        assert_eq!(nome_de(&novo), esperado);
+        assert_eq!(fs::read(&novo.caminho).unwrap(), DOCX);
+    }
+    assert_eq!(fs::read(p.0.join("Horta em vasos.docx")).unwrap(), ANTIGO);
+    assert_eq!(p.nomes().len(), 3, "sobrou algo: {:?}", p.nomes());
+}
+
+#[test]
+fn o_ano_no_nome_nao_e_um_numero_de_copia() {
+    let p = Pasta::nova();
+    criar_novo(&p.0, "Contrato (2024).pdf", NOVO_PDF).unwrap();
+    assert_eq!(nome_de(&criar_novo(&p.0, "Contrato (2024).pdf", NOVO_PDF).unwrap()), "Contrato (2024) (2).pdf");
+}
+const NOVO_PDF: &[u8] = ANTIGO;
+
+#[test]
+fn se_alguem_cria_o_mesmo_nome_no_ultimo_instante_o_nosso_ganha_o_numero_seguinte() {
+    let p = Pasta::nova();
+    let disputado = p.0.join("a.docx");
+    let mut vez = 0;
+    let novo = novos::criar_novo_com(&p.0, "a.docx", DOCX, &mut |passo| {
+        if passo == Passo::VaiTrocar && vez == 0 {
+            vez = 1;
+            fs::write(&disputado, ANTIGO)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(nome_de(&novo), "a (2).docx");
+    assert_eq!(fs::read(&disputado).unwrap(), ANTIGO);
+    assert_eq!(p.nomes(), ["a (2).docx", "a.docx"]);
+}
+
+#[test]
+fn dois_do_mesmo_grupo_nao_recebem_o_mesmo_nome() {
+    let p = Pasta::nova();
+    let pedidos = ["a.docx".to_string(), "A.docx".into(), "b.docx".into()];
+    assert_eq!(nomes_livres(&p.0, &pedidos), ["a.docx", "A (2).docx", "b.docx"]);
+}
+
+#[test]
+fn so_cria_os_tipos_das_ferramentas_e_com_o_conteudo_certo() {
+    let p = Pasta::nova();
+    for (nome, conteudo) in [("a.exe", DOCX), ("a.docx.lnk", DOCX), ("semfinal", DOCX), ("a.docx", ANTIGO), ("a.pdf", b"MZ"), ("a.png", b"")] {
+        assert_eq!(criar_novo(&p.0, nome, conteudo), Err(NaoCriou::TipoErrado), "{nome}");
+    }
+    assert!(p.nomes().is_empty());
+    criar_novo(&p.0, "a.PDF", NOVO_PDF).unwrap();
+    criar_novo(&p.0, "a.png", b"\x89PNG\r\n\x1a\n...").unwrap();
+    criar_novo(&p.0, "a.jpg", b"\xff\xd8\xff\xe0...").unwrap();
+}
+
+#[test]
+fn recusa_o_nome_que_o_windows_nao_aceita_e_o_que_nao_cabe() {
+    let p = Pasta::nova();
+    for nome in ["con.pdf", "Nul.pdf", "com1.pdf", "LPT³.pdf", "a:b.pdf", "que?.pdf", "../fora.pdf", r"..\fora.pdf", "a\u{1}.pdf", ".pdf", "aux .x.pdf"] {
+        assert_eq!(criar_novo(&p.0, nome, NOVO_PDF), Err(NaoCriou::NomeProibido), "{nome:?}");
+    }
+    for nome in ["contrato.pdf", "com10.pdf", "comum.pdf", "ação é.pdf"] {
+        criar_novo(&p.0, nome, NOVO_PDF).unwrap();
+    }
+    assert_eq!(criar_novo(&p.0, &format!("{}.pdf", "é".repeat(252)), NOVO_PDF), Err(NaoCriou::CaminhoLongo));
+    assert_eq!(p.nomes().len(), 4);
+}
+
+#[test]
+fn cada_problema_do_disco_vira_o_seu_motivo_e_nao_sobra_nada() {
+    let p = Pasta::nova();
+    let com_erro = |tipo: fn() -> io::Error| {
+        novos::criar_novo_com(&p.0, "a.pdf", NOVO_PDF, &mut |passo| if passo == Passo::Acrescentou { Err(tipo()) } else { Ok(()) })
+            .unwrap_err()
+            .palavra()
+    };
+    assert_eq!(com_erro(|| io::ErrorKind::StorageFull.into()), "sem-espaco");
+    assert_eq!(com_erro(|| io::ErrorKind::PermissionDenied.into()), "so-leitura");
+    assert_eq!(com_erro(|| io::ErrorKind::ResourceBusy.into()), "trancado");
+    assert_eq!(com_erro(|| io::Error::other("raro")), "outro");
+    assert_eq!(criar_novo(&p.0.join("nada"), "a.pdf", NOVO_PDF).unwrap_err().palavra(), "sumiu");
+    assert!(p.nomes().is_empty());
+}
+
+#[test]
+fn desfazer_apaga_so_o_que_ainda_e_nosso() {
+    let p = Pasta::nova();
+    let um = criar_novo(&p.0, "a.pdf", NOVO_PDF).unwrap();
+    let outro = criar_novo(&p.0, "a.pdf", NOVO_PDF).unwrap();
+    fs::write(&outro.caminho, b"a pessoa ja mexeu").unwrap();
+    um.desfazer();
+    outro.desfazer();
+    assert_eq!(p.nomes(), ["a (2).pdf"]);
+}
+
+#[test]
+fn a_queda_no_meio_de_varios_deixa_inteiros_os_que_ja_estavam_e_a_vez_seguinte_limpa() {
+    for passo in [Passo::CriouTemporario, Passo::Acrescentou, Passo::VaiTrocar] {
+        let p = Pasta::nova();
+        // O primeiro do grupo já entrou; o programa morre no segundo.
+        let primeiro = criar_novo(&p.0, "pagina 1.pdf", NOVO_PDF).unwrap();
+        let segundo = p.0.join("pagina 2.pdf");
+        cair_em(&format!("criar:{passo:?}"), &segundo);
+        assert_eq!(fs::read(&primeiro.caminho).unwrap(), NOVO_PDF);
+        assert!(!segundo.exists(), "caiu em {passo:?}");
+        assert_eq!(p.nomes().len(), 2, "o temporário da queda");
+        criar_novo(&p.0, "pagina 2.pdf", NOVO_PDF).unwrap();
+        assert_eq!(p.nomes(), ["pagina 1.pdf", "pagina 2.pdf"]);
+    }
+}
+
+#[test]
+fn os_motivos_de_nao_criar_sao_os_mesmos_da_interface() {
+    let ts = include_str!("../../../../src/ponte/salvar.ts");
+    let lista = ts.split_once("export const MOTIVOS_DE_SALVAR = [").unwrap().1.split_once(']').unwrap().0;
+    let da_interface: Vec<&str> = lista.split('"').skip(1).step_by(2).collect();
+    let daqui = [
+        NaoCriou::NomeProibido,
+        NaoCriou::CaminhoLongo,
+        NaoCriou::TipoErrado,
+        NaoCriou::Gravacao(NaoGravou::SoLeitura),
+        NaoCriou::Gravacao(NaoGravou::Trancado),
+        NaoCriou::Gravacao(NaoGravou::Sumiu),
+        NaoCriou::Gravacao(NaoGravou::SemEspaco),
+        NaoCriou::Gravacao(NaoGravou::Outro(String::new())),
+    ];
+    assert_eq!(da_interface, daqui.iter().map(NaoCriou::palavra).collect::<Vec<_>>());
+}

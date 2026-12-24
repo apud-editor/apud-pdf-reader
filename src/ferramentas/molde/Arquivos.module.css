@@ -1,0 +1,139 @@
+.lista {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 34px 26px;
+  max-width: 920px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cartao {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-16);
+  width: 216px;
+  text-align: center;
+  font: var(--letra-painel);
+}
+.arrastando .cartao {
+  transition: transform 0.18s var(--curva);
+}
+.arrastando .naMao {
+  z-index: 3;
+  transition: none;
+}
+.alto {
+  position: relative;
+  display: block;
+}
+.pegador {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--canto-folha);
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.pegador:focus-visible {
+  outline-offset: 8px;
+}
+.arrastando .pegador {
+  cursor: grabbing;
+}
+.ruim .alto > :not(.tirar) {
+  opacity: 0.45;
+}
+.dizeres {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+}
+.dizeres strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.paginas {
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.problema {
+  color: var(--atencao);
+  font-size: 13px;
+}
+.numero,
+.tirar {
+  position: absolute;
+  z-index: 2;
+  top: -12px;
+  display: grid;
+  place-items: center;
+  width: var(--altura-30);
+  height: var(--altura-30);
+  border-radius: 50%;
+}
+.numero {
+  left: -10px;
+  background: var(--texto);
+  color: var(--sobre-tinta);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.tirar {
+  right: -10px;
+  padding: 0;
+  border: 0;
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: var(--flutua);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.cartao:hover .tirar,
+.cartao:focus-within .tirar,
+.ruim .tirar {
+  opacity: 1;
+}
+.arrastando .tirar {
+  opacity: 0;
+}
+.tirar:hover {
+  background: var(--neutro);
+}
+@media (hover: none) {
+  .tirar {
+    opacity: 1;
+  }
+}
+.adicionar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-12);
+  width: 180px;
+  height: 240px;
+  border: 1.5px dashed var(--tracejado);
+  border-radius: 14px;
+  background: transparent;
+  font: var(--letra-painel);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+.adicionar:hover {
+  border-color: var(--texto);
+  background: var(--superficie);
+}

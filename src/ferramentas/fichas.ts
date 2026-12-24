@@ -1,0 +1,27 @@
+// A FICHA DE CADA FERRAMENTA: o nome, o grupo e o lugar de todas já estão aqui, como no protótipo. Quem faz a ferramenta
+// usa a ficha dela em `ferramenta(FICHAS["dividir"], …)`; enquanto ninguém usa, ela não aparece em lugar nenhum.
+import type { EncaixeDe } from "../encaixes/index.ts";
+
+export type Ficha = Pick<EncaixeDe<"ferramenta">, "id" | "ordem" | "grupo" | "nome" | "noMenu" | "aparece">;
+
+export const FICHAS = {
+  juntar: { id: "juntar", ordem: 10, grupo: "organizar", nome: "Juntar PDFs", noMenu: "Juntar com outro PDF…" },
+  dividir: { id: "dividir", ordem: 20, grupo: "organizar", nome: "Dividir", noMenu: "Dividir…" },
+  organizar: { id: "organizar", ordem: 30, grupo: "organizar", nome: "Organizar páginas", noMenu: "Organizar páginas…" },
+  diminuir: { id: "diminuir", ordem: 40, grupo: "organizar", nome: "Diminuir o tamanho", noMenu: "Diminuir o tamanho…" },
+  numerar: { id: "numerar", ordem: 50, grupo: "organizar", nome: "Numerar páginas", noMenu: "Numerar páginas…" },
+  "pdf-em-word": { id: "pdf-em-word", ordem: 110, grupo: "converter", nome: "PDF em Word", noMenu: "Converter em Word…" },
+  "pdf-em-imagens": { id: "pdf-em-imagens", ordem: 120, grupo: "converter", nome: "PDF em imagens", noMenu: "Converter em imagens…" },
+  // Começa por imagens: não serve para o PDF que está aberto.
+  "imagens-em-pdf": { id: "imagens-em-pdf", ordem: 150, grupo: "converter", nome: "Imagens em PDF", noMenu: "Imagens em PDF…", aparece: () => false },
+  cobrir: { id: "cobrir", ordem: 210, grupo: "proteger", nome: "Cobrir dados", noMenu: "Cobrir dados…" },
+  "colocar-senha": { id: "colocar-senha", ordem: 220, grupo: "proteger", nome: "Colocar senha", noMenu: "Colocar senha…", aparece: (l) => !l.pdf.temSenha },
+  "tirar-senha": { id: "tirar-senha", ordem: 230, grupo: "proteger", nome: "Tirar a senha", noMenu: "Tirar a senha…", aparece: (l) => l.pdf.temSenha },
+  reconhecer: { id: "reconhecer", ordem: 240, grupo: "proteger", nome: "Reconhecer o texto", noMenu: "Reconhecer o texto…", aparece: (l) => l.escaneado },
+} satisfies Record<string, Ficha>;
+
+export const GRUPOS = [
+  { id: "organizar", nome: "Organizar e diminuir" },
+  { id: "converter", nome: "Converter" },
+  { id: "proteger", nome: "Proteger e reconhecer" },
+] as const satisfies { id: Ficha["grupo"]; nome: string }[];
