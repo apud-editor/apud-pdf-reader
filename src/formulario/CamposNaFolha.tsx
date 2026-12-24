@@ -1,9 +1,10 @@
 // OS CAMPOS DO FORMULÁRIO em cima de cada folha. Eles saem da imagem da página (ver `foraDaImagem`, nas anotações), e
 // daqui a pessoa preenche direto. O que ela escreve vai para a loja das anotações, que grava tudo numa fila só.
-import { memo, useEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Campo, LugarDoCampo } from "../contratos/formulario.ts";
 import type { Pagina } from "../contratos/pdf.ts";
 import type { Leitura } from "../encaixes/index.ts";
+import { SoLer } from "../leitura/ao-lado/so-ler.ts";
 import { quadroNaTela } from "../leitura/medidas.ts";
 import { mesaDe } from "../leitura/mesa.ts";
 import { avisar } from "../pecas/Aviso.tsx";
@@ -28,7 +29,19 @@ export function CamposNaFolha({ leitura, pagina, escala }: Props) {
   const mesa = mesaDe(leitura.pdf);
   const apertando = useRef(false);
   useEffect(() => () => mesa.segurar(SEGURA, []), [mesa]);
+  const soLer = useContext(SoLer);
   if (!paradas.length) return null;
+  const todos = paradas.map(({ campo, lugares }) => <UmCampo key={lugares[0]!.noPdfJs} leitura={leitura} pagina={pagina} escala={escala} campo={campo} lugares={lugares} />);
+  // No lado a lado só se lê: os campos aparecem como estão, e quem ouve a tela ouve o que há neles.
+  if (soLer)
+    return (
+      <>
+        <div className={css.campos} inert>
+          {todos}
+        </div>
+        {paradas.map(({ campo, lugares }) => campo.tipo !== "assinatura" && <Dito key={lugares[0]!.noPdfJs} campo={campo} />)}
+      </>
+    );
 
   const entrou = (e: FocusEvent<HTMLElement>) => {
     const lugar = lugarDe(e.target);
@@ -65,9 +78,7 @@ export function CamposNaFolha({ leitura, pagina, escala }: Props) {
 
   return (
     <div className={css.campos} onPointerDownCapture={apertou} onFocus={entrou} onBlur={saiu} onKeyDown={tecla}>
-      {paradas.map(({ campo, lugares }) => (
-        <UmCampo key={lugares[0]!.noPdfJs} leitura={leitura} pagina={pagina} escala={escala} campo={campo} lugares={lugares} />
-      ))}
+      {todos}
     </div>
   );
 }
@@ -96,7 +107,7 @@ const UmCampo = memo(
     );
     const [lugar] = lugares as [LugarDoCampo];
     // A imagem da página já o mostra. Falta dizer o que está nele a quem ouve a tela.
-    if (!naTela(campo)) return <span className={css.soParaOuvir}>{[campo.nome, campo.senha ? "" : escritoDe(campo)].filter(Boolean).join(": ")}</span>;
+    if (!naTela(campo)) return <Dito campo={campo} />;
     switch (campo.tipo) {
       case "assinatura":
         return <div role="img" aria-label={campo.nome} className={css.assinatura} style={quadroNaTela(pagina, escala, lugar.quadro)} />;
@@ -120,6 +131,9 @@ const escritoDe = (c: Campo) =>
   c.tipo === "marcar" ? (c.valor.length ? "marcado" : "não marcado")
   : c.tipo === "opcoes" ? (c.lugares.find((l) => l.estado !== null && c.valor.includes(l.estado))?.nome ?? c.valor.join())
   : c.valor.map((v) => c.opcoes.find((o) => o.valor === v)?.nome ?? v).join(", ");
+
+/** O nome do campo e o que está nele, para quem ouve a tela. A senha não se diz. */
+const Dito = ({ campo }: { campo: Campo }) => <span className={css.soParaOuvir}>{[campo.nome, campo.senha ? "" : escritoDe(campo)].filter(Boolean).join(": ")}</span>;
 
 interface DoLugar extends Props {
   campo: Campo;

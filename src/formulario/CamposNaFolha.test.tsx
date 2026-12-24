@@ -6,6 +6,7 @@ import { LojaNaMemoria } from "../anotacoes/loja-na-memoria.ts";
 import { leituraDeMentira } from "../anotacoes/pagina/para-testes.ts";
 import type { Campo } from "../contratos/formulario.ts";
 import type { Pagina } from "../contratos/pdf.ts";
+import { CAMADAS_DE_LER, SoLer } from "../leitura/ao-lado/so-ler.ts";
 import { avisar } from "../pecas/Aviso.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco } from "../pecas/para-testes.tsx";
 import { CamposNaFolha } from "./CamposNaFolha.tsx";
@@ -105,6 +106,19 @@ it("o que é só leitura não se mexe, mas se ouve; a assinatura aparece, sem na
   expect(document.querySelectorAll("input, select, textarea, button")).toHaveLength(0);
   expect([...document.querySelectorAll("span")].map((s) => s.textContent)).toEqual(["Número: 42", "Forma: Um", "Pago: marcado", "Cofre"]);
   expect(achar("img", "Quem assina")).toBeTruthy();
+});
+
+it("no lado a lado só se lê: os campos aparecem com o que há neles, nada recebe o foco, e tudo se ouve", () => {
+  const leitura = leituraDeMentira(new LojaNaMemoria([], [campo("Nome", { valor: ["Rosa"] }), campo("Número", { soLeitura: true, valor: ["42"] }), campo("Quem assina", { tipo: "assinatura" })]));
+  mostrar(
+    <SoLer.Provider value>
+      <CamposNaFolha leitura={leitura} pagina={folha()} escala={1} />
+    </SoLer.Provider>,
+  );
+  expect(peca("Nome").value).toBe("Rosa");
+  expect(peca("Nome").closest("[inert]")).not.toBeNull();
+  expect([...document.querySelectorAll("span")].filter((s) => !s.closest("[inert]")).map((s) => s.textContent)).toEqual(["Nome: Rosa", "Número: 42"]);
+  expect(CAMADAS_DE_LER).toContain("formulario");
 });
 
 it("uma visita a um campo é um passo do desfazer, e a seguinte é outro", () => {

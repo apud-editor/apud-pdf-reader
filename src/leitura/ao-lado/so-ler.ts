@@ -5,4 +5,4 @@ import { createContext } from "react";
 export const SoLer = createContext(false);
 
 /** As camadas da folha que aparecem no lado a lado. Uma camada nova fica de fora até ser posta aqui. */
-export const CAMADAS_DE_LER: readonly string[] = ["grifos", "achados", "texto", "links", "marcas", "escrita"];
+export const CAMADAS_DE_LER: readonly string[] = ["grifos", "achados", "texto", "links", "marcas", "formulario", "escrita"];
