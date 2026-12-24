@@ -1,6 +1,7 @@
 // "Ouvir esta página", com uma voz de mentira no lugar da do computador.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LojaNaMemoria } from "../../anotacoes/loja-na-memoria.ts";
 import type { PdfAberto, Trecho } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { abas, abrirPdf, esvaziarAbas, fecharAba } from "../../moldura/abas.ts";
@@ -40,7 +41,7 @@ function pdf(corpos: string[][], extras: { idioma?: string; cabecalho?: string }
         : [],
   } as unknown as PdfAberto;
 }
-const leituraDe = (p: PdfAberto, caminho = "C:\\um.pdf") => ({ caminho, nome: "um.pdf", pdf: p, escaneado: false }) as Leitura;
+const leituraDe = (p: PdfAberto, caminho = "C:\\um.pdf"): Leitura => ({ caminho, nome: "um.pdf", pdf: p, anotacoes: new LojaNaMemoria(), escaneado: false });
 
 const assenta = () => act(() => new Promise<void>((r) => setTimeout(r, 20)));
 /** A voz de mentira acaba o que está dizendo. */
