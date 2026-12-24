@@ -1,0 +1,107 @@
+// Rolar juntos, com duas mesas de verdade: cada lado anda a mesma parte da própria página.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PdfAberto } from "../../contratos/pdf.ts";
+import { Mesa } from "../mesa.ts";
+import { Juntos } from "./juntos.ts";
+
+const pdf = (paginas: number, largura: number, altura: number) =>
+  ({ paginas, pagina: async (numero: number) => ({ numero, largura, altura, giro: 0 }), desenhar: async () => {} }) as unknown as PdfAberto;
+
+const espera = () => new Promise((r) => setTimeout(r, 25));
+
+/** Uma mesa numa janela de 700 × 900, como a de um lado. */
+async function mesa(paginas: number, largura = 600, altura = 800) {
+  const m = new Mesa(pdf(paginas, largura, altura));
+  const el = document.createElement("div");
+  Object.defineProperty(el, "clientWidth", { get: () => 700 });
+  Object.defineProperty(el, "clientHeight", { get: () => 900 });
+  const desligar = m.ligar(el);
+  await vi.waitFor(() => expect(m.cena().montadas.length).toBeGreaterThan(0));
+  await espera();
+  /** A pessoa rola com a roda até aquela altura. */
+  const rola = (y: number) => ((el.scrollTop = y), el.dispatchEvent(new Event("scroll")));
+  return Object.assign(m, { rola, desligar, y: () => el.scrollTop });
+}
+
+async function ligados(a: Awaited<ReturnType<typeof mesa>>, b: Awaited<ReturnType<typeof mesa>>) {
+  const juntos = new Juntos();
+  juntos.ligar(0, a);
+  juntos.ligar(1, b);
+  await espera();
+  return juntos;
+}
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal("ResizeObserver", class {
+    observe() {}
+    disconnect() {}
+  });
+});
+afterEach(() => void vi.unstubAllGlobals());
+
+describe("o lugar em folhas", () => {
+  it("ir e voltar dá o mesmo ponto, e sem janela não há lugar", async () => {
+    const m = await mesa(20);
+    expect(m.posicao()).toBe(0);
+    m.porNaPosicao(7.25);
+    expect(m.posicao()).toBeCloseTo(7.25, 3);
+    expect(m.vista().pagina).toBe(8);
+    m.desligar();
+    expect(m.posicao()).toBeNull();
+  });
+});
+
+describe("rolar juntos", () => {
+  it("folhas de tamanhos diferentes continuam alinhadas: a mesma parte da própria página", async () => {
+    const a = await mesa(10, 600, 800);
+    const b = await mesa(10, 800, 500);
+    await ligados(a, b);
+    a.porNaPosicao(3.5);
+    a.rola(a.y() + 1);
+    expect(a.posicao()).toBeCloseTo(3.5, 2);
+    expect(b.posicao()).toBeCloseTo(a.posicao()!, 2);
+    expect(Math.abs(a.y() - b.y())).toBeGreaterThan(500);
+    b.rola(b.y() + 600);
+    expect(a.posicao()).toBeCloseTo(b.posicao()!, 2);
+  });
+
+  it("um acaba antes do outro: ele fica no fim, e na volta os dois se reencontram", async () => {
+    const a = await mesa(10);
+    const b = await mesa(3);
+    await ligados(a, b);
+    a.porNaPosicao(7);
+    const fim = b.posicao()!;
+    expect(fim).toBeLessThan(3);
+    expect(a.posicao()).toBeCloseTo(7, 2);
+    a.porNaPosicao(1.5);
+    expect(b.posicao()).toBeCloseTo(1.5, 2);
+  });
+
+  it("desligado, acerta-se um lado à mão; ligado de novo, a diferença fica", async () => {
+    const a = await mesa(20, 600, 800);
+    const b = await mesa(20, 800, 500);
+    const juntos = await ligados(a, b);
+    juntos.mudar(false);
+    b.porNaPosicao(1.5);
+    expect(a.posicao()).toBe(0);
+    juntos.mudar(true);
+    a.porNaPosicao(4);
+    expect(b.posicao()).toBeCloseTo(5.5, 2);
+    b.porNaPosicao(3);
+    expect(a.posicao()).toBeCloseTo(1.5, 2);
+  });
+
+  it("ao abrir, o segundo vai para onde o primeiro está, depois de o primeiro voltar ao lugar guardado", async () => {
+    const a = await mesa(20);
+    const b = await mesa(20);
+    b.porNaPosicao(9);
+    const juntos = new Juntos();
+    juntos.ligar(0, a);
+    juntos.ligar(1, b);
+    queueMicrotask(() => a.porNaPosicao(6));
+    await espera();
+    expect(a.posicao()).toBeCloseTo(6, 2);
+    expect(b.posicao()).toBeCloseTo(6, 2);
+  });
+});

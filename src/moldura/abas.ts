@@ -76,6 +76,18 @@ export function abrirPdfs(arquivos: readonly { caminho: string; nome: string }[]
 }
 
 /**
+ * Abre um PDF numa aba sem trazê-la para a frente (o segundo do lado a lado). Devolve o código da aba dele, nova ou a
+ * que já havia.
+ */
+export function abrirAoFundo(caminho: string, nome: string): string {
+  const aberto = comCaminho(abas(), caminho);
+  if (aberto) return aberto.id;
+  const nova = { id: `pdf-${++contador}`, caminho, nome };
+  loja.mudar((a) => ({ ...a, pdfs: [...a.pdfs, nova] }));
+  return nova.id;
+}
+
+/**
  * A aba passa a ser de outro arquivo, no mesmo lugar: a cópia que a pessoa acabou de salvar, ou o PDF que mudou de pasta.
  * Se ele já está aberto em outra aba, esta fecha e a outra vem para a frente.
  */

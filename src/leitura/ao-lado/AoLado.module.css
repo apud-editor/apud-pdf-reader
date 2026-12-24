@@ -1,0 +1,191 @@
+/* A tela cobre a da leitura. Fica abaixo das janelas que perguntam algo (20). */
+.veu {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  display: flex;
+  flex-direction: column;
+  background: var(--superficie);
+}
+.tela {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.alto {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  height: var(--medida-barra);
+  padding: 0 var(--esp-20) 0 var(--esp-12);
+  border-bottom: 1px solid var(--linha);
+}
+.titulo {
+  flex: 1;
+  min-width: 0;
+  margin: 0 var(--esp-8) 0 var(--esp-4);
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meio {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.lado {
+  flex-basis: 0;
+  display: flex;
+  min-width: 0;
+}
+/* A linha do meio tem 1 px; quem a pega, 24 px. */
+.divisor {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 1px;
+  background: var(--linha);
+  cursor: col-resize;
+  touch-action: none;
+}
+.divisor::before {
+  content: "";
+  position: absolute;
+  inset: 0 -12px;
+}
+.divisor:hover,
+.divisor:active {
+  background: var(--borda);
+}
+.divisor:focus-visible {
+  outline: 2px solid var(--texto);
+  outline-offset: 0;
+}
+
+.camada {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+/* A janelinha da busca se afasta 40 px do botão da barra; aqui ela fica rente ao canto do lado, sem sair da tela. */
+.camada > [role="dialog"] {
+  margin-left: 0;
+}
+.coluna {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cabeca {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  height: 42px;
+  padding: 0 var(--esp-8) 0 var(--esp-20);
+  border-bottom: 1px solid var(--linha);
+}
+.nome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pagina {
+  padding: 0 var(--esp-6);
+  white-space: nowrap;
+}
+.pagina strong {
+  font-weight: 600;
+}
+.pagina span {
+  color: var(--texto-2);
+}
+/* A busca mora aqui sem botão à vista; a janelinha dela abre neste ponto. */
+.busca {
+  position: absolute;
+  right: var(--esp-8);
+  bottom: var(--esp-4);
+  width: var(--altura-32);
+  height: var(--altura-32);
+  opacity: 0;
+  pointer-events: none;
+}
+.corpo {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--mesa);
+}
+.corpo > * {
+  flex: 1;
+  min-height: 0;
+}
+.folhas {
+  display: flex;
+  flex-direction: column;
+}
+
+/* A janela de escolher: os PDFs abertos, um por linha. */
+.abertos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.abertos button {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-16);
+  width: 100%;
+  padding: var(--esp-12) var(--esp-16);
+  border: 0;
+  border-radius: var(--canto-g);
+  background: var(--neutro);
+  color: var(--texto);
+  font: var(--letra-painel);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.abertos button:hover {
+  background: var(--neutro-sob);
+}
+.abertos button:focus-visible {
+  outline: 2px solid var(--texto);
+  outline-offset: -2px;
+}
+.abertos span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.abertos b {
+  font-weight: 600;
+}
+.abertos small {
+  display: block;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.abertos svg {
+  flex: none;
+  color: var(--icone);
+}

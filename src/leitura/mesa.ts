@@ -2,8 +2,8 @@
 // (ver comandos.ts). Não conhece o React: as folhas ouvem a cena e se redesenham quando ela muda.
 import { ErroDaPagina, type Lugar, type Pagina, type PdfAberto, type Quadro } from "../contratos/pdf.ts";
 import { amostraDe, cortar, Medidor } from "./aparencia/margens.ts";
-import { Desenhista } from "./desenhista.ts";
-import { dispor, folhaDaLinha, folhaEm, linhaDaFolha, linhaEm, noLimite, prender, proximoZoom, quantoCabe, soltar, type Disposicao, type Jeito, type Preso } from "./disposicao.ts";
+import { Desenhista, MEDIDAS } from "./desenhista.ts";
+import { dispor, EM_CIMA, ENTRE, folhaDaLinha, folhaEm, linhaDaFolha, linhaEm, noLimite, prender, proximoZoom, quantoCabe, soltar, type Disposicao, type Jeito, type Preso } from "./disposicao.ts";
 import { PIXELS_POR_PONTO, pontoNaPagina, pontoNaTela, quadroNaPagina, tamanhoNaTela, type Caixa, type Ponto } from "./medidas.ts";
 
 export type Ajuste = "livre" | "largura" | "pagina";
@@ -99,6 +99,9 @@ export class Mesa {
   #ouvemACena = new Set<() => void>();
   #ouvemAVista = new Set<() => void>();
   #ouvemAFolha = new Map<number, Set<() => void>>();
+  #ouvemARolagem = new Set<() => void>();
+  /** Entre quantos PDFs à vista se divide o limite das imagens. */
+  #partes = 1;
 
   constructor(readonly pdf: PdfAberto) {
     this.#medidor = new Medidor(pdf, () => this.#recorta());
@@ -161,6 +164,41 @@ export class Mesa {
     }
   };
 
+  // ── O lado a lado ──
+
+  /** Com dois PDFs na tela, cada um fica com metade do limite das imagens. Vale da próxima vez que se ligar. */
+  repartir = (partes: number) => void (this.#partes = partes);
+
+  /**
+   * Em que ponto do PDF está o alto da janela, contado em folhas: 2,5 é a meio caminho da terceira para a quarta. Serve
+   * para duas mesas andarem a mesma parte da própria página. Nulo enquanto não há janela.
+   */
+  posicao = (): number | null => {
+    if (!this.#el || !this.#temJanela()) return null;
+    const d = this.#disposicao;
+    const y = this.#rolagem.y + EM_CIMA;
+    const { de, ate, top, altura } = d.linhas[linhaEm(d, y)]!;
+    return de + (Math.max(0, y - top) / (altura + ENTRE)) * (ate - de + 1);
+  };
+
+  porNaPosicao = (posicao: number) => {
+    if (!this.#el || !this.#temJanela()) return;
+    const linhas = this.#disposicao.linhas;
+    const { de, ate, top, altura } = linhas.findLast((l) => l.de <= posicao) ?? linhas[0]!;
+    const y = top + ((Math.max(0, posicao) - de) / (ate - de + 1)) * (altura + ENTRE) - EM_CIMA;
+    this.#ida = null;
+    this.#preso = null;
+    if (y !== this.#rolagem.y) this.#sentido = y > this.#rolagem.y ? 1 : -1;
+    this.#poeRolagem(this.#rolagem.x, y);
+    this.aplicaRolagem();
+  };
+
+  /** Avisa sempre que o que está à vista pode ter mudado, também dentro de uma folha deitada, em que a vista não muda. */
+  aoRolar = (aviso: () => void) => {
+    this.#ouvemARolagem.add(aviso);
+    return () => void this.#ouvemARolagem.delete(aviso);
+  };
+
   // ── O que as folhas usam ──
 
   cena = () => this.#cena;
@@ -192,7 +230,8 @@ export class Mesa {
   /** Põe a mesa numa janela rolável. Devolve como tirá-la: as imagens saem da memória, o lugar e o zoom ficam. */
   ligar(el: HTMLElement): () => void {
     this.#el = el;
-    this.#desenhista = new Desenhista(this.pdf, (numero) => this.#mudouAFolha(numero));
+    const medidas = { ...MEDIDAS, limite: MEDIDAS.limite / this.#partes, teto: MEDIDAS.teto / this.#partes };
+    this.#desenhista = new Desenhista(this.pdf, (numero) => this.#mudouAFolha(numero), medidas);
     this.#medidor.pausar(false);
     const mediu = () => this.#mediu(el.clientWidth, el.clientHeight, devicePixelRatio || 1);
     const observador = new ResizeObserver(mediu);
@@ -552,6 +591,7 @@ export class Mesa {
     this.#atualizaVista();
     this.#mira();
     if (this.#cresceu !== null) this.#medidor.pedir(montadas.map((m) => m.inteira));
+    for (const f of [...this.#ouvemARolagem]) f();
     if (igual) return;
     this.#cena = { escala: this.#escala(), largura: d.largura, altura: d.altura, montadas };
     for (const f of [...this.#ouvemACena]) f();

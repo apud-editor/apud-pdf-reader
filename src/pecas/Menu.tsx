@@ -37,10 +37,12 @@ interface Props {
   botao: (ligacao: LigacaoDoMenu) => ReactNode;
   alinhar?: "inicio" | "fim";
   largura?: number;
+  /** Uma linha em cinza no alto, que não se clica: sobre o que as ações valem. */
+  topo?: string;
 }
 
 /** Uma lista de ações que abre de um botão. Setas, Início, Fim, a primeira letra, Enter e Esc. */
-export function Menu({ nome, itens, botao, alinhar = "inicio", largura = 252 }: Props) {
+export function Menu({ nome, itens, botao, alinhar = "inicio", largura = 252, topo }: Props) {
   const dono = useRef<HTMLButtonElement>(null);
   const [aberto, setAberto] = useState<false | "mouse" | "teclado">(false);
   const fecha = () => setAberto(false);
@@ -64,6 +66,7 @@ export function Menu({ nome, itens, botao, alinhar = "inicio", largura = 252 }: 
           ancora={dono.current!}
           alinhar={alinhar}
           largura={largura}
+          topo={topo}
           focarNoPrimeiro={aberto === "teclado"}
           fecha={fecha}
           fechaTudo={() => {
@@ -118,9 +121,10 @@ interface DoNivel {
   fecha: () => void;
   fechaTudo: () => void;
   submenu?: boolean;
+  topo?: string;
 }
 
-function Nivel({ nome, itens, ancora, alinhar, largura, focarNoPrimeiro, fecha, fechaTudo, submenu = false }: DoNivel) {
+function Nivel({ nome, itens, ancora, alinhar, largura, focarNoPrimeiro, fecha, fechaTudo, submenu = false, topo }: DoNivel) {
   const lista = useRef<HTMLDivElement>(null);
   const [aberto, setAberto] = useState<{ indice: number; teclado: boolean } | null>(null);
   const [paraEsquerda, setParaEsquerda] = useState(false);
@@ -174,7 +178,12 @@ function Nivel({ nome, itens, ancora, alinhar, largura, focarNoPrimeiro, fecha, 
       onKeyDown={tecla}
       style={{ width: largura }}
     >
-      <div ref={lista} role="menu" aria-label={nome} tabIndex={-1} className={css.lista}>
+      {topo && (
+        <span aria-hidden="true" className={css.topo}>
+          {topo}
+        </span>
+      )}
+      <div ref={lista} role="menu" aria-label={topo ? `${nome}: ${topo}` : nome} tabIndex={-1} className={css.lista}>
         {itens.map((item, i) => {
           if (item === "fio") return <hr key={i} className={css.fio} />;
           const escolha = item.marcado !== undefined;
