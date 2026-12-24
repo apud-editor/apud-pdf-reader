@@ -5,7 +5,7 @@ import type { Quadro } from "../../contratos/pdf.ts";
 import { avisar } from "../../pecas/Aviso.tsx";
 import { focoDe } from "../foco.ts";
 import { LojaNaMemoria } from "../loja-na-memoria.ts";
-import { abrir, apagar, comentar, copiarTrecho, desfazer, escrever, fecharCartao, grifar, partesDe, pintar, refazer } from "./gestos.ts";
+import { abrir, apagar, comentar, comentarArea, copiarTrecho, desfazer, escrever, escreverNaPagina, fecharCartao, grifar, marcarArea, partesDe, pintar, porNoLugar, refazer } from "./gestos.ts";
 import { grifo, leituraDeMentira } from "./para-testes.ts";
 import type { ParteDoTrecho } from "./trecho.ts";
 
@@ -143,4 +143,71 @@ it("copiar o trecho: o que atravessa páginas sai emendado", async () => {
   await copiarTrecho(l, "x~2");
   expect(colado).toHaveBeenCalledWith("pela manhã");
   vi.unstubAllGlobals();
+});
+
+const PEDACO = { pagina: 2, quadro: { x1: 100, y1: 100, x2: 300, y2: 200 } };
+
+it("a área segue as regras do grifo: comentar não pinta, a mesma cor tira a cor, e o comentário vazio não deixa nada", () => {
+  comentarArea(l, PEDACO);
+  expect(lista()).toEqual([]);
+  escrever(l, aberta()!, "A figura");
+  expect(lista()).toEqual([expect.objectContaining({ tipo: "area", ...PEDACO, cor: null, comentario: "A figura", autor: "", deFora: false })]);
+  pintar(l, aberta()!, "verde");
+  pintar(l, aberta()!, "sublinhado");
+  expect(lista()[0]!.cor).toBe("verde");
+  pintar(l, aberta()!, "verde");
+  expect(lista()[0]).toMatchObject({ cor: null, comentario: "A figura" });
+  escrever(l, aberta()!, "");
+  expect(lista()).toEqual([]);
+
+  comeca();
+  marcarArea(l, PEDACO, "rosa");
+  expect(lista()).toEqual([expect.objectContaining({ tipo: "area", ...PEDACO, cor: "rosa", comentario: "" })]);
+  expect(aberta()).toBeNull();
+});
+
+it("escrever na página: a caixa cresce com o texto, tudo num desfazer só, e a vazia não deixa nada", () => {
+  escreverNaPagina(l, PEDACO);
+  const id = aberta()!;
+  fecharCartao(l);
+  expect([lista(), l.anotacoes.podeDesfazer()]).toEqual([[], false]);
+
+  escreverNaPagina(l, PEDACO);
+  const outro = aberta()!;
+  expect(outro).not.toBe(id);
+  const maior = { ...PEDACO.quadro, x2: 400 };
+  escrever(l, outro, "O", PEDACO.quadro);
+  escrever(l, outro, "Oi", maior);
+  fecharCartao(l);
+  expect(lista()).toEqual([expect.objectContaining({ tipo: "texto", id: outro, pagina: 2, texto: "Oi", quadro: maior })]);
+  desfazer(l);
+  expect(lista()).toEqual([]);
+  refazer(l);
+
+  // Esvaziar o que já existia o apaga, e desfazer devolve inteiro.
+  abrir(l, outro);
+  escrever(l, outro, "");
+  fecharCartao(l);
+  expect(lista()).toEqual([]);
+  desfazer(l);
+  expect(lista()).toEqual([expect.objectContaining({ texto: "Oi", quadro: maior })]);
+});
+
+it("mover o que se escreveu: vários toques na seta são um desfazer só, e o de outro programa não se mexe", () => {
+  escreverNaPagina(l, PEDACO);
+  const id = aberta()!;
+  escrever(l, id, "Oi", PEDACO.quadro);
+  fecharCartao(l);
+  const em = (d: number) => ({ ...PEDACO.quadro, x1: 100 + d, x2: 300 + d });
+  for (const d of [10, 20, 30]) porNoLugar(l, id, em(d), "mover 1");
+  porNoLugar(l, id, em(90), "mover 2");
+  desfazer(l);
+  expect(lista()).toEqual([expect.objectContaining({ quadro: em(30) })]);
+  desfazer(l);
+  expect(lista()).toEqual([expect.objectContaining({ quadro: em(0), texto: "Oi" })]);
+
+  const deFora = { ...(lista()[0] as unknown as Anotacao), id: "f", deFora: true } as Anotacao;
+  comeca(deFora);
+  porNoLugar(l, "f", em(50));
+  expect(l.anotacoes.lista()).toEqual([deFora]);
 });

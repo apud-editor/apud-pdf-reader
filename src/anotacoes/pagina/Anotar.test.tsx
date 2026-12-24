@@ -1,7 +1,7 @@
 // Grifar e comentar como a pessoa faz: selecionar, escolher na barrinha, escrever no cartão, e o teclado.
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Anotacao, Grifo } from "../../contratos/anotacoes.ts";
+import type { Anotacao, Grifo, TextoNaPagina } from "../../contratos/anotacoes.ts";
 import type { AbaDePdf } from "../../moldura/abas.ts";
 import { Avisos } from "../../pecas/Aviso.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco } from "../../pecas/para-testes.tsx";
@@ -12,9 +12,10 @@ import { selecaoDe } from "../../leitura/texto/selecao.ts";
 import { focoDe } from "../foco.ts";
 import { LojaNaMemoria } from "../loja-na-memoria.ts";
 import { Anotar } from "./Anotar.tsx";
+import { BotaoDaFerramenta } from "./BotaoDaFerramenta.tsx";
 import { Grifar } from "./Grifar.tsx";
 import { grifo, leituraDeMentira } from "./para-testes.ts";
-import { sessaoDe } from "./sessao.ts";
+import { ligar, sessaoDe } from "./sessao.ts";
 
 let l: ReturnType<typeof leituraDeMentira>;
 const colado = vi.fn(async (_: string) => {});
@@ -26,10 +27,10 @@ const barrinha = () => document.querySelector<HTMLElement>("[role=toolbar][aria-
 const cartao = () => document.querySelector<HTMLElement>("[role=dialog][aria-label='Anotação'], [role=dialog][aria-label='Nota']");
 const campo = () => cartao()!.querySelector("textarea")!;
 const botao = (onde: HTMLElement, nome: string) => [...onde.querySelectorAll("button")].find((b) => (b.ariaLabel ?? b.getAttribute("aria-label") ?? b.textContent) === nome)!;
-const escrever = (texto: string) =>
+const escrever = (texto: string, onde = campo()) =>
   fazer(() => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(campo(), texto);
-    campo().dispatchEvent(new Event("input", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(onde, texto);
+    onde.dispatchEvent(new Event("input", { bubbles: true }));
   });
 async function selecionar(de: number, ate: number, pagina = 1, ateAPagina = pagina) {
   act(() => {
@@ -43,6 +44,8 @@ async function abre(...anotacoes: Anotacao[]) {
   mostrar(
     <main>
       <Grifar leitura={l} />
+      <BotaoDaFerramenta leitura={l} ferramenta="escrever" nome="Escrever" icone="escrever" />
+      <BotaoDaFerramenta leitura={l} ferramenta="area" nome="Selecionar área" icone="selecionar-area" />
       <Folhas leitura={l} />
       <Anotar aba={{ id: "1", caminho: l.caminho, nome: l.nome } as AbaDePdf} leitura={l} comFolhas abrirDeNovo={() => {}} />
       <Avisos />
@@ -63,6 +66,8 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1400);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(900);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  // O jsdom não rola.
+  HTMLElement.prototype.scrollIntoView = () => {};
   colado.mockClear();
 });
 afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks()));
@@ -156,7 +161,7 @@ it("a cor escolhida na barra fica guardada para a próxima vez", async () => {
   clicar(achar("button", "Cor do grifo"));
   clicar(achar("button", "Lilás"));
   await assenta();
-  expect(sessaoDe(l).ler().grifando).toBe(true);
+  expect(sessaoDe(l).ler().ferramenta).toBe("grifar");
   expect(localStorage.getItem("leitor:grifo")).toContain("lilas");
   await selecionar(0, 7);
   clicar(achar("button", "Grifar"));
@@ -166,15 +171,15 @@ it("a cor escolhida na barra fica guardada para a próxima vez", async () => {
 
 it("Esc fecha uma coisa de cada vez: o cartão, a seleção, o Grifar", async () => {
   await abre(grifo("a"));
-  fazer(() => sessaoDe(l).mudar((s) => ({ ...s, grifando: true })));
+  fazer(() => ligar(l, "grifar"));
   await selecionar(0, 7, 2);
   fazer(() => folhas().focus());
   apertar("Escape");
   document.dispatchEvent(new Event("selectionchange"));
   await assenta();
-  expect([selecaoDe(l.pdf).atual(), sessaoDe(l).ler().grifando]).toEqual([null, true]);
+  expect([selecaoDe(l.pdf).atual(), sessaoDe(l).ler().ferramenta]).toEqual([null, "grifar"]);
   apertar("Escape");
-  expect(sessaoDe(l).ler().grifando).toBe(false);
+  expect(sessaoDe(l).ler().ferramenta).toBe(null);
   clicar(achar("button", "Grifo amarelo: A horta"));
   apertar("Escape");
   expect(cartao()).toBeNull();
@@ -235,7 +240,7 @@ it("no “Só o texto”, Grifar volta à página já ligado", async () => {
   await abre();
   const { aberto } = mesaDoTexto(l.pdf);
   fazer(() => {
-    sessaoDe(l).mudar((s) => ({ ...s, grifando: true }));
+    ligar(l, "grifar");
     aberto.mudar(() => true);
   });
   const grifar = achar("button", "Grifar");
@@ -245,4 +250,101 @@ it("no “Só o texto”, Grifar volta à página já ligado", async () => {
   await assenta();
   expect(volta).toHaveBeenCalledOnce();
   expect(grifar.getAttribute("aria-pressed")).toBe("true");
+});
+
+const ligadas = () => ["Grifar", "Escrever", "Selecionar área"].filter((n) => achar("button", n).getAttribute("aria-pressed") === "true");
+const areaNova = () => document.querySelector<HTMLElement>("[data-area-nova]");
+const daArea = () => document.querySelector<HTMLElement>("[role=toolbar][aria-label='Área selecionada']");
+const caixa = () => document.querySelector<HTMLTextAreaElement>("[data-escrita] textarea");
+const texto = (mais: Partial<TextoNaPagina> = {}): TextoNaPagina => ({
+  tipo: "texto", id: "t", autor: "", criadaEm: "2026-12-24T10:00:00Z", mudadaEm: "2026-12-24T10:00:00Z", deFora: false,
+  pagina: 1, quadro: { x1: 100, y1: 500, x2: 220, y2: 524 }, texto: "Comprar terra", ...mais,
+});
+
+it("ligar um botão da barra desliga o outro", async () => {
+  await abre();
+  for (const nome of ["Grifar", "Escrever", "Selecionar área", "Grifar"]) {
+    // Com o mouse: pelo teclado, a caixa e a área já nasceriam.
+    fazer(() => void achar("button", nome).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
+    await assenta();
+    expect(ligadas()).toEqual([nome]);
+  }
+});
+
+it("Selecionar área pelo teclado: Enter leva às cores, a cor a guarda e o foco volta às folhas", async () => {
+  await abre();
+  clicar(achar("button", "Selecionar área"));
+  await assenta();
+  expect(document.activeElement).toBe(areaNova());
+  expect([...daArea()!.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
+    "Amarelo", "Laranja", "Rosa", "Lilás", "Azul", "Verde", "Comentar", "Copiar como imagem", "Cancelar",
+  ]);
+  apertar("Enter");
+  expect(nomeDoFoco()).toBe("Amarelo");
+  clicar(document.activeElement as HTMLElement);
+  await assenta();
+  expect(l.anotacoes.lista()).toEqual([expect.objectContaining({ tipo: "area", pagina: 1, cor: "amarelo", comentario: "" })]);
+  expect([areaNova(), ligadas()]).toEqual([null, []]);
+  expect(document.activeElement).toBe(folhas());
+});
+
+it("comentar a área abre o cartão, e sem comentário não fica nada", async () => {
+  await abre();
+  clicar(achar("button", "Selecionar área"));
+  await assenta();
+  clicar(botao(daArea()!, "Comentar"));
+  await assenta();
+  expect(nomeDoFoco()).toBe("Comentário");
+  apertar("Enter");
+  expect([l.anotacoes.lista(), cartao()]).toEqual([[], null]);
+});
+
+it("Esc desliga a área, também com o foco nas cores dela", async () => {
+  await abre();
+  for (const comEnter of [false, true]) {
+    clicar(achar("button", "Selecionar área"));
+    await assenta();
+    if (comEnter) apertar("Enter");
+    for (let i = 0; i < 2 && ligadas().length; i++) apertar("Escape");
+    expect([areaNova(), daArea(), ligadas()]).toEqual([null, null, []]);
+  }
+});
+
+it("Escrever pelo teclado: Esc guarda e deixa o foco no texto, as setas movem e Delete apaga", async () => {
+  await abre();
+  clicar(achar("button", "Escrever"));
+  await assenta();
+  expect([document.activeElement, ligadas()]).toEqual([caixa(), []]);
+  escrever("Comprar\nterra", caixa()!);
+  apertar("Escape");
+  await assenta();
+  const guardado = () => l.anotacoes.lista()[0] as TextoNaPagina;
+  expect(guardado().texto).toBe("Comprar\nterra");
+  expect(nomeDoFoco()).toBe("Texto na página: Comprar\nterra");
+  const { x1, y1 } = guardado().quadro;
+  apertar("ArrowRight");
+  apertar("ArrowUp");
+  expect([guardado().quadro.x1 > x1, guardado().quadro.y1 > y1]).toEqual([true, true]);
+  apertar("Delete");
+  expect(l.anotacoes.lista()).toEqual([]);
+  expect(document.activeElement).toBe(folhas());
+  clicar(achar("button", "Desfazer"));
+  expect(guardado().texto).toBe("Comprar\nterra");
+});
+
+it("clicar no texto escrito o muda ali mesmo; o vazio some; o de outro programa abre o cartão", async () => {
+  await abre(texto());
+  clicar(achar("button", "Texto na página: Comprar terra"));
+  await assenta();
+  expect([caixa()!.value, cartao()]).toEqual(["Comprar terra", null]);
+  escrever("", caixa()!);
+  // Esvaziar para escrever outra coisa não fecha a caixa.
+  expect(document.activeElement).toBe(caixa());
+  apertar("Escape");
+  expect([l.anotacoes.lista(), caixa()]).toEqual([[], null]);
+
+  await abre(texto({ deFora: true }));
+  clicar(document.querySelector<HTMLElement>("[data-folha='1'] button[aria-label^='Texto na página']")!);
+  expect(caixa()).toBeNull();
+  expect(cartao()!.textContent).toContain("Comprar terra");
 });

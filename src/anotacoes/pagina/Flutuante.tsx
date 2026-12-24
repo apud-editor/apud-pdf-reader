@@ -3,17 +3,19 @@ import type { Quadro } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { quadroNaTela, type Caixa } from "../../leitura/medidas.ts";
 import { mesaDe } from "../../leitura/mesa.ts";
-import { ondePor } from "./lugar.ts";
+import { ondePor, porDentro, type Passa } from "./lugar.ts";
 import css from "./Flutuante.module.css";
 
 interface Props extends ComponentProps<"div"> {
   leitura: Leitura;
   /** O trecho, em volta do qual ela fica. Uma nota não tem quadros: vale o balão dela. */
   partes: readonly { pagina: number; quadros: readonly Quadro[]; nota?: string }[];
-  /** Quanto passa do fim do trecho, para a direita. */
-  passa: number;
-  /** Quando não há lugar sem cobrir o trecho, some (a barrinha) ou segue embaixo dele, mesmo saindo da vista (o cartão). */
-  semLugar: "some" | "segue";
+  passa: Passa;
+  /**
+   * Quando não há lugar sem cobrir o trecho, some (a barrinha), segue embaixo dele, mesmo saindo da vista (o cartão), ou
+   * fica por cima dele, no pé da janela (a barrinha da área, que pode ser do tamanho da folha).
+   */
+  semLugar: "some" | "segue" | "dentro";
 }
 
 /** Uma peça solta em cima das folhas, presa a um trecho: acompanha a rolagem e o zoom sem crescer com eles. */
@@ -50,11 +52,12 @@ export function Flutuante({ leitura, partes, passa, semLugar, className = "", ..
     ];
     const ls = linhas();
     const ultima = ls.at(-1);
-    const lugar = ondePor(ls, medida, janela, passa);
+    const lugar = ondePor(ls, medida, janela, passa) ?? (ultima && semLugar === "dentro" ? porDentro(ultima, medida, janela) : null);
     // `opacity`, e não `visibility`: a peça escondida não pode perder o foco de quem está nela.
     p.style.opacity = lugar || (ultima && semLugar === "segue") ? "" : "0";
     p.style.pointerEvents = p.style.opacity ? "none" : "";
-    const onde = lugar ?? (ultima && { left: Math.max(12, Math.min(ultima.left + ultima.width + passa - medida.width, janela.width - medida.width - 12)), top: ultima.top + ultima.height + 8 });
+    const noFim = ultima && (passa === "do-comeco" ? ultima.left : ultima.left + ultima.width + passa - medida.width);
+    const onde = lugar ?? (ultima && { left: Math.max(12, Math.min(noFim!, janela.width - medida.width - 12)), top: ultima.top + ultima.height + 8 });
     if (onde) p.style.transform = `translate(${onde.left}px, ${onde.top}px)`;
   }, [linhas, passa, semLugar]);
 
@@ -81,11 +84,11 @@ export function Flutuante({ leitura, partes, passa, semLugar, className = "", ..
     const palco = p.parentElement!;
     const ls = linhas();
     const ultima = ls.at(-1);
-    if (!ultima || ondePor(ls, { width: p.offsetWidth, height: p.offsetHeight }, { width: palco.clientWidth, height: palco.clientHeight }, passa)) return;
+    if (!ultima || semLugar === "dentro" || ondePor(ls, { width: p.offsetWidth, height: p.offsetHeight }, { width: palco.clientWidth, height: palco.clientHeight }, passa)) return;
     const pe = ultima.top + ultima.height;
     const falta = pe + 8 + p.offsetHeight + 24 - palco.clientHeight;
     if (pe > 0 && pe <= palco.clientHeight + ultima.height && falta > 0) mesa.rolarPor(0, falta);
-  }, [mesa, linhas, passa]);
+  }, [mesa, linhas, passa, semLugar]);
 
   return <div {...resto} ref={peca} className={`${css.peca} ${className}`} />;
 }

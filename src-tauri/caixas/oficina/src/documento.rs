@@ -5,6 +5,7 @@
 //! imagem inteira a cada nota. Aqui só entra o que mudou, e o PDFium confere o resultado (`anotar.rs`).
 
 use crate::falha::{Falha, Motivo};
+use crate::letra;
 use crate::pedidos::MAIOR_PDF;
 use lopdf::encryption::encrypt_object;
 use lopdf::xref::XrefEntry;
@@ -238,7 +239,7 @@ fn carregar(bytes: &[u8], senha: &str, refazer_indice: bool, filter: Option<lopd
 /// O desenho das páginas não interessa aqui, e guardá-lo dobraria a memória de um PDF grande.
 fn so_o_esqueleto(id: ObjectId, objeto: &mut Object) -> Option<(ObjectId, Object)> {
     if let Object::Stream(s) = objeto {
-        if !s.dict.has_type(b"ObjStm") && !s.dict.has_type(b"XRef") {
+        if !s.dict.has_type(b"ObjStm") && !s.dict.has_type(b"XRef") && !letra::parece_o_arquivo(s) {
             // Um byte, e não nenhum: a lopdf lê de novo os que parecem vazios.
             s.content = vec![b' '];
         }

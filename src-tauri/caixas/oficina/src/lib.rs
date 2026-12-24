@@ -20,6 +20,7 @@ mod folha;
 mod impressora;
 mod imprimir;
 mod ler;
+mod letra;
 mod mensagens;
 mod montar;
 pub mod pedidos;

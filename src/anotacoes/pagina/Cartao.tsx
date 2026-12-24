@@ -17,7 +17,7 @@ interface Props {
   aoSair: () => void;
 }
 
-/** O cartão de uma anotação: o comentário, a cor, copiar e apagar. */
+/** O cartão de uma anotação: o comentário, a cor, copiar e apagar. O que se escreveu na página não tem cartão. */
 export function Cartao({ leitura, id, aoSair }: Props) {
   useSyncExternalStore(leitura.anotacoes.ouvir, leitura.anotacoes.lista);
   usarLoja(sessaoDe(leitura));
@@ -55,7 +55,7 @@ export function Cartao({ leitura, id, aoSair }: Props) {
 
   if (!a) return null;
   const escrito = comentarioDe(a);
-  const muda = !a.deFora && a.tipo !== "texto";
+  const muda = !a.deFora;
 
   const sair = () => {
     if (cartao.current?.contains(document.activeElement)) aoSair();

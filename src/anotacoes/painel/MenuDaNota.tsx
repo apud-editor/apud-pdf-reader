@@ -16,12 +16,14 @@ interface Props {
   trecho: string;
   ancora: HTMLElement;
   aoFechar: () => void;
+  /** O que está escrito na página se muda nela mesma. */
+  aoEscreverNaPagina: () => void;
   /** Antes de apagar: o foco vai para a anotação vizinha. */
   aoApagar: () => void;
 }
 
 /** Os três pontos: as cores numa fileira e, embaixo, o que mais se faz com a anotação. */
-export function MenuDaNota({ leitura, a, trecho, ancora, aoFechar, aoApagar }: Props) {
+export function MenuDaNota({ leitura, a, trecho, ancora, aoFechar, aoEscreverNaPagina, aoApagar }: Props) {
   const muda = podeMudar(a);
   const pinta = muda && (a.tipo === "grifo" || a.tipo === "sublinhado" || a.tipo === "area");
   const faz = (oque: () => void) => () => {
@@ -75,7 +77,7 @@ export function MenuDaNota({ leitura, a, trecho, ancora, aoFechar, aoApagar }: P
             <hr className={menu.fio} />
           </>
         )}
-        {muda && linha(escrito, () => escreverEm(leitura, a.id))}
+        {muda && linha(escrito, a.tipo === "texto" ? aoEscreverNaPagina : () => escreverEm(leitura, a.id))}
         {linha("Copiar", () => void copiar(a, trecho))}
         {linha("Apagar", () => {
           aoApagar();

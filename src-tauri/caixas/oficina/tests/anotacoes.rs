@@ -151,6 +151,53 @@ fn muda_de_cor_de_comentario_e_de_lugar() {
     std::fs::write(Path::new(env!("CARGO_TARGET_TMPDIR")).join("mudada.pdf"), &pdf).unwrap();
 }
 
+/// A tela não deixa sair da folha, mas a folha pode ter um tamanho qualquer.
+#[test]
+fn a_area_e_o_texto_na_beirada_e_maiores_que_a_folha() {
+    let base = exemplo(6);
+    let (area, texto) = (&base[3], &base[4]);
+    for (nome, senha) in [("horta.pdf", ""), ("giradas.pdf", ""), ("escaneado.pdf", ""), ("senha.pdf", "vaso")] {
+        let mut lista = Vec::new();
+        for (i, q) in [[0.0, 0.0, 595.0, 842.0], [539.28, 0.0, 595.28, 23.6], [0.0, 818.3, 56.0, 841.9], [-200.0, -200.0, 2000.0, 2000.0]].iter().enumerate() {
+            let quadro = json!({ "x1": q[0], "y1": q[1], "x2": q[2], "y2": q[3] });
+            for (a, qual) in [(area, "area"), (texto, "texto")] {
+                let a = mudada(&mudada(a, "quadro", quadro.clone()), "pagina", json!(1));
+                lista.push(mudada(&a, "id", json!(format!("{qual}-{i}"))));
+            }
+        }
+        let longo = mudada(&lista[1], "texto", json!("Uma linha de um texto muito comprido, que não acaba nunca. ".repeat(90).trim_end()));
+        lista[1] = longo;
+        let depois = com(&prova(nome), senha, &por(&lista));
+        assert_eq!(em_ordem(&ler(&depois, senha).unwrap().anotacoes), em_ordem(&lista), "{nome}");
+    }
+}
+
+#[test]
+fn a_letra_do_texto_vai_uma_vez_so_em_cada_pdf() {
+    let base = exemplo(2);
+    let texto = |id: &str, texto: &str| mudada(&mudada(&base[4], "id", json!(id)), "texto", json!(texto));
+    let letras = |pdf: &[u8]| pdf.windows(10).filter(|b| b == b"/FontFile2").count();
+    for (nome, senha) in [("horta.pdf", ""), ("senha.pdf", "vaso"), ("escaneado.pdf", ""), ("sem-indice.pdf", "")] {
+        let original = prova(nome);
+        let ja_tinha = letras(&original);
+        let sem_texto: Vec<_> = base.iter().filter(|a| !matches!(a, Anotacao::Texto { .. })).cloned().collect();
+        let pdf = com(&original, senha, &por(&sem_texto));
+        assert_eq!(letras(&pdf), ja_tinha, "{nome}: ninguém escreveu na página");
+
+        let um = com(&pdf, senha, &por(&[texto("um", "comprar terra"), texto("dois", "e um vaso")]));
+        assert_eq!(letras(&um), ja_tinha + 1, "{nome}");
+        assert!(um.len() - pdf.len() < 45_000, "{nome}: {}", um.len() - pdf.len());
+
+        let mais = com(&um, senha, &por(&[texto("um", "comprar terra e adubo"), texto("três", "não esquecer → sábado")]));
+        assert_eq!(letras(&mais), ja_tinha + 1, "{nome}");
+        assert!(mais.len() - um.len() < 5_000, "{nome}: {}", mais.len() - um.len());
+
+        // A que ficou no arquivo serve de novo, mesmo sem nenhum texto na página.
+        let sem = com(&mais, senha, &["um", "dois", "três"].map(|id| Mudanca::Apagar { id: id.into() }));
+        assert_eq!(letras(&com(&sem, senha, &por(&[texto("quatro", "de novo")]))), ja_tinha + 1, "{nome}");
+    }
+}
+
 #[test]
 fn textos_dificeis() {
     let horta = prova("horta.pdf");
