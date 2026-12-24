@@ -96,9 +96,10 @@ export function acharMargens(paginas: PaginaSeparada[], totalDoPdf: number): Mar
     // O próprio PDF diz que é enfeite da página.
     else for (const c of g) if (c.enfeite && c.texto.length < 160 && c.linha.tamanho < 20) boas.add(c);
   }
-  // Num PDF de uma ou duas folhas nada se repete. Vale a linha de letra pequena, longe do texto, e o número da página sozinho.
+  const comTexto = paginas.filter((pg) => !pg.ehImagem && pg.textos.length).length;
+  // Com uma ou duas folhas de texto nada se repete. Vale a linha de letra pequena, longe do texto, e o número da página sozinho.
   paginas.forEach((pg, i) => {
-    if (paginas.length > 2 && i > 0) return;
+    if (comTexto > 2 && i > 0) return;
     const corpo = maisComum(pg.textos.map((p) => [meio(p.tamanho), p.texto.length] as [number, number])) ?? 11;
     for (const zona of ["alto", "pe"] as const) {
       const dela = todas.filter((c) => c.pagina === i && c.zona === zona).sort((a, b) => a.camada - b.camada);
@@ -108,9 +109,12 @@ export function acharMargens(paginas: PaginaSeparada[], totalDoPdf: number): Mar
       });
       const juntas = dela.slice(0, fora + 1);
       if (!juntas.length || !juntas[juntas.length - 1]!.seguinte) continue;
-      const soNumero = juntas.length === 1 && /^[-–—\s]*#[-–—\s]*$/.test(juntas[0]!.chave) && juntas[0]!.numeros[0]?.valor === pg.numero;
+      const soNumero = juntas.length === 1 && /^[-–—\s]*(?:p[áa]?g?(?:ina|e)?\.?\s*)?#(?:\s*(?:de|of|sur|\/)\s*#)?[-–—\s]*$/.test(juntas[0]!.chave) && juntas[0]!.numeros[0]?.valor === pg.numero;
       if (!soNumero && !juntas.every((c) => c.linha.tamanho <= corpo * 0.92 && !/^[\d*†‡]/.test(c.texto))) continue;
-      if (soNumero) juntas[0]!.daPagina = 0;
+      if (soNumero) {
+        juntas[0]!.daPagina = 0;
+        if (juntas[0]!.numeros[1]?.valor === totalDoPdf) juntas[0]!.total = 1;
+      }
       for (const c of juntas) {
         c.sozinha = true;
         boas.add(c);

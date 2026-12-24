@@ -163,9 +163,9 @@ function partirBloco(bloco: Linha[], limites: Limites, corpo: number): Paragrafo
   const forcada = (a: Linha, b: Linha) => {
     const total = limites.x2 - limites.x1;
     const sobra = centrado ? total - (a.x2 - a.x1) : limites.x2 - a.x2;
-    if (sobra < larguraDaPrimeira(b) + em * 3) return false;
     // Duas ou três linhas curtas, cada uma com uma coisa: um curso e o ano, a cidade.
-    if (bloco.length <= 3 && /\d$/.test(textoDaLinha(a)) && /^\p{Lu}/u.test(textoDaLinha(b))) return true;
+    if (bloco.length <= 3 && sobra > larguraDaPrimeira(b) + em && /\d$/.test(textoDaLinha(a)) && /^\p{Lu}/u.test(textoDaLinha(b))) return true;
+    if (sobra < larguraDaPrimeira(b) + em * 3) return false;
     if (centrado) return bloco.every((l) => /^["“(]?[\p{Lu}\d]/u.test(textoDaLinha(l)));
     // Num bloco comprido, as outras linhas já dizem onde é a margem; menos quando esta é a única que passa delas.
     const semProva = bloco.length <= 3 || direitas.filter((x) => x > a.x2 - em * 3).length === 1;

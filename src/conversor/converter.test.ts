@@ -161,6 +161,15 @@ describe("os outros PDFs de prova", () => {
     expect(w.conferir).toEqual([{ pagina: 1, motivo: "texto-reconhecido" }]);
   });
 
+  it("dia-a-dia/misturado.pdf: numa folha de texto só, 'Página 1 de 2' continua sendo rodapé, e a página em branco não é aviso", async () => {
+    const w = await emWord("dia-a-dia/misturado.pdf");
+    expect(w.paragrafos().map((p) => p.texto).join(" ")).not.toContain("Página 1");
+    expect([...w.partes].some(([n, b]) => n.startsWith("word/footer") && textoDo(b.toString("utf8")).includes("Página"))).toBe(true);
+    expect(w.conferir).toEqual([{ pagina: 2, motivo: "pagina-virou-imagem" }]);
+    // Sobra mais de uma linha embaixo: antes o fim da folha caía numa página a mais.
+    expect(Number(/<w:pgMar[^>]* w:bottom="(\d+)"/.exec(w.xml())![1])).toBeLessThan(1500);
+  });
+
   it("a folha escaneada de lado sai em pé, com a página do Word virada", async () => {
     // A imagem tem 2380 × 3368; as linhas sobem por ela, e a primeira está à esquerda.
     const deLado = (t: string, x: number) => ({ palavras: t.split(" ").map((texto, i) => ({ texto, x1: x, x2: x + 34, y1: 3000 - i * 200 - 180, y2: 3000 - i * 200, certeza: 90 })) });
@@ -238,7 +247,7 @@ describe("os PDFs do dia a dia", () => {
 
   it("curriculo.pdf: a lateral colorida e o texto ficam lado a lado, e tudo se edita", async () => {
     const w = await emWord("dia-a-dia/curriculo.pdf");
-    expect(letrasDe(w)).toEqual(expect.arrayContaining(["(00) 5555-0199", "bia.nunes@exemplo.example", "Organização de estoque", "Escala, treinamento e avaliação de oito pessoas."]));
+    expect(letrasDe(w)).toEqual(expect.arrayContaining(["(00) 5555-0199", "bia.nunes@exemplo.example", "Organização de estoque", "Primeiros socorros, 2024", "Excel intermediário, 2023", "Escala, treinamento e avaliação de oito pessoas."]));
     // Uma tabela sem bordas, com a cor da lateral na primeira célula.
     expect(w.xml().match(/<w:tc>/g)).toHaveLength(2);
     expect(w.xml()).toMatch(/<w:tc><w:tcPr>(?:(?!<\/w:tcPr>).)*w:fill="23395b"/);

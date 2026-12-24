@@ -375,7 +375,8 @@ function moldura(paginas: PaginaSeparada[], corpos: ({ y1: number; y2: number } 
   // Se nenhuma página está cheia, o PDF não mostra a margem de baixo: vale uma comum.
   const comum = Math.max(pe, Math.min(cima, 72));
   const sobra = a - ultimo;
-  const baixo = Math.max(pe, 14, sobra > comum * 1.5 + 24 ? comum : sobra - 7);
+  // Com uma folha de texto só também: não há outra que precise começar no mesmo lugar, e assim uma linha a mais ainda cabe.
+  const baixo = Math.max(pe, 14, sobra > comum * 1.5 + 24 || cheios.length === 1 ? Math.min(comum, Math.max(sobra - 7, 0)) : sobra - 7);
   const comTexto = limites.filter((_, i) => corpos[i]);
   const usados = comTexto.length ? comTexto : limites;
   const esquerda = Math.max(0, mediana(usados.map((k) => k.x1)));
