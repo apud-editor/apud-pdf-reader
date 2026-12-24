@@ -146,18 +146,23 @@ class PdfDoPdfjs implements PdfAberto {
     }
 
     let desenhouAlgo = false;
-    // O PDF.js copia esta lista no instante em que o desenho é pedido: posta e tirada em volta do pedido, ela não vale
-    // para o desenho de mais ninguém.
-    const { annotationStorage } = this.doc;
-    const { ENABLE, ENABLE_STORAGE } = this.pdfjs.AnnotationMode;
-    for (const nome of semEstas) annotationStorage.setValue(nome, { noView: true });
+    // As anotações vêm no fim da lista do que desenhar, cada uma entre um "começa" e um "acaba": pula-se da que não se
+    // quer até o "acaba" dela. (O outro caminho do PDF.js, `annotationStorage` com `noView`, lê a página de novo a cada
+    // mudança, e duas leituras da mesma página ao mesmo tempo, a folha e a miniatura, perdem pedaços das anotações.)
+    const { beginAnnotation, endAnnotation } = this.pdfjs.OPS;
+    const fora = new Set(semEstas);
+    let pulando = false;
     const tarefa = pagina.render({
       canvas: tela,
       viewport: vista,
-      annotationMode: semEstas.length ? ENABLE_STORAGE : ENABLE,
-      operationsFilter: () => (desenhouAlgo = true),
+      operationsFilter: (i, { fnArray, argsArray }) => {
+        desenhouAlgo = true;
+        if (fnArray[i] === beginAnnotation && fora.has(argsArray[i][0])) pulando = true;
+        const pula = pulando;
+        if (fnArray[i] === endAnnotation) pulando = false;
+        return !pula;
+      },
     });
-    for (const nome of semEstas) annotationStorage.remove(nome);
     const cancela = () => tarefa.cancel();
     parar?.addEventListener("abort", cancela, { once: true });
     try {

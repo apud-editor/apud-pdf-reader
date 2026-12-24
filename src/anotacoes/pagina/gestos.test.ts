@@ -1,0 +1,146 @@
+// O que cada gesto deixa na loja: é o que vai para o arquivo.
+import { beforeEach, expect, it, vi } from "vitest";
+import type { Anotacao, Grifo } from "../../contratos/anotacoes.ts";
+import type { Quadro } from "../../contratos/pdf.ts";
+import { avisar } from "../../pecas/Aviso.tsx";
+import { focoDe } from "../foco.ts";
+import { LojaNaMemoria } from "../loja-na-memoria.ts";
+import { abrir, apagar, comentar, copiarTrecho, desfazer, escrever, fecharCartao, grifar, partesDe, pintar, refazer } from "./gestos.ts";
+import { grifo, leituraDeMentira } from "./para-testes.ts";
+import type { ParteDoTrecho } from "./trecho.ts";
+
+vi.mock("../../pecas/Aviso.tsx", async (original) => ({ ...(await original<object>()), avisar: vi.fn() }));
+
+let l: ReturnType<typeof leituraDeMentira>;
+const comeca = (...lista: Anotacao[]) => (l = leituraDeMentira(new LojaNaMemoria(lista)));
+beforeEach(() => void (comeca(), vi.mocked(avisar).mockClear()));
+
+const linha = (y: number, x1 = 72, x2 = 200): Quadro => ({ x1, y1: y, x2, y2: y + 12 });
+const parte = (pagina: number, texto: string, ...quadros: Quadro[]): ParteDoTrecho => ({ pagina, texto, quadros: quadros.length ? quadros : [linha(700)] });
+const lista = () => l.anotacoes.lista() as Grifo[];
+const resumo = () => lista().map((a) => [a.tipo === "grifo" ? a.cor : a.tipo, a.pagina, a.trecho, a.comentario]);
+const aberta = () => focoDe(l).ler().escrevendo?.id ?? null;
+
+it("grifar e sublinhar guardam o trecho, sem nome de autor", () => {
+  grifar(l, [parte(1, "a luz")], "verde");
+  grifar(l, [parte(2, "o vento")], "sublinhado");
+  expect(resumo()).toEqual([["verde", 1, "a luz", ""], ["sublinhado", 2, "o vento", ""]]);
+  expect(lista()[0]).toMatchObject({ autor: "", deFora: false, quadros: [linha(700)] });
+  expect("cor" in lista()[1]!).toBe(false);
+});
+
+it("grifar por cima: o novo toma o lugar, os comentários se juntam na ordem do texto, e desfazer devolve tudo", () => {
+  comeca(
+    grifo("depois", { quadros: [linha(660)], comentario: "segundo" }),
+    grifo("antes", { quadros: [linha(700)], comentario: "primeiro" }),
+    grifo("mudo", { quadros: [linha(680)] }),
+    grifo("longe", { quadros: [linha(400)], comentario: "fica" }),
+  );
+  const era = lista();
+  grifar(l, [parte(1, "tudo", linha(700), linha(680), linha(660))], "azul");
+  expect(resumo()).toEqual([["amarelo", 1, "A horta", "fica"], ["azul", 1, "tudo", "primeiro\nsegundo"]]);
+  desfazer(l);
+  expect(lista()).toEqual(era);
+  refazer(l);
+  expect(lista()).toHaveLength(2);
+});
+
+it("encostar na linha de baixo não é estar por cima", () => {
+  comeca(grifo("a", { quadros: [linha(688)] }));
+  grifar(l, [parte(1, "x", linha(700))], "azul");
+  expect(lista()).toHaveLength(2);
+});
+
+it("por cima do grifo de outro programa também; o sublinhado dele fica", () => {
+  comeca(grifo("g", { deFora: true, comentario: "de fora" }), { ...grifo("s", { deFora: true }), tipo: "sublinhado", cor: undefined } as unknown as Anotacao);
+  grifar(l, [parte(1, "x")], "rosa");
+  expect(lista().map((a) => a.id === "s" || a.comentario)).toEqual([true, "de fora"]);
+});
+
+it("o trecho que atravessa páginas é um grifo em cada uma, e tudo vale para todos", () => {
+  grifar(l, [parte(1, "o sol."), parte(2, "O vento")], "lilas");
+  const [a, b] = lista();
+  expect([a!.pagina, b!.pagina, b!.id]).toEqual([1, 2, a!.id.replace("~1", "~2")]);
+  pintar(l, b!.id, "verde");
+  abrir(l, a!.id);
+  // O cartão fica embaixo do fim do trecho.
+  expect(aberta()).toBe(b!.id);
+  escrever(l, a!.id, "Olhar");
+  expect(resumo()).toEqual([["verde", 1, "o sol.", "Olhar"], ["verde", 2, "O vento", "Olhar"]]);
+  apagar(l, a!.id);
+  expect(lista()).toEqual([]);
+  desfazer(l);
+  expect(lista()).toHaveLength(2);
+  // Por cima de uma ponta, saem as duas, e o comentário vem uma vez só.
+  grifar(l, [parte(2, "O vento seca")], "azul");
+  expect(resumo()).toEqual([["azul", 2, "O vento seca", "Olhar"]]);
+});
+
+it("comentar não grifa, e nada fica guardado enquanto não se escreve", () => {
+  comentar(l, [parte(1, "a luz")]);
+  expect([lista(), partesDe(l, aberta()!)]).toMatchObject([[], [{ trecho: "a luz", cor: null }]]);
+  escrever(l, aberta()!, "O");
+  escrever(l, aberta()!, "Oi");
+  expect(resumo()).toEqual([[null, 1, "a luz", "Oi"]]);
+  // Um passo só, e não um por letra.
+  desfazer(l);
+  expect([lista(), l.anotacoes.podeDesfazer()]).toEqual([[], false]);
+});
+
+it("o comentário vazio some sozinho; escrever de novo no cartão aberto o traz de volta", () => {
+  comentar(l, [parte(1, "a luz")]);
+  const id = aberta()!;
+  escrever(l, id, "Oi");
+  escrever(l, id, "");
+  expect(lista()).toEqual([]);
+  escrever(l, id, "Outra coisa");
+  expect(resumo()).toEqual([[null, 1, "a luz", "Outra coisa"]]);
+  escrever(l, id, "  ");
+  fecharCartao(l);
+  expect([lista(), partesDe(l, id)]).toEqual([[], []]);
+});
+
+it("comentar dentro de um grifo é comentar o grifo", () => {
+  comeca(grifo("a", { quadros: [linha(700, 72, 300)] }));
+  comentar(l, [parte(1, "x", linha(700, 100, 150))]);
+  expect(aberta()).toBe("a");
+});
+
+it("clicar de novo na mesma cor tira o marca-texto e deixa o comentário; sem comentário, não faz nada", () => {
+  comeca(grifo("a", { comentario: "fica" }), grifo("b", { pagina: 2 }));
+  pintar(l, "a", "amarelo");
+  pintar(l, "b", "amarelo");
+  expect(lista().map((a) => a.cor)).toEqual([null, "amarelo"]);
+  pintar(l, "a", "sublinhado");
+  expect(resumo()[0]).toEqual(["sublinhado", 1, "A horta", "fica"]);
+  pintar(l, "a", "sublinhado");
+  expect(resumo()[0]).toEqual([null, 1, "A horta", "fica"]);
+});
+
+it("as de outro programa se apagam, mas não mudam", () => {
+  comeca(grifo("a", { deFora: true, comentario: "dele" }));
+  pintar(l, "a", "verde");
+  escrever(l, "a", "meu");
+  expect(resumo()).toEqual([["amarelo", 1, "A horta", "dele"]]);
+  apagar(l, "a");
+  expect(lista()).toEqual([]);
+});
+
+it("apagar avisa, e o Desfazer do aviso devolve a apagada mesmo depois de outra mudança", () => {
+  comeca(grifo("a"), grifo("b", { pagina: 2 }));
+  apagar(l, "a");
+  const aviso = vi.mocked(avisar).mock.lastCall![0];
+  expect([aviso.texto, aviso.acoes![0]!.nome]).toEqual(["Anotação apagada", "Desfazer"]);
+  pintar(l, "b", "verde");
+  aviso.acoes![0]!.aoClicar();
+  expect(lista().map((a) => [a.id, a.cor])).toEqual([["b", "verde"], ["a", "amarelo"]]);
+});
+
+it("copiar o trecho: o que atravessa páginas sai emendado", async () => {
+  const colado = vi.fn(async (_: string) => {});
+  vi.stubGlobal("navigator", { clipboard: { writeText: colado } });
+  comeca(grifo("x~1", { trecho: "pela ma-" }), grifo("x~2", { pagina: 2, trecho: "nhã" }));
+  await copiarTrecho(l, "x~2");
+  expect(colado).toHaveBeenCalledWith("pela manhã");
+  vi.unstubAllGlobals();
+});

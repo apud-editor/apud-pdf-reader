@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import exemplo from "../../testes/contratos/anotacoes.json";
-import { CORES, ficouVazia, type Anotacao } from "./anotacoes.ts";
+import { codigoDaParte, CORES, ficouVazia, irmas, type Anotacao } from "./anotacoes.ts";
 
 const lista = exemplo as Anotacao[];
 
@@ -28,4 +28,13 @@ describe("ficouVazia", () => {
   it("o grifo com cor fica, mesmo sem comentário", () => {
     expect(ficouVazia({ ...comentado, cor: "azul", comentario: "" } as Anotacao)).toBe(false);
   });
+});
+
+it("as partes de um trecho que atravessa páginas se acham pelo código, na ordem das páginas", () => {
+  const grifo = (id: string, pagina: number, deFora = false) => ({ ...(exemplo as Anotacao[])[0]!, id, pagina, deFora }) as Anotacao;
+  const lista = [grifo(codigoDaParte("x", 2), 4), grifo("y", 3), grifo(codigoDaParte("x", 1), 3), grifo("x~3", 5, true)];
+  expect(irmas(lista, lista[0]!).map((a) => a.id)).toEqual(["x~1", "x~2"]);
+  expect(irmas(lista, lista[1]!)).toEqual([lista[1]]);
+  // Um código assim vindo de outro programa não quer dizer nada.
+  expect(irmas(lista, lista[3]!)).toEqual([lista[3]]);
 });

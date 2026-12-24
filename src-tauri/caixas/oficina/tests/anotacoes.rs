@@ -96,6 +96,19 @@ fn o_exemplo_inteiro_vai_e_volta_em_cada_pdf() {
 }
 
 #[test]
+fn as_partes_de_um_trecho_que_atravessa_paginas_voltam_com_os_mesmos_codigos() {
+    // É pelo código que o leitor sabe que são uma coisa só ("abc~1", "abc~2").
+    let grifo = exemplo(6).remove(0);
+    let partes = [("abc~1", 2), ("abc~2", 3)].map(|(id, pagina)| mudada(&mudada(&grifo, "id", json!(id)), "pagina", json!(pagina)));
+    for (nome, senha) in [("horta.pdf", ""), ("giradas.pdf", ""), ("senha.pdf", "vaso")] {
+        let pdf = com(&prova(nome), senha, &por(&partes));
+        assert_eq!(em_ordem(&ler(&pdf, senha).unwrap().anotacoes), em_ordem(&partes), "{nome}");
+        let sem = com(&pdf, senha, &apagar(&partes));
+        assert_eq!(ler(&sem, senha).unwrap().anotacoes, [], "{nome}");
+    }
+}
+
+#[test]
 fn cada_gravacao_custa_pouco() {
     // O PDFium, sozinho, repetiria a imagem inteira da página a cada nota: uns 100 KB neste arquivo.
     for nome in ["escaneado.pdf", "horta.pdf"] {

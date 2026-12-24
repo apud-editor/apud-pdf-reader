@@ -41,7 +41,7 @@ interface Vigia {
 let quantos = 0;
 
 /** Avisa quando algo não foi gravado, e tira o aviso quando passa a estar. */
-export function vigiarAGravacao({ loja, nome, abrirDeNovo }: Vigia): { trocarDeAba(): void; parar(): void } {
+export function vigiarAGravacao({ loja, nome, abrirDeNovo }: Vigia): { mostrar(): void; esconder(): void; trocarDeAba(): void; parar(): void } {
   const id = `gravacao-${++quantos}`;
   let avisado: string | null = null;
 
@@ -83,6 +83,9 @@ export function vigiarAGravacao({ loja, nome, abrirDeNovo }: Vigia): { trocarDeA
   aJanelaFicou.add(aoFicar);
   mudou();
   return {
+    mostrar,
+    /** A pergunta ao fechar diz a mesma coisa, e com mais escolhas. */
+    esconder: () => tirarAviso(id),
     /** O aviso diz "este PDF" ou o nome dele: muda quando a aba vem para a frente ou sai dela. */
     trocarDeAba: () => estaAvisando(id) && mostrar(),
     parar() {

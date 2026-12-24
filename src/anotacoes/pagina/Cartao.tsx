@@ -86,7 +86,8 @@ export function Cartao({ leitura, id, aoSair }: Props) {
         ) : (
           escrito.trim() && <p className={css.lido}>{escrito}</p>
         )}
-        <div className={css.pe}>
+        {/* O clique numa cor não tira o foco do comentário: o Enter que vem depois confirma. */}
+        <div className={css.pe} onMouseDown={(e) => e.preventDefault()}>
           {muda && a.tipo !== "nota" && <Cores atual={marcaDe(a)} semSublinhar={a.tipo === "area"} aoEscolher={(m) => pintar(leitura, id, m)} />}
           <span className={css.vao} />
           {(a.tipo === "grifo" || a.tipo === "sublinhado" || a.tipo === "texto") && (

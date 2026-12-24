@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { Motivo } from "../../ponte/oficina.ts";
 import { Botao } from "../../pecas/Botao.tsx";
 import { Janela } from "../../pecas/Janela.tsx";
@@ -16,6 +17,9 @@ interface Props {
 export function FecharSemGravar({ nome, motivo, aoFicar, aoTentar, aoFechar }: Props) {
   // Tentar outra vez daria no mesmo: o PDF não aceita, ou outro programa o mudou (e quem resolve é o aviso).
   const semTentar = naoAdianta(motivo) || motivo === "mudou-no-disco";
+  const seguro = useRef<HTMLButtonElement>(null);
+  // A janela põe o foco no primeiro botão. Aqui ele joga fora o que a pessoa escreveu: um Enter distraído não pode bastar.
+  useLayoutEffect(() => seguro.current?.focus({ preventScroll: true }), []);
   return (
     <Janela
       titulo={`Fechar “${nome}”?`}
@@ -23,8 +27,8 @@ export function FecharSemGravar({ nome, motivo, aoFicar, aoTentar, aoFechar }: P
       aoConfirmar={semTentar ? aoFicar : aoTentar}
       pe={
         <>
-          <Botao onClick={aoFechar}>Fechar sem gravar</Botao>
-          <Botao tipo="principal" type="submit">
+          <Botao tamanho="medio" onClick={aoFechar}>Fechar sem gravar</Botao>
+          <Botao ref={seguro} tipo="principal" tamanho="medio" type="submit">
             {semTentar ? "Voltar ao PDF" : "Tentar de novo"}
           </Botao>
         </>

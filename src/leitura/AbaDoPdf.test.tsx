@@ -7,6 +7,7 @@ import { abas, abrirPdf, ativarAba, esvaziarAbas, fecharAba, INICIO } from "../m
 import { abrirArrastados, abrirTodos } from "../moldura/abrir.ts";
 import { achar, apertar, clicar, mostrar, procurar } from "../pecas/para-testes.tsx";
 import { ponte } from "../ponte/index.ts";
+import { ErroDaOficina, oficina } from "../ponte/oficina.ts";
 
 const motor = vi.hoisted(() => ({ abrir: vi.fn<MotorDeTela["abrir"]>() }));
 vi.mock("./motor/index.ts", () => ({ motorDeTela: motor }));
@@ -19,6 +20,7 @@ const pdfDeMentira = (nome: string) =>
     pagina: async (numero: number) => ({ numero, largura: 600, altura: 800, giro: 0 }),
     desenhar: async () => {},
     texto: async () => [],
+    sumario: async () => [],
     fechar: async () => void fechados.push(nome),
   }) as unknown as PdfAberto;
 
@@ -181,4 +183,66 @@ it("o Mais tem o medidor", async () => {
   expect(naFrente().querySelector("[aria-label^=Páginas]")).toBeTruthy();
   apertar("Ctrl+W");
   await assenta();
+});
+
+/** Uma anotação solta, pelo painel. */
+async function anotar(texto: string) {
+  // O jsdom não sabe rolar.
+  HTMLElement.prototype.scrollTo = () => {};
+  clicar(naFrente().querySelector<HTMLElement>("button[aria-label^=Anotações]") ?? achar("button", "Anotações"));
+  clicar([...naFrente().querySelectorAll("button")].find((b) => b.textContent === "Anotar")!);
+  const campo = document.activeElement as HTMLTextAreaElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(campo, texto);
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  clicar(achar("button", "Salvar"));
+  await assenta();
+}
+
+it("as anotações vêm do arquivo e voltam para ele: fechar a aba espera gravar", async () => {
+  const gravar = vi.spyOn(oficina, "gravar");
+  mostrar(<App />);
+  await abrir("grava.pdf");
+  await anotar("Comprar terra");
+  expect(gravar).not.toHaveBeenCalled();
+  act(() => fecharAba(abas().ativa));
+  await assenta();
+  expect([abas().pdfs.length, fechados]).toEqual([0, ["grava.pdf"]]);
+  expect(gravar.mock.lastCall![3]).toMatchObject([{ fazer: "por", anotacao: { texto: "Comprar terra", autor: "" } }]);
+  await abrir("grava.pdf");
+  expect(naFrente().querySelector("button[aria-label^=Anotações]")?.textContent ?? naFrente().textContent).toContain("Anotações1");
+});
+
+it("se não gravou, fechar a aba pergunta antes; o Enter não joga nada fora", async () => {
+  const gravar = vi.spyOn(oficina, "gravar").mockRejectedValue(new ErroDaOficina("caiu"));
+  mostrar(<App />);
+  await abrir("falha.pdf");
+  await anotar("Comprar terra");
+  apertar("Ctrl+W");
+  await assenta();
+  const janela = () => document.querySelector("[role=dialog][aria-modal]");
+  expect(janela()?.textContent).toContain("Fechar “falha”?");
+  expect(document.activeElement?.textContent).toBe("Tentar de novo");
+  apertar("Escape");
+  expect([janela(), abas().pdfs.length]).toEqual([null, 1]);
+  apertar("Ctrl+W");
+  await assenta();
+  clicar(achar("button", "Fechar sem gravar"));
+  await assenta();
+  expect([abas().pdfs.length, fechados]).toEqual([0, ["falha.pdf"]]);
+  gravar.mockRestore();
+  await abrir("falha.pdf");
+  expect(naFrente().textContent).not.toContain("Anotações1");
+});
+
+it("se as anotações não abrem, o PDF abre assim mesmo, e a pessoa fica sabendo", async () => {
+  vi.spyOn(oficina, "ler").mockRejectedValueOnce(new ErroDaOficina("caiu"));
+  mostrar(<App />);
+  await abrir("semler.pdf");
+  expect(naFrente().querySelector("[aria-label^=Páginas]")).toBeTruthy();
+  expect(document.body.textContent).toContain("Não deu para abrir as anotações deste PDF.");
+  clicar(achar("button", "Tentar de novo"));
+  await assenta();
+  expect(document.body.textContent).not.toContain("Não deu para abrir as anotações");
 });

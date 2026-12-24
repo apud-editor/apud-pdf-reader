@@ -1,7 +1,7 @@
 // OS BALÕES NA MARGEM: um para cada comentário, ao lado do parágrafo, na altura em que o trecho acaba.
 import type { Anotacao } from "../../contratos/anotacoes.ts";
 import type { Pagina } from "../../contratos/pdf.ts";
-import { quadroNaTela, tamanhoNaTela, type Caixa } from "../../leitura/medidas.ts";
+import { pontoNaTela, quadroNaTela, tamanhoNaTela, type Caixa } from "../../leitura/medidas.ts";
 import type { TextoDaPagina } from "../../leitura/texto/linhas.ts";
 import { quadrosDe } from "./na-pagina.ts";
 import { caixaDaLinha, paragrafoDoTrecho } from "./trecho.ts";
@@ -42,6 +42,18 @@ export function lugarDoBalao(a: Anotacao, texto: TextoDaPagina | null, pagina: P
   const [esquerda, direita] = [Math.min(paragrafo.left, left), Math.max(fim(paragrafo), left + LADO)];
   const [alto, baixo] = [Math.min(paragrafo.top, top), Math.max(pe(paragrafo), top + LADO)];
   return { anotacao: a, left, top, zona: { left: esquerda, top: alto, width: direita - esquerda, height: baixo - alto } };
+}
+
+/** O meio do pontinho: logo depois da última letra, no alto. Numa página girada, "depois" e "alto" giram com ela. */
+export function lugarDoPontinho(a: Anotacao, pagina: Pagina, escala: number): { left: number; top: number } {
+  const { x1, y1, x2, y2 } = quadrosDe(a).at(-1)!;
+  if (a.tipo === "area") {
+    const c = quadroNaTela(pagina, escala, { x1, y1, x2, y2 });
+    return { left: fim(c), top: c.top };
+  }
+  const [canto, comeco, embaixo] = [pontoNaTela(pagina, escala, { x: x2, y: y2 }), pontoNaTela(pagina, escala, { x: x1, y: y2 }), pontoNaTela(pagina, escala, { x: x2, y: y1 })];
+  const [frente, cima] = [comeco, embaixo].map((p) => ({ x: Math.sign(Math.round(canto.x - p.x)), y: Math.sign(Math.round(canto.y - p.y)) })) as [{ x: number; y: number }, { x: number; y: number }];
+  return { left: canto.x + 5 * frente.x - 3 * cima.x, top: canto.y + 5 * frente.y - 3 * cima.y };
 }
 
 /** Dois comentários na mesma altura: o segundo desce, para nenhum ficar escondido. */

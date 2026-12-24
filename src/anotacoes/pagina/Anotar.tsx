@@ -98,6 +98,7 @@ function Gravacao({ aba, loja, abrirDeNovo }: { aba: AbaDePdf; loja: LojaDaAba; 
     tirarAviso(id);
     if (gravou) return fecharAba(aba.id, true);
     ativarAba(aba.id);
+    vigia.current?.esconder();
     setPerguntando(true);
   }, [aba.id, aba.nome, loja]);
 
@@ -116,7 +117,10 @@ function Gravacao({ aba, loja, abrirDeNovo }: { aba: AbaDePdf; loja: LojaDaAba; 
     <FecharSemGravar
       nome={semPdf(aba.nome)}
       motivo={loja.motivo()}
-      aoFicar={() => setPerguntando(false)}
+      aoFicar={() => {
+        setPerguntando(false);
+        vigia.current?.mostrar();
+      }}
       aoTentar={() => {
         setPerguntando(false);
         void loja.tentarDeNovo().then(fechar);

@@ -262,3 +262,20 @@ it("a lista acompanha a leitura, menos com a pessoa escrevendo ou com o mouse ne
   emCima.mockRestore();
   expect(await vira(3)).toBe(300);
 });
+
+it("o trecho que atravessa páginas: a cor, o comentário e o apagar valem para as duas partes, num passo só", async () => {
+  const base = exemplo[0] as Anotacao;
+  leitura.anotacoes = new LojaNaMemoria([{ ...base, id: "x~1", pagina: 2 }, { ...base, id: "x~2", pagina: 3 }] as Anotacao[]);
+  mostrar(tela());
+  await assenta();
+  menuDe("x~2");
+  clicar(achar("menuitemradio", "Azul"));
+  expect([a("x~1")!.cor, a("x~2")!.cor]).toEqual(["azul", "azul"]);
+  menuDe("x~1");
+  clicar(achar("menuitem", "Apagar"));
+  expect(nomes()).toEqual([]);
+  clicar(achar("button", "Desfazer"));
+  expect([nomes(), a("x~2")!.cor]).toEqual([["x~1", "x~2"], "azul"]);
+  fazer(() => loja().desfazer());
+  expect([a("x~1")!.cor, a("x~2")!.cor]).toEqual([(base as { cor?: string }).cor, (base as { cor?: string }).cor]);
+});

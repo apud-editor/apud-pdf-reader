@@ -10,7 +10,7 @@ import { abrir, comentarioDe, trechoDe } from "./gestos.ts";
 import { LojaDaAba } from "./loja-da-aba.ts";
 import { marcaDe, NOME_DA_MARCA } from "./marca.ts";
 import { lugarDaNota, quadrosDe, usarAcesas, usarDaPagina } from "./na-pagina.ts";
-import { lugarDoBalao, separar, type Balao } from "./margem.ts";
+import { lugarDoBalao, lugarDoPontinho, separar, type Balao } from "./margem.ts";
 import { usarTexto } from "./usar-texto.ts";
 import css from "./Marcas.module.css";
 
@@ -82,9 +82,7 @@ function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: r
       {comentadas.map((a) => {
         // Num trecho que atravessa páginas, o pontinho fica no fim dele.
         if (irmas(leitura.anotacoes.lista(), a).at(-1)!.id !== a.id) return null;
-        const c = quadroNaTela(pagina, escala, quadrosDe(a).at(-1)!);
-        const daArea = a.tipo === "area";
-        return <i key={a.id} className={css.pontinho} style={{ left: c.left + c.width + (daArea ? -3 : 2), top: c.top - (daArea ? 4 : 1), ...tracoDe(a) }} aria-hidden="true" />;
+        return <i key={a.id} className={css.pontinho} style={{ ...lugarDoPontinho(a, pagina, escala), ...tracoDe(a) }} aria-hidden="true" />;
       })}
       {baloes.map((b) => (
         <OBalao key={b.anotacao.id} {...b} folha={folha} aparece={noParagrafo.quais.has(b.anotacao.id) || acesas.has(b.anotacao.id)} {...olhada(b.anotacao.id)} onClick={() => abrir(leitura, b.anotacao.id)} />
