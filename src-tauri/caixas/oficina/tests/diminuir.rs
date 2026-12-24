@@ -72,7 +72,9 @@ fn quando_cabe_sem_perder_nada_as_fotos_nao_se_tocam() {
     let antes = pdf("fotos.pdf");
     let (dito, depois) = diminuir(&antes, "", 600_000).unwrap();
     assert!(depois.len() < antes.len());
-    assert_eq!((dito.fotos, dito.por_polegada, dito.onde), (0, None, None));
+    assert_eq!((dito.fotos, dito.por_polegada), (0, None));
+    // Mesmo assim, há uma foto para mostrar.
+    assert!(dito.onde.is_some());
     assert_eq!(figuras(&antes)["F2"].2, figuras(&depois)["F2"].2);
 }
 

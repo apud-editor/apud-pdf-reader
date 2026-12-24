@@ -20,6 +20,8 @@ import { lembrarOndeParou } from "./navegar/lembrar.ts";
 import { Voltar } from "./navegar/Voltar.tsx";
 import { NaoDeuParaAbrir, type Motivo } from "./NaoDeuParaAbrir.tsx";
 import { PedirSenha } from "./PedirSenha.tsx";
+import { Recados } from "./Recados.tsx";
+import { lembrarSenha } from "./senhas.ts";
 
 /** Vem quando a pessoa o pede pela primeira vez: traz junto o que lê e entende o texto. */
 const SoTexto = lazy(() => import("./so-texto/no-programa.tsx"));
@@ -54,6 +56,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     let aberta: Leitura | null = null;
     let anotacoes: LojaDaAba | null = null;
     let pararDeLembrar: (() => void) | null = null;
+    let esquecerSenha: (() => void) | null = null;
     const { senha, vez } = tentativa;
     void (async () => {
       try {
@@ -71,6 +74,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
         if (!vale) return void leitura.pdf.fechar();
         aberta = leitura;
         pararDeLembrar = lembrarOndeParou(leitura);
+        if (senha !== undefined && leitura.pdf.temSenha) esquecerSenha = lembrarSenha(aba.caminho, senha);
         // O motor já tem a cópia dele: guardar a nossa dobraria a memória de cada PDF.
         dados.current = null;
         setEstado({ fase: "aberto", leitura, senha });
@@ -89,6 +93,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
       vale = false;
       anotacoes?.encerrar();
       pararDeLembrar?.();
+      esquecerSenha?.();
       void aberta?.pdf.fechar();
     };
   }, [veio, aba.caminho, aba.nome, tentativa]);
@@ -160,6 +165,7 @@ function Aberto({ aba, leitura, senha, comImagens, abrirDeNovo }: DoAberto) {
       )}
       <Anotar aba={aba} leitura={leitura} comFolhas={comImagens && !medindo && !soTexto} abrirDeNovo={abrirDeNovo} />
       <Voltar leitura={leitura} />
+      <Recados leitura={leitura} />
       {resultado && <JanelaDeMedida resultado={resultado} aoFechar={() => setResultado(null)} />}
       <TelaDeImprimir leitura={leitura} senha={senha} />
       <JanelaDeInformacoes leitura={leitura} />

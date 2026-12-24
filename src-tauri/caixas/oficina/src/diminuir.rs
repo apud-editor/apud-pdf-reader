@@ -60,7 +60,7 @@ pub struct Diminuido {
     pub fotos: usize,
     /// Quantos pontos por polegada as fotos ainda podem ter: quanto menos, mais se perdeu. `None` se nenhuma perdeu.
     pub por_polegada: Option<f64>,
-    /// Onde está a maior foto que mudou, para mostrar o antes e o depois. A página conta a partir de 1.
+    /// Onde está a maior foto que mudou (ou, se nenhuma mudou, a maior), para mostrar o antes e o depois. A página conta a partir de 1.
     pub onde: Option<(u32, Quadro)>,
 }
 
@@ -205,7 +205,8 @@ impl Diminuindo {
         }
         let mudadas: Vec<&Foto> = self.fotos.iter().filter(|f| self.refeitas.contains_key(&f.id)).collect();
         let area = |q: Quadro| (q.x2 - q.x1) * (q.y2 - q.y1);
-        let maior = mudadas.iter().filter_map(|f| f.aparece).max_by(|a, b| area(a.quadro).total_cmp(&area(b.quadro)));
+        let maior = |fotos: &mut dyn Iterator<Item = &Foto>| fotos.filter_map(|f| f.aparece).max_by(|a, b| area(a.quadro).total_cmp(&area(b.quadro)));
+        let maior = maior(&mut mudadas.iter().copied()).or_else(|| maior(&mut self.fotos.iter()));
         let menor_que_antes = pronto.len() < self.bytes.len();
         let depois = pronto.len().min(self.bytes.len());
         let resumo = Diminuido {

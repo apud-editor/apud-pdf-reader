@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { EncaixeDe } from "../encaixes/index.ts";
 import { motorDeTela } from "../leitura/motor/index.ts";
+import { senhaDe } from "../leitura/senhas.ts";
 import { abrirPdf, usarAbas, type Lugar } from "../moldura/abas.ts";
 import { nomeDo } from "../ponte/do-tauri.ts";
 import { lerArquivoDoTipo } from "../ponte/escolher.ts";
@@ -20,6 +21,7 @@ const doPrograma: Apoio = {
   salvador,
   abrirPdf,
   mostrarNaPasta: (caminho) => ponte.mostrarNaPasta(caminho),
+  senhaDe,
   menorEspera: 700,
 };
 
