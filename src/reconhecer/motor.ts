@@ -109,14 +109,18 @@ export class MotorDoNavegador implements Motor<PedidoDeLeitura, PaginaLida> {
     );
   }
 
-  private arrumar(imagem: ImageBitmap | Blob): Promise<Arrumada> {
+  private async arrumar(imagem: ImageBitmap | Blob): Promise<Arrumada> {
+    // Entregar os pontos de uma página ao trabalhador ocupa a tela por um instante. Uma cópia transferida custa a
+    // metade de mandar a original (que é de quem chamou), e a pausa deixa a tela responder entre uma página e outra.
+    const copia = imagem instanceof Blob ? imagem : await createImageBitmap(imagem);
+    await new Promise((seguir) => setTimeout(seguir));
     return new Promise((resolver, rejeitar) => {
       this.preparo.onmessage = ({ data }: MessageEvent<RespostaDoPreparo>) => {
         if ("erro" in data) rejeitar(new Error(data.erro));
         else resolver(data.arrumada);
       };
       this.preparo.onerror = (e) => rejeitar(new Error(e.message || "Não deu para arrumar a imagem"));
-      this.preparo.postMessage(imagem);
+      this.preparo.postMessage(copia, copia instanceof Blob ? [] : [copia]);
     });
   }
 
