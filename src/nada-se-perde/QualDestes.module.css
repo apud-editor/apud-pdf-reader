@@ -1,0 +1,79 @@
+.mesa {
+  display: flex;
+  height: 100%;
+  overflow: auto;
+  padding: var(--esp-24);
+  background: var(--mesa);
+}
+.cartao {
+  display: flex;
+  flex-direction: column;
+  width: 460px;
+  max-width: 100%;
+  margin: auto;
+  padding: 32px var(--esp-28) 20px;
+  border-radius: var(--canto-xg);
+  background: var(--superficie);
+  box-shadow: var(--solta);
+}
+.cartao h2 {
+  margin: 0;
+  font: var(--titulo-janela);
+  overflow-wrap: anywhere;
+}
+.cartao p {
+  margin: var(--esp-6) 0 0;
+  color: var(--texto-2);
+  font: var(--letra-campo);
+  overflow-wrap: anywhere;
+}
+.cartao ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  margin: 22px 0 var(--esp-12);
+  padding: 0;
+  list-style: none;
+}
+.achado {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-16);
+  width: 100%;
+  padding: var(--esp-12) var(--esp-16) var(--esp-12) 14px;
+  border: 0;
+  border-radius: var(--canto-g);
+  background: var(--neutro);
+  color: var(--texto);
+  font: var(--letra-painel);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.achado:hover {
+  background: var(--neutro-sob);
+}
+.achado > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.achado b {
+  font-weight: 600;
+}
+.achado small {
+  display: block;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.achado > svg {
+  flex: none;
+  color: var(--icone);
+}
+.capa {
+  flex: none;
+  width: 48px;
+}
+.cartao > button {
+  align-self: center;
+}

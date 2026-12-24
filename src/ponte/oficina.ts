@@ -66,6 +66,8 @@ export interface PdfLido {
   anotacoes: Anotacao[];
   /** Por que não dá para anotar neste PDF, se não der. */
   recusa: Motivo | null;
+  /** Tem uma assinatura digital, que uma cópia escrita de novo perde. */
+  assinado?: boolean;
   /** Do id de cada anotação para o nome que o PDF.js dá a ela ("12R"). */
   noPdfJs: Record<string, string>;
 }
@@ -86,13 +88,17 @@ export interface Oficina {
 }
 
 /** Chama um comando do programa que responde com uma `Falha` (src-tauri/caixas/oficina/src/falha.rs) quando não dá. */
-export async function chamar<T>(comando: string, dados: Record<string, unknown>): Promise<T> {
+export async function chamar<T>(comando: string, dados: Record<string, unknown> | Uint8Array): Promise<T> {
   try {
     return await invoke<T>(comando, dados);
   } catch (e) {
-    const { motivo, detalhe } = (e ?? {}) as { motivo?: Motivo; detalhe?: string };
-    throw motivo && MOTIVOS.includes(motivo) ? new ErroDaOficina(motivo, detalhe) : new ErroDaOficina("outro", String(e));
+    throw comoFalha(e);
   }
+}
+
+export function comoFalha(e: unknown): ErroDaOficina {
+  const { motivo, detalhe } = (e ?? {}) as { motivo?: Motivo; detalhe?: string };
+  return motivo && MOTIVOS.includes(motivo) ? new ErroDaOficina(motivo, detalhe) : new ErroDaOficina("outro", String(e));
 }
 
 /** O programa manda quantas páginas se perderam, o número de cada uma (4 bytes cada) e, daí em diante, o PDF. */

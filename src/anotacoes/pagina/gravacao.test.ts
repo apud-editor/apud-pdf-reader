@@ -15,6 +15,7 @@ vi.mock("../../pecas/Aviso.tsx", () => ({
   estaAvisando: (id: string) => tela.avisos.some((x) => x.id === id),
 }));
 
+const COPIA = "Salvar uma cópia…";
 let quantos = 0;
 const parar: (() => void)[] = [];
 async function prova({ falhaAoLer = null as Motivo | null } = {}) {
@@ -24,7 +25,9 @@ async function prova({ falhaAoLer = null as Motivo | null } = {}) {
     falha: null as Motivo | null,
     falhaAoLer,
     nome: undefined as string | undefined,
+    paginas: 3,
     abriu: vi.fn(),
+    copiou: vi.fn(),
     loja: null as unknown as LojaDaAba,
     vigia: null as unknown as ReturnType<typeof vigiarAGravacao>,
     oficina: base,
@@ -32,12 +35,12 @@ async function prova({ falhaAoLer = null as Motivo | null } = {}) {
   };
   p.oficina = {
     ...base,
-    ler: async (...a) => (p.falhaAoLer ? Promise.reject(new ErroDaOficina(p.falhaAoLer)) : { ...(await base.ler(...a)), recusa: p.falha === "protegido" ? "protegido" : null }),
+    ler: async (...a) => (p.falhaAoLer ? Promise.reject(new ErroDaOficina(p.falhaAoLer)) : { ...(await base.ler(...a)), paginas: p.paginas, recusa: p.falha === "protegido" ? "protegido" : null }),
     gravar: async (...a) => (p.falha ? Promise.reject(new ErroDaOficina(p.falha)) : base.gravar(...a)),
   };
   p.loja = new LojaDaAba(caminho, undefined, (c, s) => abrirLoja(c, s, p.oficina));
   await p.loja.pronta();
-  p.vigia = vigiarAGravacao({ loja: p.loja, nome: () => p.nome, abrirDeNovo: p.abriu });
+  p.vigia = vigiarAGravacao({ loja: p.loja, nome: () => p.nome, abrirDeNovo: p.abriu, salvarCopia: p.copiou });
   parar.push(p.vigia.parar, () => p.loja.largar());
   return p;
 }
@@ -66,7 +69,7 @@ it.each<[Motivo, string]>([
   p.falha = falha;
   p.loja.criar(grifo("a"));
   await passar(1000);
-  expect(naTela()).toEqual([[texto, "Tentar de novo"]]);
+  expect(naTela()).toEqual([[texto, "Tentar de novo", COPIA]]);
   expect(tela.avisos[0]!.naoGravou).toBe(true);
   await fazer("Tentar de novo");
   expect(naTela()).toHaveLength(1);
@@ -75,15 +78,15 @@ it.each<[Motivo, string]>([
   expect([naTela(), p.loja.falta()]).toEqual([[], false]);
 });
 
-it("o PDF que não aceita: diz já na primeira anotação, sem oferecer o que não adianta", async () => {
+it("o PDF que não aceita: diz já na primeira anotação, e a saída é uma cópia", async () => {
   const p = await prova();
   p.falha = "protegido";
   const outra = new LojaDaAba(p.caminho, undefined, (c, s) => abrirLoja(c, s, p.oficina));
   await outra.pronta();
-  const v = vigiarAGravacao({ loja: outra, nome: () => undefined, abrirDeNovo: () => {} });
+  const v = vigiarAGravacao({ loja: outra, nome: () => undefined, abrirDeNovo: () => {}, salvarCopia: () => {} });
   expect(naTela()).toEqual([]);
   outra.criar(grifo("a"));
-  expect(naTela()).toEqual([["Este PDF não aceita mudanças. Suas anotações não foram gravadas."]]);
+  expect(naTela()).toEqual([["Este PDF não aceita mudanças. Suas anotações não foram gravadas.", COPIA]]);
   (v.parar(), outra.largar());
 });
 
@@ -93,16 +96,31 @@ it("outro programa mudou o arquivo: não grava por cima; na versão nova entra s
   await p.oficina.gravar(p.caminho, "", marca, [{ fazer: "por", anotacao: grifo("dele") }]);
   p.loja.criar(grifo("minha"));
   await passar(1000);
-  expect(naTela()).toEqual([["Outro programa mudou este PDF. Suas anotações não foram gravadas.", "Gravar na versão nova"]]);
+  expect(naTela()).toEqual([["Outro programa mudou este PDF. Suas anotações não foram gravadas.", "Gravar na versão nova", COPIA]]);
   expect((await p.oficina.ler(p.caminho, "")).anotacoes.map((a) => a.id)).toEqual(["dele"]);
   await fazer("Gravar na versão nova");
   expect((await p.oficina.ler(p.caminho, "")).anotacoes.map((a) => a.id)).toEqual(["dele", "minha"]);
   expect([naTela(), p.abriu.mock.calls.length]).toEqual([[], 1]);
 });
 
+it("a versão nova tem menos páginas: nada se grava nela, e o que a pessoa escreveu vai para uma cópia", async () => {
+  const p = await prova();
+  const { marca } = await p.oficina.ler(p.caminho, "");
+  await p.oficina.gravar(p.caminho, "", marca, [{ fazer: "por", anotacao: grifo("dele") }]);
+  p.loja.criar(grifo("minha"));
+  await passar(1000);
+  p.paginas = 2;
+  await fazer("Gravar na versão nova");
+  expect(naTela()).toEqual([["Outro programa tirou páginas deste PDF. Suas anotações não foram gravadas.", COPIA]]);
+  expect((await p.oficina.ler(p.caminho, "")).anotacoes.map((a) => a.id)).toEqual(["dele"]);
+  expect([p.loja.lista().map((a) => a.id), p.loja.falta(), p.abriu.mock.calls.length]).toEqual([["minha"], true, 0]);
+  await fazer(COPIA);
+  expect(p.copiou).toHaveBeenCalledOnce();
+});
+
 it("não leu as anotações: avisa ao abrir, e tentar de novo resolve", async () => {
   const p = await prova({ falhaAoLer: "caiu" });
-  expect(naTela()).toEqual([["Não deu para abrir as anotações deste PDF. O que você anotar nele não será gravado.", "Tentar de novo"]]);
+  expect(naTela()).toEqual([["Não deu para abrir as anotações deste PDF. O que você anotar nele não será gravado.", "Tentar de novo", COPIA]]);
   await fazer("Tentar de novo");
   expect(naTela()).toHaveLength(1);
   p.falhaAoLer = null;
@@ -131,7 +149,7 @@ it("a janela não fechou por causa dele: diz, mesmo que o aviso já tenha sido f
   tirarAviso(tela.avisos[0]!.id!);
   for (const f of aJanelaFicou) f();
   expect(limpo.loja.falta()).toBe(false);
-  expect(naTela()).toEqual([["Suas anotações não foram gravadas. Para sair assim mesmo, feche a janela de novo."]]);
+  expect(naTela()).toEqual([["Suas anotações não foram gravadas. Para sair assim mesmo, feche a janela de novo.", COPIA]]);
 });
 
 it("todo motivo tem uma frase inteira", () => {

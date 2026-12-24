@@ -9,13 +9,13 @@ import NovoTrabalhador from "./trabalhador.ts?worker";
 
 pdfjs.GlobalWorkerOptions.rendererSrc = desenhista;
 
-function novoTrabalhador(): Trabalhador {
+function novoTrabalhador(verbosity: number): Trabalhador {
   const porta = new NovoTrabalhador();
   const quebrou = new Promise<never>((_, rejeita) => porta.addEventListener("error", (e) => rejeita(new Error(e.message || "O leitor não começou"))));
   quebrou.catch(() => {});
   return {
     // O tipo que vem com o PDF.js diz que `port` é nulo; a documentação dele, que é um Worker.
-    worker: new pdfjs.PDFWorker({ port: porta as unknown as null }),
+    worker: new pdfjs.PDFWorker({ port: porta as unknown as null, verbosity }),
     ouvir: (aviso) => porta.addEventListener("message", (e) => eAviso(e.data) && aviso(e.data.texto)),
     quebrou,
     fechar: () => porta.terminate(),

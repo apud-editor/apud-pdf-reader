@@ -3,13 +3,21 @@
 use crate::documento::Documento;
 use crate::falha::Motivo;
 use crate::pdfium::Pdf;
-use lopdf::{Dictionary, Object};
+use lopdf::{Dictionary, Object, ObjectId};
 
 pub fn recusa(doc: &Documento, pdf: &Pdf) -> Option<Motivo> {
     if !pdf.deixa_anotar() {
         return Some(Motivo::Protegido);
     }
     a_assinatura_proibe(doc).then_some(Motivo::Assinado)
+}
+
+/// Os campos já assinados, cada um com a assinatura dele.
+pub fn assinaturas<'d>(doc: &'d Documento) -> impl Iterator<Item = (ObjectId, &'d Dictionary)> {
+    doc.objetos().filter_map(|(id, o)| {
+        let valor = doc.campo(doc.dicionario(o)?, "V").and_then(|v| doc.dicionario(v))?;
+        valor.has(b"ByteRange").then_some((*id, valor))
+    })
 }
 
 /// Acrescentar no fim não toca nos bytes que a assinatura cobre, e a conta dela continua certa. Mas o validador do
@@ -23,14 +31,12 @@ fn a_assinatura_proibe(doc: &Documento) -> bool {
     }
     let mut assinado = false;
     let mut regras = Vec::new();
-    for campo in doc.objetos().filter_map(|(_, o)| doc.dicionario(o)) {
-        let valor = doc.campo(campo, "V").and_then(|v| doc.dicionario(v)).filter(|v| v.has(b"ByteRange"));
-        if let Some(assinatura) = valor {
-            assinado = true;
-            regras.extend(da_certificacao(doc, assinatura));
-            // O campo pode mandar trancar o documento quando se assina.
-            regras.extend(doc.campo(campo, "Lock").and_then(|l| numero(doc, doc.dicionario(l)?, "P")));
-        }
+    for (id, assinatura) in assinaturas(doc) {
+        assinado = true;
+        regras.extend(da_certificacao(doc, assinatura));
+        // O campo pode mandar trancar o documento quando se assina.
+        let campo = doc.objeto(id).and_then(|o| doc.dicionario(o));
+        regras.extend(campo.and_then(|c| doc.campo(c, "Lock")).and_then(|l| numero(doc, doc.dicionario(l)?, "P")));
     }
     assinado && (regras.is_empty() || regras.iter().any(|r| *r < ANOTAR_PODE))
 }

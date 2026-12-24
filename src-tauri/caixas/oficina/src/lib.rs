@@ -12,9 +12,11 @@
 mod anotar;
 mod aparencia;
 mod cliente;
+mod copia;
 mod cores;
 mod datas;
 mod documento;
+pub mod envelope;
 mod falha;
 mod folha;
 mod imagens_em_pdf;
@@ -30,7 +32,8 @@ mod recusa;
 mod remontar;
 
 pub use anotar::Mudanca;
-pub use cliente::{Aberto, Oficina, Remontado};
+pub use cliente::{Aberto, Fonte, Oficina, Remontado};
+pub use copia::Levar;
 pub use falha::{Falha, Motivo};
 pub use imagens_em_pdf::{FolhaDeImagem, Retangulo};
 pub use impressora::{Impressora, OQueFaz, Papel, Situacao, Util};

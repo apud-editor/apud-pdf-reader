@@ -6,13 +6,14 @@
 use crate::anotar::{self, Mudanca};
 use crate::documento::Documento;
 use crate::cliente::Aberto;
+use crate::copia::{self, Levar};
 use crate::falha::{Falha, Motivo};
 use crate::imagens_em_pdf::{self, FolhaDeImagem};
 use crate::impressora;
 use crate::imprimir::{self, Lado, Trabalho};
 use crate::pdfium::{motor, Pdf};
 pub use crate::pdfium::Jeito;
-use crate::recusa::recusa;
+use crate::recusa::{assinaturas, recusa};
 use crate::remontar;
 use crate::{ler, Anotacao, Quadro};
 use crate::processo::Atendido;
@@ -32,6 +33,10 @@ pub enum Pedido {
     Ler { caminho: PathBuf, senha: String },
     Anotar { caminho: PathBuf, senha: String, marca: String, mudancas: Vec<Mudanca> },
     Remontar { caminho: PathBuf, senha: String },
+    /// O PDF vem no anexo do pedido.
+    LerDaMemoria { senha: String },
+    /// O PDF é o do disco, se ainda for o da `marca`, ou, sem caminho, o do anexo do pedido.
+    Copiar { caminho: Option<PathBuf>, senha: String, marca: Option<String>, levar: Levar, faltam: Vec<Mudanca> },
     ParaImprimir { caminho: PathBuf, senha: String },
     Previa { caminho: PathBuf, senha: String, numero: u32, largura: u32, altura: u32, jeito: Jeito },
     Impressoras,
@@ -52,7 +57,16 @@ pub struct Perdidas {
     pub perdidas: Vec<u32>,
 }
 
-pub fn atender(pedido: Pedido) -> Atendido {
+/// O que se diz de uma cópia. O PDF dela vai no anexo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Copiado {
+    pub paginas: u32,
+    /// Os ids das anotações que não couberam: a página delas não existe neste PDF.
+    pub ficaram: Vec<String>,
+}
+
+/// `anexo`: os bytes que vieram junto do pedido. Só "LerDaMemoria" e "Copiar" os usam.
+pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
     match pedido {
         Pedido::Ler { caminho, senha } => {
             let bytes = abrir(&caminho)?;
@@ -60,15 +74,22 @@ pub fn atender(pedido: Pedido) -> Atendido {
             Ok((json!(Aberto { marca: Marca::de(&bytes).to_string(), lido }), Vec::new()))
         }
         Pedido::Anotar { caminho, senha, marca, mudancas } => {
-            let bytes = abrir(&caminho)?;
-            if Marca::de(&bytes).to_string() != marca {
-                return Err(Falha::nova(Motivo::MudouNoDisco, "o arquivo não é mais o que o leitor abriu"));
-            }
+            let bytes = abrir_o_mesmo(&caminho, &marca)?;
             Ok((Value::Null, anotar(&bytes, &senha, &mudancas)?))
         }
         Pedido::Remontar { caminho, senha } => {
             let remontar::Remontado { pdf, perdidas } = remontar(&abrir(&caminho)?, &senha)?;
             Ok((json!(Perdidas { perdidas }), pdf))
+        }
+        Pedido::LerDaMemoria { senha } => sem_anexo(Aberto { marca: String::new(), lido: ler(&anexo, &senha)? }),
+        Pedido::Copiar { caminho, senha, marca, levar, faltam } => {
+            let bytes = match (caminho, marca) {
+                (None, _) => anexo,
+                (Some(c), Some(marca)) => abrir_o_mesmo(&c, &marca)?,
+                (Some(c), None) => abrir(&c)?,
+            };
+            let copia::Copia { pdf, paginas, ficaram } = copiar(&bytes, &senha, &levar, &faltam)?;
+            Ok((json!(Copiado { paginas, ficaram }), pdf))
         }
         Pedido::ParaImprimir { caminho, senha } => sem_anexo(imprimir::para_imprimir(&lembrado(&caminho)?, &senha)?),
         Pedido::Previa { caminho, senha, numero, largura, altura, jeito } => {
@@ -97,6 +118,14 @@ fn sem_anexo(carta: impl Serialize) -> Atendido {
     Ok((json!(carta), Vec::new()))
 }
 
+fn abrir_o_mesmo(caminho: &Path, marca: &str) -> Result<Vec<u8>, Falha> {
+    let bytes = abrir(caminho)?;
+    if Marca::de(&bytes).to_string() != marca {
+        return Err(Falha::nova(Motivo::MudouNoDisco, "o arquivo não é mais o que o leitor abriu"));
+    }
+    Ok(bytes)
+}
+
 fn lembrado(caminho: &Path) -> Result<Rc<Vec<u8>>, Falha> {
     imprimir::ler_ou_lembrar(caminho, abrir)
 }
@@ -115,6 +144,8 @@ pub struct Lido {
     pub anotacoes: Vec<Anotacao>,
     /// Por que não dá para anotar neste PDF, se não der.
     pub recusa: Option<Motivo>,
+    /// Tem uma assinatura digital, que uma cópia escrita de novo perde.
+    pub assinado: bool,
     /// Do id da anotação para o nome que o PDF.js dá a ela, para a tela não a desenhar duas vezes.
     pub no_pdf_js: BTreeMap<String, String>,
 }
@@ -124,7 +155,7 @@ pub fn ler(bytes: &[u8], senha: &str) -> Result<Lido, Falha> {
     let pdf = motor.abrir(bytes, Some(senha))?;
     let paginas = pdf.paginas() as u32;
     let Ok(doc) = estrutura(bytes, senha, &pdf) else {
-        return Ok(Lido { paginas, anotacoes: Vec::new(), recusa: Some(Motivo::Estrutura), no_pdf_js: BTreeMap::new() });
+        return Ok(Lido { paginas, anotacoes: Vec::new(), recusa: Some(Motivo::Estrutura), assinado: false, no_pdf_js: BTreeMap::new() });
     };
     let mut achadas = ler::ler(&doc);
     // Vêm em ordem de página: abre cada uma só uma vez.
@@ -146,7 +177,8 @@ pub fn ler(bytes: &[u8], senha: &str) -> Result<Lido, Falha> {
     });
     let no_pdf_js = no_pdf_js.collect();
     let anotacoes = achadas.into_iter().map(|a| a.anotacao).collect();
-    Ok(Lido { paginas, anotacoes, recusa: recusa(&doc, &pdf), no_pdf_js })
+    let assinado = assinaturas(&doc).next().is_some();
+    Ok(Lido { paginas, anotacoes, recusa: recusa(&doc, &pdf), assinado, no_pdf_js })
 }
 
 /// O trecho das que outro programa fez não está escrito nelas: é o que há na página, embaixo da marca.
@@ -168,12 +200,17 @@ pub fn anotar(bytes: &[u8], senha: &str, mudancas: &[Mudanca]) -> Result<Vec<u8>
     anotar::anotar(&motor, &pdf, &doc, senha, mudancas)
 }
 
+/// Um PDF novo, já conferido, com as anotações que se pedem.
+pub fn copiar(bytes: &[u8], senha: &str, levar: &Levar, faltam: &[Mudanca]) -> Result<copia::Copia, Falha> {
+    copia::copiar(&*motor()?, bytes, senha, levar, faltam)
+}
+
 pub fn remontar(bytes: &[u8], senha: &str) -> Result<remontar::Remontado, Falha> {
     remontar::remontar(&*motor()?, bytes, senha)
 }
 
 /// Os dois motores têm de ver o mesmo número de páginas. Se não veem, o índice do arquivo não é de confiança.
-fn estrutura<'a>(bytes: &'a [u8], senha: &str, pdf: &Pdf) -> Result<Documento<'a>, Falha> {
+pub(crate) fn estrutura<'a>(bytes: &'a [u8], senha: &str, pdf: &Pdf) -> Result<Documento<'a>, Falha> {
     let como_o_pdfium = |doc: Documento<'a>| {
         let igual = doc.paginas().len() == pdf.paginas();
         igual.then_some(doc).ok_or_else(|| Falha::nova(Motivo::Estrutura, "os dois motores veem números de páginas diferentes"))
