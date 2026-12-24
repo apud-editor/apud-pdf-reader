@@ -101,34 +101,41 @@ export interface Lido extends PaginaLida {
   largura: number;
   altura: number;
   ms: number;
-  /** A maior parada da tela durante a leitura, em milésimos de segundo. */
-  travou: number;
 }
 
 const prova = {
   async ler(estragos: Estrago[], idioma: Idioma = "por", maximo?: number): Promise<{ paginas: Lido[]; ms: number; trabalhadores: number }> {
     const imagens = await Promise.all(estragos.map(preparar));
     await leitor?.fechar();
+    // Desenhar as imagens da prova pesa na tela. Só depois de ela sossegar começa o trecho que o teste mede.
+    await new Promise((r) => setTimeout(r, 200));
+    performance.mark("leitura-comeca");
     leitor = criarLeitor(maximo ? { maximo } : {});
-    let travou = 0;
-    let antes = performance.now();
-    const relogio = setInterval(() => {
-      const agora = performance.now();
-      travou = Math.max(travou, agora - antes - 10);
-      antes = agora;
-    }, 10);
     const comeco = performance.now();
     const paginas = await Promise.all(
       imagens.map(async (imagem) => {
         const inicio = performance.now();
         const lida = await leitor!.lerPagina(imagem, idioma);
-        return { ...lida, largura: imagem.width, altura: imagem.height, ms: performance.now() - inicio, travou: 0 };
+        return { ...lida, largura: imagem.width, altura: imagem.height, ms: performance.now() - inicio };
       }),
     );
-    clearInterval(relogio);
     const ms = performance.now() - comeco;
-    for (const p of paginas) p.travou = travou;
+    performance.mark("leitura-acaba");
     return { paginas, ms, trabalhadores: leitor.trabalhadores };
+  },
+  /** Pede a mesma página muitas vezes de uma vez e larga logo: só interessa o que a entrega pesa na tela. */
+  async muitasDeUmaVez(estrago: Estrago, quantas: number): Promise<void> {
+    await leitor?.fechar();
+    const imagem = await preparar(estrago);
+    await new Promise((r) => setTimeout(r, 200));
+    performance.mark("leitura-comeca");
+    leitor = criarLeitor({ maximo: quantas });
+    const controle = new AbortController();
+    const pedidos = Array.from({ length: quantas }, () => leitor!.ler(imagem, "por", controle.signal).catch(() => {}));
+    await new Promise((r) => setTimeout(r, 1500));
+    performance.mark("leitura-acaba");
+    controle.abort();
+    await Promise.all(pedidos);
   },
   /** O mesmo trabalhador trocando de idioma e voltando. */
   async trocarIdioma(estrago: Estrago, idiomas: Idioma[]): Promise<number[]> {
