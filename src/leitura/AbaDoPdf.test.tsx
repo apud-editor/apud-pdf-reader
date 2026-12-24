@@ -8,6 +8,7 @@ import { abrirArrastados, abrirTodos } from "../moldura/abrir.ts";
 import { achar, apertar, clicar, mostrar, procurar } from "../pecas/para-testes.tsx";
 import { ponte } from "../ponte/index.ts";
 import { ErroDaOficina, oficina } from "../ponte/oficina.ts";
+import { paradas } from "./onde-parou.ts";
 
 const motor = vi.hoisted(() => ({ abrir: vi.fn<MotorDeTela["abrir"]>() }));
 vi.mock("./motor/index.ts", () => ({ motorDeTela: motor }));
@@ -21,6 +22,7 @@ const pdfDeMentira = (nome: string) =>
     desenhar: async () => {},
     texto: async () => [],
     sumario: async () => [],
+    links: async () => [],
     fechar: async () => void fechados.push(nome),
   }) as unknown as PdfAberto;
 
@@ -35,6 +37,7 @@ async function abrir(nome: string) {
 
 beforeEach(() => {
   esvaziarAbas();
+  paradas.mudar(() => []);
   fechados.length = 0;
   motor.abrir.mockReset();
   motor.abrir.mockImplementation(async (dados) => pdfDeMentira(new TextDecoder().decode(dados)));
@@ -53,8 +56,8 @@ afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks()));
 it("abre o PDF na aba, com a página e o tamanho no meio da barra", async () => {
   mostrar(<App />);
   await abrir("um.pdf");
-  expect(naFrente().querySelector("[aria-label^=Páginas]")?.getAttribute("aria-label")).toBe("Páginas de um.pdf");
-  expect(naFrente().querySelector("[role=group][aria-label=Página]")?.textContent).toBe("1 de 3");
+  expect(naFrente().querySelector("[role=region][aria-label^=Páginas]")?.getAttribute("aria-label")).toBe("Páginas de um.pdf");
+  expect(naFrente().querySelector<HTMLInputElement>("input[aria-label='Página, de 3']")?.value).toBe("1");
   clicar(achar("button", "Aumentar"));
   expect(naFrente().querySelector("[aria-label^='Ajustar à largura']")?.textContent).toBe("110%");
 });
@@ -137,7 +140,7 @@ it("pede a senha, recusa a errada e abre com a certa, lendo o arquivo uma vez s�
   expect(naFrente().querySelector("[role=alert]")).toBeNull();
   clicar(abre());
   await assenta();
-  expect(naFrente().querySelector("[aria-label^=Páginas]")).toBeTruthy();
+  expect(naFrente().querySelector("[role=region][aria-label^=Páginas]")).toBeTruthy();
   expect(ponte.lerArquivo).toHaveBeenCalledTimes(1);
 });
 
@@ -160,7 +163,7 @@ it("arquivo que sumiu: diz qual e tenta de novo quando a pessoa pede", async () 
   expect(procurar("button", "Mostrar na pasta")).toBeUndefined();
   clicar(achar("button", "Tentar de novo"));
   await assenta();
-  expect(naFrente().querySelector("[aria-label^=Páginas]")).toBeTruthy();
+  expect(naFrente().querySelector("[role=region][aria-label^=Páginas]")).toBeTruthy();
 });
 
 it("o que se solta na janela: os PDFs abrem; um arquivo de outro tipo, sozinho, é avisado na aba dele", async () => {
@@ -180,7 +183,7 @@ it("o Mais tem o medidor", async () => {
   clicar(achar("menuitem", "Medir este PDF"));
   expect(naFrente().textContent).toContain("Abrindo…");
   clicar(achar("button", "Parar"));
-  expect(naFrente().querySelector("[aria-label^=Páginas]")).toBeTruthy();
+  expect(naFrente().querySelector("[role=region][aria-label^=Páginas]")).toBeTruthy();
   apertar("Ctrl+W");
   await assenta();
 });

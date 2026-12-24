@@ -1,0 +1,143 @@
+.painel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.abas {
+  flex: none;
+  padding: var(--esp-10) var(--esp-12);
+}
+.vazio {
+  margin: 0;
+  padding: var(--esp-10) var(--esp-20);
+  color: var(--texto-2);
+}
+.lista {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: var(--esp-6) var(--esp-12) var(--esp-24);
+}
+
+/* as páginas */
+.minis {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.minis li {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.mini {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-8);
+  width: 100%;
+  padding: var(--esp-12) 0 0;
+  border: 0;
+  border-radius: var(--canto-p);
+  background: transparent;
+  font-size: 12.5px;
+  line-height: 17px;
+  cursor: pointer;
+}
+.mini:hover {
+  background: var(--sob);
+}
+.mini[aria-current] {
+  background: var(--marcado);
+  font-weight: 600;
+}
+.mini:focus-visible,
+.item:focus-visible {
+  outline-offset: -2px;
+}
+/* A folha do PDF é branca em qualquer tema, até ela chegar. */
+.capa {
+  flex: none;
+  background: var(--pg);
+  box-shadow: var(--folha);
+}
+.capa canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.numero {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.numero i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+/* o sumário */
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-10);
+  min-height: 34px;
+  padding: var(--esp-8) var(--esp-10);
+  border-radius: var(--canto-p);
+  line-height: 18px;
+  cursor: pointer;
+  user-select: none;
+  /* Um sumário de milhares de linhas só paga pelas que estão à vista. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 34px;
+}
+.item:hover {
+  background: var(--sob);
+}
+.item[aria-current] {
+  background: var(--marcado);
+  font-weight: 600;
+}
+.item[aria-disabled] {
+  color: var(--texto-2);
+  cursor: default;
+}
+.seta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -3px -8px -3px -6px;
+  border-radius: var(--canto-pp);
+  color: var(--icone);
+}
+.seta svg {
+  transition: transform 0.12s;
+}
+.seta[data-aberto] svg {
+  transform: rotate(90deg);
+}
+.seta:has(svg):hover {
+  background: var(--marcado);
+  color: var(--texto);
+}
+.item[aria-current] .seta:hover {
+  background: var(--neutro-sob);
+}
+.titulo {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.numeroDaPagina {
+  flex: none;
+  color: var(--texto-2);
+  font-weight: 400;
+}

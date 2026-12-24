@@ -36,6 +36,9 @@ export const estaAvisando = (id: string) => loja.ler().some((a) => a.id === id);
 /** Quem oferece uma escolha, ou diz que algo não foi gravado, espera a pessoa. O resto some sozinho. */
 export const someSozinho = (a: Aviso) => !a.naoGravou && !a.acoes?.length;
 
+/** Se há um aviso agora. Para o que mora no mesmo canto da tela e precisa dar lugar a ele. */
+export const usarAvisoNaTela = () => usarLoja(loja).length > 0;
+
 const TEMPO = 4500;
 
 /** O lugar dos avisos, embaixo, no meio. A moldura já põe um: as telas só chamam `avisar`. */

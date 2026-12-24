@@ -9,11 +9,13 @@ import { QuadroDaLeitura } from "../moldura/QuadroDaLeitura.tsx";
 import { usarLoja } from "../pecas/loja.ts";
 import { ponte } from "../ponte/index.ts";
 import { abrirLeitura } from "./abrir.ts";
-import { comandosDe, useVista, type Vista } from "./comandos.ts";
+import { useVista } from "./comandos.ts";
 import { Folhas } from "./Folhas.tsx";
 import { encerrarMedida, pedidoDeMedida } from "./medicao.ts";
 import { JanelaDeMedida, Medindo, type Resultado } from "./Medindo.tsx";
 import { motorDeTela } from "./motor/index.ts";
+import { lembrarOndeParou } from "./navegar/lembrar.ts";
+import { Voltar } from "./navegar/Voltar.tsx";
 import { NaoDeuParaAbrir, type Motivo } from "./NaoDeuParaAbrir.tsx";
 import { PedirSenha } from "./PedirSenha.tsx";
 
@@ -40,14 +42,13 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
   const [estado, setEstado] = useState<Estado>({ fase: "abrindo" });
   const [tentativa, setTentativa] = useState<{ senha?: string; vez: number }>({ vez: 0 });
   const dados = useRef<ArrayBuffer | null>(null);
-  /** Onde a pessoa estava, quando o PDF se abre de novo sem ela pedir. */
-  const estava = useRef<Vista | null>(null);
 
   useEffect(() => {
     if (!veio) return;
     let vale = true;
     let aberta: Leitura | null = null;
     let anotacoes: LojaDaAba | null = null;
+    let pararDeLembrar: (() => void) | null = null;
     const { senha, vez } = tentativa;
     void (async () => {
       try {
@@ -64,13 +65,9 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
         await anotacoes.pronta();
         if (!vale) return void leitura.pdf.fechar();
         aberta = leitura;
+        pararDeLembrar = lembrarOndeParou(leitura);
         // O motor já tem a cópia dele: guardar a nossa dobraria a memória de cada PDF.
         dados.current = null;
-        if (estava.current) {
-          comandosDe(leitura).mudarZoom(estava.current.zoom);
-          comandosDe(leitura).irPara(estava.current.lugar, { folga: 0 });
-          estava.current = null;
-        }
         setEstado({ fase: "aberto", leitura, senha });
       } catch (erro) {
         anotacoes?.encerrar();
@@ -86,6 +83,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     return () => {
       vale = false;
       anotacoes?.encerrar();
+      pararDeLembrar?.();
       void aberta?.pdf.fechar();
     };
   }, [veio, aba.caminho, aba.nome, tentativa]);
@@ -102,8 +100,8 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     return <NaoDeuParaAbrir aba={aba} motivo={estado.motivo} aoTentar={deNovo} />;
   }
   if (estado.fase === "abrindo") return <QuadroDaLeitura leitura={null} />;
+  // Volta ao mesmo lugar e ao mesmo tamanho: quem cuida é `lembrarOndeParou`.
   const abrirDeNovo = () => {
-    estava.current = comandosDe(estado.leitura).vista();
     setEstado({ fase: "abrindo" });
     tentar(estado.senha);
   };
@@ -147,6 +145,7 @@ function Aberto({ aba, leitura, senha, comImagens, abrirDeNovo }: DoAberto) {
         comImagens && <Folhas leitura={leitura} />
       )}
       <Anotar aba={aba} leitura={leitura} comFolhas={comImagens && !medindo} abrirDeNovo={abrirDeNovo} />
+      <Voltar leitura={leitura} />
       {resultado && <JanelaDeMedida resultado={resultado} aoFechar={() => setResultado(null)} />}
     </QuadroDaLeitura>
   );
