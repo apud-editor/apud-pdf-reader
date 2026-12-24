@@ -6,6 +6,7 @@ mod arquivos;
 mod imagens;
 mod imprimir;
 mod informacoes;
+mod montar;
 mod oficina;
 mod pastas;
 mod salvar;
@@ -38,6 +39,8 @@ pub fn run() {
             imprimir::pdf_para_imprimir,
             imprimir::previa_da_pagina,
             informacoes::dados_do_arquivo,
+            montar::largar_montagem,
+            montar::montar_pdf,
             oficina::gravar_anotacoes,
             oficina::ler_anotacoes,
             oficina::remontar_pdf,

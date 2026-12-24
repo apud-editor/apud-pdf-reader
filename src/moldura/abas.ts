@@ -51,7 +51,7 @@ export const esvaziarAbas = () => loja.mudar(() => VAZIAS);
 let contador = 0;
 
 /** No Windows, maiúscula e minúscula são o mesmo arquivo, e as duas barras também. */
-const chave = (caminho: string) => caminho.replaceAll("/", "\\").toLocaleLowerCase();
+export const chave = (caminho: string) => caminho.replaceAll("/", "\\").toLocaleLowerCase();
 const comCaminho = (a: Abas, caminho: string) => a.pdfs.find((p) => chave(p.caminho) === chave(caminho));
 
 /** Abre um PDF numa aba nova. Se ele já está aberto, só vai até a aba dele. */
@@ -75,22 +75,25 @@ export function abrirPdfs(arquivos: readonly { caminho: string; nome: string }[]
   });
 }
 
-const guardas = new Map<string, () => boolean>();
+const guardas = new Map<string, readonly (() => boolean)[]>();
 
 /**
  * Antes de a aba fechar, `pode` diz se ela já pode. Se não, quem a guarda resolve (grava, pergunta) e depois chama
- * `fecharAba(id, true)`. Devolve como deixar de guardar.
+ * `fecharAba(id, true)`. Pode haver mais de um guarda: pergunta-se primeiro ao último que chegou, que é o que está por
+ * cima, e ele, ao resolver, chama `fecharAba(id)`, para os outros responderem também. Devolve como deixar de guardar.
  */
 export function guardarAba(id: string, pode: () => boolean): () => void {
-  guardas.set(id, pode);
+  guardas.set(id, [pode, ...(guardas.get(id) ?? [])]);
   return () => {
-    if (guardas.get(id) === pode) guardas.delete(id);
+    const ficam = guardas.get(id)?.filter((g) => g !== pode) ?? [];
+    if (ficam.length) guardas.set(id, ficam);
+    else guardas.delete(id);
   };
 }
 
 /** Fecha a aba. Se era a da frente, vem a da direita; se não há, a da esquerda. */
 export function fecharAba(id: string, jaPode = false) {
-  if (!jaPode && guardas.get(id)?.() === false) return;
+  if (!jaPode && guardas.get(id)?.some((pode) => !pode())) return;
   loja.mudar((a) => {
     const posicao = a.pdfs.findIndex((p) => p.id === id);
     const aba = a.pdfs[posicao];

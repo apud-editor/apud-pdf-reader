@@ -1,0 +1,68 @@
+.grade {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  align-items: center;
+  gap: 28px 26px;
+}
+@container (max-width: 742px) {
+  .grade {
+    grid-template-columns: repeat(2, max-content);
+  }
+}
+.numero {
+  position: absolute;
+  z-index: 2;
+  height: 26px;
+  margin-top: -13px;
+  padding: 0 22px;
+  border-radius: 13px;
+  background: var(--mel-claro);
+  color: var(--tinta);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 26px;
+  white-space: nowrap;
+}
+/* A folhinha é papel: branca nos dois temas, como as páginas ao lado. */
+.folhinha {
+  display: grid;
+  grid-template-columns: repeat(3, 28px);
+  align-content: space-between;
+  justify-content: space-between;
+  width: 128px;
+  height: 168px;
+  padding: var(--esp-8);
+  border-radius: var(--canto-pp);
+  background: var(--papel);
+  box-shadow: var(--folha);
+}
+.folhinha input {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tinta) 9%, var(--papel));
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.folhinha input:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tinta) 18%, var(--papel));
+}
+.folhinha input:checked,
+.folhinha input:checked:hover {
+  background: var(--mel-claro);
+  box-shadow:
+    0 0 0 2px var(--papel),
+    0 0 0 3.5px var(--tinta);
+}
+.folhinha input:focus-visible {
+  outline-color: var(--tinta);
+  outline-offset: 5px;
+}
+.folhinha input:disabled {
+  cursor: default;
+}
+.contas {
+  margin-bottom: var(--esp-24);
+}

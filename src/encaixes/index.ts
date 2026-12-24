@@ -58,6 +58,8 @@ export type Encaixe =
       nome: string;
       noMenu: string;
       aparece?: (l: Leitura) => boolean;
+      /** Pelo menu "Mais" de um PDF, em vez de ir para a tela dela: abre por cima da leitura (Organizar páginas). */
+      naLeitura?: (l: Leitura) => void;
       Componente: ComponentType<{ arquivo?: string }>;
     });
 

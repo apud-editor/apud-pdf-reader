@@ -1,0 +1,206 @@
+/* Cobre a barra e as folhas da aba, com o que estiver aberto por cima delas, e deixa a moldura de fora. */
+.tela {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--mesa);
+}
+.comeco {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--mesa);
+}
+.vazia {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: var(--esp-28);
+  overflow: auto;
+}
+.barra {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  height: var(--medida-barra);
+  padding: 0 var(--esp-12);
+  border-bottom: 1px solid var(--linha);
+  background: var(--superficie);
+}
+.barra h1 {
+  margin: 0 var(--esp-8) 0 var(--esp-6);
+  font: var(--titulo-painel);
+  font-size: 18px;
+  white-space: nowrap;
+}
+.vao {
+  flex: 1;
+}
+.barra .salvar {
+  height: var(--altura-32);
+  margin-left: var(--esp-6);
+  padding: 0 var(--esp-16);
+  white-space: nowrap;
+}
+.rola {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 14px 16px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: var(--esp-28) 40px 80px;
+}
+.arrastando,
+.arrastando * {
+  cursor: grabbing;
+}
+.celula {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-10);
+  min-width: 0;
+  padding: 14px 0 var(--esp-10);
+  border: 0;
+  border-radius: var(--canto-m);
+  background: transparent;
+  color: var(--texto);
+  font: var(--letra-apoio);
+  cursor: grab;
+  user-select: none;
+}
+.celula:hover {
+  background: var(--marcado);
+}
+.celula[aria-pressed="true"] {
+  background: var(--superficie);
+  box-shadow: 0 0 0 2px var(--texto);
+}
+.celula:focus-visible {
+  outline-offset: 4px;
+}
+.naMao {
+  opacity: 0.35;
+}
+.antes::before,
+.depois::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  left: -10px;
+  width: 3px;
+  height: 204px;
+  border-radius: 2px;
+  background: var(--mel);
+}
+.depois::before {
+  right: -9px;
+  left: auto;
+}
+.caixa {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 204px;
+}
+.papel {
+  display: block;
+  flex: none;
+  border-radius: 1px;
+  background: var(--papel);
+  box-shadow: var(--folha);
+}
+.papel canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.caixa .papel {
+  transition: transform 0.2s var(--curva);
+}
+.celula strong {
+  font-weight: 600;
+}
+.nome {
+  max-width: 100%;
+  margin-top: -6px;
+  padding: 0 var(--esp-10);
+  overflow: hidden;
+  color: var(--texto-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.juntar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: start;
+  justify-content: center;
+  gap: var(--esp-8);
+  height: 204px;
+  margin: 14px 18px 0;
+  border: 1.5px dashed var(--tracejado);
+  border-radius: var(--canto-m);
+  background: transparent;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+.juntar:hover:not(:disabled) {
+  border-color: var(--texto);
+  background: var(--superficie);
+}
+.sombra {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.sombra .papel {
+  zoom: 0.62;
+  margin: 18px 0 0 18px;
+  opacity: 0.94;
+}
+.sombra strong {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 var(--esp-6);
+  border-radius: 13px;
+  background: var(--texto);
+  color: var(--sobre-tinta);
+  font: var(--letra-apoio);
+  font-weight: 600;
+}
+.senha {
+  margin-bottom: var(--esp-12);
+}
+.pergunta {
+  margin: 0;
+}
+.soParaOuvir {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

@@ -314,6 +314,7 @@ export class Sessao<O extends object> {
       senha: a.senha,
       paginas: paginas ?? todasAsPaginas(a.paginas),
       ler: () => this.apoio.ler(this.molde.aceita.tipo, a.caminho),
+      medidas: (numero: number) => this.#prateleira.com(a.caminho, a.senha, (aberto) => aberto.pagina(numero)),
     }));
     const total = doTrabalho.reduce((soma, a) => soma + a.paginas.length, 0);
     this.#mudar({ fase: "esperar", falha: null, feito: null, andamento: { ...NADA, total } });
@@ -427,7 +428,8 @@ export class Sessao<O extends object> {
 /** Mais nítido que duas vezes não se percebe numa página pequena, e pesa. */
 const nitidez = () => Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
 
-async function desenharPagina(aberto: Aberto, numero: number, largura: number, parar?: AbortSignal) {
+/** Desenha a página numa tela nova, com `largura` pontos de tela. */
+export async function desenharPagina(aberto: Aberto, numero: number, largura: number, parar?: AbortSignal) {
   const tela = document.createElement("canvas");
   const tamanho = tamanhoNaTela(await aberto.pagina(numero), 1);
   await aberto.desenhar(numero, tela, (largura / tamanho.largura) * nitidez(), parar);

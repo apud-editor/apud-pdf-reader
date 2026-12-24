@@ -35,21 +35,23 @@ interface DaPagina {
   numero: number;
   /** Em pontos da tela. A altura sai da página. */
   largura: number;
-  /** O que vai por cima dela: a tarja, o número, o corte. */
-  children?: ReactNode;
+  /** O que vai por cima dela: a tarja, o número, o corte. Uma função recebe o tamanho da página, já girada, em pontos. */
+  children?: ReactNode | ((tamanho: Tamanho) => ReactNode);
 }
+type Tamanho = { largura: number; altura: number };
 
 /** Uma página de um arquivo da lista. Só se desenha quando chega perto de aparecer, e solta a memória quando sai. */
 export function PaginaDoArquivo({ arquivo: { caminho, senha }, numero, largura, children }: DaPagina) {
   const sessao = usarSessao();
   const lugar = useRef<HTMLSpanElement>(null);
   const [perto, setPerto] = useState(false);
-  const [proporcao, setProporcao] = useState<number>();
+  const [tamanho, setTamanho] = useState<Tamanho>();
   const [imagem, setImagem] = useState<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return setPerto(true);
-    const olho = new IntersectionObserver(([e]) => setPerto(e!.isIntersecting), { rootMargin: "400px" });
+    // A folga só vale para o que rola: sem dizer quem é, a página só começaria a se desenhar já na vista.
+    const olho = new IntersectionObserver(([e]) => setPerto(e!.isIntersecting), { root: lugar.current!.closest("[data-rola]"), rootMargin: "400px" });
     olho.observe(lugar.current!);
     return () => olho.disconnect();
   }, []);
@@ -61,7 +63,7 @@ export function PaginaDoArquivo({ arquivo: { caminho, senha }, numero, largura, 
     // Uma página estragada fica em branco: as outras não têm culpa.
     sessao
       .medir(arquivo, numero)
-      .then((t) => !parar.signal.aborted && setProporcao(t.largura / t.altura))
+      .then((t) => !parar.signal.aborted && setTamanho(t))
       .then(() => sessao.desenhar(arquivo, numero, largura, parar.signal))
       .then((feita) => feita && !parar.signal.aborted && setImagem(feita))
       .catch(() => {});
@@ -73,8 +75,8 @@ export function PaginaDoArquivo({ arquivo: { caminho, senha }, numero, largura, 
 
   return (
     <span ref={lugar} className={css.lugar}>
-      <Papel imagem={imagem} largura={largura} proporcao={proporcao}>
-        {children}
+      <Papel imagem={imagem} largura={largura} proporcao={tamanho && tamanho.largura / tamanho.altura}>
+        {typeof children === "function" ? tamanho && children(tamanho) : children}
       </Papel>
     </span>
   );

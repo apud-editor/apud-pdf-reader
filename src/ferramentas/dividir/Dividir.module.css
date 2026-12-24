@@ -1,0 +1,132 @@
+.grade {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  row-gap: 34px;
+}
+@container (max-width: 660px) {
+  .grade {
+    grid-template-columns: repeat(2, max-content);
+  }
+}
+/* A folha em cima e, ao lado dela, a tesoura; embaixo, o fio do PDF a que ela pertence. */
+.pagina {
+  display: grid;
+  grid-template-columns: 174px 34px;
+  grid-template-rows: 1fr auto auto;
+  font-size: 13px;
+}
+.folha {
+  align-self: end;
+}
+.corte {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.corte::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 16px;
+  border-left: 2px dashed transparent;
+}
+.corte span {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  display: grid;
+  place-items: center;
+  width: var(--altura-30);
+  height: var(--altura-30);
+  margin-top: -15px;
+  border-radius: 50%;
+  background: var(--superficie);
+  box-shadow: var(--flutua);
+  opacity: 0;
+}
+.corte:hover:not(:disabled) span,
+.corte:focus-visible span,
+.corte[aria-pressed="true"] span {
+  opacity: 1;
+}
+.corte:hover:not(:disabled)::before,
+.corte:focus-visible::before {
+  border-color: var(--tracejado);
+}
+.corte[aria-pressed="true"]::before {
+  border-color: var(--texto);
+}
+.corte[aria-pressed="true"] span {
+  background: var(--texto);
+  color: var(--sobre-tinta);
+}
+.corte:focus-visible {
+  outline: none;
+}
+.corte:focus-visible span {
+  outline: 2px solid var(--texto);
+  outline-offset: 2px;
+}
+.corte:disabled {
+  cursor: default;
+}
+.fio {
+  grid-column: 1;
+  height: 4px;
+  margin: 14px -17px 0;
+  background: var(--mel);
+}
+.par {
+  background: var(--texto);
+}
+.comeca {
+  margin-left: 0;
+  border-radius: 2px 0 0 2px;
+}
+.acaba {
+  margin-right: 0;
+  border-radius: 0 2px 2px 0;
+}
+.comeca.acaba {
+  border-radius: 2px;
+}
+.pe {
+  grid-column: 1;
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--esp-8);
+}
+.pe strong {
+  font-weight: 600;
+}
+.pe span {
+  color: var(--texto-2);
+}
+.cada {
+  margin-top: var(--esp-16);
+}
+.saem {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.saem li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-12);
+  padding: 11px 0;
+  border-top: 1px solid var(--linha-leve);
+  font: var(--letra-painel);
+}
+.saem strong {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.saem span {
+  color: var(--texto-2);
+  white-space: nowrap;
+}
