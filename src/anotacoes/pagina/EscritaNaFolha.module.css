@@ -4,6 +4,22 @@
   cursor: text;
 }
 
+/* A folha em que o texto foi escrito, deitada com a página. Não tem tamanho: o clique ao lado do texto passa. */
+.deitado {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+.deitado:has(> .aberto) {
+  z-index: 3;
+}
+.deitado:is([data-deitado="90"], [data-deitado="270"]) .alca {
+  cursor: ns-resize;
+}
+
 .escrito,
 .campo {
   color: var(--pg-texto);

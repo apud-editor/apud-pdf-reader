@@ -141,8 +141,11 @@ impl<'d, 'b> Mesa<'d, 'b> {
     }
 
     fn por(&mut self, a: &Anotacao) -> Result<(), Falha> {
-        let a = &arrumada(a)?;
+        let a = &mut arrumada(a)?;
         let indice = self.pagina_de(a)?;
+        if let Anotacao::Texto { giro, .. } = a {
+            *giro = giro.filter(|g| *g != ler::giro_da_pagina(self.doc, indice as u32 + 1));
+        }
         let Some(i) = self.achadas.iter().position(|x| x.atende_por(a.comum().id)) else {
             return self.criar(a, indice);
         };
@@ -335,18 +338,20 @@ impl<'d, 'b> Mesa<'d, 'b> {
                     }
                 }
             }
-            Anotacao::Texto { quadro, texto, .. } => {
+            Anotacao::Texto { quadro, texto, giro, .. } => {
+                // Numa página que se girou depois, o texto continua deitado com ela, e a caixa é a dele.
+                let giro = giro.unwrap_or(folha.giro);
                 nossa.set("Tipo", "Texto");
                 d.set("Contents", texto_do_pdf(texto));
                 d.set("Subtype", "FreeText");
                 d.set("Rect", aparencia::quatro(quadro));
                 d.set("BS", dictionary! { "Type" => "Border", "W" => 0 });
-                if folha.giro != 0 {
-                    d.set("Rotate", folha.giro);
+                if giro != 0 {
+                    d.set("Rotate", giro);
                 }
                 // Com letra que a Archivo não tem, vai sem desenho: cada leitor usa a letra que tiver, em vez de mostrar
                 // um quadradinho nosso.
-                let pronto = letra::ler(texto).map(|linhas| aparencia::escrito(&linhas, quadro, folha.giro, self.letra()));
+                let pronto = letra::ler(texto).map(|linhas| aparencia::escrito(&linhas, quadro, giro, self.letra()));
                 let tamanho = pronto.as_ref().map_or(aparencia::LETRA, |(_, tamanho)| *tamanho);
                 // Só para quem for mudar o texto em outro programa: lá, a letra que todos têm é a Helvetica.
                 d.set("DA", Object::string_literal(format!("0.149 0.149 0.149 rg /Helv {tamanho} Tf")));
@@ -623,7 +628,10 @@ fn arrumada(a: &Anotacao) -> Result<Anotacao, Falha> {
             quadro_certo(quadro)?;
             *comentario = arrumar(comentario);
         }
-        Anotacao::Texto { quadro, texto, .. } => {
+        Anotacao::Texto { quadro, texto, giro, .. } => {
+            if giro.is_some_and(|g| ![0, 90, 180, 270].contains(&g)) {
+                return Err(errado("o giro do texto não é de um quarto de volta"));
+            }
             quadro_certo(quadro)?;
             *texto = arrumar(texto);
         }

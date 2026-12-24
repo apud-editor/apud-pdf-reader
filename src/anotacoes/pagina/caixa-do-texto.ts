@@ -1,6 +1,8 @@
 // O TAMANHO E O LUGAR DA CAIXA de quem escreve na página. Em pontos, na folha em pé, como a pessoa a vê, com a origem no
-// alto, à esquerda: numa página girada, a caixa também fica em pé.
-import type { Pagina, Quadro } from "../../contratos/pdf.ts";
+// alto, à esquerda: numa página girada, a caixa também fica em pé. Se a página girou depois de o texto ser escrito, a folha
+// em pé é a de quando ele foi escrito, e o texto aparece deitado com ela.
+import type { TextoNaPagina } from "../../contratos/anotacoes.ts";
+import type { Giro, Pagina, Quadro } from "../../contratos/pdf.ts";
 import { quadroNaPagina, quadroNaTela, tamanhoNaTela, type Caixa, type Ponto } from "../../leitura/medidas.ts";
 import type { Folha } from "../area/quadro-novo.ts";
 import { ENTRELINHA, larguraDe, LETRA, MARGEM, partir } from "./linhas-do-texto.ts";
@@ -18,6 +20,16 @@ const emPontos = (p: Pagina): Pagina => ({ ...p, unidade: 1 });
 export const folhaEmPontos = (p: Pagina): Folha => tamanhoNaTela(emPontos(p), 1);
 export const caixaDoQuadro = (p: Pagina, q: Quadro): Caixa => quadroNaTela(emPontos(p), 1, q);
 export const quadroDaCaixa = (p: Pagina, c: Caixa): Quadro => arredondar(quadroNaPagina(emPontos(p), 1, { x: c.left, y: c.top }, { x: c.left + c.width, y: c.top + c.height }));
+
+/** A página do jeito em que o texto se lê em pé. */
+export const paginaDoTexto = (p: Pagina, { giro = p.giro }: Pick<TextoNaPagina, "giro">): Pagina => ({ ...p, giro });
+/** Quanto o texto aparece deitado, no sentido do relógio. */
+export const deitadoEm = (p: Pagina, { giro = p.giro }: Pick<TextoNaPagina, "giro">) => ((p.giro - giro + 360) % 360) as Giro;
+/** O que leva da folha em pé, com estas medidas em pixels, à folha como ela aparece: gira em volta do canto e a traz de volta. */
+export const giroNoCss = (giro: Giro, { largura, altura }: Folha): string | undefined =>
+  giro === 90 ? `translateX(${altura}px) rotate(90deg)` : giro === 180 ? `translate(${largura}px, ${altura}px) rotate(180deg)` : giro === 270 ? `translateY(${largura}px) rotate(270deg)` : undefined;
+/** Um passo na tela (do mouse ou de uma seta), visto pela folha do texto. */
+export const passoDoTexto = (giro: Giro, { x, y }: Ponto): Ponto => (giro === 90 ? { x: y, y: -x } : giro === 180 ? { x: -x, y: -y } : giro === 270 ? { x: -y, y: x } : { x, y });
 
 const entre = (v: number, de: number, ate: number) => Math.min(Math.max(v, de), Math.max(de, ate));
 

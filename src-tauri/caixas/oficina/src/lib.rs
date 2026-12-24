@@ -81,7 +81,12 @@ pub enum Anotacao {
     Grifo { id: String, autor: String, criada_em: String, mudada_em: String, de_fora: bool, pagina: u32, cor: Option<Cor>, quadros: Vec<Quadro>, trecho: String, comentario: String },
     Sublinhado { id: String, autor: String, criada_em: String, mudada_em: String, de_fora: bool, pagina: u32, quadros: Vec<Quadro>, trecho: String, comentario: String },
     Area { id: String, autor: String, criada_em: String, mudada_em: String, de_fora: bool, pagina: u32, cor: Option<Cor>, quadro: Quadro, comentario: String },
-    Texto { id: String, autor: String, criada_em: String, mudada_em: String, de_fora: bool, pagina: u32, quadro: Quadro, texto: String },
+    Texto {
+        id: String, autor: String, criada_em: String, mudada_em: String, de_fora: bool, pagina: u32, quadro: Quadro, texto: String,
+        /// O giro da página em que ele se lê em pé, se não for o de hoje: a página foi girada depois de escrita.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        giro: Option<i64>,
+    },
     Nota { id: String, autor: String, criada_em: String, mudada_em: String, de_fora: bool, pagina: Option<u32>, texto: String },
 }
 

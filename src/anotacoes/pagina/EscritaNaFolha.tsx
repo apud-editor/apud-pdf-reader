@@ -8,7 +8,7 @@ import { usarLoja } from "../../pecas/loja.ts";
 import { arrastar, pontoNaFolha } from "../area/arrastar.ts";
 import { mover, passoDaSeta } from "../area/quadro-novo.ts";
 import { focoDe } from "../foco.ts";
-import { alargar, caixaDoQuadro, caixaNova, comOTexto, folhaEmPontos, quadroDaCaixa } from "./caixa-do-texto.ts";
+import { alargar, caixaDoQuadro, caixaNova, comOTexto, deitadoEm, folhaEmPontos, giroNoCss, paginaDoTexto, passoDoTexto, quadroDaCaixa } from "./caixa-do-texto.ts";
 import { abrir, apagar, escrever, escreverNaPagina, eTextoNosso, fecharCartao, porNoLugar } from "./gestos.ts";
 import { arrumar, ENTRELINHA, MARGEM, PE_DA_LETRA } from "./linhas-do-texto.ts";
 import { usarAcesas, usarDaPagina } from "./na-pagina.ts";
@@ -43,9 +43,17 @@ export function EscritaNaFolha({ leitura, pagina, escala }: Props) {
           }}
         />
       )}
-      {textos.map((a) => (
-        <Texto key={a.id} leitura={leitura} pagina={pagina} porPonto={porPonto} a={a} acesa={acesas.has(a.id)} aberto={aberto?.id === a.id && aberto.onde === "pagina"} />
-      ))}
+      {textos.map((a) => {
+        const escrito = <Texto key={a.id} leitura={leitura} pagina={pagina} porPonto={porPonto} a={a} acesa={acesas.has(a.id)} aberto={aberto?.id === a.id && aberto.onde === "pagina"} />;
+        const deitado = deitadoEm(pagina, a);
+        if (!deitado) return escrito;
+        const { largura, altura } = folhaEmPontos(paginaDoTexto(pagina, a));
+        return (
+          <div key={a.id} className={css.deitado} style={{ transform: giroNoCss(deitado, { largura: largura * porPonto, altura: altura * porPonto }) }} data-deitado={deitado}>
+            {escrito}
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -65,7 +73,10 @@ interface DoTexto {
 const TREMEU = 4;
 const MEIA_ALCA = 4;
 
-function Texto({ leitura, pagina, porPonto, a, acesa, aberto }: DoTexto) {
+function Texto({ leitura, pagina: comoAparece, porPonto, a, acesa, aberto }: DoTexto) {
+  // Daqui para baixo, tudo na folha em que o texto está em pé. Quem o deita com a página é o `transform` de fora.
+  const deitado = deitadoEm(comoAparece, a);
+  const pagina = paginaDoTexto(comoAparece, a);
   const folha = folhaEmPontos(pagina);
   /** Enquanto o mouse arrasta. A loja só fica sabendo no fim: é um passo só do desfazer. */
   const [puxada, setPuxada] = useState<Caixa | null>(null);
@@ -100,7 +111,7 @@ function Texto({ leitura, pagina, porPonto, a, acesa, aberto }: DoTexto) {
     let nova: Caixa | null = null;
     arrastar(e.nativeEvent, e.currentTarget, {
       move: (p) => {
-        const [dx, dy] = [p.x - de.x, p.y - de.y];
+        const { x: dx, y: dy } = passoDoTexto(deitado, { x: p.x - de.x, y: p.y - de.y });
         if (!nova && Math.hypot(dx, dy) < TREMEU) return;
         arrastou.current = true;
         setPuxada((nova = lado ? alargar(inicio, lado, dx / porPonto, a.texto, folha) : mover(inicio, dx / porPonto, dy / porPonto, folha)));
@@ -113,8 +124,9 @@ function Texto({ leitura, pagina, porPonto, a, acesa, aberto }: DoTexto) {
   };
 
   const tecla = (e: KeyboardEvent<HTMLButtonElement>) => {
-    const passo = passoDaSeta(e);
-    if (passo && !e.altKey) {
+    const seta = passoDaSeta(e);
+    if (seta && !e.altKey) {
+      const passo = passoDoTexto(deitado, seta);
       const [dx, dy] = [passo.x / porPonto, passo.y / porPonto];
       if (!e.shiftKey) poe(mover(caixa, dx, dy, folha), `mover ${a.id} ${vez.current}`);
       else if (dx) poe(alargar(caixa, 1, dx, a.texto, folha), `esticar ${a.id} ${vez.current}`);
