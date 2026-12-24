@@ -7,7 +7,10 @@ use crate::anotar::{self, Mudanca};
 use crate::documento::Documento;
 use crate::cliente::Aberto;
 use crate::falha::{Falha, Motivo};
+use crate::impressora;
+use crate::imprimir::{self, Lado, Trabalho};
 use crate::pdfium::{motor, Pdf};
+pub use crate::pdfium::Jeito;
 use crate::recusa::recusa;
 use crate::remontar;
 use crate::{ler, Anotacao, Quadro};
@@ -17,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// Os motores leem o arquivo inteiro para a memória, e ela pode faltar.
 pub const MAIOR_PDF: usize = 1 << 30;
@@ -27,6 +31,15 @@ pub enum Pedido {
     Ler { caminho: PathBuf, senha: String },
     Anotar { caminho: PathBuf, senha: String, marca: String, mudancas: Vec<Mudanca> },
     Remontar { caminho: PathBuf, senha: String },
+    ParaImprimir { caminho: PathBuf, senha: String },
+    Previa { caminho: PathBuf, senha: String, numero: u32, largura: u32, altura: u32, jeito: Jeito },
+    Impressoras,
+    OQueFaz { impressora: String },
+    /// O trabalho vem sem os lados: cada um chega no seu `ImprimirLado`.
+    ComecarImpressao { caminho: PathBuf, senha: String, trabalho: Trabalho },
+    ImprimirLado { lado: Lado },
+    AcabarImpressao,
+    LargarImpressao,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -52,7 +65,29 @@ pub fn atender(pedido: Pedido) -> Atendido {
             let remontar::Remontado { pdf, perdidas } = remontar(&abrir(&caminho)?, &senha)?;
             Ok((json!(Perdidas { perdidas }), pdf))
         }
+        Pedido::ParaImprimir { caminho, senha } => sem_anexo(imprimir::para_imprimir(&lembrado(&caminho)?, &senha)?),
+        Pedido::Previa { caminho, senha, numero, largura, altura, jeito } => {
+            let imagem = imprimir::previa(&lembrado(&caminho)?, &senha, numero, largura, altura, jeito)?;
+            Ok((json!(imagem.is_some()), imagem.unwrap_or_default()))
+        }
+        Pedido::Impressoras => sem_anexo(impressora::listar()?),
+        Pedido::OQueFaz { impressora } => sem_anexo(impressora::o_que_faz(&impressora)?),
+        Pedido::ComecarImpressao { caminho, senha, trabalho } => sem_anexo(imprimir::comecar(abrir(&caminho)?, senha, &trabalho)?),
+        Pedido::ImprimirLado { lado } => sem_anexo(imprimir::imprimir_lado(&lado)?),
+        Pedido::AcabarImpressao => sem_anexo(imprimir::acabar()?),
+        Pedido::LargarImpressao => {
+            imprimir::largar();
+            sem_anexo(())
+        }
     }
+}
+
+fn sem_anexo(carta: impl Serialize) -> Atendido {
+    Ok((json!(carta), Vec::new()))
+}
+
+fn lembrado(caminho: &Path) -> Result<Rc<Vec<u8>>, Falha> {
+    imprimir::ler_ou_lembrar(caminho, abrir)
 }
 
 fn abrir(caminho: &Path) -> Result<Vec<u8>, Falha> {

@@ -12,19 +12,26 @@ fn oficina() -> &'static Oficina {
     OFICINA.get_or_init(|| Oficina::nova(std::env::current_exe().unwrap_or_default()))
 }
 
+/// A interface não pode pedir qualquer arquivo do computador.
+pub(crate) fn e_um_pdf(caminho: String) -> Result<PathBuf, Falha> {
+    let caminho = PathBuf::from(caminho);
+    if !caminho.is_absolute() || !caminho.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+        return Err(Falha::nova(Motivo::PedidoErrado, "não é um PDF"));
+    }
+    Ok(caminho)
+}
+
 /// Fora da linha principal, que não pode parar enquanto o disco trabalha.
+pub(crate) async fn em_outra_linha<T: Send + 'static>(trabalho: impl FnOnce() -> Result<T, Falha> + Send + 'static) -> Result<T, Falha> {
+    tauri::async_runtime::spawn_blocking(trabalho).await.unwrap_or_else(|e| Err(Falha::nova(Motivo::Outro, e.to_string())))
+}
+
 async fn com_a_oficina<T: Send + 'static>(
     caminho: String,
     pedido: impl FnOnce(&Oficina, &Path) -> Result<T, Falha> + Send + 'static,
 ) -> Result<T, Falha> {
-    let caminho = PathBuf::from(caminho);
-    // A interface não pode pedir qualquer arquivo do computador.
-    if !caminho.is_absolute() || !caminho.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
-        return Err(Falha::nova(Motivo::PedidoErrado, "não é um PDF"));
-    }
-    tauri::async_runtime::spawn_blocking(move || pedido(oficina(), &caminho))
-        .await
-        .unwrap_or_else(|e| Err(Falha::nova(Motivo::Outro, e.to_string())))
+    let caminho = e_um_pdf(caminho)?;
+    em_outra_linha(move || pedido(oficina(), &caminho)).await
 }
 
 #[tauri::command]
