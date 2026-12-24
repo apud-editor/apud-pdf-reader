@@ -146,7 +146,7 @@ export class Sessao<O extends object> {
     this.#trocarLista(lista);
   }
 
-  /** Para a tela que pede a senha (parte 4d): se ela está certa, o arquivo passa a valer. */
+  /** Se a senha está certa, o arquivo passa a valer. */
   darSenha(id: string, senha: string) {
     this.#trocarLista(this.estado.arquivos.map((a) => (a.id === id ? { ...a, senha, estado: "lendo" as const } : a)));
   }
@@ -197,7 +197,8 @@ export class Sessao<O extends object> {
     } catch (erro) {
       const estado = problemaDe(erro);
       if (estado === "outro") console.error("abrir na ferramenta:", erro);
-      return { estado, senha: undefined };
+      const temSenha = estado === "pede-senha" || estado === "senha-errada";
+      return { estado, senha: undefined, ...(temSenha && { temSenha }) };
     }
   }
 

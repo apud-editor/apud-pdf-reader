@@ -45,8 +45,24 @@
 .arrastando .pegador {
   cursor: grabbing;
 }
-.ruim .alto > :not(.tirar) {
+.ruim:not(.trancado) .alto > :not(.tirar) {
   opacity: 0.45;
+}
+.cadeado {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  /* Fica em cima do papel, que é branco nos dois temas. */
+  background: var(--tinta);
+  color: var(--papel);
+  pointer-events: none;
 }
 .dizeres {
   display: flex;

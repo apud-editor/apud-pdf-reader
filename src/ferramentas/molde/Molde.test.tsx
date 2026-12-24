@@ -45,6 +45,11 @@ async function entrar(arquivo?: string, f: EncaixeDe<"ferramenta"> = criar()) {
   await espera();
   return { ...tela, f };
 }
+const escreverEm = (campo: HTMLInputElement, oque: string) =>
+  fazer(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(campo, oque);
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 const vaoSerEscolhidos = (...nomes: string[]) => janela.escolher.mockResolvedValueOnce(nomes.map((n) => escolhido(CASA + n)));
 
 it("do começo ao fim pelo teclado: o foco está sempre no botão da vez", async () => {
@@ -98,11 +103,7 @@ it("só algumas páginas: o clique escreve no campo, e o campo marca as páginas
   expect(campo.value).toBe("1-3, 5");
   expect(achar("button", "Página 5").getAttribute("aria-pressed")).toBe("true");
   expect(achar("button", "Página 4").getAttribute("aria-pressed")).toBe("false");
-  const escrever = (oque: string) =>
-    fazer(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(campo, oque);
-      campo.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+  const escrever = (oque: string) => escreverEm(campo, oque);
   escrever("4-9");
   expect(document.querySelector("[role=alert]")?.textContent ?? "").toBe("");
   fazer(() => (campo.focus(), campo.blur()));
@@ -117,7 +118,7 @@ it("muda de lugar e tira pelo teclado, dizendo o que fez, e o foco vai junto", a
   vaoSerEscolhidos("Contrato.pdf", "Banco.pdf");
   clicar(achar("button", "Adicionar"));
   await espera();
-  expect(texto()).toContain("Tem senha");
+  expect(document.querySelector("[aria-label='Senha de Banco']")).toBeTruthy();
   achar("button", "Horta, 1 de 3").focus();
   fazer(() => void apertar("Ctrl+ArrowRight"));
   expect(nomeDoFoco()).toBe("Horta, 2 de 3");
@@ -128,6 +129,32 @@ it("muda de lugar e tira pelo teclado, dizendo o que fez, e o foco vai junto", a
   expect(nomeDoFoco()).toBe("Horta, 2 de 2");
   clicar(achar("button", "Tirar Contrato da lista"));
   expect(procurar("button", "Horta, 1 de 1")).toBeTruthy();
+});
+
+it("um arquivo com senha: a errada diz que está errada, sem perder o foco nem o que se escreveu, e a certa abre", async () => {
+  await entrar(`${CASA}Banco.pdf`);
+  const campo = document.querySelector<HTMLInputElement>("[aria-label='Senha de Banco']")!;
+  expect(document.activeElement).toBe(campo);
+  expect(campo.type).toBe("password");
+  expect(achar("button", "Abrir").matches(":disabled")).toBe(true);
+  expect(achar("button", "Fazer o exemplo").matches(":disabled")).toBe(true);
+
+  escreverEm(campo, "ABC");
+  clicar(achar("button", "Abrir"));
+  await espera();
+  expect(document.querySelector("main [role=alert]")!.textContent).toBe("Senha errada. Confira as maiúsculas.");
+  expect([document.activeElement, campo.value]).toEqual([campo, "ABC"]);
+  // Ao corrigir, o aviso sai.
+  escreverEm(campo, "abc");
+  expect(document.querySelector("main [role=alert]")).toBeNull();
+  clicar([...document.querySelectorAll("label")].find((l) => l.textContent === "Mostrar a senha")!);
+  expect(campo.type).toBe("text");
+
+  clicar(achar("button", "Abrir"));
+  await espera();
+  expect(texto()).toContain("3 páginas");
+  expect(campo.isConnected).toBe(false);
+  expect(nomeDoFoco()).toBe("Fazer o exemplo");
 });
 
 it("não deu certo: diz por quê, e tentar de novo mantém o que estava escolhido", async () => {
