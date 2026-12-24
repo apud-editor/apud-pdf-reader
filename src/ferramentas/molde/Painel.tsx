@@ -88,11 +88,11 @@ export function Rodape({ escolher, palavras }: DoRodape) {
     </Botao>
   );
   /** O arquivo novo pode ter sido apagado ou levado para outro lugar depois de pronto. */
-  const naoFoi = (erro: unknown) => {
+  const naoFoi = (oque: "arquivo" | "pasta") => (erro: unknown) => {
     console.error("abrir:", erro);
     const { nome } = feito!.salvos[0]!;
     const sumiu = erro === "sumiu" || (erro instanceof ErroAoSalvar && erro.motivo === "sumiu");
-    avisar({ texto: sumiu ? `Não encontrei ${nome}` : `Não deu para abrir ${nome}` });
+    avisar({ texto: sumiu ? `Não encontrei ${nome}` : `Não deu para abrir ${oque === "pasta" ? "a pasta" : nome}` });
   };
 
   const dentro = () => {
@@ -102,10 +102,10 @@ export function Rodape({ escolher, palavras }: DoRodape) {
       case "esperar":
         return botao("Cancelar", "neutro", () => sessao.cancelar());
       case "pronto": {
-        const mostrar = () => void sessao.mostrarNaPasta().catch(naoFoi);
+        const mostrar = () => void sessao.mostrarNaPasta().catch(naoFoi("pasta"));
         const outro = botao(frases.outro ?? palavras.outro, "quieto", () => void escolher());
         if (feito!.salvos.length > 1) return [botao("Abrir a pasta", "principal", mostrar), outro];
-        return [botao(frases.abrir, "principal", () => void sessao.abrir().catch(naoFoi)), botao("Mostrar na pasta", "neutro", mostrar), outro];
+        return [botao(frases.abrir, "principal", () => void sessao.abrir().catch(naoFoi("arquivo"))), botao("Mostrar na pasta", "neutro", mostrar), outro];
       }
       case "erro":
         return [

@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 import { escreverPaginas, lerPaginas } from "./paginas.ts";
 
-const lidas = (texto: string, total = 12) => lerPaginas(texto, total).paginas;
+const lidas = (texto: string, total = 12) => {
+  const { paginas, erro } = lerPaginas(texto, total);
+  expect(erro).toBeUndefined();
+  return paginas;
+};
 
 it("lê o que a pessoa escreve, de vários jeitos", () => {
   expect(lidas("1-3, 7")).toEqual([1, 2, 3, 7]);
@@ -15,6 +19,8 @@ it("diz o que está errado, sem adivinhar", () => {
   expect(lerPaginas("2", 1).erro).toBe("Este PDF só tem uma página.");
   expect(lerPaginas("0-3", 12).erro).toBe("A primeira página é a 1.");
   for (const x of ["abc", "1-", "-3", "1-3-5", "1.5"]) expect(lerPaginas(x, 12).erro, x).toBe("Escreva assim: 1-3, 7.");
+  // O que deu para entender continua marcado.
+  expect(lerPaginas("2, 4-9", 6)).toEqual({ paginas: [2, 4, 5, 6], erro: "Este PDF vai até a página 6." });
   // Um número enorme não trava o programa.
   expect(lerPaginas("1-99999999999", 12).erro).toBeTruthy();
 });

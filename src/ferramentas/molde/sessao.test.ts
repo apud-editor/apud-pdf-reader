@@ -138,6 +138,13 @@ it("o nome já usado ganha um número, na tela e no disco, e vale o nome que a p
   expect(outra.estado.feito!.resumo).toBe("Outro nome.docx");
 });
 
+it("imagens são salvas, e não salvos", async () => {
+  const s = nova({ saida: () => ({ nomes: ["1.png", "2.png"], resumo: "2 imagens" }), trabalho: async () => ({ arquivos: [bytes("a"), bytes("b")] }) });
+  await por(s, "Horta.pdf");
+  await s.comecar();
+  expect(s.estado.feito).toMatchObject({ resumo: "2 imagens", legenda: "Salvas em C: › Casa" });
+});
+
 it("anda só para a frente e nunca passa do total", async () => {
   const r = comRedea();
   const s = nova({ trabalho: r.trabalho });

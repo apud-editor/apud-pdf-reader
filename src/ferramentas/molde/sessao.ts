@@ -269,7 +269,8 @@ export class Sessao<O extends object> {
   preparo(): Preparo<O> {
     const { arquivos, opcoes, quais } = this.estado;
     const bons = arquivos.filter((a) => a.estado === "pronto");
-    return { arquivos: bons, opcoes, paginas: quais === "algumas" ? (this.paginasLidas().paginas ?? []) : null };
+    const { paginas, erro } = this.paginasLidas();
+    return { arquivos: bons, opcoes, paginas: quais === "todas" ? null : erro ? [] : paginas };
   }
 
   podeIr(): boolean {
@@ -338,6 +339,7 @@ export class Sessao<O extends object> {
       const salvos = await this.apoio.salvador.salvar(pasta, lista, signal);
       this.#paraSalvar = null;
       const um = salvos.length === 1;
+      const imagens = salvos.every((x) => eDoTipo("imagem", x.nome));
       this.#mudar({
         fase: "pronto",
         feito: {
@@ -345,7 +347,7 @@ export class Sessao<O extends object> {
           conferir,
           capas,
           resumo: um ? salvos[0]!.nome : (resumo ?? `${salvos.length} arquivos`),
-          legenda: legenda?.(escrita) ?? `${um ? "Salvo" : "Salvos"} em ${escrita}`,
+          legenda: legenda?.(escrita) ?? `${imagens ? "Salva" : "Salvo"}${um ? "" : "s"} em ${escrita}`,
         },
       });
       if (um && this.molde.abrirAoTerminar && this.estado.abrirNoFim) void this.abrir().catch(console.error);

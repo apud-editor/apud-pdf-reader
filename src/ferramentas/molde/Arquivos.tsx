@@ -138,6 +138,12 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
     e.preventDefault();
   };
 
+  /** O número é o lugar no arquivo novo: quem tem problema não conta. */
+  const numeroDe = (i: number) => {
+    const antes = arquivos.filter((a, j) => (a.estado === "pronto" || a.estado === "lendo") && lugarDe(j) < lugarDe(i));
+    return antes.length + 1;
+  };
+
   const cartao = (a: ArquivoDaLista, i: number) => {
     const nome = semFinal(a.nome);
     const ruim = a.estado !== "pronto" && a.estado !== "lendo";
@@ -174,9 +180,9 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
           ) : (
             pilha
           )}
-          {ordem && (
+          {ordem && !ruim && (
             <span className={css.numero} aria-hidden="true">
-              {lugarDe(i) + 1}
+              {numeroDe(i)}
             </span>
           )}
           <button type="button" data-tirar="" className={css.tirar} aria-label={`Tirar ${nome} da lista`} onClick={() => tirar(a, i)}>

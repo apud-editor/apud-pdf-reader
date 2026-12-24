@@ -3,7 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { EncaixeDe } from "../../encaixes/index.ts";
 import { abrirArrastados } from "../../moldura/abrir.ts";
-import { abas, abrirPdf, esvaziarAbas, INICIO } from "../../moldura/abas.ts";
+import { abas, abrirFerramenta, abrirPdf, esvaziarAbas, INICIO } from "../../moldura/abas.ts";
 import { Avisos } from "../../pecas/Aviso.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco, procurar } from "../../pecas/para-testes.tsx";
 import { ErroAoSalvar } from "../../ponte/salvar.ts";
@@ -59,8 +59,8 @@ it("do começo ao fim pelo teclado: o foco está sempre no botão da vez", async
   expect(nomeDoFoco()).toBe("Fazer o exemplo");
   clicar(document.activeElement as HTMLElement);
   expect(nomeDoFoco()).toBe("Cancelar");
-  await ate(() => expect(procurar("button", "Abrir o PDF")).toBeTruthy());
-  expect(nomeDoFoco()).toBe("Abrir o PDF");
+  await ate(() => expect(procurar("button", "Abrir")).toBeTruthy());
+  expect(nomeDoFoco()).toBe("Abrir");
   expect(texto()).toContain("Salvo em C: › Casa");
   expect(document.querySelector("[aria-label='Vale conferir']")!.textContent).toContain("p. 3");
   clicar(document.activeElement as HTMLElement);
@@ -182,6 +182,18 @@ it("sair da ferramenta não para o trabalho: ao voltar, está lá", async () => 
   await espera();
   mudar(<f.Componente />);
   expect(texto()).toContain("Arraste os PDFs para cá");
+});
+
+it("pedir de novo pelo menu Mais, com o mesmo PDF, começa outra vez", async () => {
+  const f = criar();
+  act(() => abrirFerramenta(f.id, `${CASA}Horta.pdf`));
+  await entrar(`${CASA}Horta.pdf`, f);
+  clicar(achar("button", "Fazer o exemplo"));
+  await ate(() => expect(texto()).toContain("Salvo em"));
+  act(() => abrirFerramenta(f.id, `${CASA}Horta.pdf`));
+  await espera();
+  expect(texto()).toContain("6 páginas");
+  expect(achar("button", "Fazer o exemplo").matches(":disabled")).toBe(false);
 });
 
 it("o que se solta na janela vai para a ferramenta só quando ela está na frente e o arquivo serve", async () => {

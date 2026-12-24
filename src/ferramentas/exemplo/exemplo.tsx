@@ -18,7 +18,7 @@ export const exemplo = (demora: number): Molde<Opcoes> => ({
   paginas: true,
   opcoes: { sai: "pdf", conferir: true, falhar: false },
   Opcoes: OpcoesDoExemplo,
-  frases: { botao: "Fazer o exemplo", espera: "Fazendo o exemplo…", falha: "Não deu para fazer o exemplo", abrir: "Abrir o PDF" },
+  frases: { botao: "Fazer o exemplo", espera: "Fazendo o exemplo…", falha: "Não deu para fazer o exemplo", abrir: "Abrir" },
   selo: "certo",
 
   saida({ arquivos, paginas, opcoes }) {

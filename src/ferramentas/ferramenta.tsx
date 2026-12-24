@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { EncaixeDe } from "../encaixes/index.ts";
 import { motorDeTela } from "../leitura/motor/index.ts";
-import { abrirPdf } from "../moldura/abas.ts";
+import { abrirPdf, usarAbas, type Lugar } from "../moldura/abas.ts";
 import { nomeDo } from "../ponte/do-tauri.ts";
 import { lerArquivoDoTipo } from "../ponte/escolher.ts";
 import { ponte } from "../ponte/index.ts";
@@ -27,8 +27,16 @@ const doPrograma: Apoio = {
 const andando = new Map<string, QualquerSessao>();
 const naTela = new Set<QualquerSessao>();
 
+/** Cada ida a uma tela cria um `Lugar` novo, ainda que igual ao de antes. */
+const numeros = new WeakMap<Lugar, number>();
+let contador = 0;
+function numeroDo(lugar: Lugar) {
+  if (!numeros.has(lugar)) numeros.set(lugar, ++contador);
+  return numeros.get(lugar);
+}
+
 export function ferramenta<O extends object>(ficha: Ficha, molde: Molde<O>, apoio: Apoio = doPrograma): EncaixeDe<"ferramenta"> {
-  function Componente({ arquivo }: { arquivo?: string }) {
+  function Uma({ arquivo }: { arquivo?: string }) {
     const [sessao] = useState<QualquerSessao>(() => {
       const outra = andando.get(ficha.id);
       // Voltou enquanto ela trabalha, ou para ver no que deu. Com outro PDF, o que já acabou dá lugar a ele.
@@ -51,6 +59,11 @@ export function ferramenta<O extends object>(ficha: Ficha, molde: Molde<O>, apoi
       };
     }, [sessao]);
     return <TelaDaFerramenta ficha={ficha} sessao={sessao} />;
+  }
+  /** Pedir a ferramenta outra vez pelo menu "Mais", com o mesmo PDF, começa de novo em vez de mostrar o que já acabou. */
+  function Componente({ arquivo }: { arquivo?: string }) {
+    const { inicio } = usarAbas();
+    return <Uma key={numeroDo(inicio)} arquivo={arquivo} />;
   }
   return { onde: "ferramenta", ...ficha, Componente };
 }
