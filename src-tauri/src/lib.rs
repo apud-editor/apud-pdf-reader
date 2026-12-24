@@ -10,6 +10,7 @@ mod imagens;
 mod imagens_em_pdf;
 mod imprimir;
 mod informacoes;
+mod leitor_padrao;
 mod montar;
 mod mudou_de_pasta;
 mod oficina;
@@ -59,6 +60,8 @@ pub fn run() {
             imprimir::pdf_para_imprimir,
             imprimir::previa_da_pagina,
             informacoes::dados_do_arquivo,
+            leitor_padrao::escolher_leitor_padrao,
+            leitor_padrao::leitor_padrao,
             montar::largar_montagem,
             montar::montar_pdf,
             mudou_de_pasta::procurar_pdf,

@@ -1,0 +1,7 @@
+.ja {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  border-radius: var(--canto-pp);
+  font-weight: 600;
+}

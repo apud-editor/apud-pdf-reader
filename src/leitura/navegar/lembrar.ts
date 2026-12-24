@@ -1,5 +1,10 @@
 // VOLTAR AO LUGAR E AO TAMANHO em que a pessoa parou, e ir guardando onde ela está. Uma chamada por PDF aberto.
+//
+// Quem escolheu começar pela primeira página, nas Configurações, volta só ao tamanho. O lugar continua guardado: enquanto
+// a pessoa não anda, vale o antigo, e "Continuar a ler" leva a ele.
+import { escolhas } from "../../configuracoes/escolhas.ts";
 import type { Leitura } from "../../encaixes/index.ts";
+import { continuarDaqui, ouvirAbas, vaiContinuar } from "../../moldura/abas.ts";
 import { comandosDe } from "../comandos.ts";
 import { mesaDe } from "../mesa.ts";
 import { guardarParada, paradaDe, type Parada } from "../onde-parou.ts";
@@ -22,7 +27,11 @@ export function lembrarOndeParou(leitura: Pick<Leitura, "pdf" | "caminho" | "nom
   const { caminho, nome, pdf } = leitura;
   const comandos = comandosDe(leitura);
   const parada = paradaDe(caminho);
-  const alvo = parada && lugarDe(parada, pdf.paginas);
+  const ondeParou = parada && lugarDe(parada, pdf.paginas);
+  /** Está no começo por escolha, e ainda não andou. */
+  let noComeco = !!ondeParou && escolhas.ler().comecar === "primeira" && !vaiContinuar(caminho);
+  const alvo = () => (noComeco ? { lugar: { pagina: 1 }, ida: {} } : ondeParou);
+  let vistoNoComeco: ReturnType<typeof comandos.vista> | undefined;
   let fase: "esperando" | "voltando" | "lendo" = "esperando";
   let relogio: ReturnType<typeof setTimeout> | undefined;
 
@@ -34,18 +43,29 @@ export function lembrarOndeParou(leitura: Pick<Leitura, "pdf" | "caminho" | "nom
     const { pagina, lugar: l, letra } = comandos.vista();
     // No "Só o texto" o tamanho é o da letra, que é igual para todos os PDFs. O desta folha é o que ela tinha.
     const { zoom, ajuste } = letra ? mesaDe(pdf).vista() : comandos.vista();
+    if (noComeco && parada) {
+      const antes = vistoNoComeco;
+      vistoNoComeco = comandos.vista();
+      // Aumentar a página também mexe no alto da janela, e não é andar.
+      const andou = pagina > 1 || (!!antes && antes.zoom === vistoNoComeco.zoom && (antes.lugar.x !== l.x || antes.lugar.y !== l.y));
+      if (!andou) return guardarParada({ ...(paradaDe(caminho) ?? parada), nome, paginas: pdf.paginas, zoom, ajuste, quando: new Date().toISOString() });
+      noComeco = false;
+      // Daqui em diante, abrir de novo é voltar ao lugar.
+      continuarDaqui(caminho);
+    }
     const lugar = { pagina: l.pagina, ...(numero(l.x) && { x: l.x }), ...(numero(l.y) && { y: l.y }) };
     guardarParada({ caminho, nome, paginas: pdf.paginas, pagina, lugar, zoom, ajuste, quando: new Date().toISOString() });
   };
 
   const volta = () => {
     if (fase !== "voltando") return;
-    if (parada && alvo) {
+    const para = alvo();
+    if (parada && para) {
       if (parada.ajuste === "largura") comandos.ajustarLargura();
       else if (parada.ajuste === "pagina") comandos.paginaInteira();
       else if (numero(parada.zoom)) comandos.mudarZoom(parada.zoom);
       // O tamanho mexeu no alto da janela: agora, sim, o ponto exato.
-      comandos.irPara(alvo.lugar, alvo.ida);
+      comandos.irPara(para.lugar, para.ida);
     }
     fase = "lendo";
     guarda();
@@ -60,12 +80,20 @@ export function lembrarOndeParou(leitura: Pick<Leitura, "pdf" | "caminho" | "nom
       queueMicrotask(volta);
     }
   });
+  // "Continuar a ler" num PDF que já está aberto no começo.
+  const pararDeOuvirAsAbas = ouvirAbas(() => {
+    if (!noComeco || !vaiContinuar(caminho)) return;
+    noComeco = false;
+    comandos.irPara(ondeParou!.lugar, ondeParou!.ida);
+  });
   // Já vai para lá: a mesa começa pela página certa, sem mostrar a primeira.
-  if (alvo) comandos.irPara(alvo.lugar, alvo.ida);
+  const primeiro = alvo();
+  if (primeiro) comandos.irPara(primeiro.lugar, primeiro.ida);
 
   window.addEventListener("pagehide", guarda);
   return () => {
     parar();
+    pararDeOuvirAsAbas();
     window.removeEventListener("pagehide", guarda);
     guarda();
     fase = "esperando";

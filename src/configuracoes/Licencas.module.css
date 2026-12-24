@@ -1,0 +1,60 @@
+/* O texto das licenças vem com as linhas já quebradas, compridas demais para a janela comum. */
+form:has(> .lista) {
+  width: 640px;
+}
+.lista {
+  height: min(560px, calc(100vh - 230px));
+  margin: 0 -12px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.lista li + li {
+  border-top: 1px solid var(--linha-leve);
+}
+.peca {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: var(--esp-8) var(--esp-12);
+  border: 0;
+  border-radius: var(--canto-p);
+  outline-offset: -2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.peca:hover {
+  background: var(--sob);
+}
+.peca svg {
+  flex: none;
+  color: var(--icone);
+}
+.nome {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.versao,
+.licenca {
+  color: var(--texto-2);
+  font-weight: 400;
+}
+.licenca {
+  max-width: 50%;
+  text-align: right;
+}
+.texto {
+  padding: var(--esp-4) var(--esp-12) var(--esp-20) 40px;
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
