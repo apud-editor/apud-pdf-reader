@@ -1,6 +1,7 @@
 // A janelinha de procurar, como a pessoa a usa: teclado, números, o que o leitor de tela ouve e o caminho de volta.
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { LojaNaMemoria } from "../../anotacoes/loja-na-memoria.ts";
 import type { PdfAberto, Trecho } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { abas, abrirPdf, esvaziarAbas, fecharAba } from "../../moldura/abas.ts";
@@ -22,7 +23,7 @@ function leituraDe(paginas: string[]) {
     desenhar: async () => {},
     texto: async (n: number) => (paginas[n - 1] ? [linha(paginas[n - 1]!)] : []),
   } as unknown as PdfAberto;
-  return { caminho: "C:\\um.pdf", nome: "um.pdf", pdf, escaneado: false } as Leitura;
+  return { caminho: "C:\\um.pdf", nome: "um.pdf", pdf, anotacoes: new LojaNaMemoria(), escaneado: false };
 }
 
 const assenta = () => act(() => new Promise<void>((r) => setTimeout(r, 120)));

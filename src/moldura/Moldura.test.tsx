@@ -11,6 +11,7 @@ import { QuadroDaLeitura, usarPaineis } from "./QuadroDaLeitura.tsx";
 
 const imprimir = vi.fn();
 const chamadas = vi.hoisted(() => ({ encaixes: [] as Encaixe[] }));
+// Sem ler o arquivo de verdade: ele traz os encaixes do programa inteiro, e os que usam o QuadroDaLeitura o carregariam antes desta troca.
 vi.mock("../encaixes/index.ts", () => ({
   encaixesDe: (onde: Encaixe["onde"]) => chamadas.encaixes.filter((e) => e.onde === onde).sort((a, b) => a.ordem - b.ordem),
 }));
