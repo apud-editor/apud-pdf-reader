@@ -277,3 +277,61 @@ it("não deixa PDF aberto depois que acaba, nem muitos ao mesmo tempo", async ()
   s.fechar();
   await vi.waitFor(() => expect(motorDeMentira.abertos).toBe(antes));
 });
+
+it("o PDF que está aberto numa aba já chega com a senha dela; e a que não serve mais se pede", async () => {
+  apoio.senhaDe = (caminho) => (caminho.endsWith("Banco.pdf") ? "abc" : undefined);
+  const s = nova();
+  await por(s, "Banco.pdf", "Horta.pdf");
+  expect(s.estado.arquivos).toMatchObject([
+    { estado: "pronto", temSenha: true, senha: "abc" },
+    { estado: "pronto", senha: undefined },
+  ]);
+  apoio.senhaDe = () => "velha";
+  const outra = nova();
+  await por(outra, "Banco.pdf");
+  expect(outra.estado.arquivos).toMatchObject([{ estado: "senha-errada", senha: undefined }]);
+});
+
+it("com a senha no painel, o arquivo trancado já conta, e ela se confere quando a pessoa aperta o botão", async () => {
+  const trabalho = vi.fn(async ({ arquivos }: DaPalavra) => ({ arquivos: arquivos.map((a) => bytes(a.nome)) }));
+  const s = nova({ aceita: { tipo: "pdf" }, senhaNoPainel: (o) => o.letra, podeIr: ({ opcoes }) => !!opcoes.letra, esquecer: { letra: "" }, trabalho });
+  await por(s, "Banco.pdf");
+  expect(s.preparo().arquivos).toMatchObject([{ estado: "pede-senha", paginas: 0 }]);
+  expect(s.estado.destino?.nomes).toEqual(["Banco.docx"]);
+  expect(s.podeIr()).toBe(false);
+  s.mudarOpcoes({ letra: "ABC" });
+  await s.comecar();
+  expect(s.estado).toMatchObject({ fase: "escolher", opcoes: { letra: "ABC" }, arquivos: [{ estado: "senha-errada" }] });
+  expect(trabalho).not.toHaveBeenCalled();
+  s.mudarOpcoes({ letra: "abc" });
+  await s.comecar();
+  expect(s.estado).toMatchObject({ fase: "pronto", opcoes: { letra: "" } });
+  expect(trabalho.mock.lastCall![0].arquivos).toMatchObject([{ senha: "abc", total: 3 }]);
+  // Trocar a senha certa por outra faz conferir de novo.
+  await por(s, "Banco.pdf");
+  s.mudarOpcoes({ letra: "abc" });
+  await s.darSenha(s.estado.arquivos[0]!.id, "abc");
+  s.mudarOpcoes({ letra: "abcd" });
+  await s.comecar();
+  expect(s.estado).toMatchObject({ fase: "escolher", arquivos: [{ estado: "senha-errada" }] });
+});
+
+it("o que é de esquecer some quando o arquivo é outro; o que não é, fica", async () => {
+  const s = new Sessao({ ...molde({ aceita: { tipo: "pdf" } }), opcoes: { letra: "", ver: false }, esquecer: { letra: "" } } as never, apoio) as unknown as Sessao<{ letra: string; ver: boolean }>;
+  await por(s as never, "Horta.pdf");
+  s.mudarOpcoes({ letra: "segredo", ver: true });
+  await por(s as never, "Contrato.pdf");
+  expect(s.estado.opcoes).toEqual({ letra: "", ver: true });
+});
+
+it("quando a resposta de podeIr muda sozinha, a tela fica sabendo; e ninguém ouve depois de fechar", () => {
+  let avisar!: () => void;
+  const parar = vi.fn();
+  const s = nova({ quandoMudar: (aviso) => ((avisar = aviso), parar) });
+  const ouvinte = vi.fn();
+  s.loja.ouvir(ouvinte);
+  avisar();
+  expect(ouvinte).toHaveBeenCalledOnce();
+  s.fechar();
+  expect(parar).toHaveBeenCalledOnce();
+});
