@@ -59,6 +59,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: node scripts/pdfium.mjs
+      - run: node scripts/testar-rust.mjs src-tauri/src/pastas/disco.rs
       - run: cargo test --manifest-path src-tauri/caixas/guarda/Cargo.toml
       - run: cargo test --manifest-path src-tauri/caixas/oficina/Cargo.toml
 
@@ -99,5 +100,7 @@ jobs:
         run: |
           rustc --edition 2021 --test src-tauri/src/abrir/linha_de_comando.rs -o teste-linha.exe
           ./teste-linha.exe
+      # Aqui é que valem os atributos do OneDrive, os atalhos e os caminhos compridos do Windows.
+      - run: node scripts/testar-rust.mjs src-tauri/src/pastas/disco.rs
       - run: cargo test --manifest-path src-tauri/caixas/guarda/Cargo.toml
       - run: cargo test --manifest-path src-tauri/caixas/oficina/Cargo.toml
