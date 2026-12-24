@@ -21,6 +21,19 @@
 .busca {
   flex: 0 1 420px;
 }
+/* Com um PDF só, os três andares cabem na janela de 1278 × 754 sem rolar. */
+.soUm {
+  padding-bottom: var(--esp-12);
+}
+.soUm > .alto {
+  margin-bottom: var(--esp-20);
+}
+.logoEmbaixo {
+  margin-top: var(--esp-12);
+}
+.embaixo {
+  margin-top: 38px;
+}
 .titulo {
   display: flex;
   align-items: center;

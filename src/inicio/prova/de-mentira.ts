@@ -1,5 +1,6 @@
-// AS PASTAS DE MENTIRA, só para o `npm run dev`: `?estante=cheia` (as do protótipo) ou `?estante=2000` (para medir). Os
-// PDFs são inventados na hora. Não vai no programa.
+// AS PASTAS DE MENTIRA, só para o `npm run dev`: `?estante=cheia` (as do protótipo) ou `?estante=2000` (para medir).
+// `?abertos=3` são três PDFs abertos e nenhuma pasta; com `&parou=2`, o último parou na página 2; com `&nome=…` e
+// `&paginas=…`, ele se chama assim e tem tantas páginas. Os PDFs são inventados na hora. Não vai no programa.
 import { paradas, type Parada } from "../../leitura/onde-parou.ts";
 import { ponte } from "../../ponte/index.ts";
 import type { FichaDoPdf, PonteDasPastas, Recusa } from "../../ponte/pastas.ts";
@@ -35,7 +36,8 @@ const CHEIA: Falso[] = [
   { titulo: "Fotos da viagem", pasta: "Downloads", paginas: 80, dias: 60, defeito: "na-nuvem" },
 ];
 
-const quantos = Number(new URLSearchParams(location.search).get("estante"));
+const pedido = new URLSearchParams(location.search);
+const quantos = Number(pedido.get("estante"));
 const MUITOS = (n: number): Falso[] =>
   Array.from({ length: n }, (_, i) => ({
     titulo: `Documento ${i + 1}`,
@@ -46,8 +48,23 @@ const MUITOS = (n: number): Falso[] =>
     cheia: i % 3 === 0,
   }));
 
-const qual = new URLSearchParams(location.search).get("estante");
-const falsos = qual === "cheia" ? CHEIA : quantos ? MUITOS(quantos) : [];
+const ABERTOS = (n: number): Falso[] => {
+  const [primeiro, ...resto] = CHEIA.filter((f) => !f.defeito).slice(0, n);
+  if (!primeiro) return [];
+  const ultimo: Falso = {
+    ...primeiro,
+    titulo: pedido.get("nome") ?? "Guia de plantas para a varanda e a janela",
+    paginas: Number(pedido.get("paginas") ?? 26),
+    parou: Number(pedido.get("parou") ?? 1),
+    cor: [0.78, 0.48, 0.34],
+    cheia: true,
+  };
+  return [ultimo, ...resto.map((f, i) => ({ ...f, parou: f.parou ?? 1, dias: i + 1 }))];
+};
+
+const qual = pedido.get("estante");
+const abertos = Number(pedido.get("abertos"));
+const falsos = abertos ? ABERTOS(abertos) : qual === "cheia" ? CHEIA : quantos ? MUITOS(quantos) : [];
 const RAIZ = "C:\\Pessoa\\";
 const caminhoDe = (f: Falso) => `${RAIZ}${f.pasta}\\${f.titulo}.pdf`;
 const porCaminho = new Map(falsos.map((f) => [caminhoDe(f), f]));
@@ -59,10 +76,10 @@ const fichaDe = (f: Falso): FichaDoPdf => ({
   naNuvem: f.defeito === "na-nuvem",
 });
 
-let escolhidas = falsos.length ? ["Casa", "Downloads", "Faculdade", "Livros"].map((p) => RAIZ + p) : [];
+let escolhidas = falsos.length && !abertos ? ["Casa", "Downloads", "Faculdade", "Livros"].map((p) => RAIZ + p) : [];
 if (qual === "cheia") escolhidas.push("E:\\Pen drive");
 
-if (falsos.length && !paradas.ler().length) {
+if (falsos.length && (abertos || !paradas.ler().length)) {
   const parada = (caminho: string, nome: string, pagina: number, paginas: number, quando: number): Parada => ({
     caminho,
     nome,
@@ -74,7 +91,7 @@ if (falsos.length && !paradas.ler().length) {
     quando: new Date(quando).toISOString(),
   });
   paradas.mudar(() => [
-    parada(HORTA, "Horta em vasos.pdf", 2, 6, Date.now() - 60_000),
+    ...(abertos ? [] : [parada(HORTA, "Horta em vasos.pdf", 2, 6, Date.now() - 60_000)]),
     ...falsos.filter((f) => f.parou).map((f) => parada(caminhoDe(f), `${f.titulo}.pdf`, f.parou!, f.paginas, hoje - f.dias * DIA)),
   ]);
   favoritos.mudar(() => (qual === "cheia" ? [CHEIA[3]!, CHEIA[5]!].map((f) => ({ caminho: caminhoDe(f), nome: `${f.titulo}.pdf` })) : []));

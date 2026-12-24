@@ -1,0 +1,57 @@
+.cartao {
+  --fundo-do-desenho: var(--mesa);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--esp-8);
+  border: 0;
+  border-radius: var(--canto-xg);
+  background: var(--mesa);
+  font: var(--letra-painel);
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background 0.16s,
+    box-shadow 0.16s;
+}
+.cartao svg {
+  transition: transform 0.2s var(--curva);
+}
+.cartao:hover {
+  --fundo-do-desenho: var(--superficie);
+  background: var(--superficie);
+  box-shadow: var(--solta);
+}
+.cartao:hover svg {
+  transform: translateY(-3px);
+}
+.alto {
+  gap: 14px;
+  height: clamp(138px, calc((100vh - 366px) / 3), 208px);
+  font-size: 14.5px;
+}
+.alto svg {
+  width: 80px;
+  height: 80px;
+}
+.baixo {
+  gap: var(--esp-6);
+  height: 106px;
+}
+.baixo svg {
+  width: 56px;
+  height: 56px;
+}
+@media (max-height: 780px) {
+  .alto svg {
+    width: 64px;
+    height: 64px;
+  }
+}
+@container (max-width: 700px) {
+  .alto {
+    font-size: 13.5px;
+  }
+}

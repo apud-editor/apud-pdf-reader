@@ -16,7 +16,8 @@
   flex-direction: column;
   align-items: stretch;
   width: 150px;
-  height: 272px;
+  /* A de `grade.ts`. O nome em duas linhas com o fio embaixo passa dela, e usa um pouco do vão até a próxima fileira. */
+  min-height: 272px;
   padding: 0;
   border: 0;
   border-radius: var(--canto-folha);

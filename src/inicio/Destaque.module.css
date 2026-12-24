@@ -9,7 +9,7 @@
   height: 300px;
   padding: 0 40px;
   overflow: hidden;
-  border-radius: 18px;
+  border-radius: var(--canto-xg);
   background: var(--cera);
   color: var(--texto);
 }
@@ -102,8 +102,46 @@
   width: 100%;
   border-radius: inherit;
 }
+/* Parou na página 1: sem a capa, o texto vai da beirada até a página. A estrela, que ficava na capa, vai para ela. */
+.comeco {
+  padding: 0 var(--esp-44);
+}
+.comeco .texto {
+  flex-basis: 520px;
+}
+.comeco .onde {
+  margin: 14px 0 0;
+}
+.comeco .botao {
+  margin-top: var(--esp-24);
+}
+.comeco .estrela {
+  top: 16px;
+  right: 16px;
+}
 @container (max-width: 1000px) {
-  .parou {
+  .destaque:not(.comeco) .parou {
+    display: none;
+  }
+}
+/* Não há capa: em vez de sumir como nos outros, a página encolhe, para o texto continuar com 300 px. */
+@container (min-width: 601px) {
+  .comeco {
+    --pagina: min(397px, 100cqw - 424px);
+  }
+  .comeco .parou {
+    width: var(--pagina);
+  }
+  .comeco:has(.parou) {
+    padding-right: calc(var(--pagina) + 80px);
+  }
+  .comeco .naPagina {
+    top: 60px;
+    right: 54px;
+  }
+}
+@container (max-width: 600px) {
+  .comeco .parou {
     display: none;
   }
 }

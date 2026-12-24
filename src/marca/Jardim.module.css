@@ -1,0 +1,59 @@
+.espaco {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.jardim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 520px;
+  height: 226px;
+  --fundo-da-marca: var(--cena);
+}
+
+/* No arquivo, os `g` são a flor da direita, a da esquerda, a grande do meio e a abelha; dentro de cada flor, as cinco
+   pétalas. Os `path` são os três talos (na mesma ordem), as duas folhas da flor grande e o voo. */
+.jardim > g:not(:nth-of-type(4)) > g > * {
+  transition: fill 0.3s;
+}
+.jardim > g > g:nth-of-type(2) > * {
+  transition-delay: 0.05s;
+}
+.jardim > g > g:nth-of-type(3) > * {
+  transition-delay: 0.1s;
+}
+.jardim > g > g:nth-of-type(4) > * {
+  transition-delay: 0.15s;
+}
+.jardim > g > g:nth-of-type(5) > * {
+  transition-delay: 0.2s;
+}
+.jardim[data-aceso] > g:not(:nth-of-type(4)) > g > path {
+  fill: var(--mel-claro);
+}
+.jardim[data-aceso] > g:not(:nth-of-type(4)) > g > rect {
+  fill: var(--linhas-da-petala);
+}
+
+/* O que não cabe inteiro sai: primeiro a abelha, com o voo; depois cada flor, com o seu talo. */
+@container (max-width: 284px) {
+  .jardim > g:nth-of-type(4),
+  .jardim > path:nth-of-type(6) {
+    display: none;
+  }
+}
+@container (max-width: 264px) {
+  .jardim > g:nth-of-type(2),
+  .jardim > path:nth-of-type(2) {
+    display: none;
+  }
+}
+@container (max-width: 196px) {
+  .jardim > g:nth-of-type(3),
+  .jardim > path:nth-of-type(3),
+  .jardim > path:nth-of-type(4),
+  .jardim > path:nth-of-type(5) {
+    display: none;
+  }
+}
