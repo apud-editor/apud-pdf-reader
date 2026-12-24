@@ -12,6 +12,7 @@ import { focoDe } from "../foco.ts";
 import { abrir } from "../pagina/gestos.ts";
 import { rolar, usarAcompanhar } from "./acompanhar.ts";
 import { Anotar } from "./Anotar.tsx";
+import { Exportar } from "../exportar/Exportar.tsx";
 import { Bolinha } from "./cores.tsx";
 import { contar, filtroDe, filtroQueVale, NOME_DO_FILTRO, passa, type Filtro } from "./filtro.ts";
 import { irAte } from "./lugar.ts";
@@ -49,6 +50,7 @@ export function Painel({ leitura, fechar }: { leitura: Leitura; fechar: () => vo
       <div className={css.alto}>
         <h2>Anotações</h2>
         {todas.length > 0 && <span className={css.quantas}>{todas.length}</span>}
+        {todas.length > 0 && <Exportar leitura={leitura} todas={todas} filtro={filtro} />}
         <BotaoDeIcone nome="Fechar as anotações" icone="fechar" onClick={fechar} />
       </div>
       <div className={css.faixa}>
