@@ -9,7 +9,7 @@ use crate::falha::{Falha, Motivo};
 use crate::folha::{self, Folha};
 use crate::ler::{self, arredondar, arrumar, Achada, NOSSA};
 use crate::pdfium::{Motor, Pdf};
-use crate::{aparencia, cores, datas, Anotacao, Quadro};
+use crate::{aparencia, cores, datas, letra, Anotacao, Quadro};
 use lopdf::{dictionary, text_string, Dictionary, Object, ObjectId, Stream};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -75,13 +75,15 @@ struct Mesa<'d, 'b> {
     /// A lista de anotações de cada página tocada. Um lugar vazio é uma anotação apagada.
     listas: BTreeMap<usize, Vec<Option<Object>>>,
     mudados: BTreeMap<ObjectId, Object>,
+    /// A dos textos escritos na página, assim que um deles precisou dela.
+    letra: Option<ObjectId>,
     proximo: u32,
 }
 
 impl<'d, 'b> Mesa<'d, 'b> {
     fn nova(doc: &'d Documento<'b>, pdf: &'d Pdf<'b>) -> Result<Self, Falha> {
         let (listas, mudados) = (BTreeMap::new(), BTreeMap::new());
-        Ok(Self { achadas: ler::ler(doc), listas, mudados, proximo: doc.proximo_numero()?, doc, pdf })
+        Ok(Self { achadas: ler::ler(doc), listas, mudados, letra: None, proximo: doc.proximo_numero()?, doc, pdf })
     }
 
     fn lista(&mut self, indice: usize) -> &mut Vec<Option<Object>> {
@@ -298,9 +300,12 @@ impl<'d, 'b> Mesa<'d, 'b> {
                 if folha.giro != 0 {
                     d.set("Rotate", folha.giro);
                 }
-                let pronto = aparencia::escrito(texto, quadro, folha.giro);
-                let letra = pronto.as_ref().map_or(aparencia::LETRA, |(_, letra)| *letra);
-                d.set("DA", Object::string_literal(format!("0.149 0.149 0.149 rg /Helv {letra} Tf")));
+                // Com letra que a Archivo não tem, vai sem desenho: cada leitor usa a letra que tiver, em vez de mostrar
+                // um quadradinho nosso.
+                let pronto = letra::ler(texto).map(|linhas| aparencia::escrito(&linhas, quadro, folha.giro, self.letra()));
+                let tamanho = pronto.as_ref().map_or(aparencia::LETRA, |(_, tamanho)| *tamanho);
+                // Só para quem for mudar o texto em outro programa: lá, a letra que todos têm é a Helvetica.
+                d.set("DA", Object::string_literal(format!("0.149 0.149 0.149 rg /Helv {tamanho} Tf")));
                 desenho = pronto.map(|(desenho, _)| desenho);
             }
             Anotacao::Nota { pagina, texto, .. } => {
@@ -330,6 +335,18 @@ impl<'d, 'b> Mesa<'d, 'b> {
         let numero = self.numero_novo();
         self.mudados.insert(numero, Object::Stream(desenho));
         dictionary! { "N" => numero }
+    }
+
+    /// A letra vai uma vez só em cada PDF, e serve a todos os textos dele.
+    fn letra(&mut self) -> ObjectId {
+        let doc = self.doc;
+        let letra = self.letra.or_else(|| letra::no_pdf(doc.objetos(), |id| doc.objeto(id))).unwrap_or_else(|| {
+            let numeros = [(); 5].map(|_| self.numero_novo());
+            self.mudados.extend(letra::pecas(numeros));
+            numeros[0]
+        });
+        self.letra = Some(letra);
+        letra
     }
 
     /// Ao lado dos balões que a página já tem, nunca em cima: em cima, um deles não se abre.

@@ -21,6 +21,7 @@ mod imagens_em_pdf;
 mod impressora;
 mod imprimir;
 mod ler;
+mod letra;
 mod mensagens;
 pub mod pedidos;
 mod pdfium;

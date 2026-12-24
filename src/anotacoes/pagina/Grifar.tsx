@@ -9,7 +9,7 @@ import { usarLoja } from "../../pecas/loja.ts";
 import { Cores } from "./Cores.tsx";
 import { fecharCartao, grifar } from "./gestos.ts";
 import { guardarMarca, usarMarcaAtual, type Marca } from "./marca.ts";
-import { sessaoDe } from "./sessao.ts";
+import { ligar, sessaoDe } from "./sessao.ts";
 import { trechoSelecionado } from "./trecho.ts";
 import css from "./Grifar.module.css";
 
@@ -17,7 +17,7 @@ import css from "./Grifar.module.css";
 export function Grifar({ leitura }: { leitura: Leitura }) {
   const marca = usarMarcaAtual();
   const soTexto = useSoTexto(leitura);
-  const grifando = usarLoja(sessaoDe(leitura)).grifando && !soTexto;
+  const grifando = usarLoja(sessaoDe(leitura)).ferramenta === "grifar" && !soTexto;
   const grupo = useRef<HTMLSpanElement>(null);
   const [escolhendo, setEscolhendo] = useState(false);
 
@@ -31,7 +31,7 @@ export function Grifar({ leitura }: { leitura: Leitura }) {
       selecaoDe(leitura.pdf).limpar();
     } else {
       fecharCartao(leitura);
-      sessaoDe(leitura).mudar((s) => ({ ...s, grifando: liga }));
+      ligar(leitura, liga ? "grifar" : null);
     }
   };
 
