@@ -2,7 +2,7 @@
 // falam disto. O exemplo em testes/contratos/anotacoes.json é lido pelos testes do TypeScript e do Rust: se um lado
 // mudar sem o outro, um dos dois falha.
 import type { Campo } from "./formulario.ts";
-import type { Quadro } from "./pdf.ts";
+import type { Giro, Quadro } from "./pdf.ts";
 
 /** Na ordem em que aparecem nos menus. */
 export const CORES = ["amarelo", "laranja", "rosa", "lilas", "azul", "verde"] as const;
@@ -55,6 +55,8 @@ export interface TextoNaPagina extends Comum {
   pagina: number;
   quadro: Quadro;
   texto: string;
+  /** O giro da página em que ele se lê em pé, quando não é o de hoje: a página foi girada depois de escrita. */
+  giro?: Giro;
 }
 
 /** Uma anotação solta: de uma página ou, com `pagina` nula, do PDF todo. */

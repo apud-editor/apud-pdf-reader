@@ -348,3 +348,28 @@ it("clicar no texto escrito o muda ali mesmo; o vazio some; o de outro programa 
   expect(caixa()).toBeNull();
   expect(cartao()!.textContent).toContain("Comprar terra");
 });
+
+it("a página girou depois: o texto aparece deitado com ela, numa linha só, e as setas seguem o que se vê", async () => {
+  const guardado = () => l.anotacoes.lista()[0] as TextoNaPagina;
+  // Escrito com a folha deitada: a caixa é estreita e alta na folha em pé.
+  await abre(texto({ quadro: { x1: 300, y1: 400, x2: 324, y2: 520 }, giro: 270 }));
+  const escrito = () => document.querySelector<HTMLElement>("[data-escrita]")!;
+  expect(escrito().querySelectorAll("span")).toHaveLength(1);
+  expect(escrito().closest<HTMLElement>("[data-deitado]")!.style.transform).toContain("rotate(90deg)");
+  expect(parseFloat(escrito().style.width)).toBeCloseTo(5 * parseFloat(escrito().style.height));
+
+  act(() => escrito().focus());
+  apertar("ArrowRight");
+  const { x1, y1, x2, y2 } = guardado().quadro;
+  expect([x1 > 300, y1, Math.round(x2 - x1), y2]).toEqual([true, 400, 24, 520]);
+  // Estica pelo comprimento da linha, que na tela desce.
+  apertar("Shift+ArrowDown");
+  expect([guardado().quadro.y1 < 400, guardado().quadro.y2, guardado().giro]).toEqual([true, 520, 270]);
+
+  clicar(escrito());
+  await assenta();
+  escrever("Comprar adubo", caixa()!);
+  apertar("Escape");
+  expect(guardado()).toMatchObject({ texto: "Comprar adubo", giro: 270 });
+  expect(escrito().querySelectorAll("span")).toHaveLength(1);
+});

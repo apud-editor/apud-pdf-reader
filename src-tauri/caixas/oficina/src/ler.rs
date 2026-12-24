@@ -5,6 +5,7 @@
 //! programa entende, para valer o que a pessoa tiver mudado num deles.
 
 use crate::documento::Documento;
+use crate::folha::Folha;
 use crate::{cores, datas, Anotacao, Cor, Quadro};
 use lopdf::{decode_text_string, Dictionary, Object, ObjectId};
 use sha2::{Digest, Sha256};
@@ -134,7 +135,10 @@ pub fn entender(doc: &Documento, d: &Dictionary, pagina: u32, id: String) -> Opt
             let cor = cor(doc, d).and_then(cores::mais_parecida);
             Anotacao::Area { id, autor, criada_em, mudada_em, de_fora, pagina, cor, quadro: quadro?, comentario }
         }
-        (_, b"FreeText") => Anotacao::Texto { id, autor, criada_em, mudada_em, de_fora, pagina, quadro: quadro?, texto: comentario },
+        (_, b"FreeText") => {
+            let giro = giro_do_escrito(doc, d, de_fora).filter(|g| *g != giro_da_pagina(doc, pagina));
+            Anotacao::Texto { id, autor, criada_em, mudada_em, de_fora, pagina, quadro: quadro?, texto: comentario, giro }
+        }
         (_, b"Text" | b"FileAttachment") => {
             let do_pdf_todo = matches!(nossa.and_then(|n| doc.campo(n, "PdfTodo")), Some(Object::Boolean(true)));
             let pagina = (!do_pdf_todo).then_some(pagina);
@@ -142,6 +146,18 @@ pub fn entender(doc: &Documento, d: &Dictionary, pagina: u32, id: String) -> Opt
         }
         _ => return None,
     })
+}
+
+pub fn giro_da_pagina(doc: &Documento, pagina: u32) -> i64 {
+    (pagina as usize).checked_sub(1).and_then(|i| doc.pagina(i)).map_or(0, |p| Folha::de(doc, p).giro)
+}
+
+/// O nosso, sem nada escrito, foi feito numa página em pé. Do de outro programa, sem nada escrito, não se sabe.
+fn giro_do_escrito(doc: &Documento, d: &Dictionary, de_fora: bool) -> Option<i64> {
+    match doc.campo(d, "Rotate").and_then(|o| o.as_i64().ok()) {
+        Some(g) => (g % 90 == 0).then(|| g.rem_euclid(360)),
+        None => (!de_fora).then_some(0),
+    }
 }
 
 pub fn texto(doc: &Documento, d: &Dictionary, chave: &str) -> String {

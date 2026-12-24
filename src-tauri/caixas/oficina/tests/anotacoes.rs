@@ -308,3 +308,69 @@ fn deitado() -> Vec<u8> {
     doc.save_to(&mut saida).unwrap();
     saida
 }
+
+/// O mesmo PDF com a página girada mais `quanto`, como a ferramenta Organizar a deixa: o que está em cima vai junto.
+fn com_a_pagina_girada(pdf: &[u8], pagina: u32, quanto: i64) -> Vec<u8> {
+    let mut doc = lopdf::Document::load_mem(pdf).unwrap();
+    let id = doc.get_pages()[&pagina];
+    let d = doc.get_dictionary_mut(id).unwrap();
+    let giro = d.get(b"Rotate").and_then(|o| o.as_i64()).unwrap_or(0);
+    d.set("Rotate", (giro + quanto) % 360);
+    let mut saida = Vec::new();
+    doc.save_to(&mut saida).unwrap();
+    saida
+}
+
+/// O giro escrito, e a largura do desenho (a da linha do texto).
+fn como_se_escreveu(pdf: &[u8], pagina: u32) -> (i64, f64) {
+    let doc = lopdf::Document::load_mem(pdf).unwrap();
+    let escrito = doc.get_page_annotations(doc.get_pages()[&pagina]).unwrap().into_iter().find(|d| d.get(b"Subtype").and_then(|o| o.as_name()).is_ok_and(|n| n == b"FreeText")).unwrap();
+    let desenho = escrito.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap().as_reference().unwrap();
+    let caixa = doc.get_object(desenho).unwrap().as_stream().unwrap().dict.get(b"BBox").unwrap().as_array().unwrap();
+    (escrito.get(b"Rotate").and_then(|o| o.as_i64()).unwrap_or(0), f64::from(caixa[2].as_float().unwrap()))
+}
+
+#[test]
+fn a_pagina_girou_depois_e_o_texto_continua_como_foi_escrito() {
+    let na = |pagina: u32| mudada(&exemplo(6)[4], "pagina", json!(pagina));
+    // A página 2 da horta está em pé; as de `giradas.pdf` já vêm em 90, 180 e 270.
+    for (nome, pagina, era) in [("horta.pdf", 2, 0), ("giradas.pdf", 2, 90), ("giradas.pdf", 3, 180), ("giradas.pdf", 4, 270)] {
+        let texto = na(pagina);
+        let escrito = com(&prova(nome), "", &por(std::slice::from_ref(&texto)));
+        let largura = if era % 180 == 0 { 120.0 } else { 20.0 };
+        assert_eq!(como_se_escreveu(&escrito, pagina), (era, largura), "{nome}");
+        assert_eq!(ler(&escrito, "").unwrap().anotacoes, [texto.clone()], "{nome}: em pé, não há o que dizer");
+        for quanto in [90, 180, 270] {
+            let girado = com_a_pagina_girada(&escrito, pagina, quanto);
+            let deitado = mudada(&texto, "giro", json!(era));
+            assert_eq!(ler(&girado, "").unwrap().anotacoes, [deitado.clone()], "{nome} mais {quanto}");
+            assert_eq!(anotar(&girado, "", &por(&[deitado.clone()])).unwrap(), b"", "nada mudou, nada se escreve");
+
+            // Mudar as palavras e o lugar não o põe em pé: a linha continua do comprimento que tinha.
+            let mudado = mudada(&mudada(&deitado, "texto", json!("comprar adubo")), "quadro", json!({ "x1": 200.0, "y1": 100.0, "x2": 320.0, "y2": 120.0 }));
+            let depois = com(&girado, "", &por(std::slice::from_ref(&mudado)));
+            assert_eq!(ler(&depois, "").unwrap().anotacoes, [mudado.clone()], "{nome} mais {quanto}");
+            assert_eq!(como_se_escreveu(&depois, pagina), (era, largura), "{nome} mais {quanto}");
+
+            // Apagar e desfazer.
+            let sem = com(&depois, "", &apagar(std::slice::from_ref(&mudado)));
+            let de_volta = com(&sem, "", &por(std::slice::from_ref(&mudado)));
+            assert_eq!(ler(&de_volta, "").unwrap().anotacoes, [mudado], "{nome} mais {quanto}");
+
+            // Um novo, nessa mesma página, sai em pé como a pessoa a vê.
+            let novo = mudada(&texto, "id", json!("novo"));
+            let com_novo = com(&girado, "", &por(std::slice::from_ref(&novo)));
+            assert_eq!(em_ordem(&ler(&com_novo, "").unwrap().anotacoes), em_ordem(&[deitado, novo]), "{nome} mais {quanto}");
+        }
+    }
+}
+
+#[test]
+fn o_giro_do_texto_igual_ao_da_pagina_nao_se_guarda_e_o_torto_se_recusa() {
+    let horta = prova("horta.pdf");
+    let texto = &exemplo(6)[4];
+    let volta = ler(&com(&horta, "", &por(&[mudada(texto, "giro", json!(0))])), "").unwrap().anotacoes;
+    assert_eq!(volta, [texto.clone()]);
+    let torto = anotar(&horta, "", &por(&[mudada(texto, "giro", json!(45))])).unwrap_err();
+    assert_eq!(torto.motivo, Motivo::PedidoErrado);
+}
