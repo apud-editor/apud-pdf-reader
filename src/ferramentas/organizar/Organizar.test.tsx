@@ -206,14 +206,14 @@ it("salva uma cópia com a ordem e o giro da mesa, e aí pode sair sem pergunta"
   clicar(pagina(6));
   clicar(botao("Girar"));
   apertar("Ctrl+ArrowLeft");
-  mentira.montar.mockResolvedValueOnce({ pdf: bytes("6"), avisos: [{ aviso: "sem-senha", fonte: 0 }] });
+  mentira.montar.mockResolvedValueOnce({ pdf: bytes("6"), avisos: [{ aviso: "sem-senha", fonte: 0 }, { aviso: "pagina-em-branco", fonte: 0, pagina: 3 }] });
   clicar(botao("Salvar uma cópia…"));
   await espera();
   const [montagem] = mentira.montar.mock.calls[0] as [Montagem];
   expect(montagem.fontes).toEqual([{ caminho: HORTA.caminho, senha: "", total: 6, anexos: true }]);
   expect(montagem.paginas.map((p) => [p.numero, p.giro]).slice(-3)).toHaveLength(3);
   expect(montagem.paginas.find((p) => p.numero === 6)!.giro).toBe(90);
-  expect(texto()).toContain("está pronto. O PDF novo abre sem senha.");
+  expect(texto()).toContain("está pronto. O PDF novo abre sem senha. A página já estava estragada e ficou em branco: p. 3.");
   apertar("Escape");
   apertar("Escape");
   expect(folhas()).toHaveLength(0);

@@ -4,7 +4,7 @@ import type { MotorDeTela, Pagina, PdfAberto } from "../../contratos/pdf.ts";
 import type { TipoDeArquivo } from "../../ponte/escolher.ts";
 
 /** O que a tela precisa de um arquivo aberto. Uma imagem é um arquivo de uma página. */
-export type Aberto = Pick<PdfAberto, "paginas" | "pagina" | "desenhar" | "texto" | "fechar">;
+export type Aberto = Pick<PdfAberto, "paginas" | "pagina" | "desenhar" | "texto" | "fotos" | "fechar">;
 
 interface Guardado {
   aberto: Promise<Aberto>;

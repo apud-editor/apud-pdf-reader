@@ -11,6 +11,7 @@ const quantas = (arquivos: Preparo<object>["arquivos"]) => arquivos.reduce((soma
 
 export const juntar: Molde<object> = {
   aceita: { tipo: "pdf", varios: true, ordem: true },
+  inteiro: true,
   opcoes: {},
   Depois: VaiTer,
   podeIr: ({ arquivos }) => arquivos.length > 1,

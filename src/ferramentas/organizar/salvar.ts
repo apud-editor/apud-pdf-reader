@@ -5,6 +5,7 @@ import { ponte } from "../../ponte/index.ts";
 import { abrirMontador } from "../../ponte/montar.ts";
 import { pastaDe, salvador as doPrograma, semFinal, type Salvador } from "../../ponte/salvar.ts";
 import { fraseDe } from "../molde/motivos.ts";
+import { dizerPaginas } from "../molde/paginas.ts";
 import { aConferir } from "../montagem.ts";
 import { montagemDe, type Mesa } from "./mesa.ts";
 
@@ -35,7 +36,7 @@ export async function salvarCopia(mesa: Mesa, quais: "todas" | "escolhidas", { s
     clearTimeout(relogio);
     const { caminho, nome: ficou } = salvo!;
     const mostrar = () => void ponte.mostrarNaPasta(caminho).catch(() => avisar({ texto: `Não encontrei ${ficou}` }));
-    const diferente = aConferir(avisos).map(({ texto, pagina }) => ` ${texto}${pagina ? `: p. ${pagina}` : ""}.`);
+    const diferente = aConferir(avisos).map(({ texto, paginas }) => ` ${texto}${paginas ? `: ${dizerPaginas(paginas)}` : ""}.`);
     avisar({
       id: AVISO,
       texto: diferente.length ? `${ficou} está pronto.${diferente.join("")}` : `${ficou} está pronto`,

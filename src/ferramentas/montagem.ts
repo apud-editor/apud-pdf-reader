@@ -14,15 +14,15 @@ const FRASES = {
   "sem-senha": ["O PDF novo abre sem senha", "Os PDFs novos abrem sem senha"],
   "sem-assinatura": ["O PDF novo não tem a assinatura digital", "Os PDFs novos não têm a assinatura digital"],
   "sem-anotacoes": ["As anotações que faltava gravar não foram para o PDF novo", "As anotações que faltava gravar não foram para os PDFs novos"],
-  "pagina-em-branco": "A página já estava estragada e ficou em branco",
+  "pagina-em-branco": ["A página já estava estragada e ficou em branco", "As páginas já estavam estragadas e ficaram em branco"],
 } as const;
 
 /** Cada coisa uma vez, ainda que tenha acontecido com vários PDFs. */
 export function aConferir(avisos: readonly AvisoDaMontagem[], novos = 1): Conferir[] {
-  const brancas = avisos.flatMap((a) => (a.aviso === "pagina-em-branco" ? [a.pagina] : []));
+  const brancas = [...new Set(avisos.flatMap((a) => (a.aviso === "pagina-em-branco" ? [a.pagina] : [])))].sort((a, b) => a - b);
   return [
     ...(["sem-senha", "sem-assinatura", "sem-anotacoes"] as const).filter((qual) => avisos.some((a) => a.aviso === qual)).map((qual) => ({ texto: FRASES[qual][novos > 1 ? 1 : 0] })),
-    ...[...new Set(brancas)].sort((a, b) => a - b).map((pagina) => ({ texto: FRASES["pagina-em-branco"], pagina })),
+    ...(brancas.length ? [{ texto: FRASES["pagina-em-branco"][brancas.length > 1 ? 1 : 0], paginas: brancas }] : []),
   ];
 }
 

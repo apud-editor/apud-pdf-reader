@@ -12,6 +12,7 @@ import css from "./Numerar.module.css";
 
 export const numerar: Molde<Opcoes> = {
   aceita: { tipo: "pdf" },
+  inteiro: true,
   // A capa costuma ficar sem número.
   opcoes: { lugar: "embaixo-direita", como: "numero", comecar: 2, primeiro: 2 },
   Opcoes: ComoNumerar,

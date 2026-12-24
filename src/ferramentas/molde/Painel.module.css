@@ -48,6 +48,15 @@
   font: var(--letra-base);
   font-weight: 600;
 }
+.conferir h3 {
+  margin: var(--esp-10) 0 0;
+  font: var(--letra-painel);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.conferir h2 + h3 {
+  margin-top: var(--esp-6);
+}
 .conferir ul {
   margin: 0;
   padding: 0;

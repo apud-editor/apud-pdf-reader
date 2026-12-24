@@ -11,6 +11,7 @@ import css from "./Dividir.module.css";
 
 export const dividir: Molde<Opcoes> = {
   aceita: { tipo: "pdf" },
+  inteiro: true,
   opcoes: { modo: "escolho", cortes: null, cada: 2 },
   Opcoes: OndeCortar,
   Centro: Paginas,

@@ -142,7 +142,8 @@ it("dividir: a tesoura pelo teclado, a lista do que sai, e os anexos só no prim
   const conferir = document.querySelector("[aria-label='Vale conferir']")!.textContent!;
   expect(conferir).toContain("Os PDFs novos abrem sem senha");
   // A página estragada é dita pelo número que ela tem no original.
-  for (const p of ["p. 1", "p. 4", "p. 6"]) expect(conferir).toContain(p);
+  expect(conferir).toContain("As páginas já estavam estragadas e ficaram em branco");
+  expect(conferir).toContain("p. 1, 4 e 6");
 });
 
 it("dividir: sem corte nenhum não há o que fazer; de tantas em tantas, sim", async () => {
