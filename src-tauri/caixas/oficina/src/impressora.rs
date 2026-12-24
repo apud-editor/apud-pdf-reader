@@ -116,7 +116,9 @@ mod windows {
     use crate::falha::{Falha, Motivo};
     use crate::imprimir::{NoPapel, Trabalho};
     use crate::pdfium::{Alvo, Imagem, Lugar, Tela};
+    use std::path::PathBuf;
     use std::ptr::{null, null_mut};
+    use std::time::Duration;
     use windows_sys::Win32::Foundation::{
         ERROR_ACCESS_DENIED, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_PRINTER_NAME, ERROR_PRINTER_DELETED,
         ERROR_PRINT_CANCELLED,
@@ -340,6 +342,24 @@ mod windows {
         desenho: Desenho,
         impressora: Aberta,
         acabou: bool,
+        /// O último a se desfazer: antes disso, o Windows ainda segura o arquivo.
+        sobra: Sobra,
+    }
+
+    /// O arquivo que o Windows cria, vazio, ao começar um trabalho, e que ficaria na pasta quando ele não vai até o fim.
+    /// Não havia nada com esse nome antes ([`Impressao::comecar`] confere), e só o vazio se apaga.
+    struct Sobra(Option<PathBuf>);
+
+    impl Drop for Sobra {
+        fn drop(&mut self) {
+            let Some(arquivo) = &self.0 else { return };
+            for _ in 0..20 {
+                if std::fs::metadata(arquivo).is_ok_and(|m| m.is_file() && m.len() == 0) && std::fs::remove_file(arquivo).is_ok() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
     }
 
     impl Drop for Impressao {
@@ -401,7 +421,7 @@ mod windows {
                 let falha = na_lingua_dele(erro);
                 return Err(if pasta_negou { Falha { motivo: Motivo::SoLeitura, ..falha } } else { falha });
             }
-            Ok(Self { desenho, impressora, acabou: false })
+            Ok(Self { desenho, impressora, acabou: false, sobra: Sobra(t.arquivo.clone()) })
         }
 
         /// Uma folha nova na impressora.
@@ -421,6 +441,7 @@ mod windows {
                 return Err(falhou());
             }
             self.acabou = true;
+            self.sobra.0 = None;
             Ok(self.impressora.situacao())
         }
     }

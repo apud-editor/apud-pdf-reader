@@ -359,8 +359,7 @@ mod no_windows {
         let t = Trabalho { papel: faz.papel, lados: lados(50), ..trabalho(IMPRESSORA, &arquivo, &[]) };
         let r = oficina().imprimir(&pdf, "", t, &parar, |n| parar.store(n == 3, Ordering::Relaxed));
         assert_eq!(r.unwrap_err().motivo, Motivo::Cancelou);
-        std::thread::sleep(Duration::from_secs(2));
-        diz(&format!("depois de cancelar, no lugar do arquivo há {:?}", fs::metadata(&arquivo).map(|m| m.len())));
+        assert!(!arquivo.exists(), "cancelar deixou um arquivo vazio na pasta");
 
         let (arquivo, inicio) = (papel("comprido.pdf"), Instant::now());
         let t = Trabalho { papel: faz.papel, lados: lados(200), ..trabalho(IMPRESSORA, &arquivo, &[]) };
