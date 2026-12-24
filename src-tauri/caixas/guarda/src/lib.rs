@@ -10,6 +10,7 @@
 //! permissões e as marcas do Windows vão junto. O nome do temporário termina em `.tmp`, que o OneDrive não envia:
 //! ele só vê um arquivo, com o mesmo nome, que mudou.
 
+mod grupos;
 mod marca;
 mod motivo;
 mod novos;
@@ -17,6 +18,7 @@ mod sistema;
 #[cfg(test)]
 mod testes;
 
+pub use grupos::Grupos;
 pub use marca::Marca;
 pub use motivo::NaoGravou;
 pub use novos::{criar_novo, nomes_livres, NaoCriou, Novo};

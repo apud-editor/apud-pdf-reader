@@ -17,6 +17,8 @@ import { aoAcharImagens, textoLidoDe } from "./texto-lido.ts";
 const FOLHA = { x1: 0, y1: 0, x2: 600, y2: 800 };
 const NOME = "carta.pdf";
 
+/** O que está escrito em cada página que tem texto. */
+let escrito: string;
 /** Cada letra do conteúdo é uma página: "t" tem texto, "c" é imagem com um carimbo, "i" é imagem, "b" está em branco. */
 const motor: MotorDeTela & { abertos: number } = {
   abertos: 0,
@@ -25,7 +27,7 @@ const motor: MotorDeTela & { abertos: number } = {
     const paginas = new TextDecoder().decode(bytes);
     motor.abertos++;
     const texto = async (n: number): Promise<Trecho[]> =>
-      paginas[n - 1] === "t" ? [{ texto: "O que já estava escrito nesta página", quadro: FOLHA, fimDaLinha: true }] : paginas[n - 1] === "c" ? [{ texto: "nº 7", quadro: { x1: 500, y1: 0, x2: 600, y2: 20 }, fimDaLinha: true }] : [];
+      paginas[n - 1] === "t" ? [{ texto: escrito, quadro: FOLHA, fimDaLinha: true }] : paginas[n - 1] === "c" ? [{ texto: "nº 7", quadro: { x1: 500, y1: 0, x2: 600, y2: 20 }, fimDaLinha: true }] : [];
     return {
       paginas: paginas.length,
       temSenha: false,
@@ -41,6 +43,7 @@ const motor: MotorDeTela & { abertos: number } = {
 };
 
 let ordem: number[];
+let idiomas: string[];
 let conteudo: string;
 let guardados: TextosGuardados;
 let fechados: number;
@@ -54,7 +57,8 @@ const meios = (): Meios => ({
   dito: 50,
   criarLeitor: async (): Promise<LeitorDePaginas> => ({
     trabalhadores: 1,
-    lerPagina: async (imagem, _idioma, parar) => {
+    lerPagina: async (imagem, idioma, parar) => {
+      idiomas.push(idioma);
       if (quebrado) throw new Error("faltou a peça");
       // A largura da imagem de mentira é o número da página.
       const numero = (imagem as ImageBitmap).width;
@@ -78,6 +82,7 @@ async function abre(paginas: string): Promise<{ leitura: Leitura; r: Reconhecime
 const diz = (leitura: Leitura) => recado.de(leitura)?.texto ?? null;
 
 beforeEach(() => {
+  [escrito, idiomas] = ["O que já estava escrito nesta página", []];
   [ordem, fechados, quebrado, segurar, motor.abertos] = [[], 0, false, null, 0];
   guardados = new TextosGuardados(caixaNaMemoria());
   vi.stubGlobal("createImageBitmap", async (tela: HTMLCanvasElement) => ({ width: tela.width, height: tela.height, close: () => {} }));
@@ -98,6 +103,13 @@ it("oferece, lê, diz que acabou e se cala; o texto das páginas passa a existir
   await vi.waitFor(() => expect(diz(leitura)).toBeNull());
   // Só o PDF da pessoa continua aberto.
   expect([motor.abertos, fechados]).toEqual([1, 1]);
+});
+
+it("num PDF misturado, lê as imagens no idioma das páginas que têm texto", async () => {
+  escrito = "The council informs residents that the work on Mill Street will begin on Monday and last for three weeks. During this time it will not be possible to park in front of the shops, and the bus will stop at the market square.";
+  const { r } = await abre("ti");
+  await r.comecar();
+  expect(idiomas).toEqual(["eng"]);
 });
 
 it("aberto de novo, o texto já está lá, sem perguntar nem ler", async () => {

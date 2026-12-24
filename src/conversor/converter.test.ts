@@ -161,6 +161,14 @@ describe("os outros PDFs de prova", () => {
     expect(w.conferir).toEqual([{ pagina: 1, motivo: "texto-reconhecido" }]);
   });
 
+  it("escaneado.pdf: a palavra duvidosa também vai para o Word, e a página fica em 'Vale conferir'", async () => {
+    // Como num livro velho: a certeza é a que o reconhecimento deu.
+    const lida = { palavras: (<const>[["Quando", 67], ["chegàmos", 10], ["era", 41], ["minha:", 15], ["Cromwell,", 38], ["porém", 50]]).map(([texto, certeza], i) => ({ texto, certeza, x1: 200 + i * 200, x2: 380 + i * 200, y1: 466, y2: 500 })) };
+    const w = await emWord("escaneado.pdf", { paginas: [1], reconhecido: async () => ({ escala: 4, blocos: [{ linhas: [lida] }] }) });
+    expect(w.paragrafos().map((p) => p.texto).filter(Boolean)).toEqual(["Quando chegàmos era minha: Cromwell, porém"]);
+    expect(w.conferir).toEqual([{ pagina: 1, motivo: "texto-reconhecido" }]);
+  });
+
   it("dia-a-dia/misturado.pdf: numa folha de texto só, 'Página 1 de 2' continua sendo rodapé, e a página em branco não é aviso", async () => {
     const w = await emWord("dia-a-dia/misturado.pdf");
     expect(w.paragrafos().map((p) => p.texto).join(" ")).not.toContain("Página 1");
@@ -228,6 +236,12 @@ describe("os PDFs do dia a dia", () => {
     expect(letrasDe(w).find((t) => t.includes("Qualquer dúvida"))).toMatch(/^4\. Qualquer dúvida .* no telefone \(00\) 5555-0102, das 8h às 17h\.$/);
     expect(w.paragrafos().find((p) => p.texto === "MARINA TEIXEIRA")!.xml).not.toContain('<w:jc w:val="center"/>');
     expect(await sumiram("dia-a-dia/oficio.pdf", w)).toEqual(["b", "c", "a"]); // Os itens da lista.
+  });
+
+  it.each(["contrato", "oficio", "apostila"])("%s.pdf se diz em inglês, mas está em português: o Word sai em português", async (nome) => {
+    expect(Buffer.from(lerPdf(`dia-a-dia/${nome}.pdf`)).toString("latin1")).toMatch(/\/Lang ?\(en-US\)/);
+    const w = await emWord(`dia-a-dia/${nome}.pdf`);
+    expect(w.xml("styles")).toMatch(/<w:docDefaults>.*<w:lang w:val="pt-BR"/s);
   });
 
   it("contrato.pdf: as duas assinaturas ficam uma ao lado da outra, cada nome debaixo da sua linha", async () => {

@@ -1,8 +1,6 @@
 // AS VOZES. Só as instaladas no computador: uma voz "online" (as do Edge) manda o texto para a internet, e nada sai do
 // computador (CLAUDE.md, regra 2).
 
-/** O idioma de quem não diz o seu. */
-export const PADRAO = "pt-BR";
 /** Quanto se espera o navegador listar as vozes. */
 export const ESPERA_DAS_VOZES = 2000;
 

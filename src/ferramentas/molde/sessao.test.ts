@@ -361,3 +361,19 @@ it("o PDF inteiro: conta as páginas da oficina, e o trabalho recebe o remontado
   await por(outra, "Horta.pdf");
   expect(outra.estado.arquivos[0]!.paginas).toBe(6);
 });
+
+it("sair da ferramenta depois de pronto não apaga o que foi entregue aos poucos", async () => {
+  const s = nova({
+    aosPoucos: true,
+    trabalho: async ({ arquivos, entregar }) => {
+      for (const a of arquivos) await entregar(bytes(a.nome));
+      return { arquivos: [] };
+    },
+  });
+  await por(s, "Horta.pdf", "Contrato.pdf");
+  await s.comecar();
+  expect(s.estado.fase).toBe("pronto");
+  s.fechar();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(salvos()).toEqual(["Horta.docx", "Contrato.docx"]);
+});
