@@ -50,3 +50,16 @@ export interface LeitorDePaginas extends Leitor {
   readonly trabalhadores: number;
   lerPagina(imagem: ImageBitmap | Blob, idioma: Idioma, parar?: AbortSignal): Promise<PaginaLida>;
 }
+
+/** Uma linha lida, já no lugar dela na página: em pontos do PDF, sem o giro. O mesmo de caixas/oficina/src/reconhecido.rs. */
+export interface LinhaLida {
+  /** Onde a linha começa: o ponto em que a primeira letra se apoia. */
+  x: number;
+  y: number;
+  /** Para onde o texto corre, em graus, no sentido contrário ao do relógio. */
+  angulo: number;
+  /** O tamanho da letra. */
+  tamanho: number;
+  /** Cada palavra, a que distância do começo da linha ela está e quanto mede. */
+  palavras: [texto: string, de: number, mede: number][];
+}

@@ -33,6 +33,16 @@
   font: var(--letra-apoio);
   white-space: nowrap;
 }
+/* O mesmo recado do canto da leitura. */
+.recado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--altura-32);
+  margin-top: var(--esp-2);
+  padding-left: var(--esp-10);
+  color: var(--texto-2);
+}
 .falado {
   position: absolute;
   width: 1px;

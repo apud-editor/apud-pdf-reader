@@ -5,6 +5,7 @@ import type { MotorDoPdf } from "../../conversor/ler/pdfjs.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { usarTelaCheia } from "../../moldura/tela-cheia.ts";
 import { usarAparencia } from "../../tema/tema.ts";
+import { textoLidoDe } from "../escaneado/texto-lido.ts";
 import { contornoSoPeloTab } from "../foco.ts";
 import { ligarARoda, usarZoomPeloTeclado } from "../teclas.ts";
 import { LeitorDeTexto, type PaginaEmTexto, type Peca } from "./ler-texto.ts";
@@ -45,10 +46,14 @@ export function SoTexto({ leitura, ler, senha, motor }: DoSoTexto & { motor: Mot
         console.error(erro);
         void mesa.sair();
       },
+      async (numero) => {
+        const linhas = textoLidoDe(pdf)?.linhas(numero);
+        return linhas ? { pagina: await pdf.pagina(numero), linhas } : null;
+      },
     );
     setLeitor(novo);
-    const desliga = [mesa.ligar(el, (paginas) => novo.pedir(paginas)), ligarARoda(mesa, el), contornoSoPeloTab(el), () => novo.fechar()];
-    return () => desliga.forEach((f) => f());
+    const desliga = [mesa.ligar(el, (paginas) => novo.pedir(paginas)), ligarARoda(mesa, el), contornoSoPeloTab(el), pdf.aoMudarTexto?.((n) => novo.refazer(n)), () => novo.fechar()];
+    return () => desliga.forEach((f) => f?.());
   }, [mesa, motor, pdf]);
   usarZoomPeloTeclado(mesa);
   useEffect(() => {

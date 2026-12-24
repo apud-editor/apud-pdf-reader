@@ -88,6 +88,8 @@ export interface PdfAberto {
   anotacoesDoArquivo?(numero: number): Promise<{ nome: string; quadro: Quadro }[]>;
   /** Vazio quando a página é imagem (PDF escaneado). */
   texto(numero: number): Promise<Trecho[]>;
+  /** Avisa quando o texto de uma página passa a ser outro: era imagem, e foi lida. Devolve como parar de ouvir. Pode faltar. */
+  aoMudarTexto?(aviso: (numero: number) => void): () => void;
   links(numero: number): Promise<Link[]>;
   sumario(): Promise<ItemDoSumario[]>;
   informacoes(): Promise<Informacoes>;

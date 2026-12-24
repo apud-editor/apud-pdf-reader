@@ -5,6 +5,7 @@ import { matriz } from "../medidas.ts";
 import type { Faixa, TextoDaPagina } from "./linhas.ts";
 import { regua } from "./regua.ts";
 import { selecaoDe } from "./selecao.ts";
+import { usarVersaoDoTexto } from "./usar-versao.ts";
 import css from "./CamadaDeTexto.module.css";
 
 const LETRA = 0.9;
@@ -16,6 +17,7 @@ const emMatriz = (n: readonly number[]) => `matrix(${n.map((v) => +v.toFixed(5))
  */
 export function CamadaDeTexto({ leitura, pagina, escala }: { leitura: Leitura; pagina: Pagina; escala: number }) {
   const selecao = selecaoDe(leitura.pdf);
+  const versao = usarVersaoDoTexto(leitura.pdf, pagina.numero);
   const [texto, setTexto] = useState<TextoDaPagina | null>(null);
   const camada = useRef<HTMLDivElement>(null);
 
@@ -26,7 +28,7 @@ export function CamadaDeTexto({ leitura, pagina, escala }: { leitura: Leitura; p
       () => {}, // Uma página que não abriu não tem texto; quem avisa é a folha.
     );
     return () => void (vale = false);
-  }, [selecao, pagina.numero]);
+  }, [selecao, pagina.numero, versao]);
 
   useLayoutEffect(() => (camada.current && texto ? selecao.registrar(pagina.numero, camada.current) : undefined), [selecao, pagina.numero, texto]);
 
