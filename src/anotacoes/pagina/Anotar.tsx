@@ -6,16 +6,18 @@ import { abas, ativarAba, fecharAba, guardarAba, semPdf, usarAbas, type AbaDePdf
 import { avisar, tirarAviso } from "../../pecas/Aviso.tsx";
 import { usarLoja } from "../../pecas/loja.ts";
 import { usarAtalhos } from "../../pecas/teclado.ts";
+import { BarrinhaDaArea } from "../area/BarrinhaDaArea.tsx";
 import { focoDe, SEM_FOCO } from "../foco.ts";
 import { Barrinha } from "./Barrinha.tsx";
 import { Cartao } from "./Cartao.tsx";
 import { FecharSemGravar } from "./FecharSemGravar.tsx";
-import { desfazer, fecharCartao, grifar, refazer } from "./gestos.ts";
+import { desfazer, eTextoNosso, fecharCartao, grifar, partesDe, refazer } from "./gestos.ts";
 import { vigiarAGravacao } from "./gravacao.ts";
 import { foraDaImagem } from "./imagem.ts";
 import { LojaDaAba } from "./loja-da-aba.ts";
 import { marcaAtual } from "./marca.ts";
-import { sessaoDe } from "./sessao.ts";
+import { porNoMeio } from "./no-meio.ts";
+import { ligar, sessaoDe } from "./sessao.ts";
 import { SelecaoPeloTeclado, type Seta } from "./teclado.ts";
 import { trechoSelecionado } from "./trecho.ts";
 import css from "./Flutuante.module.css";
@@ -140,8 +142,11 @@ function NasFolhas({ leitura }: { leitura: Leitura }) {
   const selecao = selecaoDe(leitura.pdf);
   const sessao = sessaoDe(leitura);
   const selecionado = useSyncExternalStore(selecao.ouvir, selecao.atual);
-  const { grifando } = usarLoja(sessao);
+  const { ferramenta, area, noMeio } = usarLoja(sessao);
+  const grifando = ferramenta === "grifar";
   const { escrevendo } = usarLoja(focoDe(leitura));
+  const cartao = escrevendo?.onde === "pagina" ? escrevendo.id : null;
+  const aberta = useSyncExternalStore(leitura.anotacoes.ouvir, () => (cartao === null ? undefined : partesDe(leitura, cartao)[0]));
   const [arrastando, setArrastando] = useState(false);
   const teclado = useRef<SelecaoPeloTeclado>(null);
 
@@ -172,7 +177,7 @@ function NasFolhas({ leitura }: { leitura: Leitura }) {
       if (!desceu) return;
       desceu = false;
       setArrastando(false);
-      if (sessaoDe(leitura).ler().grifando) void grifarOSelecionado();
+      if (sessaoDe(leitura).ler().ferramenta === "grifar") void grifarOSelecionado();
     };
     window.addEventListener("mouseup", soltou, { signal });
     window.addEventListener("blur", soltou, { signal });
@@ -190,21 +195,44 @@ function NasFolhas({ leitura }: { leitura: Leitura }) {
     if (selecionado) fecharCartao(leitura);
   }, [selecionado, leitura]);
 
+  // A folha em que se marca ou se escreve não sai da tela, por mais que a pessoa role.
+  const naMao = area?.pagina ?? (aberta && eTextoNosso(aberta) ? aberta.pagina : null);
+  useEffect(() => {
+    const mesa = mesaDe(leitura.pdf);
+    mesa.segurar("na-mao", naMao === null ? [] : [naMao]);
+    return () => mesa.segurar("na-mao", []);
+  }, [leitura.pdf, naMao]);
+
+  // As folhas saíram da tela: o pedaço que se marcava não espera por elas.
+  useEffect(() => () => sessaoDe(leitura).mudar((s) => (s.area ? { ...s, area: null } : s)), [leitura]);
+
+  // O botão da barra veio do teclado: já aparece algo no meio da vista, para as setas moverem.
+  useEffect(() => {
+    const el = folhas();
+    if (noMeio && el) porNoMeio(leitura, el);
+  }, [noMeio, leitura]);
+
   const nasFolhas = (faz: () => void | false) => (e: KeyboardEvent) => (e.target === folhas() ? faz() : false);
   usarAtalhos({
     Esc: () => {
       const foco = focoDe(leitura);
       if (foco.ler().escrevendo?.onde === "pagina") fecharCartao(leitura);
       else if (selecao.atual()) selecao.limpar();
-      else if (grifando) sessao.mudar((s) => ({ ...s, grifando: false }));
+      else if (ferramenta) {
+        if (area) aoSair();
+        ligar(leitura, null);
+      }
       else if (foco.ler().escolhida) foco.mudar((f) => ({ ...SEM_FOCO, olhada: f.olhada }));
       else return false;
     },
-    Enter: nasFolhas(() => {
-      if (!selecao.atual()) return false;
-      if (grifando) void grifarOSelecionado();
+    Enter: (e) => {
+      const naArea = e.target instanceof Element && e.target.matches("[data-area-nova]");
+      if (!naArea && e.target !== folhas()) return false;
+      if (ferramenta === "escrever" || (ferramenta === "area" && !area)) porNoMeio(leitura, folhas()!);
+      else if (!area && !selecao.atual()) return false;
+      else if (grifando) void grifarOSelecionado();
       else palco.current?.querySelector("button")?.focus();
-    }),
+    },
     ...Object.fromEntries(
       SETAS.flatMap((seta) => [
         [seta, nasFolhas(() => (teclado.current?.andando() ? teclado.current.ir(seta) : false))],
@@ -214,11 +242,11 @@ function NasFolhas({ leitura }: { leitura: Leitura }) {
     ),
   });
 
-  const cartao = escrevendo?.onde === "pagina" ? escrevendo.id : null;
   return (
     <div ref={palco} className={css.palco}>
-      {selecionado && !arrastando && !grifando && !cartao && <Barrinha leitura={leitura} selecionado={selecionado} aoSair={aoSair} />}
-      {cartao && <Cartao key={`${cartao} ${sessao.ler().vez}`} leitura={leitura} id={cartao} aoSair={aoSair} />}
+      {selecionado && !arrastando && !ferramenta && !cartao && <Barrinha leitura={leitura} selecionado={selecionado} aoSair={aoSair} />}
+      {area?.pronta && <BarrinhaDaArea leitura={leitura} area={area} aoSair={aoSair} />}
+      {cartao && !(aberta && eTextoNosso(aberta)) && <Cartao key={`${cartao} ${sessao.ler().vez}`} leitura={leitura} id={cartao} aoSair={aoSair} />}
     </div>
   );
 }

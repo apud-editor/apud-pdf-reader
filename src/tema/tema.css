@@ -15,6 +15,13 @@
 @import "@fontsource/source-serif-4/latin-400-italic.css";
 @import "@fontsource/source-serif-4/latin-ext-600.css";
 @import "@fontsource/source-serif-4/latin-600.css";
+/* A do que a pessoa escreve na página é a mesma que vai dentro do PDF (scripts/letra-do-texto.py). */
+@font-face {
+  font-family: "Archivo";
+  font-weight: 400;
+  font-display: block;
+  src: url("../../src-tauri/caixas/oficina/letra/archivo.ttf") format("truetype");
+}
 
 /* AS CORES E AS MEDIDAS. Saíram do protótipo aprovado em 23/12/2026 (documentos/prototipo) e do sistema de design do
    leitor, e são o único lugar em que elas moram: nenhuma tela escreve cor solta (src/tema/cores.test.ts confere).
@@ -207,6 +214,7 @@
   --letra: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --letra-titulo: "Outfit", "IBM Plex Sans", "Segoe UI", sans-serif;
   --letra-leitura: "Source Serif 4", Georgia, serif;
+  --letra-escrita: "Archivo", Arial, sans-serif;
   /* os tamanhos, prontos para `font:` (o peso 500 ou 600 de um botão se escreve depois, em `font-weight`) */
   --titulo-abertura: 600 52px/1.04 var(--letra-titulo); /* com letter-spacing: -0.02em */
   --titulo-capa: 600 34px/1.1 var(--letra-titulo); /* com letter-spacing: -0.015em */

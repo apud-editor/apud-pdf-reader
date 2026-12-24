@@ -24,6 +24,7 @@ mod impressora;
 mod imprimir;
 mod inteiro;
 mod ler;
+mod letra;
 mod mensagens;
 mod onde;
 pub mod pedidos;

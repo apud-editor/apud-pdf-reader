@@ -1,0 +1,61 @@
+/* Por cima de tudo o que há na folha: um link ou um grifo não pode segurar o começo do arrasto. */
+.papel,
+.area {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+  user-select: none;
+}
+.papel {
+  inset: 0;
+  cursor: crosshair;
+}
+.area {
+  outline: none;
+  background: color-mix(in srgb, var(--pg-texto) 6%, transparent);
+  cursor: move;
+}
+/* Os traços se alternam com a cor da folha: aparecem também em cima de uma foto escura. */
+.area::before,
+.area::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid color-mix(in srgb, var(--pg) 70%, transparent);
+  pointer-events: none;
+}
+.area::after {
+  border: 1.5px dashed var(--pg-texto);
+}
+.area:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--halo);
+}
+.alca {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+}
+.alca::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1.5px solid var(--pg-texto);
+  border-radius: 2px;
+  background: var(--pg);
+}
+.alca[data-alca="-1 -1"],
+.alca[data-alca="1 1"] {
+  cursor: nwse-resize;
+}
+.alca[data-alca="1 -1"],
+.alca[data-alca="-1 1"] {
+  cursor: nesw-resize;
+}
+.alca[data-alca$=" 0"] {
+  cursor: ew-resize;
+}
+.alca[data-alca^="0 "] {
+  cursor: ns-resize;
+}

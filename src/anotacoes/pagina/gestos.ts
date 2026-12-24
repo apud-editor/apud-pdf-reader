@@ -1,6 +1,7 @@
 // O QUE A PESSOA FAZ com as anotações: grifar, comentar, trocar a cor, apagar. Cada gesto é um passo só do desfazer.
 // O painel (parte 3b) pode chamar os mesmos, para as duas telas darem o mesmo resultado.
-import { codigoDaParte, ficouVazia, irmas, type Anotacao, type Grifo, type LojaDeAnotacoes } from "../../contratos/anotacoes.ts";
+import { codigoDaParte, ficouVazia, irmas, type Anotacao, type Area, type Cor, type Grifo, type LojaDeAnotacoes, type TextoNaPagina } from "../../contratos/anotacoes.ts";
+import type { Quadro } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { selecaoDe } from "../../leitura/texto/selecao.ts";
 import { emendar } from "../../leitura/texto/copiar.ts";
@@ -36,11 +37,16 @@ function guardar(loja: LojaDeAnotacoes, partes: readonly Anotacao[]) {
   }
 }
 
-function comoAnotacao(partes: readonly ParteDoTrecho[], marca: Marca | null, comentario: string): Anotacao[] {
-  const codigo = crypto.randomUUID();
+/** O que toda anotação nova tem. */
+function nova() {
   const criadaEm = agora();
+  return { id: crypto.randomUUID(), autor: "", criadaEm, mudadaEm: criadaEm, deFora: false };
+}
+
+function comoAnotacao(partes: readonly ParteDoTrecho[], marca: Marca | null, comentario: string): Anotacao[] {
+  const desta = nova();
   return partes.map(({ pagina, texto, quadros }, i) => {
-    const comum = { id: partes.length > 1 ? codigoDaParte(codigo, i + 1) : codigo, autor: "", criadaEm, mudadaEm: criadaEm, deFora: false, pagina, quadros, trecho: texto, comentario };
+    const comum = { ...desta, id: partes.length > 1 ? codigoDaParte(desta.id, i + 1) : desta.id, pagina, quadros, trecho: texto, comentario };
     return marca === "sublinhado" ? { ...comum, tipo: "sublinhado" } : { ...comum, tipo: "grifo", cor: marca };
   });
 }
@@ -77,6 +83,20 @@ export function comentar(leitura: Onde, partes: readonly ParteDoTrecho[]) {
   abrirCartao(leitura, ja ? irmas(leitura.anotacoes.lista(), ja) : comoAnotacao(partes, null, ""));
 }
 
+/** Um pedaço da página. */
+type Pedaco = Pick<Area, "pagina" | "quadro">;
+const comoArea = ({ pagina, quadro }: Pedaco, cor: Cor | null): Area => ({ ...nova(), tipo: "area", pagina, quadro, cor, comentario: "" });
+
+export const marcarArea = ({ anotacoes }: Onde, onde: Pedaco, cor: Cor) => anotacoes.criar(comoArea(onde, cor));
+/** Como no trecho: comentar não pinta, e o comentário vazio não deixa nada. */
+export const comentarArea = (leitura: Onde, onde: Pedaco) => abrirCartao(leitura, [comoArea(onde, null)]);
+
+/** Abre a caixa de escrever na página, vazia. Se a pessoa não escrever nada, ela some. */
+export const escreverNaPagina = (leitura: Onde, { pagina, quadro }: Pedaco) => abrirCartao(leitura, [{ ...nova(), tipo: "texto", pagina, quadro, texto: "" }]);
+
+/** O que a pessoa escreveu na página se muda ali mesmo. O de outro programa abre o cartão, que só copia e apaga. */
+export const eTextoNosso = (a: Anotacao): a is TextoNaPagina => a.tipo === "texto" && !a.deFora;
+
 function abrirCartao(leitura: Onde, partes: readonly Anotacao[]) {
   // O cartão fica embaixo do fim do trecho.
   const { id } = partes.at(-1)!;
@@ -101,13 +121,24 @@ function segurar(leitura: Onde, partes: readonly Anotacao[]) {
   sessaoDe(leitura).mudar((s) => (s.aberta.some((a) => a.id === partes[0]?.id) ? { ...s, aberta: partes } : s));
 }
 
-/** Guarda o comentário (ou o texto, nas notas e no que está escrito na página). */
-export function escrever(leitura: Onde, id: string, texto: string) {
+/** Guarda o comentário (ou o texto, nas notas e no que está escrito na página, onde `quadro` é a caixa que cresceu com ele). */
+export function escrever(leitura: Onde, id: string, texto: string, quadro?: Quadro) {
   const mudadaEm = agora();
-  const partes = partesDe(leitura, id).map((a): Anotacao => ("comentario" in a ? { ...a, comentario: texto, mudadaEm } : { ...a, texto, mudadaEm }));
+  const partes = partesDe(leitura, id).map(
+    (a): Anotacao => ("comentario" in a ? { ...a, comentario: texto, mudadaEm } : a.tipo === "texto" ? { ...a, texto, quadro: quadro ?? a.quadro, mudadaEm } : { ...a, texto, mudadaEm }),
+  );
   if (!partes.length || partes[0]!.deFora) return;
   segurar(leitura, partes);
   juntar(leitura.anotacoes, () => guardar(leitura.anotacoes, partes), `comentario ${partes[0]!.id} ${sessaoDe(leitura).ler().vez}`);
+}
+
+/** Muda de lugar ou de tamanho o que está escrito na página. Com a mesma `chave`, vários toques numa seta são um passo só. */
+export function porNoLugar(leitura: Onde, id: string, quadro: Quadro, chave?: string) {
+  const a = partesDe(leitura, id)[0];
+  if (!a || !eTextoNosso(a)) return;
+  const partes = [{ ...a, quadro, mudadaEm: agora() }];
+  segurar(leitura, partes);
+  juntar(leitura.anotacoes, () => guardar(leitura.anotacoes, partes), chave);
 }
 
 /** Troca a cor. Na mesma cor de novo, o marca-texto sai e fica o comentário, se há um. */

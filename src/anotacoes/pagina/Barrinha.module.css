@@ -25,6 +25,11 @@
   font-weight: 500;
   cursor: pointer;
 }
+.comNome[data-forte] {
+  height: 28px;
+  padding: 0 var(--esp-10);
+  font-weight: 600;
+}
 .comNome:hover {
   background: var(--sob);
 }

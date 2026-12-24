@@ -3,10 +3,8 @@ import type { Anotacao } from "../../contratos/anotacoes.ts";
 import type { Pagina, Quadro } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { pontoNaTela, quadroNaTela } from "../../leitura/medidas.ts";
-import { LojaDaAba } from "./loja-da-aba.ts";
 import { marcaDe } from "./marca.ts";
 import { usarAcesas, usarDaPagina } from "./na-pagina.ts";
-import { OTexto } from "./OTexto.tsx";
 import { tocam } from "./quadros.ts";
 import type { TextoDaPagina } from "../../leitura/texto/linhas.ts";
 import { caixaDaLinha } from "./trecho.ts";
@@ -19,15 +17,13 @@ interface Props {
   escala: number;
 }
 
-/** A tinta das anotações, por baixo do texto. Quem recebe o mouse são as Marcas, por cima dele. */
+/** A tinta das anotações, por baixo do texto. Quem recebe o mouse são as Marcas, por cima dele. O que se escreveu na página é da EscritaNaFolha. */
 export function Pintura({ leitura, pagina, escala }: Props) {
   const anotacoes = usarDaPagina(leitura, pagina.numero);
   const acesas = usarAcesas(leitura, pagina.numero);
   const texto = usarTexto(leitura, anotacoes.some((a) => a.tipo === "sublinhado") ? pagina.numero : null);
   if (!anotacoes.length) return null;
   const naTela = (q: Quadro) => quadroNaTela(pagina, escala, q);
-  const loja = leitura.anotacoes;
-  const originais = loja instanceof LojaDaAba ? loja.lidas() : [];
 
   return (
     <div aria-hidden="true">
@@ -47,7 +43,6 @@ export function Pintura({ leitura, pagina, escala }: Props) {
       {anotacoes.map((a) => {
         if (a.tipo === "sublinhado" && !a.deFora) return a.quadros.map((q, i) => <i key={`${a.id} ${i}`} className={css.traco} style={traco(naTela(q), embaixo(texto, a.quadros, pagina))} />);
         if (a.tipo === "area" && acesas.has(a.id)) return <i key={a.id} className={css.contorno} style={{ ...naTela(a.quadro), ...corDe(a) }} />;
-        if (a.tipo === "texto" && !a.deFora && !originais.includes(a)) return <OTexto key={a.id} texto={a.texto} caixa={naTela(a.quadro)} escala={escala * (pagina.unidade ?? 1)} />;
         return null;
       })}
     </div>
