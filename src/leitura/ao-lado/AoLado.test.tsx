@@ -73,7 +73,7 @@ afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks()));
 
 it("com um só PDF aberto, vai à janela do computador, e o escolhido fica ao lado, com uma aba atrás", async () => {
   await comparar();
-  expect(naFrente().querySelector("h1")?.textContent).toBe("Dois PDFs lado a lado");
+  expect(naFrente().querySelector("[data-veu] h1")?.textContent).toBe("Dois PDFs lado a lado");
   expect(nomes()).toEqual(["um", "dois"]);
   expect(folhas()).toEqual(["Páginas de um.pdf", "Páginas de dois.pdf"]);
   expect([abas().pdfs.length, abaAtiva()]).toEqual([2, "um.pdf"]);

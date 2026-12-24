@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { usarCamada } from "./Camada.tsx";
 import { posicionar, type Lado } from "./posicao.ts";
@@ -14,6 +14,8 @@ interface Props extends ComponentProps<"div"> {
   /** Aberta de dentro de outra (um submenu): fica no mesmo lugar do documento em vez de ir para a camada. */
   dentro?: boolean;
   aoPosicionar?: () => void;
+  /** Quem recebe o foco de volta, quando não é a própria âncora. */
+  devolver?: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -28,6 +30,7 @@ export function Janelinha({
   alinhar = "inicio",
   dentro = false,
   aoPosicionar,
+  devolver,
   className = "",
   onKeyDown,
   children,
@@ -75,9 +78,9 @@ export function Janelinha({
     const p = peca.current!;
     if (!p.contains(document.activeElement)) (focaveis(p)[0] ?? p).focus({ preventScroll: true });
     return () => {
-      if (p.contains(document.activeElement)) ancora.focus({ preventScroll: true });
+      if (p.contains(document.activeElement)) (devolver?.current ?? ancora).focus({ preventScroll: true });
     };
-  }, [ancora]);
+  }, [ancora, devolver]);
 
   useEffect(() => {
     // O React avisa dos cliques também nas peças abertas de dentro desta, que moram noutro ponto do documento.
@@ -108,7 +111,8 @@ export function Janelinha({
     <div
       {...resto}
       ref={peca}
-      tabIndex={-1}
+      // Um menu dentro do outro: quem recebe o foco é a lista, e nada pode ficar entre as duas para o leitor de tela.
+      tabIndex={dentro ? undefined : -1}
       className={`${css.janelinha} ${className}`}
       onPointerDownCapture={() => (cliqueDentro.current = true)}
       onKeyDown={tecla}

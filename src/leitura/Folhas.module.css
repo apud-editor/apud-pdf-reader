@@ -15,7 +15,7 @@
   outline: none;
 }
 .mesa[data-pelo-tab] {
-  outline: 2px solid var(--texto);
+  outline: 2px solid var(--foco);
   outline-offset: -2px;
 }
 
@@ -40,6 +40,20 @@
   background: var(--pg);
   color: var(--pg-texto);
   box-shadow: var(--folha);
+  /* A cor da folha não é a do programa: o foco do que mora nela segue a da folha. */
+  --foco: var(--pg-texto);
+}
+
+/* Só para o leitor de tela. */
+.vizinha {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* A foto que é a página inteira fica como é. */

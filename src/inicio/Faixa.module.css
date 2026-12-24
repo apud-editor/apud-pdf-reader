@@ -81,3 +81,9 @@
 .faixa[data-por-cima] .folha {
   transform: translateY(4px);
 }
+
+@media (forced-colors: active) {
+  .contorno {
+    border-color: CanvasText;
+  }
+}

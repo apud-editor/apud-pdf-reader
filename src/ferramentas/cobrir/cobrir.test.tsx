@@ -36,7 +36,7 @@ const espera = (ms = 20) => act(() => new Promise<void>((r) => setTimeout(r, ms)
 const texto = () => document.querySelector("main")!.textContent!;
 const caixa = (nome: string) => [...document.querySelectorAll("label")].find((l) => l.textContent!.startsWith(nome))!.querySelector("input")!;
 const palavras = (nome: string) => [...document.querySelectorAll<HTMLElement>("[data-i]")].filter((b) => b.getAttribute("aria-label") === nome);
-const botao = () => [...document.querySelectorAll<HTMLButtonElement>("footer button")].find((b) => /^Cobrir \d/.test(b.textContent!))!;
+const botao = () => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => /^Cobrir \d/.test(b.textContent!))!;
 const campo = () => document.querySelector<HTMLInputElement>("form input")!;
 const escrever = (oque: string) =>
   fazer(() => {

@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { usarDica } from "./Dica.tsx";
 import { Icone, type NomeDoIcone } from "./icones.tsx";
 import css from "./Botao.module.css";
@@ -12,6 +12,23 @@ const ambos =
     a?.(e);
     b(e);
   };
+
+/**
+ * Um botão que se desliga com o foco nele ("Próxima página", na última) continua com o foco, dito como desligado, até a
+ * pessoa sair: um `disabled` ali deixaria o teclado e o leitor de tela sem lugar.
+ */
+function usarDesligado<P extends ComponentProps<"button">>(props: P): P {
+  const [focado, setFocado] = useState(false);
+  const espera = !!props.disabled && focado;
+  return {
+    ...props,
+    disabled: props.disabled && !espera,
+    "aria-disabled": espera || props["aria-disabled"],
+    onClick: espera ? (e: { preventDefault: () => void }) => e.preventDefault() : props.onClick,
+    onFocus: ambos(props.onFocus, () => setFocado(true)),
+    onBlur: ambos(props.onBlur, () => setFocado(false)),
+  };
+}
 
 function comDica<P extends ComponentProps<"button">>(props: P, dono: ReturnType<typeof usarDica>["dono"]): P {
   return {
@@ -35,7 +52,7 @@ interface DoBotao extends ComponentProps<"button"> {
 /** Um botão com nome. O nome diz o que faz, com "…" quando abre uma janela antes. */
 export function Botao({ tipo = "neutro", tamanho = "comum", icone, className, children, ...resto }: DoBotao) {
   return (
-    <button type="button" {...resto} className={juntar(css.botao, css[tipo], css[tamanho], icone && css.comIcone, className)}>
+    <button type="button" {...usarDesligado(resto)} className={juntar(css.botao, css[tipo], css[tamanho], icone && css.comIcone, className)}>
       {icone && <Icone nome={icone} tamanho={18} />}
       {children}
     </button>
@@ -56,11 +73,12 @@ interface DeIcone extends Omit<ComponentProps<"button">, "children"> {
 /** Um botão só com o desenho, para o que todo mundo reconhece. A dica já vem junto. */
 export function BotaoDeIcone({ nome, atalho, icone, tamanho = 32, ligado, className, ...resto }: DeIcone) {
   const { dono, dica } = usarDica({ nome, atalho });
+  const props = usarDesligado(resto);
   return (
     <>
       <button
         type="button"
-        {...comDica(resto, dono)}
+        {...comDica(props, dono)}
         aria-label={nome}
         aria-pressed={ligado}
         className={juntar(css.soIcone, tamanho !== 32 && css[`t${tamanho}`], className)}
@@ -92,11 +110,12 @@ export function BotaoDeBarra({ nome, atalho, icone, ligado, conta, importante, f
     atalho,
     quando: (b) => !!atalho || b.querySelector<HTMLElement>("[data-nome]")?.offsetWidth === 0,
   });
+  const props = usarDesligado(resto);
   return (
     <>
       <button
         type="button"
-        {...comDica(resto, dono)}
+        {...comDica(props, dono)}
         aria-label={conta === undefined ? nome : `${nome}, ${conta}`}
         aria-pressed={ligado}
         className={juntar(css.deBarra, !!icone && css.barraComIcone, importante && css.importante, forte && css.forte, className)}
@@ -105,7 +124,8 @@ export function BotaoDeBarra({ nome, atalho, icone, ligado, conta, importante, f
         <span data-nome className={css.nome}>
           {nome}
         </span>
-        {conta !== undefined && conta > 0 && <span className={css.conta}>{conta}</span>}
+        {/* O espaço não se vê, e separa o nome do número para quem ouve. */}
+        {conta !== undefined && conta > 0 && <> <span className={css.conta}>{conta}</span></>}
       </button>
       {dica}
     </>

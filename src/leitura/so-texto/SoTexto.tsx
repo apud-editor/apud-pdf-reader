@@ -8,6 +8,7 @@ import { usarAparencia } from "../../tema/tema.ts";
 import { textoLidoDe } from "../escaneado/texto-lido.ts";
 import { contornoSoPeloTab } from "../foco.ts";
 import { ligarARoda, usarZoomPeloTeclado } from "../teclas.ts";
+import { usarIdioma } from "../texto/idioma.ts";
 import { LeitorDeTexto, type PaginaEmTexto, type Peca } from "./ler-texto.ts";
 import { mesaDoTexto } from "./mesa-do-texto.ts";
 import css from "./SoTexto.module.css";
@@ -30,6 +31,7 @@ export function SoTexto({ leitura, ler, senha, motor }: DoSoTexto & { motor: Mot
   const [leitor, setLeitor] = useState<Comum | null>(null);
   const { letra } = usarAparencia();
   const cheia = usarTelaCheia();
+  const idioma = usarIdioma(pdf);
   const agora = useRef({ ler, senha });
   useEffect(() => void (agora.current = { ler, senha }));
 
@@ -73,7 +75,7 @@ export function SoTexto({ leitura, ler, senha, motor }: DoSoTexto & { motor: Mot
 
   return (
     <div ref={janela} className={css.mesa} tabIndex={0} data-foco="" data-cheia={cheia || undefined} role="region" aria-label={`Texto de ${leitura.nome}`} onKeyDown={tecla} style={{ "--letra-do-texto": `${letra}px` } as CSSProperties}>
-      <div ref={coluna}>
+      <div ref={coluna} lang={idioma}>
         {Array.from({ length: pdf.paginas }, (_, i) => (
           <Pagina key={i} numero={i + 1} lida={lidas.get(i + 1) ?? null} leitor={leitor} />
         ))}

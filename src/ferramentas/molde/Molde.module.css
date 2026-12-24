@@ -4,6 +4,9 @@
   height: 100%;
   background: var(--mesa);
 }
+.tela:focus {
+  outline: none;
+}
 .sair {
   position: absolute;
   z-index: 2;
@@ -69,7 +72,7 @@
 }
 .vazia:hover,
 .porCima {
-  outline-color: var(--mel);
+  outline-color: var(--andou);
 }
 .vazia h2 {
   margin: var(--esp-28) 0 var(--esp-20);
@@ -96,11 +99,4 @@
   font: var(--letra-campo);
   text-wrap: balance;
   overflow-wrap: anywhere;
-}
-.soParaOuvir {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }

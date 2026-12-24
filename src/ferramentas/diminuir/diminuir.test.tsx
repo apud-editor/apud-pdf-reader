@@ -3,7 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Pagina } from "../../contratos/pdf.ts";
 import { esvaziarAbas } from "../../moldura/abas.ts";
-import { achar, clicar, fazer, mostrar, procurar } from "../../pecas/para-testes.tsx";
+import { achar, clicar, desligado, fazer, mostrar, procurar } from "../../pecas/para-testes.tsx";
 import type { Diminuido, Diminuidor } from "../../ponte/diminuir.ts";
 import { ErroDaOficina } from "../../ponte/oficina.ts";
 import { FICHAS } from "../fichas.ts";
@@ -115,10 +115,10 @@ it("não cabe: diz até onde chega, e ainda deixa; já cabe: diz, e não faz um 
   await entrar();
   clicar(tamanho("2 MB"));
   expect(texto()).toContain("Não cabe em 2 MB. Este é o menor tamanho a que ele chega. As fotos perdem detalhe. O texto continua nítido.");
-  expect(botao().disabled).toBe(false);
+  expect(desligado(botao())).toBe(false);
   clicar(tamanho("10 MB"));
   expect(texto()).toContain("O PDF já cabe.");
-  expect(botao().disabled).toBe(true);
+  expect(desligado(botao())).toBe(true);
 });
 
 it("o que já se sabe não se faz de novo: coube sem perder nada, cabe igual num maior", async () => {
@@ -133,7 +133,7 @@ it("um PDF que não se pode diminuir diz por quê, e o botão desliga", async ()
   medir = () => Promise.reject(new ErroDaOficina("assinado"));
   await entrar();
   expect(texto()).toContain("O PDF tem uma assinatura digital, que se perderia.");
-  expect(botao().disabled).toBe(true);
+  expect(desligado(botao())).toBe(true);
 });
 
 it("cancelar volta às escolhas sem perder a medida; sair da tela para tudo", async () => {

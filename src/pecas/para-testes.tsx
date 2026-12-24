@@ -49,3 +49,6 @@ export function procurar(papel: string, nome: string): HTMLElement | undefined {
 }
 
 export const nomeDoFoco = () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent;
+
+/** Desligado, mesmo que ainda guarde o foco (Botao.tsx). */
+export const desligado = (peca: HTMLElement) => peca.matches(':disabled, [aria-disabled="true"]');

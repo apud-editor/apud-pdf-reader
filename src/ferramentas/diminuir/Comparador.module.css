@@ -7,7 +7,7 @@
   box-shadow: var(--folha);
 }
 .quadro:has(.regua:focus-visible) {
-  outline: 2px solid var(--texto);
+  outline: 2px solid var(--foco);
   outline-offset: 4px;
 }
 .imagem {

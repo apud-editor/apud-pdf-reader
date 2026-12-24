@@ -12,6 +12,7 @@
   gap: var(--esp-10);
   min-height: 42px;
   padding: 0 var(--esp-6) 0 14px;
+  border: var(--contorno);
   border-radius: var(--canto-m);
   background: var(--sob);
 }

@@ -44,6 +44,8 @@ export class Selecao {
   #atual: Selecionado | null = null;
   #ouvintes = new Set<() => void>();
   #el: HTMLElement | null = null;
+  /** Onde a pessoa estava olhando: o último achado de "Procurar". A seleção pelo teclado começa ali, se ainda está à vista. */
+  olhava: Posicao | null = null;
 
   constructor(
     private readonly pdf: PdfAberto,

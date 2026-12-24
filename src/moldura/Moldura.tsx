@@ -2,7 +2,9 @@ import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
 import { encaixesDe } from "../encaixes/index.ts";
 import { Avisos } from "../pecas/Aviso.tsx";
 import { Camada } from "../pecas/Camada.tsx";
+import { Voz } from "../pecas/falar.tsx";
 import { usarAtalhos } from "../pecas/teclado.ts";
+import { janelaDoPrograma } from "../ponte/janela.ts";
 import {
   abas,
   andarNasAbas,
@@ -11,8 +13,10 @@ import {
   INICIO,
   moverAba,
   reabrirAba,
+  semPdf,
   usarAbas,
   type AbaDePdf,
+  type Abas,
   type Lugar,
 } from "./abas.ts";
 import { escolherEAbrir } from "./abrir.ts";
@@ -66,27 +70,42 @@ export function Moldura({ pdf }: { pdf: (aba: AbaDePdf) => ReactNode }) {
   }, [ativa]);
   usarAtalhos({ Esc: sairDaTelaCheia }, cheia);
 
+  const titulo = tituloDaJanela({ inicio, pdfs, ativa });
+  useEffect(() => janelaDoPrograma.titulo(titulo), [titulo]);
+
   return (
     <div className={css.moldura} data-cheia={cheia || undefined}>
       {!cheia && <Tira lateral={ativa !== INICIO || semLateral ? null : fina ? "fina" : "aberta"} />}
       <div className={css.corpo}>
-        <Painel id={INICIO} naFrente={ativa === INICIO}>
+        <Painel id={INICIO} nome="Início" semTira={cheia} naFrente={ativa === INICIO}>
           {!semLateral && <Lateral fina={fina} />}
           <Camada className={`${css.area} ${semLateral ? "" : css.comLateral}`}>
             <OLugar key={JSON.stringify(inicio)} lugar={inicio} />
           </Camada>
         </Painel>
         {pdfs.map((aba) => (
-          <Painel key={aba.id} id={aba.id} naFrente={ativa === aba.id}>
+          <Painel key={aba.id} id={aba.id} nome={semPdf(aba.nome)} semTira={cheia} naFrente={ativa === aba.id}>
             <Camada className={css.area}>
               <Conteudo aba={aba} pdf={pdf} />
             </Camada>
           </Painel>
         ))}
         <Avisos />
+        <Voz />
       </div>
     </div>
   );
+}
+
+/** O que a barra de tarefas mostra e o leitor de tela diz ao chegar na janela: o que está aberto, e o programa. */
+function tituloDaJanela({ inicio, pdfs, ativa }: Pick<Abas, "inicio" | "pdfs" | "ativa">): string {
+  const PROGRAMA = "Apud PDF Reader";
+  const nome =
+    ativa !== INICIO ? semPdf(pdfs.find((p) => p.id === ativa)?.nome ?? "")
+    : "ferramenta" in inicio ? encaixesDe("ferramenta").find((f) => f.id === inicio.ferramenta)?.nome
+    : inicio.tela === INICIO ? undefined
+    : telas().find((t) => t.id === inicio.tela)?.nome;
+  return nome ? `${nome} - ${PROGRAMA}` : PROGRAMA;
 }
 
 /** Trocar de aba não refaz o que está dentro das outras. */
@@ -105,7 +124,7 @@ function OLugar({ lugar }: { lugar: Lugar }) {
  * O que cada aba mostra. As que não estão na frente continuam montadas, para voltar exatamente como estavam, mas não
  * aparecem nem recebem foco. Quem vem para a frente recebe o foco onde ele parou ou, na primeira vez, em `[data-foco]`.
  */
-function Painel({ id, naFrente, children }: { id: string; naFrente: boolean; children: ReactNode }) {
+function Painel({ id, nome, semTira, naFrente, children }: { id: string; nome: string; semTira: boolean; naFrente: boolean; children: ReactNode }) {
   const peca = useRef<HTMLElement>(null);
   const ultimo = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -113,14 +132,16 @@ function Painel({ id, naFrente, children }: { id: string; naFrente: boolean; chi
     const p = peca.current!;
     // O próprio painel não conta: ele só recebeu o foco porque o que há dentro ainda não tinha chegado.
     const parou = ultimo.current?.isConnected && ultimo.current !== p ? ultimo.current : null;
-    (parou ?? p.querySelector<HTMLElement>("[data-foco]") ?? p).focus({ preventScroll: true });
+    // O botão principal de uma ferramenta começa desligado: aí quem recebe é a tela, e não o que ficou na aba de trás.
+    (parou ?? p.querySelector<HTMLElement>("[data-foco]:not(:disabled)") ?? p.querySelector<HTMLElement>("main[tabindex]") ?? p).focus({ preventScroll: true });
   }, [naFrente]);
   return (
     <section
       ref={peca}
       role="tabpanel"
       id={idDoPainel(id)}
-      aria-labelledby={idDaAba(id)}
+      // Em tela cheia não há a aba que lhe dá o nome.
+      {...(semTira ? { "aria-label": nome } : { "aria-labelledby": idDaAba(id) })}
       tabIndex={-1}
       inert={!naFrente}
       className={`${css.painel} ${naFrente ? "" : css.atras}`}

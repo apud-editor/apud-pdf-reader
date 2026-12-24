@@ -132,6 +132,19 @@
   --folha: 0 0 0 1px #2e2e2e, 0 18px 36px -18px rgba(0, 0, 0, 0.6);
 }
 
+/* O que tem nome próprio só para o alto contraste poder dar outra cor (no fim deste arquivo). */
+:root,
+[data-tema] {
+  /* até onde se foi: o fio de mel, a espera de uma ferramenta, o lugar em que algo vai cair */
+  --andou: var(--mel);
+  /* o desenho de um botão que não serve agora */
+  --desligado: var(--linha-forte);
+  /* o contorno do foco, por fora da peça */
+  --foco: var(--texto);
+  /* o contorno do que se vê só pelo fundo ou pela sombra: botões, faixas, cartões */
+  --contorno: 0 none;
+}
+
 /* A COR DA PÁGINA é outra escolha da pessoa, separada do tema do programa.
    A imagem da página é sempre a do PDF, em papel branco. Quem a pinta é a tela, por cima de `--pg`, com as três
    `--imagem-…`: um filtro, uma mistura e uma força. Na escura, o branco vira o fundo, o preto vira a letra clara, e as
@@ -324,7 +337,7 @@ svg {
   color: var(--texto);
 }
 :focus-visible {
-  outline: 2px solid var(--texto);
+  outline: 2px solid var(--foco);
   outline-offset: 2px;
 }
 /* A barra de rolagem fina, em tudo o que rola. */
@@ -338,5 +351,77 @@ svg {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* O ALTO CONTRASTE DO WINDOWS (Configurações › Acessibilidade › Temas de contraste). As cores passam a ser as que a pessoa
+   escolheu lá, e um contorno faz o serviço das sombras e dos fundos cinza. Como nenhuma tela tem cor solta, basta trocá-las
+   aqui: o Chrome não precisa forçar mais nada (`forced-color-adjust`), e a página do PDF, os grifos e os desenhos ficam com
+   as cores deles. O claro ou o escuro dos desenhos segue o fundo escolhido no Windows (tema.ts). */
+@media (forced-colors: active) {
+  :root,
+  [data-tema] {
+    forced-color-adjust: none;
+    --moldura: Canvas;
+    --moldura-texto: CanvasText;
+    --moldura-sob: Canvas;
+    --mesa: Canvas;
+    --superficie: Canvas;
+    --texto: CanvasText;
+    --texto-2: CanvasText;
+    --icone: CanvasText;
+    --sobre-tinta: Canvas;
+    --principal-sob: CanvasText;
+    --apagado: GrayText;
+    --linha: CanvasText;
+    --linha-leve: CanvasText;
+    --linha-forte: CanvasText;
+    --borda: CanvasText;
+    --tracejado: CanvasText;
+    --neutro: Canvas;
+    --neutro-sob: Canvas;
+    --sob: Canvas;
+    --marcado: Canvas;
+    --escolhido: Canvas;
+    --halo: Highlight;
+    --veu: transparent;
+    --dica: Canvas;
+    --dica-texto: CanvasText;
+    --rolagem: CanvasText;
+    --marca: CanvasText;
+    --marca-2: CanvasText;
+    --conferir: Canvas;
+    --conferir-texto: CanvasText;
+    --atencao: CanvasText;
+    --atencao-borda: Highlight;
+    --andou: Highlight;
+    --desligado: GrayText;
+    --foco: Highlight;
+    --contorno: 1px solid CanvasText;
+    --relevo: 0 0 0 1px CanvasText;
+    --flutua: 0 0 0 1px CanvasText;
+    --solta: 0 0 0 1px CanvasText;
+    --folha: 0 0 0 1px CanvasText;
+  }
+  /* O que está ligado ou escolhido: o par que o Windows guarda para isso. */
+  :where([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current], [role^="menuitem"]:focus, option:checked) {
+    color: HighlightText;
+    --superficie: Highlight;
+    --marcado: Highlight;
+    --escolhido: Highlight;
+    --neutro: Highlight;
+    --neutro-sob: Highlight;
+    --sob: Highlight;
+    --moldura-sob: Highlight;
+    --texto: HighlightText;
+    --texto-2: HighlightText;
+    --icone: HighlightText;
+    --moldura-texto: HighlightText;
+    --principal-sob: HighlightText;
+    --sobre-tinta: Highlight;
+  }
+  ::selection {
+    background: Highlight;
+    color: HighlightText;
   }
 }

@@ -35,12 +35,15 @@ export function Destaque({ pdf, capas, favorito, aoFavoritar, aoPedirMenu }: Pro
         style={capa.cor ? { background: capa.cor } : undefined}
         onContextMenu={(e) => aoPedirMenu(e, pdf)}
       >
-        <button
-          type="button"
-          className={css.tudo}
-          aria-label={`${convite} ${pdf.nome}. ${comeco ?? ondeParou(pdf, undefined, true)}`}
-          onClick={() => abrirPdf(pdf.caminho, pdf.arquivo)}
-        />
+        {/* O título do cartaz, para quem anda pelos títulos, é o próprio botão: o que se vê é desenho do lado dele. */}
+        <h2 className={css.titulo}>
+          <button
+            type="button"
+            className={css.tudo}
+            aria-label={`${convite} ${pdf.nome}. ${comeco ?? ondeParou(pdf, undefined, true)}`}
+            onClick={() => abrirPdf(pdf.caminho, pdf.arquivo)}
+          />
+        </h2>
         {comeco ? (
           estrela(parou ? css.naPagina : "")
         ) : (

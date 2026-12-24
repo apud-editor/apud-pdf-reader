@@ -1,0 +1,164 @@
+// @vitest-environment node
+// AS TELAS PRINCIPAIS num Chrome de verdade: tudo tem nome, o nome tem o que está escrito, nenhum clique é menor que
+// 24 × 24 px, e o Tab nunca para em algo coberto, fora da vista ou sem sinal de foco.
+import type { Page } from "playwright-core";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { examinar, percorrer, servirTelas, type Telas } from "./prova/exame.ts";
+
+let telas: Telas;
+beforeAll(async () => void (telas = await servirTelas(14_320)), 60_000);
+afterAll(() => telas?.fechar());
+
+const botao = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" }).first();
+const item = (p: Page, name: string | RegExp) => p.getByRole("menuitem", { name }).click();
+
+async function ler(pdf = "horta.pdf", pronto = "[data-texto-da-pagina='1'] span") {
+  const p = await telas.abrir(`pdf=${pdf}`);
+  await botao(p, "Abrir outro PDF").click();
+  await p.waitForSelector(pronto);
+  await p.waitForTimeout(300);
+  return p;
+}
+async function naFerramenta(nome: RegExp, pdf?: string) {
+  const p = await ler(pdf);
+  await botao(p, "Mais").click();
+  await item(p, "Ferramentas");
+  await item(p, nome);
+  await p.waitForTimeout(500);
+  return p;
+}
+async function exemplo(errado: boolean) {
+  const p = await naFerramenta(/Exemplo/);
+  if (errado) await p.getByText("Dar errado na página 2").click();
+  await botao(p, "Fazer o exemplo").click();
+  return p;
+}
+async function doisAbertos() {
+  const p = await ler("colunas.pdf");
+  await p.evaluate(() => history.replaceState(0, "", "?pdf=horta.pdf"));
+  await botao(p, "Abrir outro PDF").click();
+  await p.waitForSelector("[role=tabpanel]:not([inert]) [data-texto-da-pagina='1'] span");
+  return p;
+}
+
+const TELAS: Record<string, () => Promise<Page>> = {
+  "o Início cheio": () => telas.abrir("estante=cheia"),
+  "o Início com poucos PDFs": () => telas.abrir("abertos=3"),
+  "o Início em lista": async () => {
+    const p = await telas.abrir("estante=cheia");
+    await botao(p, "Em lista").click();
+    return p;
+  },
+  "a primeira vez": () => telas.abrir(),
+  "Ferramentas": async () => {
+    const p = await telas.abrir();
+    await botao(p, "Ferramentas").click();
+    return p;
+  },
+  "a leitura": () => ler(),
+  "a leitura com os dois painéis": async () => {
+    const p = await ler();
+    await botao(p, "Páginas e sumário").click();
+    await botao(p, /^Anotações/).click();
+    return p;
+  },
+  "Procurar": async () => {
+    const p = await ler();
+    await p.keyboard.press("Control+f");
+    await p.keyboard.type("terra");
+    await p.getByRole("dialog").getByText(/^\d+ de \d+$/).first().waitFor();
+    return p;
+  },
+  "Aparência": async () => {
+    const p = await ler();
+    await botao(p, "Aparência").click();
+    return p;
+  },
+  "o menu Mais, com as ferramentas": async () => {
+    const p = await ler();
+    await botao(p, "Mais").click();
+    await item(p, "Ferramentas");
+    return p;
+  },
+  "a ficha": () => ler("ficha.pdf"),
+  "a senha": () => ler("senha.pdf", "input[type=password]"),
+  "o PDF que não abre": () => ler("estragado.pdf", "main [role=alert]"),
+  "Imprimir": async () => {
+    const p = await ler();
+    await botao(p, "Imprimir").click();
+    await p.getByRole("main", { name: "Imprimir" }).waitFor();
+    await p.waitForTimeout(500);
+    return p;
+  },
+  "Salvar uma cópia": async () => {
+    const p = await ler();
+    await botao(p, "Mais").click();
+    await item(p, /Salvar uma cópia/);
+    await p.getByRole("dialog").waitFor();
+    return p;
+  },
+  "dois PDFs lado a lado": async () => {
+    const p = await doisAbertos();
+    await botao(p, "Mais").click();
+    await item(p, /ao lado/);
+    await p.getByRole("dialog").getByRole("button", { name: /colunas/ }).click();
+    await p.getByRole("heading", { name: "Dois PDFs lado a lado" }).waitFor();
+    await p.waitForTimeout(500);
+    return p;
+  },
+  "Organizar páginas": () => naFerramenta(/Organizar páginas/),
+  "Juntar, com um PDF": () => naFerramenta(/Juntar com outro/),
+  "Dividir, com um PDF": () => naFerramenta(/Dividir/),
+  "Cobrir dados, com um PDF": async () => {
+    const p = await naFerramenta(/Cobrir/, "dia-a-dia/contrato.pdf");
+    await p.locator("[data-i]").first().waitFor();
+    return p;
+  },
+  "a espera": async () => {
+    const p = await exemplo(false);
+    await p.getByText(/Página 1 de/).waitFor();
+    return p;
+  },
+  "o erro": async () => {
+    const p = await exemplo(true);
+    await botao(p, "Tentar de novo").waitFor();
+    return p;
+  },
+};
+
+it.concurrent.each(Object.entries(TELAS))("%s", { timeout: 60_000 }, async (_, abrir) => {
+  const p = await abrir();
+  const erros = await examinar(p);
+  const caminho = await percorrer(p);
+  expect(caminho.nomes.length).toBeGreaterThan(2);
+  expect([...erros, ...caminho.erros]).toEqual([]);
+  await p.context().close();
+});
+
+it("o exame acha o que procura", { timeout: 60_000 }, async () => {
+  const p = await telas.abrir();
+  const antes = await examinar(p);
+  await p.evaluate(() => {
+    const casa = document.createElement("div");
+    casa.innerHTML = `
+      <main style="position:fixed;inset:200px auto auto 300px;z-index:99;background:#fff">
+        <button style="width:30px;height:30px"></button>
+        <button aria-label="Página 3" style="width:60px;height:30px">p. 3</button>
+        <button aria-label="Fechar" style="width:14px;height:14px;padding:0;border:0"></button>
+        <button aria-label="Sem sinal" style="width:30px;height:30px;outline:none"></button>
+        <button aria-label="Coberto" style="width:30px;height:30px">.</button>
+        <span style="display:inline-block;position:relative;left:-38px;width:40px;height:40px;vertical-align:middle;background:#fff"></span>
+      </main>`;
+    document.querySelector("main")!.after(casa);
+  });
+  const novos = (await examinar(p)).filter((e) => !antes.includes(e));
+  expect(antes).toEqual([]);
+  expect(novos).toEqual([
+    "2 lugares principais",
+    expect.stringMatching(/^sem nome: <button/),
+    'o nome não tem o escrito "p 3": button "Página 3"',
+    expect.stringMatching(/^clique de menos de 24 px .*"Fechar"$/),
+  ]);
+  expect((await percorrer(p)).erros).toEqual(['o foco não se vê: "Sem sinal"', 'o foco foi para algo coberto ou fora da vista: "Coberto"']);
+  await p.context().close();
+});

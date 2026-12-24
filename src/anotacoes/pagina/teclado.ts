@@ -1,5 +1,5 @@
 // SELECIONAR SÓ COM O TECLADO. Com o foco nas folhas e nada selecionado, Shift e uma seta pegam a primeira palavra que
-// se vê. Daí, as setas sozinhas vão para a palavra do lado ou da linha vizinha; com Shift, a seleção estica (e com Ctrl,
+// se vê, ou a que a pessoa acabou de achar em "Procurar". Daí, as setas sozinhas vão para a palavra do lado ou da linha vizinha; com Shift, a seleção estica (e com Ctrl,
 // de palavra em palavra). Quem seleciona com o mouse continua rolando a página com as setas.
 import type { Leitura } from "../../encaixes/index.ts";
 import { quadroNaTela } from "../../leitura/medidas.ts";
@@ -7,6 +7,7 @@ import { mesaDe } from "../../leitura/mesa.ts";
 import { emVolta, faixas, letraNoPonto, type Linha, type TextoDaPagina } from "../../leitura/texto/linhas.ts";
 import { regua } from "../../leitura/texto/regua.ts";
 import { selecaoDe, type Posicao } from "../../leitura/texto/selecao.ts";
+import { falar } from "../../pecas/falar.tsx";
 
 export type Seta = "←" | "→" | "↑" | "↓";
 /** De onde a seleção começou e a ponta que anda. */
@@ -117,15 +118,34 @@ export class SelecaoPeloTeclado {
     return (eh(s.de, a.ancora) && eh(s.ate, a.ponta)) || (eh(s.de, a.ponta) && eh(s.ate, a.ancora));
   }
 
-  ir = (seta: Seta) => this.#depois(async () => this.#poe(this.#andando && (await outraPalavra(this.#texto, this.#paginas, this.#andando, seta))));
+  ir = (seta: Seta) =>
+    this.#depois(async () => {
+      const nova = this.#andando && (await outraPalavra(this.#texto, this.#paginas, this.#andando, seta));
+      await this.#poe(nova);
+      if (nova) falar(await this.#escrito(nova.ancora, nova.ponta));
+    });
 
   esticar = (seta: Seta, porPalavra: boolean) =>
     this.#depois(async () => {
       const s = selecaoDe(this.leitura.pdf).atual();
-      if (!s) return this.#poe(await this.#primeiraAVista());
-      const andando = this.andando() ? this.#andando! : { ancora: s.de, ponta: s.ate };
-      await this.#poe(await esticar(this.#texto, this.#paginas, andando, seta, porPalavra));
+      const andando = !s ? null : this.andando() ? this.#andando! : { ancora: s.de, ponta: s.ate };
+      const nova = andando ? await esticar(this.#texto, this.#paginas, andando, seta, porPalavra) : await this.#primeiraAVista();
+      await this.#poe(nova);
+      if (!nova) return;
+      const [de, ate] = [andando ? andando.ponta : nova.ancora, nova.ponta];
+      const longe = (p: Posicao) => Math.abs(p.pagina - nova.ancora.pagina) * 1e9 + Math.abs(p.letra - nova.ancora.letra);
+      falar(`${await this.#escrito(de, ate)} ${longe(ate) >= longe(de) ? "selecionado" : "fora da seleção"}`);
     });
+
+  /** O que está escrito entre uma ponta e outra, para dizer. De uma página a outra, só o que é da última. */
+  async #escrito(a: Posicao, b: Posicao): Promise<string> {
+    const t = await this.#texto(b.pagina);
+    if (!t) return "";
+    const de = a.pagina === b.pagina ? a.letra : a.pagina < b.pagina ? 0 : t.tamanho;
+    const [comeco, fim] = [Math.min(de, b.letra), Math.max(de, b.letra)];
+    const linhas = t.linhas.filter((l) => l.desvio < fim && l.desvio + l.tamanho > comeco);
+    return linhas.map((l) => l.texto.slice(Math.max(0, comeco - l.desvio), fim - l.desvio)).join(" ").trim() || "espaço";
+  }
 
   // Uma tecla de cada vez: segurar a seta manda muitas, e cada uma parte de onde a outra parou.
   #depois(faz: () => Promise<void>) {
@@ -139,13 +159,20 @@ export class SelecaoPeloTeclado {
   async #primeiraAVista(): Promise<Andando | null> {
     const { montadas, escala } = mesaDe(this.leitura.pdf).cena();
     const janela = this.folhas.getBoundingClientRect();
+    const selecao = selecaoDe(this.leitura.pdf);
+    const { olhava } = selecao;
+    selecao.olhava = null;
+    let primeira: Andando | undefined;
     for (const { pagina } of montadas) {
       const folha = this.#folha(pagina.numero);
       const t = folha && folha.bottom > janela.top && folha.top < janela.bottom ? await this.#texto(pagina.numero) : null;
-      const palavra = t && palavras(t).find(([de, ate]) => folha!.top + quadroNaTela(pagina, escala, emVolta(faixas(t, de, ate, regua)[0]!)).top >= janela.top);
-      if (palavra) return daPagina(pagina.numero, palavra);
+      if (!t) continue;
+      const alto = ([de, ate]: Palavra) => folha!.top + quadroNaTela(pagina, escala, emVolta(faixas(t, de, ate, regua)[0]!)).top;
+      const achada = olhava?.pagina === pagina.numero ? palavras(t).find(([, ate]) => ate > olhava.letra) : undefined;
+      if (achada && alto(achada) >= janela.top && alto(achada) < janela.bottom) return daPagina(pagina.numero, achada);
+      primeira ??= ((p) => p && daPagina(pagina.numero, p))(palavras(t).find((p) => alto(p) >= janela.top));
     }
-    return null;
+    return primeira ?? null;
   }
 
   #folha = (numero: number) => this.folhas.querySelector(`[data-folha="${numero}"]`)?.getBoundingClientRect() ?? null;

@@ -29,6 +29,10 @@
   min-width: 0;
   gap: 4px;
 }
+/* Vazia na tela: só diz quais são as abas. */
+.asAbas {
+  position: absolute;
+}
 .rolo {
   display: flex;
   gap: 4px;
@@ -106,6 +110,11 @@
   background: transparent;
   color: var(--icone);
   cursor: pointer;
+}
+@media (forced-colors: active) {
+  .ativa .fechar {
+    color: HighlightText;
+  }
 }
 .tira .fechar:hover {
   background: var(--marcado);

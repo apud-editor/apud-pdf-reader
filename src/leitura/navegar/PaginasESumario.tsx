@@ -42,7 +42,7 @@ export function PaginasESumario({ leitura }: { leitura: Leitura }) {
   const painel = usarLoja(loja);
   const aba = abaDe(painel);
   return (
-    <div role="region" aria-label="Páginas e sumário" className={css.painel} data-painel={PAINEL}>
+    <div role="complementary" aria-label="Páginas e sumário" className={css.painel} data-painel={PAINEL}>
       {/* Um instante, na primeira vez: ainda não se sabe se o PDF tem sumário. */}
       {aba && (
         <>

@@ -60,7 +60,7 @@ it("abre o PDF na aba, com a página e o tamanho no meio da barra", async () => 
   expect(naFrente().querySelector("[role=region][aria-label^=Páginas]")?.getAttribute("aria-label")).toBe("Páginas de um.pdf");
   expect(naFrente().querySelector<HTMLInputElement>("input[aria-label='Página, de 3']")?.value).toBe("1");
   clicar(achar("button", "Aumentar"));
-  expect(naFrente().querySelector("[aria-label^='Ajustar à largura']")?.textContent).toBe("110%");
+  expect(naFrente().querySelector("[aria-label$='Ajustar à largura']")?.textContent).toBe("110%");
 });
 
 it("as setas e o PageDown valem assim que o PDF abre", async () => {
@@ -157,7 +157,7 @@ it.each([
   motor.abrir.mockRejectedValue(new ErroAoAbrir(motivo));
   mostrar(<App />);
   await abrir("um.pdf");
-  expect(naFrente().querySelector("h2")?.textContent).toBe(frase);
+  expect(naFrente().querySelector("h1")?.textContent).toBe(frase);
   expect(document.activeElement?.textContent).toBe("Abrir outro PDF…");
 });
 
@@ -165,7 +165,7 @@ it("arquivo que sumiu: diz qual e tenta de novo quando a pessoa pede", async () 
   vi.mocked(ponte.lerArquivo).mockRejectedValueOnce("sumiu");
   mostrar(<App />);
   await abrir("um.pdf");
-  expect(naFrente().querySelector("h2")?.textContent).toBe("Não encontrei um.pdf");
+  expect(naFrente().querySelector("h1")?.textContent).toBe("Não encontrei um.pdf");
   expect(procurar("button", "Mostrar na pasta")).toBeUndefined();
   clicar(achar("button", "Tentar de novo"));
   await assenta();
@@ -179,7 +179,7 @@ it("o que se solta na janela: os PDFs abrem; um arquivo de outro tipo, sozinho, 
   vi.mocked(ponte.lerArquivo).mockRejectedValueOnce("nao-e-pdf");
   act(() => abrirArrastados([{ caminho: "C:\\foto.png", nome: "foto.png" }]));
   await assenta();
-  expect(naFrente().querySelector("h2")?.textContent).toBe("foto.png não é um PDF");
+  expect(naFrente().querySelector("h1")?.textContent).toBe("foto.png não é um PDF");
 });
 
 it("o Mais tem o medidor", async () => {
@@ -220,7 +220,7 @@ it("as anotações vêm do arquivo e voltam para ele: fechar a aba espera gravar
   expect([abas().pdfs.length, fechados]).toEqual([0, ["grava.pdf"]]);
   expect(gravar.mock.lastCall![3]).toMatchObject([{ fazer: "por", anotacao: { texto: "Comprar terra", autor: "" } }]);
   await abrir("grava.pdf");
-  expect(naFrente().querySelector("button[aria-label^=Anotações]")?.textContent ?? naFrente().textContent).toContain("Anotações1");
+  expect(naFrente().querySelector("button[aria-label^=Anotações]")?.textContent ?? naFrente().textContent).toContain("Anotações 1");
 });
 
 it("se não gravou, fechar a aba pergunta antes; o Enter não joga nada fora", async () => {
@@ -242,7 +242,7 @@ it("se não gravou, fechar a aba pergunta antes; o Enter não joga nada fora", a
   expect([abas().pdfs.length, fechados]).toEqual([0, ["falha.pdf"]]);
   gravar.mockRestore();
   await abrir("falha.pdf");
-  expect(naFrente().textContent).not.toContain("Anotações1");
+  expect(naFrente().textContent).not.toContain("Anotações 1");
 });
 
 it("se as anotações não abrem, o PDF abre assim mesmo, e a pessoa fica sabendo", async () => {

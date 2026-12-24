@@ -17,6 +17,7 @@
   max-width: 100%;
   margin: auto;
   padding: 26px var(--esp-28) var(--esp-24);
+  border: var(--contorno);
   border-radius: var(--canto-xg);
   background: var(--superficie);
   color: var(--texto);

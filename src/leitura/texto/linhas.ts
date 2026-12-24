@@ -151,6 +151,16 @@ export function posicao(p: Parte, i: number, regua: Regua): number {
   return p.de + (p.ate - p.de) * (tudo ? regua(p.texto.slice(0, i), p.letra) / tudo : i / p.texto.length);
 }
 
+/** O trecho partido nestas letras do texto da página, cada pedaço no lugar em que as letras dele já estavam. */
+export function partir(p: Parte, letras: readonly number[], regua: Regua): Parte[] {
+  const cortes = [...new Set(letras)].map((l) => l - p.desvio).filter((i) => i > 0 && i < p.texto.length).sort((a, b) => a - b);
+  if (!cortes.length) return [p];
+  return [0, ...cortes].map((de, i) => {
+    const ate = cortes[i] ?? p.texto.length;
+    return { ...p, texto: p.texto.slice(de, ate), desvio: p.desvio + de, de: posicao(p, de, regua), ate: posicao(p, ate, regua) };
+  });
+}
+
 /** Uma faixa por linha, na medida da página: `angulo` em graus, contra o relógio, em volta do canto (x, y). */
 export interface Faixa {
   x: number;

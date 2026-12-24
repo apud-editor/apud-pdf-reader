@@ -15,6 +15,10 @@ export type Letras = Record<string, { ascent: number; descent: number; fontFamil
 
 const LETRAS = new Set(["serif", "sans-serif", "monospace"]);
 
+const alturaDe = ({ transform: [, , c = 0, d = 0] }: Pedaco) => Math.hypot(c, d);
+/** O pedaço vazio só marca a quebra da linha, e o sem altura não se vê. */
+export const viraTrecho = (p: Pedaco) => p.str !== "" && alturaDe(p) > 0;
+
 export function emTrechos(pedacos: readonly Pedaco[], letras: Letras): Trecho[] {
   const trechos: Trecho[] = [];
   let antes: { x: number; y: number; angulo: number; altura: number } | null = null;
@@ -30,8 +34,8 @@ export function emTrechos(pedacos: readonly Pedaco[], letras: Letras): Trecho[] 
       if (p.hasEOL) acabaALinha();
       continue;
     }
-    const [a = 0, b = 0, c = 0, d = 0, x = 0, y = 0] = p.transform;
-    const altura = Math.hypot(c, d);
+    const [a = 0, b = 0, , , x = 0, y = 0] = p.transform;
+    const altura = alturaDe(p);
     if (!altura) continue;
     const angulo = Math.atan2(b, a);
     const [cos, sen] = [Math.cos(angulo), Math.sin(angulo)];

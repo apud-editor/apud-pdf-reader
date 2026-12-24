@@ -60,6 +60,7 @@
   align-items: center;
   gap: var(--esp-10);
   padding: 0 14px;
+  border: var(--contorno);
   border-radius: var(--canto-m);
   background: var(--sob);
   color: var(--icone);
@@ -68,7 +69,7 @@
 }
 .busca:focus-within {
   box-shadow:
-    0 0 0 1px var(--texto),
+    0 0 0 1px var(--foco),
     0 0 0 4px var(--halo);
 }
 
@@ -155,6 +156,7 @@
     outline-offset: -2px;
   }
   .lista option:checked {
+    color: var(--texto);
     background: var(--marcado);
     font-weight: 600;
   }

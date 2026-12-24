@@ -16,7 +16,7 @@
   background: var(--superficie);
   box-shadow: var(--solta);
 }
-.cartao h2 {
+.cartao h1 {
   margin: 0;
   font: var(--titulo-janela);
   overflow-wrap: anywhere;
@@ -41,7 +41,7 @@
   gap: var(--esp-16);
   width: 100%;
   padding: var(--esp-12) var(--esp-16) var(--esp-12) 14px;
-  border: 0;
+  border: var(--contorno);
   border-radius: var(--canto-g);
   background: var(--neutro);
   color: var(--texto);

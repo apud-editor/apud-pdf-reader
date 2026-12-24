@@ -6,6 +6,7 @@ import type { PDFDocumentProxy, PDFPageProxy, PDFWorker } from "pdfjs-dist";
 import {
   ErroAoAbrir,
   ErroDaPagina,
+  type Estrutura,
   type Giro,
   type Informacoes,
   type ItemDoSumario,
@@ -19,6 +20,7 @@ import {
 } from "../../contratos/pdf.ts";
 import { quadroNaPagina, quadroNaTela } from "../medidas.ts";
 import { falaDeEstrago } from "./avisos.ts";
+import { emEstrutura, type ComMarcas, type No } from "./estrutura.ts";
 import { emTrechos, type Letras, type Pedaco } from "./trechos.ts";
 
 type Pdfjs = typeof import("pdfjs-dist");
@@ -215,6 +217,14 @@ class PdfDoPdfjs implements PdfAberto {
     const pagina = await this.#pega(numero);
     const { items, styles } = await pagina.getTextContent();
     return emTrechos(items.filter((i) => "str" in i) as Pedaco[], styles as unknown as Letras);
+  }
+
+  async estrutura(numero: number): Promise<Estrutura | null> {
+    const pagina = await this.#pega(numero);
+    const raiz = (await pagina.getStructTree()) as No | null;
+    if (!raiz) return null;
+    const { items } = await pagina.getTextContent({ includeMarkedContent: true });
+    return emEstrutura(raiz, items as ComMarcas[]);
   }
 
   async links(numero: number): Promise<Link[]> {

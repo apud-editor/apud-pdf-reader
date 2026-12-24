@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { Leitura } from "../../encaixes/index.ts";
 import { ativarAba, semPdf, type AbaDePdf } from "../../moldura/abas.ts";
 import { BotaoDeIcone } from "../../pecas/Botao.tsx";
+import { QuandoParar } from "../../pecas/Falado.tsx";
 import { Camada } from "../../pecas/Camada.tsx";
 import { usarLoja } from "../../pecas/loja.ts";
 import { usarAtalhos } from "../../pecas/teclado.ts";
@@ -113,6 +114,7 @@ function Paginas({ leitura, peca, c, qual }: { leitura: Leitura; peca: { current
       <span className={css.pagina}>
         <strong>{pagina}</strong> <span>de {paginas}</span>
       </span>
+      {emUso && <QuandoParar texto={`Página ${pagina} de ${paginas}`} />}
       <BotaoDeIcone nome="Próxima página" atalho="→" icone="seta-direita" disabled={pagina >= paginas} onClick={() => void comandos.virar(1)} />
     </>
   );

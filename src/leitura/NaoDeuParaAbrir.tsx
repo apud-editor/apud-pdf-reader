@@ -49,7 +49,7 @@ export function NaoDeuParaAbrir({ aba, motivo, aoTentar, aoProcurar }: Props) {
       <div className={css.meio}>
         <div role="alert" className={css.recado}>
           <Flor estado="nao-deu-certo" altura={227} />
-          <h2 className={css.titulo}>{titulo}</h2>
+          <h1 className={css.titulo}>{titulo}</h1>
           {texto && <p className={css.texto}>{texto}</p>}
         </div>
         <div ref={botoes} className={css.botoes}>

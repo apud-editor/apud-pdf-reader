@@ -14,6 +14,9 @@
   color: var(--texto);
 }
 /* O botão é o quadro inteiro, por baixo do que se vê: só a estrela fica por cima dele. */
+.titulo {
+  margin: 0;
+}
 .tudo {
   position: absolute;
   inset: 0;
@@ -143,5 +146,14 @@
 @container (max-width: 600px) {
   .comeco .parou {
     display: none;
+  }
+}
+
+/* No alto contraste, o cartaz é um cartão como os outros. A cor da capa vem escrita no elemento. */
+@media (forced-colors: active) {
+  .destaque {
+    border: var(--contorno);
+    background: Canvas !important;
+    --tinta: CanvasText;
   }
 }
