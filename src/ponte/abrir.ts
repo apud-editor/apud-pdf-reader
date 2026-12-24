@@ -31,7 +31,7 @@ export function criarAbrirDeFora(fonte: FonteDeFora) {
   const falhou = (erro: unknown) => console.error("abrir de fora:", erro);
 
   /** Entrega os que já esperavam e os próximos. Devolve como parar de ouvir. */
-  return function aoAbrirDeFora(novo: Ouvinte): () => void {
+  function aoAbrirDeFora(novo: Ouvinte): () => void {
     ouvinte = novo;
     entregar();
     // Primeiro vigia e só depois busca: assim nada entra na fila sem ser visto.
@@ -45,7 +45,10 @@ export function criarAbrirDeFora(fonte: FonteDeFora) {
     return () => {
       if (ouvinte === novo) ouvinte = null;
     };
-  };
+  }
+  /** Só os que já esperavam, para quem precisa saber deles antes de arrumar as abas. */
+  aoAbrirDeFora.pegar = async () => [...guardados.splice(0), ...(await fonte.pegar())];
+  return aoAbrirDeFora;
 }
 
 const doPrograma: FonteDeFora = {
@@ -60,3 +63,4 @@ const deMentira: FonteDeFora = {
 };
 
 export const aoAbrirDeFora = criarAbrirDeFora(ponte.noPrograma ? doPrograma : deMentira);
+export const pegarDeFora = aoAbrirDeFora.pegar;

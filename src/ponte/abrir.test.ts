@@ -76,4 +76,17 @@ describe("abrir de fora", () => {
     expect(ouvinte).toHaveBeenCalledExactlyOnceWith([pdf("um.pdf")]);
     erro.mockRestore();
   });
+
+  it("quem arruma as abas pega antes os que já esperavam, e eles não chegam de novo", async () => {
+    const p = programa(pdf("um.pdf"));
+    const deFora = criarAbrirDeFora(p.fonte);
+    expect(await deFora.pegar()).toEqual([pdf("um.pdf")]);
+    const ouvinte = vi.fn();
+    deFora(ouvinte);
+    await assentar();
+    expect(ouvinte).not.toHaveBeenCalled();
+    p.chegar(pdf("dois.pdf"));
+    await assentar();
+    expect(ouvinte.mock.calls).toEqual([[[pdf("dois.pdf")]]]);
+  });
 });

@@ -1,0 +1,31 @@
+.cores {
+  display: flex;
+  justify-content: flex-end;
+}
+.cor {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: var(--altura-36);
+  height: var(--altura-36);
+  margin: 0;
+  border-radius: var(--canto-p);
+  outline-offset: 0;
+  cursor: pointer;
+}
+.cor::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--traco);
+  border-radius: 50%;
+  background: var(--fundo);
+}
+.cor:hover {
+  background: var(--sob);
+}
+.cor:checked::before {
+  box-shadow:
+    0 0 0 2px var(--superficie),
+    0 0 0 4px var(--texto);
+}

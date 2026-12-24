@@ -1,5 +1,6 @@
 // O que cada gesto deixa na loja: é o que vai para o arquivo.
 import { beforeEach, expect, it, vi } from "vitest";
+import { ESCOLHAS_DE_SEMPRE, mudarEscolhas } from "../../configuracoes/escolhas.ts";
 import type { Anotacao, Grifo } from "../../contratos/anotacoes.ts";
 import type { Quadro } from "../../contratos/pdf.ts";
 import { campo } from "../../formulario/para-testes.ts";
@@ -14,7 +15,7 @@ vi.mock("../../pecas/Aviso.tsx", async (original) => ({ ...(await original<objec
 
 let l: ReturnType<typeof leituraDeMentira>;
 const comeca = (...lista: Anotacao[]) => (l = leituraDeMentira(new LojaNaMemoria(lista)));
-beforeEach(() => void (comeca(), vi.mocked(avisar).mockClear()));
+beforeEach(() => void (comeca(), mudarEscolhas(ESCOLHAS_DE_SEMPRE), vi.mocked(avisar).mockClear()));
 
 const linha = (y: number, x1 = 72, x2 = 200): Quadro => ({ x1, y1: y, x2, y2: y + 12 });
 const parte = (pagina: number, texto: string, ...quadros: Quadro[]): ParteDoTrecho => ({ pagina, texto, quadros: quadros.length ? quadros : [linha(700)] });
@@ -219,4 +220,27 @@ it("mover o que se escreveu: vários toques na seta são um desfazer só, e o de
   comeca(deFora);
   porNoLugar(l, "f", em(50));
   expect(l.anotacoes.lista()).toEqual([deFora]);
+});
+
+it("o nome das Configurações vai nas anotações novas, e só nelas", () => {
+  mudarEscolhas({ nome: "  João Conceição " });
+  comeca(grifo("antiga", { quadros: [linha(400)], comentario: "minha", autor: "Rita" }));
+  grifar(l, [parte(1, "a luz")], "verde");
+  marcarArea(l, { pagina: 2, quadro: linha(100) }, "azul");
+  comentar(l, [parte(3, "o vento")]);
+  escrever(l, aberta()!, "ver depois");
+  expect(lista().map((a) => a.autor)).toEqual(["Rita", "João Conceição", "João Conceição", "João Conceição"]);
+  escrever(l, "antiga", "mudei");
+  pintar(l, "antiga", "rosa");
+  expect(partesDe(l, "antiga")[0]).toMatchObject({ autor: "Rita", comentario: "mudei", cor: "rosa" });
+});
+
+it("grifar por cima não troca de quem é o comentário; com comentários de duas pessoas, vale o nome de agora", () => {
+  mudarEscolhas({ nome: "João" });
+  comeca(grifo("a", { quadros: [linha(700)], comentario: "olhe aqui", autor: "Rita" }), grifo("mudo", { quadros: [linha(680)], autor: "Ana" }));
+  grifar(l, [parte(1, "tudo", linha(700), linha(680))], "azul");
+  expect(lista()).toMatchObject([{ autor: "Rita", comentario: "olhe aqui" }]);
+  comeca(grifo("a", { quadros: [linha(700)], comentario: "um", autor: "Rita" }), grifo("b", { quadros: [linha(680)], comentario: "dois", autor: "Ana" }));
+  grifar(l, [parte(1, "tudo", linha(700), linha(680))], "azul");
+  expect(lista()).toMatchObject([{ autor: "João", comentario: "um\ndois" }]);
 });

@@ -1,0 +1,37 @@
+.tela {
+  height: 100%;
+  overflow: auto;
+}
+.dentro {
+  max-width: 800px;
+  padding: 32px var(--esp-44) 24px;
+}
+.dentro h1 {
+  margin: 0 0 30px;
+  font: var(--titulo-tela);
+  font-size: 22px;
+}
+.assunto {
+  margin-bottom: 36px;
+}
+.assunto h2 {
+  margin: 0 0 var(--esp-10);
+  font: var(--letra-campo);
+  font-weight: 600;
+}
+/* As escolhas começam e acabam no mesmo lugar em todas as linhas. */
+.lado {
+  flex: none;
+}
+.lado > [role="radiogroup"] {
+  width: 290px;
+}
+/* O campo comum traz o nome em cima; aqui ele é uma linha como as outras, com o nome ao lado. */
+.campo > label {
+  margin: 0;
+  font-weight: inherit;
+}
+.campo > div {
+  flex: none;
+  width: 290px;
+}

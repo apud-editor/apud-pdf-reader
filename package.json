@@ -11,6 +11,7 @@
     "tauri": "tauri",
     "test": "vitest run",
     "conferir-tudo": "node scripts/conferir-tudo.mjs",
+    "licencas": "node scripts/licencas.mjs",
     "pdfs-de-prova": "python3 scripts/pdfs-de-prova.py",
     "postinstall": "node src/reconhecer/copiar-pecas.mjs"
   },

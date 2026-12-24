@@ -2,6 +2,7 @@
 // O painel (parte 3b) pode chamar os mesmos, para as duas telas darem o mesmo resultado.
 import { codigoDaParte, ficouVazia, irmas, NOME_DA_COR, type Anotacao, type Area, type Cor, type Grifo, type LojaDeAnotacoes, type TextoNaPagina } from "../../contratos/anotacoes.ts";
 import type { Quadro } from "../../contratos/pdf.ts";
+import { autor } from "../../configuracoes/escolhas.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { selecaoDe } from "../../leitura/texto/selecao.ts";
 import { emendar } from "../../leitura/texto/copiar.ts";
@@ -41,7 +42,7 @@ function guardar(loja: LojaDeAnotacoes, partes: readonly Anotacao[]) {
 /** O que toda anotação nova tem. */
 function nova() {
   const criadaEm = agora();
-  return { id: crypto.randomUUID(), autor: "", criadaEm, mudadaEm: criadaEm, deFora: false };
+  return { id: crypto.randomUUID(), autor: autor(), criadaEm, mudadaEm: criadaEm, deFora: false };
 }
 
 function comoAnotacao(partes: readonly ParteDoTrecho[], marca: Marca | null, comentario: string): Anotacao[] {
@@ -68,8 +69,11 @@ export function grifar({ anotacoes: loja }: Onde, partes: readonly ParteDoTrecho
     // O trecho que atravessa páginas sai inteiro, e o comentário dele entra uma vez só.
     const trechos = new Map(cobertas.map((a) => irmas(lista, a)).map((t) => [t[0]!.id, t]));
     const comentarios = [...trechos.values()].map((t) => comentarioDe(t[0]!).trim()).filter(Boolean);
+    // Trocar a cor de quem já comentou não troca de quem é o comentário.
+    const autores = new Set([...trechos.values()].filter((t) => comentarioDe(t[0]!).trim()).map((t) => t[0]!.autor));
+    const deQuem = autores.size === 1 ? { autor: [...autores][0]! } : null;
     for (const t of trechos.values()) for (const a of t) loja.apagar(a.id);
-    guardar(loja, comoAnotacao(partes, marca, comentarios.join("\n")));
+    guardar(loja, comoAnotacao(partes, marca, comentarios.join("\n")).map((a) => ({ ...a, ...deQuem })));
   });
   falar(ditoDa(marca));
 }
