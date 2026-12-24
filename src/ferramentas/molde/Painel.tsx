@@ -1,5 +1,5 @@
 // O MIOLO E O PÉ DO PAINEL: as opções e os botões de cada fase.
-import type { ReactNode } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import { avisar } from "../../pecas/Aviso.tsx";
 import { Botao } from "../../pecas/Botao.tsx";
 import { CaixaDeMarcar } from "../../pecas/Escolher.tsx";
@@ -8,6 +8,7 @@ import { ErroAoSalvar } from "../../ponte/salvar.ts";
 import { Bloco } from "./Bloco.tsx";
 import { usarSessao } from "./contexto.ts";
 import { BlocoDasPaginas } from "./EscolherPaginas.tsx";
+import { dizerPaginas } from "./paginas.ts";
 import type { Conferir, DasOpcoes } from "./tipos.ts";
 import css from "./Painel.module.css";
 
@@ -57,17 +58,25 @@ export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
 
 export function ValeConferir({ conferir }: { conferir: readonly Conferir[] }) {
   if (!conferir.length) return null;
+  const arquivos = [...new Set(conferir.map((c) => c.arquivo))];
   return (
     <section aria-label="Vale conferir" className={css.conferir}>
       <h2>Vale conferir</h2>
-      <ul>
-        {conferir.map(({ texto, pagina }, i) => (
-          <li key={i}>
-            <span>{texto}</span>
-            {pagina !== undefined && <span>p. {pagina}</span>}
-          </li>
-        ))}
-      </ul>
+      {arquivos.map((arquivo) => (
+        <Fragment key={arquivo ?? ""}>
+          {arquivo && <h3>{arquivo}</h3>}
+          <ul>
+            {conferir
+              .filter((c) => c.arquivo === arquivo)
+              .map(({ texto, pagina, paginas = pagina === undefined ? [] : [pagina] }, i) => (
+                <li key={i}>
+                  <span>{texto}</span>
+                  {paginas.length > 0 && <span>{dizerPaginas(paginas)}</span>}
+                </li>
+              ))}
+          </ul>
+        </Fragment>
+      ))}
     </section>
   );
 }
@@ -79,7 +88,7 @@ interface DoRodape {
 
 export function Rodape({ escolher, palavras }: DoRodape) {
   const sessao = usarSessao();
-  const { fase, feito, arquivos } = usarLoja(sessao.loja);
+  const { fase, feito, arquivos, naoAbriu } = usarLoja(sessao.loja);
   const { frases } = sessao.molde;
 
   const botao = (nome: string, tipo: "principal" | "neutro" | "quieto", aoClicar: () => void, mais: { disabled?: boolean } = {}): ReactNode => (
@@ -91,9 +100,16 @@ export function Rodape({ escolher, palavras }: DoRodape) {
   const naoFoi = (oque: "arquivo" | "pasta") => (erro: unknown) => {
     console.error("abrir:", erro);
     const { nome } = feito!.salvos[0]!;
-    const sumiu = erro === "sumiu" || (erro instanceof ErroAoSalvar && erro.motivo === "sumiu");
-    avisar({ texto: sumiu ? `Não encontrei ${nome}` : `Não deu para abrir ${oque === "pasta" ? "a pasta" : nome}` });
+    const motivo = erro instanceof ErroAoSalvar ? erro.motivo : erro;
+    if (motivo === "sumiu") avisar({ texto: `Não encontrei ${nome}` });
+    else if (motivo === "sem-programa") avisar({ texto: `Nenhum programa deste computador abre ${nome}` });
+    else avisar({ texto: `Não deu para abrir ${oque === "pasta" ? "a pasta" : nome}` });
   };
+  useEffect(() => {
+    if (!naoAbriu) return;
+    naoFoi("arquivo")(naoAbriu.erro);
+    sessao.jaSabe();
+  }, [naoAbriu]);
 
   const dentro = () => {
     switch (fase) {

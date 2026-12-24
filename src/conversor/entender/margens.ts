@@ -2,7 +2,7 @@
 import type { Caixa, Pedaco } from "../ler/tipos.ts";
 import { area, intersecao, largura } from "../ler/tipos.ts";
 import type { FormatoDoNumero, LinhaDaMargem, PedacoDaMargem } from "./documento.ts";
-import { emLinhas, segmentar, type Linha } from "./linhas.ts";
+import { emLinhas, maisComum, meio, segmentar, type Linha } from "./linhas.ts";
 import { textoDaLinha } from "./paragrafos.ts";
 import type { PaginaSeparada } from "./separar.ts";
 import { estiloDo } from "./trechos.ts";
@@ -45,6 +45,9 @@ interface Candidata {
   enfeite: boolean;
   /** Logo depois dela, para dentro da página, vem outra linha igual, na distância de um parágrafo. */
   colada: boolean;
+  seguinte: Linha | undefined;
+  /** Não se repete, mas está longe do texto e em letra menor. */
+  sozinha?: boolean;
 }
 
 function candidata(pagina: number, linha: Linha, zona: "alto" | "pe", camada: number, seguinte: Linha | undefined): Candidata {
@@ -56,7 +59,7 @@ function candidata(pagina: number, linha: Linha, zona: "alto" | "pe", camada: nu
     if (v) numeros.push({ valor: v, onde: texto.indexOf(soRomano[1]!), tamanho: soRomano[1]!.length, romano: true });
   } else for (const m of texto.matchAll(/\d+/g)) if (m[0].length <= 5) numeros.push({ valor: Number(m[0]), onde: m.index, tamanho: m[0].length, romano: false });
   const chave = soRomano ? "#" : texto.toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " ").trim();
-  return { pagina, linha, texto, zona, camada, numeros, chave, aceita: false, daPagina: null, total: null, enfeite: linha.pedacos.every((p) => p.enfeite), colada: !!seguinte && Math.abs(seguinte.tamanho - linha.tamanho) < 0.5 && Math.abs(seguinte.base - linha.base) < linha.tamanho * 1.9 };
+  return { pagina, linha, texto, zona, camada, numeros, chave, aceita: false, daPagina: null, total: null, seguinte, enfeite: linha.pedacos.every((p) => p.enfeite), colada: !!seguinte && Math.abs(seguinte.tamanho - linha.tamanho) < 0.5 && Math.abs(seguinte.base - linha.base) < linha.tamanho * 1.9 };
 }
 
 export function acharMargens(paginas: PaginaSeparada[], totalDoPdf: number): MargemDaPagina[] {
@@ -93,11 +96,36 @@ export function acharMargens(paginas: PaginaSeparada[], totalDoPdf: number): Mar
     // O próprio PDF diz que é enfeite da página.
     else for (const c of g) if (c.enfeite && c.texto.length < 160 && c.linha.tamanho < 20) boas.add(c);
   }
+  const comTexto = paginas.filter((pg) => !pg.ehImagem && pg.textos.length).length;
+  // Com uma ou duas folhas de texto nada se repete. Vale a linha de letra pequena, longe do texto, e o número da página sozinho.
+  paginas.forEach((pg, i) => {
+    if (comTexto > 2 && i > 0) return;
+    const corpo = maisComum(pg.textos.map((p) => [meio(p.tamanho), p.texto.length] as [number, number])) ?? 11;
+    for (const zona of ["alto", "pe"] as const) {
+      const dela = todas.filter((c) => c.pagina === i && c.zona === zona).sort((a, b) => a.camada - b.camada);
+      const fora = dela.findIndex((c, k) => {
+        const seguinte = dela[k + 1]?.linha ?? c.seguinte;
+        return !seguinte || Math.abs(seguinte.base - c.linha.base) > corpo * (zona === "pe" ? 3.5 : 2);
+      });
+      const juntas = dela.slice(0, fora + 1);
+      if (!juntas.length || !juntas[juntas.length - 1]!.seguinte) continue;
+      const soNumero = juntas.length === 1 && /^[-–—\s]*(?:p[áa]?g?(?:ina|e)?\.?\s*)?#(?:\s*(?:de|of|sur|\/)\s*#)?[-–—\s]*$/.test(juntas[0]!.chave) && juntas[0]!.numeros[0]?.valor === pg.numero;
+      if (!soNumero && !juntas.every((c) => c.linha.tamanho <= corpo * 0.92 && !/^[\d*†‡]/.test(c.texto))) continue;
+      if (soNumero) {
+        juntas[0]!.daPagina = 0;
+        if (juntas[0]!.numeros[1]?.valor === totalDoPdf) juntas[0]!.total = 1;
+      }
+      for (const c of juntas) {
+        c.sozinha = true;
+        boas.add(c);
+      }
+    }
+  });
   // Frases iguais no começo de duas páginas podem ser só do texto: o que se repete colado a um parágrafo é dele.
   for (let mudou = true; mudou; ) {
     mudou = false;
     for (const g of grupos) {
-      if (!boas.has(g[0]!) || g[0]!.enfeite || g[0]!.daPagina !== null) continue;
+      if (!boas.has(g[0]!) || g[0]!.enfeite || g[0]!.sozinha || g[0]!.daPagina !== null) continue;
       const vizinha = (c: Candidata, d: number) => todas.find((o) => o.pagina === c.pagina && o.zona === c.zona && o.camada === c.camada + d);
       const corrida = (c: Candidata | undefined): boolean => !!c?.colada && largura(c.linha) > paginas[c.pagina]!.largura * 0.6;
       const coladas = g.filter((c) => {
@@ -128,8 +156,8 @@ export function acharMargens(paginas: PaginaSeparada[], totalDoPdf: number): Mar
     // O traço que separa o cabeçalho do texto vai embora com ele.
     const alto = zona("alto");
     const pe = zona("pe");
-    const cabecalho = alto.map((c) => paraMargem(c, x1, x2));
-    const rodape = pe.map((c) => paraMargem(c, x1, x2));
+    const cabecalho = alto.map((c) => paraMargem(c, x1, x2, pg.largura));
+    const rodape = pe.map((c) => paraMargem(c, x1, x2, pg.largura));
     const umTraco = (perto: (y: number) => number) => pg.reguas.find((r) => perto(r.y1) > 0 && perto(r.y1) < 14 && r.x2 - r.x1 > (x2 - x1) * 0.8);
     const deBaixo = alto.length ? umTraco((y) => y - alto[alto.length - 1]!.linha.y2) : undefined;
     const deCima = pe.length ? umTraco((y) => pe[0]!.linha.y1 - y) : undefined;
@@ -148,13 +176,14 @@ export function acharMargens(paginas: PaginaSeparada[], totalDoPdf: number): Mar
   });
 }
 
-function paraMargem(c: Candidata, x1: number, x2: number): LinhaDaMargem {
+function paraMargem(c: Candidata, x1: number, x2: number, larguraDaFolha: number): LinhaDaMargem {
   const saida: LinhaDaMargem = { esquerda: [], centro: [], direita: [], estilo: estiloDo(c.linha.pedacos[0]!, c.linha) };
   const total = Math.max(1, x2 - x1);
   let lidos = 0; // Onde estamos no texto da linha, para achar o número da página.
   for (const s of segmentar(c.linha.pedacos, 1.5).sort((a, b) => a.x1 - b.x1)) {
     const meio = (s.x1 + s.x2) / 2 - x1;
-    const lado = Math.abs(meio - total / 2) < total * 0.06 && largura(s) < total * 0.9 ? "centro" : s.x1 - x1 < total * 0.12 || meio < total * 0.42 ? "esquerda" : "direita";
+    const noMeioDaFolha = Math.abs((s.x1 + s.x2) / 2 - larguraDaFolha / 2) < 3 && largura(s) < larguraDaFolha * 0.5;
+    const lado = noMeioDaFolha || (Math.abs(meio - total / 2) < total * 0.06 && largura(s) < total * 0.9) ? "centro" : s.x1 - x1 < total * 0.12 || meio < total * 0.42 ? "esquerda" : "direita";
     const texto = textoDaLinha(s);
     const onde = c.texto.indexOf(texto, Math.max(0, lidos - 1));
     const campos = c.numeros.map((n, k) => ({ ...n, tipo: k === c.daPagina ? ("pagina" as const) : k === c.total ? ("paginas" as const) : null })).filter((n) => n.tipo && n.onde >= onde && n.onde + n.tamanho <= onde + texto.length);

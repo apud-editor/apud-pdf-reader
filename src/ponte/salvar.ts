@@ -22,9 +22,12 @@ export const MOTIVOS_DE_SALVAR = [
 ] as const;
 export type MotivoDeSalvar = (typeof MOTIVOS_DE_SALVAR)[number];
 
+/** O arquivo existe, mas nada neste computador abre aquele tipo. Só `abrir` diz isto. */
+const SEM_PROGRAMA = "sem-programa";
+
 export class ErroAoSalvar extends Error {
   constructor(
-    readonly motivo: MotivoDeSalvar,
+    readonly motivo: MotivoDeSalvar | typeof SEM_PROGRAMA,
     /** O arquivo que não entrou. */
     readonly nome = "",
   ) {
@@ -159,7 +162,7 @@ const doPrograma: Salvador = {
     try {
       await invoke("abrir_criado", { caminho });
     } catch (erro) {
-      throw new ErroAoSalvar(motivoDe(erro), nomeDo(caminho));
+      throw new ErroAoSalvar(erro === SEM_PROGRAMA ? erro : motivoDe(erro), nomeDo(caminho));
     }
   },
   escreverPasta: async (pasta) => escreverPasta(pasta, await acharConhecidas()),

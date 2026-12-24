@@ -252,3 +252,30 @@ describe("o documento", () => {
     expect(entendidas([pagina(1, {})], { titulo: "untitled", autor: "Ana" })).toMatchObject({ titulo: null, autor: "Ana" });
   });
 });
+
+describe("o que se via nos PDFs do dia a dia", () => {
+  it("um telefone ou um número com três casas no começo da linha não é item de lista", () => {
+    const d = entendidas([pagina(1, { textos: [escrita("(00) 5555-0102 é da portaria", 72, 100), escrita("(00) 5555-0103 é da garagem", 72, 113), escrita("001. Parafuso", 72, 160), escrita("002. Porca", 72, 173)] })]);
+    expect(paragrafosDe(d).map((p) => p.papel)).not.toContain("lista");
+    expect(textosDe(d).join(" ")).toBe("(00) 5555-0102 é da portaria (00) 5555-0103 é da garagem 001. Parafuso 002. Porca");
+  });
+
+  it("a lista que conta 09., 10. continua com o zero", () => {
+    const d = entendidas([pagina(1, { textos: [escrita("08. Alface", 72, 100), escrita("09. Rúcula", 72, 120), escrita("10. Couve", 72, 140)] })]);
+    expect(textosDe(d)).toEqual(["Alface", "Rúcula", "Couve"]);
+    expect(d.listas.map((l) => [l[0]!.formato, l[0]!.inicio])).toEqual([["decimal0", 8]]);
+  });
+
+  it("a faixa colorida em pé divide a página em lados, e o desenho dentro dela não engole o texto", () => {
+    const d = entendidas([pagina(1, {
+      fundos: [fundo(0, 0, 190, 842, "223344")],
+      desenhos: [{ x1: 50, y1: 40, x2: 140, y2: 130, op: 9100, marca: null }],
+      textos: [escrita("Contato", 30, 180, { cor: "ffffff" }), escrita("Serra Clara", 30, 200, { cor: "ffffff" }), ...corrido(["Uma linha inteira de texto do lado direito,", "outra linha inteira que segue a primeira", "e acaba."], 100, { x: 220, ate: 540 })],
+    })]);
+    const [t] = tabelasDe(d);
+    expect(t!.soLugar).toBe(true);
+    expect(t!.linhas[0]!.celulas.map((c) => c.fundo)).toEqual(["223344", undefined]);
+    expect(celulasDe(t!)[0]).toEqual(["\nContato\nSerra Clara", "Uma linha inteira de texto do lado direito, outra linha inteira que segue a primeira e acaba."]);
+    expect(d.conferir).toEqual([]);
+  });
+});

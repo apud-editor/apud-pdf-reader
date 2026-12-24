@@ -39,12 +39,16 @@ export interface Pedaco {
   invisivel?: boolean;
   /** O pedido do desenho que o escreveu. */
   op: number;
+  /** Os outros pedidos, quando foi escrito aos poucos: são todos precisos para desenhá-lo inteiro. */
+  outrosOps?: number[];
   /** Bloco e linha que o reconhecimento de texto achou. */
   lido?: { bloco: number; linha: number };
   sublinhado?: boolean;
   riscado?: boolean;
   /** A cor que está pintada atrás só deste trecho. */
   fundo?: string;
+  /** Está sobre uma faixa colorida que fica presa à folha: uma letra clara continua clara. */
+  sobreFaixa?: boolean;
   /** A cor do grifo da pessoa. */
   grifo?: string;
   link?: LinkLido;
@@ -79,6 +83,10 @@ export interface Fundo extends Caixa {
 export interface Desenho extends Caixa {
   op: number;
   marca: string | null;
+  /** Um traço branco: só se vê se houver uma cor debaixo dele. */
+  branco?: boolean;
+  /** É um retângulo de cantos redondos: a cor de dentro e a da linha, se tiver. */
+  redondo?: { cor: string | null; linha: { cor: string; grossura: number } | null };
 }
 
 export interface ImagemLida extends Caixa {
@@ -124,7 +132,7 @@ export interface PaginaLida {
   estrutura: No | null;
   comentarios: Comentario[];
   rabiscos: Rabisco[];
-  /** Não se leu desenho nenhum nesta página: nem um comando. */
+  /** Não se leu desenho nenhum nesta página, e o PDF.js reclamou. A que está em branco de verdade não reclama. */
   estragada: boolean;
 }
 

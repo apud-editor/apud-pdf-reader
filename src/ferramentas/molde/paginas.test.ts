@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { escreverPaginas, lerPaginas } from "./paginas.ts";
+import { dizerPaginas, escreverPaginas, lerPaginas } from "./paginas.ts";
 
 const lidas = (texto: string, total = 12) => {
   const { paginas, erro } = lerPaginas(texto, total);
@@ -30,4 +30,17 @@ it("escreve do jeito mais curto, e o que escreve se lê de volta", () => {
   expect(escreverPaginas([])).toBe("");
   expect(escreverPaginas([4, 5])).toBe("4-5");
   expect(lidas(escreverPaginas([1, 3, 4, 9, 10, 11]))).toEqual([1, 3, 4, 9, 10, 11]);
+});
+
+it("diz as páginas numa frase curta", () => {
+  const casos: [number[], string][] = [
+    [[3], "p. 3"],
+    [[2, 1], "p. 1 e 2"],
+    [[1, 2, 3, 4], "p. 1 a 4"],
+    [[1, 4, 6], "p. 1, 4 e 6"],
+    [[1, 2, 3, 7], "p. 1 a 3 e 7"],
+    [[1, 3, 5, 7], "p. 1, 3 e mais 2"],
+    [[1, 2, 3, 5, 7, 9, 10, 11], "p. 1 a 3, 5 e mais 4"],
+  ];
+  for (const [paginas, frase] of casos) expect(dizerPaginas(paginas)).toBe(frase);
 });
