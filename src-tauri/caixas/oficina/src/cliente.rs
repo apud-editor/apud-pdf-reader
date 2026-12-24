@@ -2,7 +2,9 @@
 
 use crate::falha::{Falha, Motivo};
 use crate::mensagens::{escrever, receber};
-use crate::pedidos::{Lido, Pedido, Perdidas};
+use crate::impressora::{Impressora, OQueFaz, Situacao};
+use crate::imprimir::{ParaImprimir, Trabalho};
+use crate::pedidos::{Jeito, Lido, Pedido, Perdidas};
 use crate::processo::Numerado;
 use crate::Mudanca;
 use leitor_guarda::Marca;
@@ -13,11 +15,17 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Um PDF comum leva bem menos de um segundo; quem passa disto está preso.
 const TEMPO: Duration = Duration::from_secs(60);
+/// Ao imprimir, quem demora é a impressora, ou a pessoa numa janela dela. Para isso há o "Cancelar".
+const SEM_PRESSA: Duration = Duration::from_secs(600);
+/// De quanto em quanto tempo se olha se a pessoa mandou parar, e quanto se espera, depois disso, por quem não responde.
+const PASSO: Duration = Duration::from_millis(100);
+const DESISTE: Duration = Duration::from_secs(3);
 
 /// O que se sabe de um PDF ao abri-lo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -82,8 +90,72 @@ impl Oficina {
         Ok(Remontado { pdf, perdidas })
     }
 
-    /// Um pedido de cada vez. Se a oficina cair ou se prender, este volta com erro e o próximo sobe outra.
+    pub fn para_imprimir(&self, caminho: &Path, senha: &str) -> Result<ParaImprimir, Falha> {
+        self.carta(Pedido::ParaImprimir { caminho: caminho.into(), senha: senha.into() })
+    }
+
+    /// A página como vai sair no papel, em RGBA, nas medidas pedidas. `None` quando ela não abre.
+    pub fn previa(&self, caminho: &Path, senha: &str, numero: u32, (largura, altura): (u32, u32), jeito: Jeito) -> Result<Option<Vec<u8>>, Falha> {
+        let pedido = Pedido::Previa { caminho: caminho.into(), senha: senha.into(), numero, largura, altura, jeito };
+        self.pedir(pedido).map(|(abriu, imagem): (bool, _)| abriu.then_some(imagem))
+    }
+
+    pub fn impressoras(&self) -> Result<Vec<Impressora>, Falha> {
+        self.carta(Pedido::Impressoras)
+    }
+
+    pub fn o_que_faz(&self, impressora: &str) -> Result<OQueFaz, Falha> {
+        self.carta(Pedido::OQueFaz { impressora: impressora.into() })
+    }
+
+    /// Imprime o trabalho inteiro e só volta quando o Windows o aceitou, com o que a impressora diz de si. Chama
+    /// `ao_andar` depois de cada lado, com quantos já foram. `parar` desiste no meio, e a fila fica sem ele.
+    ///
+    /// Use uma oficina só para isto: esta fica ocupada até o fim.
+    pub fn imprimir(&self, caminho: &Path, senha: &str, mut trabalho: Trabalho, parar: &AtomicBool, mut ao_andar: impl FnMut(usize)) -> Result<Option<Situacao>, Falha> {
+        let lados = std::mem::take(&mut trabalho.lados);
+        let resultado = (|| {
+            // Aqui o driver pode abrir uma janela dele e esperar a pessoa.
+            self.sem_pressa::<()>(Pedido::ComecarImpressao { caminho: caminho.into(), senha: senha.into(), trabalho }, parar)?;
+            for (i, lado) in lados.into_iter().enumerate() {
+                self.sem_pressa::<()>(Pedido::ImprimirLado { lado }, parar)?;
+                ao_andar(i + 1);
+            }
+            self.sem_pressa(Pedido::AcabarImpressao, parar)
+        })();
+        // Uma impressão que falhou já se desfez do lado de lá; a que a pessoa parou entre dois lados, ainda não.
+        if resultado.as_ref().is_err_and(|f| f.motivo == Motivo::Cancelou) && self.esta_viva() {
+            let _ = self.carta::<()>(Pedido::LargarImpressao);
+        }
+        resultado
+    }
+
+    /// Fecha o outro processo e devolve a memória dele. O próximo pedido sobe outro.
+    pub fn descansar(&self) {
+        *self.viva.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    fn esta_viva(&self) -> bool {
+        self.viva.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
+    fn carta<T: DeserializeOwned>(&self, pedido: Pedido) -> Result<T, Falha> {
+        self.pedir(pedido).map(|(carta, _)| carta)
+    }
+
+    fn sem_pressa<T: DeserializeOwned>(&self, pedido: Pedido, parar: &AtomicBool) -> Result<T, Falha> {
+        if parar.load(Ordering::Relaxed) {
+            return Err(Falha::nova(Motivo::Cancelou, "a pessoa parou"));
+        }
+        self.pedir_ate(pedido, SEM_PRESSA.max(self.tempo), Some(parar)).map(|(carta, _)| carta)
+    }
+
     fn pedir<T: DeserializeOwned>(&self, pedido: Pedido) -> Result<(T, Vec<u8>), Falha> {
+        self.pedir_ate(pedido, self.tempo, None)
+    }
+
+    /// Um pedido de cada vez. Se a oficina cair ou se prender, este volta com erro e o próximo sobe outra.
+    fn pedir_ate<T: DeserializeOwned>(&self, pedido: Pedido, tempo: Duration, parar: Option<&AtomicBool>) -> Result<(T, Vec<u8>), Falha> {
         let mut vaga = self.viva.lock().unwrap_or_else(|e| e.into_inner());
         // Se ela morreu à toa, entre dois pedidos, ninguém precisa saber.
         if vaga.as_mut().is_some_and(|v| !matches!(v.filho.try_wait(), Ok(None))) {
@@ -93,7 +165,7 @@ impl Oficina {
             Some(v) => v,
             vazia => vazia.insert(Viva::subir(&self.programa)?),
         };
-        match viva.perguntar(pedido, self.tempo) {
+        match viva.perguntar(pedido, tempo, parar) {
             Ok((conteudo, anexo)) => {
                 let carta = serde_json::from_value(conteudo?).map_err(|e| Falha::nova(Motivo::Outro, e.to_string()))?;
                 Ok((carta, anexo))
@@ -132,12 +204,23 @@ impl Viva {
         Ok(Self { filho, entrada, respostas, ultimo: 0 })
     }
 
-    /// `Err` quando esta oficina não serve mais.
-    fn perguntar(&mut self, pedido: Pedido, tempo: Duration) -> Result<(Result<Value, Falha>, Vec<u8>), Falha> {
+    /// `Err` quando esta oficina não serve mais. Se a pessoa mandar parar, espera só mais um pouco pela resposta.
+    fn perguntar(&mut self, pedido: Pedido, tempo: Duration, parar: Option<&AtomicBool>) -> Result<(Result<Value, Falha>, Vec<u8>), Falha> {
         self.ultimo += 1;
         let caiu = |o_que: &str| Falha::nova(Motivo::Caiu, o_que);
         escrever(&mut self.entrada, &Numerado { numero: self.ultimo, conteudo: pedido }, &[]).map_err(|e| caiu(&e.to_string()))?;
-        match self.respostas.recv_timeout(tempo) {
+        let (inicio, mut parou) = (Instant::now(), None);
+        let resposta = loop {
+            let falta = tempo.saturating_sub(inicio.elapsed());
+            let resposta = self.respostas.recv_timeout(if parar.is_some() { falta.min(PASSO) } else { falta });
+            if !matches!(resposta, Err(RecvTimeoutError::Timeout)) || inicio.elapsed() >= tempo {
+                break resposta;
+            }
+            if parar.is_some_and(|p| p.load(Ordering::Relaxed)) && parou.get_or_insert_with(Instant::now).elapsed() >= DESISTE {
+                return Err(Falha::nova(Motivo::Cancelou, "a pessoa parou, e a impressora não respondia"));
+            }
+        };
+        match resposta {
             Ok((Numerado { numero, conteudo }, anexo)) if numero == self.ultimo => Ok((conteudo, anexo)),
             Ok(_) => Err(caiu("respondeu a outro pedido")),
             Err(RecvTimeoutError::Timeout) => Err(Falha::nova(Motivo::Demorou, "a oficina não respondeu a tempo")),

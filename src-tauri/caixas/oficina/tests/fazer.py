@@ -45,6 +45,38 @@ def salvo(d, **como):
     return b.getvalue()
 
 
+def de_imprimir():
+    """O que muda no papel: o que o PDF deixa, o formulário preenchido e o que cada anotação diz de si."""
+    for nome, deixa in (
+        ("nao-deixa-imprimir", dict(print_lowres=False, print_highres=False)),
+        ("so-imprime-borrado", dict(print_lowres=True, print_highres=False)),
+    ):
+        guardar(f"{nome}.pdf", salvo(pikepdf.open(io.BytesIO(base())), encryption=pikepdf.Encryption(owner="dono", user="", R=4, allow=pikepdf.Permissions(**deixa))))
+
+    b = io.BytesIO()
+    c = canvas.Canvas(b, pagesize=(400, 300), invariant=1)
+    c.drawString(40, 250, "Nome")
+    for nome, y in (("com desenho", 200), ("so o valor", 150)):
+        c.acroForm.textfield(name=nome, x=40, y=y, width=300, height=24, value="Jo Horta", borderWidth=0)
+    c.save()
+    d = pikepdf.open(io.BytesIO(b.getvalue()))
+    pagina = d.pages[0]
+    # Muitos programas gravam só o valor e deixam o desenho para quem abre.
+    del pagina.Annots[1]["/AP"]
+    d.Root.AcroForm.NeedAppearances = True
+
+    def anotar(tipo, caixa, marcas, cor):
+        x1, y1, x2, y2 = caixa
+        desenho = d.make_stream(b"%g %g %g rg 0 0 %d %d re f" % (*cor, x2 - x1, y2 - y1), Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, x2 - x1, y2 - y1])
+        pagina.Annots.append(d.make_indirect(Dictionary(Type=Name.Annot, Subtype=tipo, Rect=Array(caixa), F=marcas, AP=Dictionary(N=desenho))))
+
+    anotar(Name.Square, [40, 100, 80, 120], 0, (1, 0, 0))  # vermelho: esqueceu de dizer que se imprime
+    anotar(Name.Square, [100, 100, 140, 120], 2, (1, 0, 0))  # escondido
+    anotar(Name.Square, [160, 100, 200, 120], 36, (0, 0, 1))  # azul: só no papel
+    anotar(Name.Screen, [220, 100, 260, 120], 0, (0, 1, 0))  # verde: um botão da tela, que não é de imprimir
+    guardar("ficha-preenchida.pdf", salvo(d))
+
+
 def montagens():
     moderno = dict(object_stream_mode=pikepdf.ObjectStreamMode.generate)
     guardar("moderno.pdf", salvo(pikepdf.open(io.BytesIO(base())), **moderno))
@@ -163,5 +195,5 @@ def assinaturas():
     assinar("trancado-ao-assinar.pdf", trava=fields.MDPPerm.NO_CHANGES)
 
 
-for passo in (montagens, cifras, listas, assinaturas):
+for passo in (montagens, cifras, listas, assinaturas, de_imprimir):
     passo()

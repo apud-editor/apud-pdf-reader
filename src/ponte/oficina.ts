@@ -26,6 +26,16 @@ export const MOTIVOS = [
   "sumiu",
   "sem-espaco",
   "ja-existe",
+  // Quem fez o PDF não deixa imprimir.
+  "nao-deixa-imprimir",
+  "cancelou",
+  "impressora-sumiu",
+  // O serviço de impressão do Windows não está rodando.
+  "sem-servico",
+  // Trocaram o papel ou as margens da impressora depois que a tela mostrou a folha.
+  "impressora-mudou",
+  // O detalhe traz as palavras do Windows, que são para a pessoa.
+  "impressora-falhou",
   // A oficina caiu no meio do pedido. Ela sobe de novo sozinha no próximo.
   "caiu",
   "demorou",
@@ -37,8 +47,8 @@ export type Motivo = (typeof MOTIVOS)[number];
 export class ErroDaOficina extends Error {
   constructor(
     readonly motivo: Motivo,
-    /** Para quem programa; não é texto de tela. */
-    detalhe = "",
+    /** Para quem programa; não é texto de tela, a não ser em "impressora-falhou". */
+    readonly detalhe = "",
   ) {
     super(detalhe ? `${motivo}: ${detalhe}` : motivo);
     this.name = "ErroDaOficina";
@@ -75,7 +85,8 @@ export interface Oficina {
   remontar(caminho: string, senha: string): Promise<PdfRemontado>;
 }
 
-async function chamar<T>(comando: string, dados: Record<string, unknown>): Promise<T> {
+/** Chama um comando do programa que responde com uma `Falha` (src-tauri/caixas/oficina/src/falha.rs) quando não dá. */
+export async function chamar<T>(comando: string, dados: Record<string, unknown>): Promise<T> {
   try {
     return await invoke<T>(comando, dados);
   } catch (e) {

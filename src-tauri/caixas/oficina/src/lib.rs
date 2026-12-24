@@ -17,6 +17,8 @@ mod datas;
 mod documento;
 mod falha;
 mod folha;
+mod impressora;
+mod imprimir;
 mod ler;
 mod mensagens;
 pub mod pedidos;
@@ -28,6 +30,8 @@ mod remontar;
 pub use anotar::Mudanca;
 pub use cliente::{Aberto, Oficina, Remontado};
 pub use falha::{Falha, Motivo};
+pub use impressora::{Impressora, OQueFaz, Papel, Situacao, Util};
+pub use imprimir::{Lado, NoPapel, ParaImprimir, Trabalho};
 pub use processo::servir;
 use serde::{Deserialize, Serialize};
 

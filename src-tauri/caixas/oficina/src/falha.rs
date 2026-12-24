@@ -28,6 +28,19 @@ pub enum Motivo {
     SemEspaco,
     /// Só ao criar um arquivo: já há um com esse nome.
     JaExiste,
+    // De imprimir.
+    /// Quem fez o PDF não deixa imprimir.
+    NaoDeixaImprimir,
+    /// A pessoa desistiu.
+    Cancelou,
+    /// A impressora escolhida não existe mais, ou não se chega a ela.
+    ImpressoraSumiu,
+    /// O serviço de impressão do Windows não está rodando.
+    SemServico,
+    /// Trocaram o papel ou as margens da impressora depois que a tela mostrou a folha.
+    ImpressoraMudou,
+    /// Outro problema da impressora. O detalhe traz as palavras do Windows, que são para a pessoa.
+    ImpressoraFalhou,
     // Da oficina.
     /// O processo que mexe no PDF caiu no meio do pedido. Ele sobe de novo no próximo.
     Caiu,
