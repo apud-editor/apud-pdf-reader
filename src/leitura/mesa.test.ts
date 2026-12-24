@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ErroDaPagina, type Pagina, type PdfAberto } from "../contratos/pdf.ts";
 import { Mesa } from "./mesa.ts";
 
@@ -43,10 +43,17 @@ beforeEach(() => {
 });
 afterEach(() => void vi.unstubAllGlobals());
 
+/** A mesa se desliga no fim do teste: um zoom à espera ainda ia desenhar depois de a página de mentira sumir. */
+function ligar(mesa: Mesa, el: HTMLElement) {
+  const desliga = mesa.ligar(el);
+  onTestFinished(desliga);
+  return desliga;
+}
+
 async function posta(pdf = pdfDeMentira(700), largura = 1400) {
   const mesa = new Mesa(pdf);
   const j = janela(largura, 900);
-  const desliga = mesa.ligar(j.el);
+  const desliga = ligar(mesa, j.el);
   await vi.waitFor(() => expect(mesa.cena().montadas.length).toBeGreaterThan(0));
   await new Promise((r) => setTimeout(r, 20));
   return { mesa, desliga, ...j };
@@ -132,7 +139,7 @@ describe("a mesa", () => {
   it("um pedido feito antes de a folha estar na tela vale quando ela chega", async () => {
     const mesa = new Mesa(pdfDeMentira(700));
     mesa.irPara({ pagina: 321 });
-    mesa.ligar(janela(1400, 900).el);
+    ligar(mesa, janela(1400, 900).el);
     await vi.waitFor(() => expect(mesa.vista().pagina).toBe(321));
   });
 
@@ -144,7 +151,7 @@ describe("a mesa", () => {
     pdf.pagina = async (n) => (n === 50 ? certa(n) : (await espera, { ...(await certa(n)), altura: 300 }));
     const mesa = new Mesa(pdf);
     mesa.irPara({ pagina: 50, y: 400 });
-    mesa.ligar(janela(1400, 900).el);
+    ligar(mesa, janela(1400, 900).el);
     await vi.waitFor(() => expect(mesa.vista().pagina).toBe(50));
     const antes = mesa.vista().lugar.y!;
     solta();
@@ -166,7 +173,7 @@ describe("a mesa", () => {
     mesa.irPara({ pagina: 77 });
     const antes = mesa.vista();
     desliga();
-    mesa.ligar(janela(1400, 900).el);
+    ligar(mesa, janela(1400, 900).el);
     expect(mesa.vista()).toEqual(antes);
   });
 
@@ -247,7 +254,7 @@ describe("mudar o jeito de ver não tira a pessoa da linha", () => {
     const mesa = new Mesa(comMargens(pdfDeMentira(60)));
     mesa.arranjar({ margens: "cortadas" });
     mesa.irPara({ pagina: 12, y: 500 });
-    mesa.ligar(janela(1400, 900).el);
+    ligar(mesa, janela(1400, 900).el);
     await vi.waitFor(() => expect(mesa.vista().pagina).toBe(12));
     const antes = linha(mesa);
     await espera();

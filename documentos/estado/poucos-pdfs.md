@@ -22,6 +22,7 @@ A abelha e a flor só aparecem quando não há documento na tela. **A faixa do j
 ## Corrigido de passagem
 - Nos Recentes, a segunda linha de um nome comprido ficava espremida quando havia o fio de mel embaixo.
 - Saíram da raiz `--1.png` e `--2.png`, duas páginas de prova que entraram sem querer com a 4f.
+- `src/leitura/mesa.test.ts` não desligava a mesa, e com o computador carregado a rodada inteira acusava erro com todos os testes certos.
 
 ## Ficou para depois
 - A faixa diz "Pode soltar" para qualquer arquivo, não só PDF: `aoPassarArquivos` não diz o que é. Solto, o que não é PDF abre a aba que explica isso, como no resto do programa.
