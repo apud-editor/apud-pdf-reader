@@ -1,5 +1,8 @@
 /* Multiplicar deixa a letra aparecer, como uma caneta marca-texto. Na página escura é o contrário: clarear. */
 .tinta {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   mix-blend-mode: multiply;
 }
 [data-pagina="escura"] .tinta {
