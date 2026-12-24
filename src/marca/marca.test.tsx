@@ -3,6 +3,7 @@ import { mostrar } from "../pecas/para-testes.tsx";
 import { Abelha, qualAbelha } from "./Abelha.tsx";
 import { vestir } from "./desenho.tsx";
 import { Flor } from "./Flor.tsx";
+import { JardimDeitado } from "./Jardim.tsx";
 import florInteira from "./desenhos/flor.svg?raw";
 
 it("cada tamanho usa o desenho feito para ele", () => {
@@ -16,6 +17,7 @@ it("as cores vêm do tema, e não do arquivo", () => {
       <Flor />
       <Flor estado="cena" />
       <Flor estado="nao-deu-certo" />
+      <JardimDeitado />
     </>,
   );
   expect(document.body.innerHTML).not.toMatch(/#[0-9a-f]{6}/i);

@@ -1,6 +1,5 @@
 import { encaixesDe } from "../encaixes/index.ts";
-import { abrirFerramenta } from "../moldura/abas.ts";
-import { DesenhoDaFerramenta } from "./desenhos.tsx";
+import { CartaoDaFerramenta } from "./Cartao.tsx";
 import { GRUPOS } from "./fichas.ts";
 import css from "./Ferramentas.module.css";
 
@@ -20,10 +19,7 @@ export function Ferramentas() {
               <section key={grupo.id} aria-label={grupo.nome} className={css.grupo}>
                 <h2>{grupo.nome}</h2>
                 {deste.map((f) => (
-                  <button key={f.id} type="button" className={css.ferramenta} data-foco={f === primeira ? "" : undefined} onClick={() => abrirFerramenta(f.id)}>
-                    <DesenhoDaFerramenta id={f.id} />
-                    {f.nome}
-                  </button>
+                  <CartaoDaFerramenta key={f.id} ferramenta={f} foco={f === primeira} />
                 ))}
               </section>
             );

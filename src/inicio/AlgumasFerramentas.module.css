@@ -1,0 +1,43 @@
+.lugar {
+  margin-top: 18px;
+  container-type: inline-size;
+}
+.titulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--esp-10);
+}
+.titulo > h2 {
+  margin: 0;
+  font: var(--titulo-janela);
+}
+.titulo > button {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  height: var(--altura-24);
+  /* o desenho da seta tem folga: sem isto ela não encosta na margem dos cartões */
+  margin-right: -5px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--canto-folha);
+  background: transparent;
+  color: var(--texto-2);
+  font-weight: 500;
+  cursor: pointer;
+}
+.titulo > button:hover {
+  color: var(--texto);
+}
+.fileira {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--esp-12);
+}
+/* Daqui para baixo, "Diminuir o tamanho" não cabe mais numa linha. */
+@container (max-width: 920px) {
+  .fileira {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -1,0 +1,83 @@
+.faixa {
+  position: relative;
+  height: 120px;
+  border-radius: var(--canto-xg);
+  background: var(--cena);
+  color: var(--texto);
+}
+/* Como no destaque: o botão é o quadro inteiro, e só o da pasta fica por cima dele. */
+.tudo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.tudo:focus-visible {
+  outline-offset: -4px;
+}
+.contorno {
+  position: absolute;
+  inset: var(--esp-8);
+  display: flex;
+  align-items: center;
+  /* com os 8 px de fora e o traço, 44 px da beirada da faixa */
+  padding-left: 34px;
+  overflow: hidden;
+  border: 1.5px dashed var(--voo);
+  border-radius: var(--canto-m);
+}
+.folha {
+  margin-right: 18px;
+  transition: transform 0.2s var(--curva);
+}
+.faixa:hover .folha {
+  transform: translateY(-3px);
+}
+.texto {
+  flex: none;
+}
+.texto > h2 {
+  margin: 0;
+  font: var(--titulo-tela);
+}
+.texto > p {
+  margin: var(--esp-2) 0 0;
+  font: var(--letra-painel);
+  line-height: var(--altura-24);
+}
+.texto button {
+  position: relative;
+  z-index: 2;
+  height: var(--altura-24);
+  padding: 0;
+  border: 0;
+  border-radius: var(--canto-folha);
+  background: transparent;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.texto button:hover {
+  text-decoration-thickness: 2px;
+}
+/* O desenho encosta na beirada da faixa; quem o corta é o contorno. */
+.jardim {
+  flex: 1;
+  align-self: flex-start;
+  min-width: 0;
+  height: 226px;
+  margin: -12px -8px 0 var(--esp-12);
+}
+
+/* Um arquivo por cima da janela. */
+.faixa[data-por-cima] .contorno {
+  border-style: solid;
+  border-color: var(--texto);
+}
+.faixa[data-por-cima] .folha {
+  transform: translateY(4px);
+}

@@ -8,22 +8,27 @@ import { Botao, BotaoDeIcone } from "../pecas/Botao.tsx";
 import { Busca } from "../pecas/Campo.tsx";
 import { usarLoja } from "../pecas/loja.ts";
 import { usarAtalhos } from "../pecas/teclado.ts";
+import { AlgumasFerramentas } from "./AlgumasFerramentas.tsx";
 import { usarBusca } from "./busca.ts";
 import { usarChegada } from "./chegada.ts";
 import { Colecao } from "./Colecao.tsx";
 import { Destaque } from "./Destaque.tsx";
 import { favoritar, favoritos, modo as lojaDoModo, tirarDoInicio } from "./escolhas.ts";
 import type { PastaNoInicio, PdfNoInicio } from "./estante.ts";
+import { Faixa } from "./Faixa.tsx";
 import { MenuDoPdf, usarMenuDeContexto } from "./MenuDoPdf.tsx";
-import { tirarPasta } from "./Pastas.tsx";
+import { adicionarPasta, tirarPasta } from "./Pastas.tsx";
 import { PrimeiraVez } from "./PrimeiraVez.tsx";
 import { escolherPasta, usarServico, usarTudo, type Servico } from "./servico.ts";
 import css from "./Inicio.module.css";
 
+/** Até aqui, e sem pasta nenhuma, sobra tela: embaixo dos PDFs vêm a faixa de soltar e as ferramentas. */
+const POUCOS = 5;
+
 /** A tela do Início e, com uma pasta escolhida na barra lateral, a dela. */
 export function Inicio() {
   const s = usarServico();
-  const { ultimo, recentes, favoritos: preferidos, daPasta, todos } = usarTudo(s);
+  const { ultimo, recentes, daPasta, todos } = usarTudo(s);
   const pastas = usarLoja(s.estante.pastas);
   const { inicio } = usarAbas();
   const caminho = "tela" in inicio && inicio.tela === INICIO ? inicio.parametro : undefined;
@@ -38,9 +43,12 @@ export function Inicio() {
   if (!ultimo && !recentes.length) {
     // Ainda não se sabe das pastas: melhor nada, por um instante, do que o convite de quem nunca usou.
     if (!pastas || pastas.some((p) => p.estado === "lendo")) return null;
-    if (!pastas.length && !preferidos.length) return <PrimeiraVez aoEscolherPasta={() => void escolherPasta(s)} />;
+    if (!pastas.length) return <PrimeiraVez aoEscolherPasta={() => void escolherPasta(s)} />;
   }
-  return <Prateleira s={s} titulo="Recentes" pdfs={recentes} escopo={todos} destaque={ultimo} vazio={ultimo ? "" : "Nenhum PDF nas suas pastas"} podeTirar />;
+  const poucos = pastas?.length === 0 && recentes.length < POUCOS;
+  return (
+    <Prateleira s={s} titulo="Recentes" pdfs={recentes} escopo={todos} destaque={ultimo} vazio={ultimo ? "" : "Nenhum PDF nas suas pastas"} poucos={poucos} podeTirar />
+  );
 }
 
 export function Favoritos() {
@@ -59,10 +67,12 @@ interface DaPrateleira {
   /** O que dizer quando não há nenhum. */
   vazio: string;
   podeTirar?: boolean;
+  /** Embaixo dos PDFs, a faixa de soltar e as ferramentas. */
+  poucos?: boolean;
 }
 
 /** A busca, o destaque e os PDFs. O Início, os Favoritos e cada pasta são esta mesma tela. */
-function Prateleira({ s, titulo, pdfs, escopo, destaque, vazio, podeTirar }: DaPrateleira) {
+function Prateleira({ s, titulo, pdfs, escopo, destaque, vazio, podeTirar, poucos }: DaPrateleira) {
   const rolo = usarChegada();
   const campo = useRef<HTMLDivElement>(null);
   const [escrito, setEscrito] = useState("");
@@ -86,7 +96,7 @@ function Prateleira({ s, titulo, pdfs, escopo, destaque, vazio, podeTirar }: DaP
 
   return (
     <main ref={rolo} className={css.rolo} data-foco tabIndex={-1}>
-      <div className={css.dentro}>
+      <div className={`${css.dentro} ${poucos && !pdfs.length ? css.soUm : ""}`}>
         <div className={css.alto} ref={campo}>
           <Busca
             nome="Buscar PDF"
@@ -144,6 +154,12 @@ function Prateleira({ s, titulo, pdfs, escopo, destaque, vazio, podeTirar }: DaP
               <strong>{vazio}</strong>
             </Vazio>
           )
+        )}
+        {poucos && !buscando && (
+          <div className={pdfs.length ? css.embaixo : css.logoEmbaixo}>
+            <Faixa aoEscolherPasta={() => void adicionarPasta(s)} />
+            <AlgumasFerramentas />
+          </div>
         )}
       </div>
       {menu.aberto && (

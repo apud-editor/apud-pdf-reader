@@ -29,7 +29,7 @@ export function Pastas({ fina }: { fina: boolean }) {
         nome="Adicionar pasta…"
         icone="adicionar"
         fina={fina}
-        aoClicar={() => void escolherPasta(s).then((caminho) => caminho && irPara(INICIO, caminho))}
+        aoClicar={() => void adicionarPasta(s)}
       />
       {menu.aberto && (
         <MenuDeContexto
@@ -41,6 +41,12 @@ export function Pastas({ fina }: { fina: boolean }) {
       )}
     </>
   );
+}
+
+/** "Adicionar pasta…": a janela do Windows e, escolhida, a tela da pasta. */
+export async function adicionarPasta(s: Servico) {
+  const caminho = await escolherPasta(s);
+  if (caminho) irPara(INICIO, caminho);
 }
 
 /** Nada se apaga: a pasta e o que há nela continuam no computador. */

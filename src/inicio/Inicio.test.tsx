@@ -1,9 +1,16 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { paradas } from "../leitura/onde-parou.ts";
+import { FICHAS } from "../ferramentas/fichas.ts";
 import { abas, esvaziarAbas, INICIO, irPara } from "../moldura/abas.ts";
+import { abrirArrastados } from "../moldura/abrir.ts";
 import { Moldura } from "../moldura/Moldura.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco, procurar } from "../pecas/para-testes.tsx";
+import { aoArrastarArquivos } from "../ponte/arrastar.ts";
+import { ponte as ponteDoPrograma } from "../ponte/index.ts";
 import type { FichaDoPdf, PonteDasPastas } from "../ponte/pastas.ts";
+import type { EncaixeDe } from "../encaixes/index.ts";
+import { escolherSeis } from "./AlgumasFerramentas.tsx";
 import { armarioNaMemoria } from "./armario.ts";
 import { favoritos, modo, tirados } from "./escolhas.ts";
 import { criarServico, trocarServico } from "./servico.ts";
@@ -65,10 +72,10 @@ async function abrirInicio(disco: Record<string, FichaDoPdf[] | "sumiu">) {
   await instante();
   return ponte;
 }
-const parar = (caminho: string, pagina = 2) =>
+const parar = (caminho: string, pagina = 2, paginas = 6) =>
   fazer(() =>
     paradas.mudar((l) => [
-      { caminho, nome: caminho.split("\\").at(-1)!, pagina, paginas: 6, lugar: { pagina }, zoom: 1, ajuste: "livre", quando: new Date(Date.now() - 1000).toISOString() },
+      { caminho, nome: caminho.split("\\").at(-1)!, pagina, paginas, lugar: { pagina }, zoom: 1, ajuste: "livre", quando: new Date(Date.now() - 1000).toISOString() },
       ...l,
     ]),
   );
@@ -182,4 +189,150 @@ it("o modo de ver fica guardado e vale em todas as telas", async () => {
   expect(JSON.parse(localStorage.getItem("leitor:modo-do-inicio")!)).toBe("lista");
   fazer(() => irPara(INICIO, "C:\\Casa"));
   expect(achar("button", "Em lista").ariaPressed).toBe("true");
+});
+
+const varios = (quantos: number) => Array.from({ length: quantos }, (_, i) => parar(`C:\\Solto\\Papel ${i + 1}.pdf`));
+const faixa = () => document.querySelector<HTMLElement>("section:has(> [aria-label='Escolher um PDF…'])");
+const temFerramentas = () => !!procurar("button", "Ver todas");
+
+it.each([
+  [1, true],
+  [2, true],
+  [5, true],
+  [6, false],
+])("com %i PDFs e nenhuma pasta, a faixa e as ferramentas: %s", async (quantos, aparecem) => {
+  varios(quantos);
+  await abrirInicio({});
+  expect(!!faixa()).toBe(aparecem);
+  expect(temFerramentas()).toBe(aparecem);
+  expect(naTela()!.includes("Recentes")).toBe(quantos > 1);
+  if (aparecem && quantos > 1) expect(naTela()!.indexOf("Recentes")).toBeLessThan(naTela()!.indexOf("Arraste um PDF"));
+  escrever("papel");
+  await instante();
+  expect(faixa()).toBeNull();
+  expect(temFerramentas()).toBe(false);
+});
+
+it("com uma pasta escolhida, ainda que vazia, a faixa não aparece", async () => {
+  parar(CONTRATO);
+  await abrirInicio({ "C:\\Casa": [] });
+  expect(naTela()).toContain("Continuar a ler");
+  expect(faixa()).toBeNull();
+  expect(temFerramentas()).toBe(false);
+});
+
+it("quem parou na página 1 ainda não começou: sem a capa e sem o fio, com o número de páginas", async () => {
+  parar(CONTRATO, 1, 26);
+  await abrirInicio({});
+  achar("button", "Começar a ler Contrato de aluguel. 26 páginas");
+  expect(naTela()).toContain("26 páginasComeçar a ler");
+  expect(naTela()).not.toContain("Parou na");
+  // Só a página ao lado; a estrela, que ficava na capa, continua lá.
+  await quando(() => expect(document.querySelectorAll("main img")).toHaveLength(1));
+  clicar(achar("button", "Favoritar: Contrato de aluguel"));
+  expect(favoritos.ler()).toHaveLength(1);
+  paradas.mudar(() => []);
+  parar(CONTRATO, 1, 1);
+  achar("button", "Começar a ler Contrato de aluguel. 1 página");
+});
+
+it("da página 2 em diante, a capa e a página ao lado", async () => {
+  parar(CONTRATO, 2, 26);
+  await abrirInicio({});
+  achar("button", "Continuar a ler Contrato de aluguel. Parou na página 2 de 26");
+  await quando(() => expect(document.querySelectorAll("main img")).toHaveLength(2));
+});
+
+it("tirar do Início o único PDF volta para a primeira vez, mesmo que ele seja favorito", async () => {
+  parar(CONTRATO);
+  favoritos.mudar(() => [{ caminho: CONTRATO, nome: "Contrato de aluguel.pdf" }]);
+  await abrirInicio({});
+  const destaque = achar("button", "Continuar a ler Contrato de aluguel. Parou na página 2 de 6");
+  fazer(() => void destaque.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 })));
+  clicar(achar("menuitem", "Tirar do Início"));
+  expect(procurar("button", "Escolher pasta…")).toBeDefined();
+  expect(faixa()).toBeNull();
+});
+
+it("a faixa abre a escolha de arquivo, e o link só a de pasta", async () => {
+  parar(CONTRATO);
+  const ponte = await abrirInicio({});
+  const escolherPdf = vi.spyOn(ponteDoPrograma, "escolherPdf").mockResolvedValue({ caminho: MANUAL, nome: "Manual da máquina.pdf" });
+  clicar(achar("button", "escolha uma pasta…"));
+  await quando(() => expect(abas().inicio).toEqual({ tela: INICIO, parametro: "C:\\Nova" }));
+  expect(ponte.escolher).toHaveBeenCalledTimes(1);
+  expect(escolherPdf).not.toHaveBeenCalled();
+  ponte.tirar("C:\\Nova");
+  await abrirInicio({});
+  fazer(() => irPara(INICIO));
+  clicar(achar("button", "Escolher um PDF…"));
+  await quando(() => expect(abas().pdfs.map((p) => p.caminho)).toEqual([MANUAL]));
+  expect(ponte.escolher).toHaveBeenCalledTimes(1);
+  escolherPdf.mockRestore();
+});
+
+it("com um PDF por cima da janela, a faixa muda; soltos, todos abrem, e o que não é PDF fica de fora", async () => {
+  parar(CONTRATO);
+  await abrirInicio({});
+  URL.createObjectURL = ((f: File) => `blob:${f.name}`) as typeof URL.createObjectURL;
+  onTestFinished(aoArrastarArquivos(abrirArrastados));
+  onTestFinished(() => void (URL.createObjectURL = () => "blob:capa"));
+  const arrastar = (tipo: string, ...nomes: string[]) =>
+    fazer(() => {
+      const e = Object.assign(new Event(tipo, { bubbles: true, cancelable: true }), { dataTransfer: { types: ["Files"], files: nomes.map((n) => new File(["%PDF"], n)) } });
+      window.dispatchEvent(e);
+    });
+  const jardim = () => document.querySelector("svg[data-aceso]");
+  arrastar("dragenter");
+  expect(naTela()).toContain("Pode soltar");
+  expect(jardim()).not.toBeNull();
+  arrastar("dragleave");
+  expect(naTela()).toContain("Arraste um PDF para cá");
+  expect(jardim()).toBeNull();
+  arrastar("dragenter");
+  arrastar("drop", "Um.pdf", "foto.png", "Dois.pdf");
+  expect(abas().pdfs.map((p) => p.nome)).toEqual(["Um.pdf", "Dois.pdf"]);
+  fazer(() => irPara(INICIO));
+  expect(naTela()).toContain("Arraste um PDF para cá");
+  arrastar("drop", "Três.pdf");
+  expect(abas().pdfs.at(-1)!.nome).toBe("Três.pdf");
+  // Sozinho, o que não é PDF abre a aba que diz isso, como no resto do programa.
+  arrastar("drop", "planilha.xlsx");
+  expect(abas().pdfs.at(-1)!.nome).toBe("planilha.xlsx");
+});
+
+it("na faixa, o Tab para no arquivo e na pasta; os desenhos são enfeite", async () => {
+  parar(CONTRATO);
+  await abrirInicio({});
+  const paradas = [...faixa()!.querySelectorAll<HTMLElement>("button, a, [tabindex]")];
+  expect(paradas.map((p) => p.getAttribute("aria-label") ?? p.textContent)).toEqual(["Escolher um PDF…", "escolha uma pasta…"]);
+  expect([...faixa()!.querySelectorAll("svg")].every((d) => d.closest("[aria-hidden='true']"))).toBe(true);
+});
+
+it("as seis ferramentas, na ordem do Início; no lugar da que não existe entra a próxima", async () => {
+  const todas = Object.values(FICHAS).sort((a, b) => a.ordem - b.ordem) as unknown as EncaixeDe<"ferramenta">[];
+  const ids = (l: readonly EncaixeDe<"ferramenta">[]) => escolherSeis(l).map((f) => f.id);
+  expect(ids(todas)).toEqual(["pdf-em-word", "juntar", "dividir", "organizar", "diminuir", "pdf-em-imagens"]);
+  expect(ids(todas.filter((f) => f.id !== "dividir"))).toEqual(["pdf-em-word", "juntar", "organizar", "diminuir", "pdf-em-imagens", "numerar"]);
+  expect(ids(todas.slice(0, 2))).toEqual(["juntar", "dividir"]);
+  parar(CONTRATO);
+  await abrirInicio({});
+  clicar(achar("button", "Juntar PDFs"));
+  expect(abas().inicio).toEqual({ ferramenta: "juntar", arquivo: undefined });
+  fazer(() => irPara(INICIO));
+  clicar(achar("button", "Ver todas"));
+  expect(abas().inicio).toEqual({ tela: "ferramentas", parametro: undefined });
+});
+
+it("o texto da faixa se lê nos dois temas", () => {
+  const tema = readFileSync("src/tema/tema.css", "utf8");
+  const luz = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  for (const qual of ["claro", "escuro"]) {
+    const bloco = tema.slice(tema.indexOf(`[data-tema="${qual}"] {`)).split("\n}")[0]!;
+    const [fundo, letra] = ["cena", "texto"].map((n) => luz(new RegExp(`--${n}: (#[0-9a-f]{6});`).exec(bloco)![1]!));
+    expect((Math.max(fundo!, letra!) + 0.05) / (Math.min(fundo!, letra!) + 0.05), qual).toBeGreaterThan(4.5);
+  }
 });
