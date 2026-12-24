@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Pagina } from "../contratos/pdf.ts";
 import { dispor, ENTRE, folhaEm, linhaDaFolha, prender, proximoZoom, quantoCabe, soltar } from "./disposicao.ts";
+import { PIXELS_POR_PONTO } from "./medidas.ts";
 
 const paginas: Pagina[] = Array.from({ length: 5 }, (_, i) => ({ numero: i + 1, largura: 600, altura: 800, giro: i === 2 ? 90 : 0 }));
 
@@ -24,6 +25,14 @@ describe("a disposição das folhas", () => {
     const cabe = quantoCabe([paginas[0]!], { largura: 872, altura: 856 });
     expect(cabe.largura).toBeCloseTo(1);
     expect(cabe.inteira).toBeCloseTo(0.75);
+  });
+  it("ajustada à largura, a folha cabe na janela em qualquer tamanho dela: nada rola para o lado", () => {
+    const larguras = Array.from({ length: 1700 }, (_, i) => 300 + i);
+    const sobram = larguras.filter((largura) => [595.28, 612, 600].some((l) => {
+      const folhas = [{ ...paginas[0]!, largura: l }];
+      return dispor(folhas, quantoCabe(folhas, { largura, altura: 900 }).largura * PIXELS_POR_PONTO, largura, 1.5).largura !== largura;
+    }));
+    expect(sobram).toEqual([]);
   });
 });
 

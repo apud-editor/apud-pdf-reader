@@ -40,6 +40,8 @@ export async function salvarCopia(mesa: Mesa, quais: "todas" | "escolhidas", { s
     avisar({
       id: AVISO,
       texto: diferente.length ? `${ficou} está pronto.${diferente.join("")}` : `${ficou} está pronto`,
+      // O que falta conferir espera a pessoa.
+      passa: !diferente.length,
       acoes: [
         { nome: "Abrir", aoClicar: () => abrirPdf(caminho, ficou) },
         { nome: "Mostrar na pasta", icone: "pasta", aoClicar: mostrar },

@@ -7,9 +7,9 @@ import { porqueNaoSalvou } from "../../nada-se-perde/frases.ts";
 import { foiRemontado } from "../../nada-se-perde/remontado.ts";
 import { avisar } from "../../pecas/Aviso.tsx";
 import { criarLoja } from "../../pecas/loja.ts";
-import { pastaDosDocumentos, type Quais } from "../../ponte/copia.ts";
+import { pastaDaCopia, type Quais } from "../../ponte/copia.ts";
 import { ponte } from "../../ponte/index.ts";
-import { ErroAoSalvar, pastaDe, salvador, type Salvo } from "../../ponte/salvar.ts";
+import { ErroAoSalvar, salvador, type Salvo } from "../../ponte/salvar.ts";
 import { desenharPedaco } from "../area/copiar-imagem.ts";
 import { LojaDaAba } from "../pagina/loja-da-aba.ts";
 import { paraExportar, type Parte } from "./escolhidas.ts";
@@ -55,7 +55,7 @@ async function salvar(leitura: Leitura, saida: Saida): Promise<void> {
   let relogio: ReturnType<typeof setTimeout> | undefined;
   try {
     const sumiu = leitura.anotacoes instanceof LojaDaAba && leitura.anotacoes.motivo() === "sumiu";
-    const onde = await salvador.escolherNome(sumiu ? await pastaDosDocumentos() : pastaDe(leitura.caminho), saida.nome);
+    const onde = await salvador.escolherNome(await pastaDaCopia(leitura.caminho, sumiu), saida.nome);
     if (!onde) return;
     relogio = setTimeout(() => (tirar = avisar({ id: "exportando", texto: "Salvando…", acoes: [{ nome: "Cancelar", aoClicar: () => parar.abort() }] })), DEMORA);
     const salvo = await saida.fazer(onde, parar.signal);
@@ -63,6 +63,7 @@ async function salvar(leitura: Leitura, saida: Saida): Promise<void> {
     avisar({
       texto: [`Salvo: ${salvo.nome}`, ...ressalvas].join(". "),
       naoGravou: ressalvas.length > 0,
+      passa: !ressalvas.length,
       acoes: [
         { nome: "Abrir", aoClicar: () => saida.abrir(salvo) },
         { nome: "Mostrar na pasta", aoClicar: () => void ponte.mostrarNaPasta(salvo.caminho).catch(console.error) },

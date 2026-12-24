@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { encaixesDe } from "../encaixes/index.ts";
-import { Avisos } from "../pecas/Aviso.tsx";
+import { Avisos, mudouDeLugar } from "../pecas/Aviso.tsx";
 import { Camada } from "../pecas/Camada.tsx";
 import { Voz } from "../pecas/falar.tsx";
 import { usarAtalhos } from "../pecas/teclado.ts";
@@ -12,6 +12,7 @@ import {
   fecharAba,
   INICIO,
   moverAba,
+  ouvirAbas,
   reabrirAba,
   semPdf,
   usarAbas,
@@ -69,6 +70,16 @@ export function Moldura({ pdf }: { pdf: (aba: AbaDePdf) => ReactNode }) {
     if (ativa === INICIO) telaCheia(false);
   }, [ativa]);
   usarAtalhos({ Esc: sairDaTelaCheia }, cheia);
+
+  // Na mesma hora, e não depois de desenhar: quem troca de aba e avisa em seguida não perde o aviso.
+  useEffect(() => {
+    let antes = abas();
+    return ouvirAbas(() => {
+      const agora = abas();
+      if (agora.ativa !== antes.ativa || agora.inicio !== antes.inicio) mudouDeLugar();
+      antes = agora;
+    });
+  }, []);
 
   const titulo = tituloDaJanela({ inicio, pdfs, ativa });
   useEffect(() => janelaDoPrograma.titulo(titulo), [titulo]);

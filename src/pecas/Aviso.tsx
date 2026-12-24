@@ -12,6 +12,8 @@ export interface Aviso {
   acoes?: { nome: string; icone?: NomeDoIcone; aoClicar: () => void }[];
   /** Algo da pessoa não foi gravado. É lido na hora pelo leitor de tela, e volta se outro aviso passar na frente. */
   naoGravou?: boolean;
+  /** Conta que algo deu certo, e só vale onde apareceu: some quando a pessoa vai a outra aba, tela ou ferramenta. */
+  passa?: boolean;
   /** O nome do ✕, quando "Fechar" não diz bastante ("Ficar aqui"). */
   nomeDoFechar?: string;
 }
@@ -29,6 +31,9 @@ export function avisar(aviso: Aviso): () => void {
 }
 
 export const tirarAviso = (id: string) => loja.mudar((agora) => (agora.some((a) => a.id === id) ? agora.filter((a) => a.id !== id) : agora));
+
+/** A pessoa foi a outro lugar: quem só contava o que deu certo no anterior sai. A moldura é que chama. */
+export const mudouDeLugar = () => loja.mudar((agora) => (agora.some((a) => a.passa) ? agora.filter((a) => !a.passa) : agora));
 
 /** O aviso ainda está na tela, ou espera a vez de voltar a ela. */
 export const estaAvisando = (id: string) => loja.ler().some((a) => a.id === id);

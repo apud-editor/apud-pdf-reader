@@ -1,10 +1,13 @@
 // De onde a cópia sai: do disco enquanto ele serve, da memória quando não.
+import { invoke } from "@tauri-apps/api/core";
 import { expect, it, vi } from "vitest";
 import { grifo } from "../anotacoes/pagina/para-testes.ts";
-import { abrirEnvelope, fecharEnvelope, salvarCopia, type MeiosDaCopia, type ParaCopiar } from "./copia.ts";
+import { abrirEnvelope, fecharEnvelope, pastaDaCopia, salvarCopia, type MeiosDaCopia, type ParaCopiar } from "./copia.ts";
 import { ErroDaOficina, MOTIVOS, type Motivo, type Mudanca } from "./oficina.ts";
 import { ErroAoSalvar } from "./salvar.ts";
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/path", () => ({ documentDir: async () => "C:\\Documentos" }));
 vi.mock("./index.ts", async (original) => {
   const { ponte } = await original<typeof import("./index.ts")>();
   return { ponte: { ...ponte, noPrograma: true } };
@@ -96,4 +99,21 @@ it("a carta e o PDF vão juntos, e voltam iguais", () => {
   expect([...tudo.slice(0, 4)]).toEqual([new TextEncoder().encode('{"nome":"São João, 1.pdf","n":2}').length, 0, 0, 0]);
   expect(abrirEnvelope(tudo.buffer)).toEqual({ carta: { nome: "São João, 1.pdf", n: 2 }, pdf });
   expect(abrirEnvelope(fecharEnvelope([], null).buffer).pdf).toHaveLength(0);
+});
+
+it("a cópia se oferece na pasta do PDF, mesmo que ele não esteja mais lá; em Documentos, só se a pasta também sumiu", async () => {
+  const existe = vi.mocked(invoke);
+  expect([await pastaDaCopia("C:\\Casa\\a.pdf", false), existe.mock.calls.length]).toEqual(["C:\\Casa", 0]);
+  existe.mockResolvedValueOnce(true);
+  expect(await pastaDaCopia("C:\\Casa\\a.pdf", true)).toBe("C:\\Casa");
+  expect(existe).toHaveBeenLastCalledWith("pasta_existe", { pasta: "C:\\Casa" });
+  existe.mockResolvedValueOnce(false);
+  expect(await pastaDaCopia("C:\\Casa\\a.pdf", true)).toBe("C:\\Documentos");
+  // Uma pasta de rede desligada: não se espera por ela.
+  vi.useFakeTimers();
+  existe.mockReturnValueOnce(new Promise(() => {}));
+  const onde = pastaDaCopia("Z:\\Rede\\a.pdf", true);
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(await onde).toBe("C:\\Documentos");
+  vi.useRealTimers();
 });
