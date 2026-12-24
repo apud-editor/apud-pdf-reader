@@ -51,6 +51,7 @@ export class LeitorDoPdf {
   constructor(
     readonly pdfjs: ModuloPdfJs,
     readonly doc: DocumentoPdf,
+    private readonly estragos?: () => number,
   ) {}
 
   async sobre(): Promise<SobreOPdf> {
@@ -74,6 +75,7 @@ export class LeitorDoPdf {
     const inteira = folha.getViewport({ scale: 1 });
     const escala = Math.min(1, MAIOR_LADO / Math.max(inteira.width, inteira.height));
     let vista = folha.getViewport({ scale: escala });
+    const antes = this.estragos?.() ?? -1;
     const lista = (await folha.getOperatorList()) as unknown as ListaDePedidos;
     const anotacoes = ((await folha.getAnnotations().catch(() => [])) as AnotacaoDoPdf[]).filter((a) => !a.hidden && !a.noView);
     const porId = new Map(anotacoes.map((a) => [a.id, a]));
@@ -112,7 +114,7 @@ export class LeitorDoPdf {
       estrutura,
       comentarios,
       rabiscos,
-      estragada: d.pedidos === 0,
+      estragada: d.pedidos === 0 && (this.estragos?.() ?? 0) > antes,
     };
     return {
       lida,

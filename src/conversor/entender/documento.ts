@@ -12,6 +12,8 @@ export interface Estilo {
   posicao?: "sobre" | "sob";
   fundo?: string;
   grifo?: string;
+  /** Está sobre uma faixa colorida presa à folha. */
+  sobreFaixa?: boolean;
   link?: LinkLido;
   comentarios?: number[];
 }
@@ -47,7 +49,7 @@ export interface Paragrafo {
   /** O texto está num quadro: da margem até ele, dos dois lados, e do quadro até o texto. */
   quadro?: { esquerda: number; direita: number; lado: number; cima: number; baixo: number };
   /** Há um traço de lado a lado logo abaixo. */
-  tracoAbaixo?: Borda;
+  tracoAbaixo?: Borda & { vao: number };
   /** Onde, a partir da margem, ficam as paradas da tabulação. */
   paradas?: { x: number; pontilhada: boolean }[];
   novaPagina?: boolean;
@@ -64,6 +66,8 @@ export interface Celula {
   fundo?: string;
   bordas: { cima: Borda | null; baixo: Borda | null; esquerda: Borda | null; direita: Borda | null };
   meio?: boolean;
+  /** O vão até o texto, quando não é o da tabela. */
+  folga?: { esquerda: number; direita: number };
 }
 
 export interface LinhaDaTabela {
@@ -75,6 +79,8 @@ export interface LinhaDaTabela {
 
 export interface Tabela {
   tipo: "tabela";
+  /** Não é tabela para quem lê: só põe lado a lado o que está lado a lado na página. */
+  soLugar?: boolean;
   larguras: number[];
   recuo: number;
   linhas: LinhaDaTabela[];
@@ -108,7 +114,7 @@ export interface Figura {
 
 export type Bloco = Paragrafo | Tabela | Figura;
 
-export type FormatoDoNumero = "decimal" | "letra" | "LETRA" | "romano" | "ROMANO";
+export type FormatoDoNumero = "decimal" | "decimal0" | "letra" | "LETRA" | "romano" | "ROMANO";
 
 export interface NivelDaLista {
   /** O sinal, ou nulo quando é numerada. */
@@ -181,3 +187,6 @@ export interface Documento {
 }
 
 export const textoDo = (p: { trechos: Trecho[] }) => p.trechos.map((t) => (t.tipo === "texto" ? t.texto : t.tipo === "nota" ? "" : " ")).join("");
+
+/** Os blocos um depois do outro, sem as tabelas que só servem para pôr lado a lado. */
+export const emFila = (blocos: readonly Bloco[]): Bloco[] => blocos.flatMap((b) => (b.tipo === "tabela" && b.soLugar ? b.linhas.flatMap((l) => l.celulas.flatMap((c) => emFila(c.blocos))) : [b]));

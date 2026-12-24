@@ -24,6 +24,11 @@ export interface FiguraPedida extends Caixa {
   comentarios?: number[];
 }
 
+/** Uma faixa colorida em pé, de quase toda a altura da folha: a lateral de um currículo, um lado de um folheto. */
+export interface Painel extends Caixa {
+  cor: string;
+}
+
 /** Um quadro com texto dentro. */
 export interface Quadro extends Caixa {
   fundo?: string;
@@ -39,9 +44,12 @@ export interface PaginaSeparada {
   textos: Pedaco[];
   grades: Grade[];
   quadros: Quadro[];
+  paineis: Painel[];
   /** Traços compridos sozinhos, que separam um assunto do outro. */
   reguas: Traco[];
   figuras: FiguraPedida[];
+  /** As que ficam dentro de uma tabela: o código de barras, o logotipo. */
+  figurasDaGrade: FiguraPedida[];
   estrutura: No | null;
   /** Todos os traços e fundos da página, para medir as tabelas que a estrutura descreve. */
   tracosDaPagina: Traco[];
@@ -56,6 +64,7 @@ const LEGENDA = /^\s*(figura|fig\.|gráfico|gráf\.|tabela|tab\.|quadro|imagem|f
 export const ehLegenda = (t: string) => LEGENDA.test(t);
 
 const textoDe = (ps: Pedaco[]) => ps.map((p) => p.texto).join(" ").replace(/\s+/g, " ").trim();
+const opsDo = (p: Pedaco) => [p.op, ...(p.outrosOps ?? [])];
 const meioDe = (c: Caixa): [number, number] => [(c.x1 + c.x2) / 2, (c.y1 + c.y2) / 2];
 const dentroDe = (textos: Pedaco[], c: Caixa, folga = 0) => textos.filter((p) => contem(c, ...meioDe(caixaDo(p)), folga));
 
@@ -71,7 +80,7 @@ export function separar(lida: PaginaLida): PaginaSeparada {
   const folha: Caixa = { x1: 0, y1: 0, x2: lida.largura, y2: lida.altura };
   let textos = lida.textos.filter((p) => !p.invisivel);
   const escondidos = lida.textos.filter((p) => p.invisivel);
-  const saida: PaginaSeparada = { numero: lida.numero, largura: lida.largura, altura: lida.altura, textos, grades: [], quadros: [], reguas: [], figuras: [], estrutura: lida.estrutura, tracosDaPagina: lida.tracos, fundosDaPagina: lida.fundos, ehImagem: false, reconhecida: false };
+  const saida: PaginaSeparada = { numero: lida.numero, largura: lida.largura, altura: lida.altura, textos, grades: [], quadros: [], paineis: [], reguas: [], figuras: [], figurasDaGrade: [], estrutura: lida.estrutura, tracosDaPagina: lida.tracos, fundosDaPagina: lida.fundos, ehImagem: false, reconhecida: false };
   const letras = (ps: Pedaco[]) => ps.reduce((s, p) => s + p.texto.length, 0);
 
   // ---- Página que é imagem ----
@@ -98,7 +107,7 @@ export function separar(lida: PaginaLida): PaginaSeparada {
 
   let tracos = [...lida.tracos];
   let fundos = lida.fundos.filter((f) => f.cor !== "ffffff" || lida.fundos.some((o) => o !== f && o.cor !== "ffffff" && area(intersecao(o, f)) > area(f) * 0.9));
-  let desenhos = [...lida.desenhos];
+  let desenhos = lida.desenhos.filter((d) => !d.branco || lida.fundos.some((f) => f.cor !== "ffffff" && f.op < d.op && area(intersecao(f, d)) > area(d) * 0.5 && altura(f) < folha.y2 * 0.6));
   let imagens = [...lida.imagens];
 
   // ---- O fundo da página ----
@@ -146,7 +155,7 @@ export function separar(lida: PaginaLida): PaginaSeparada {
     const caixa = juntarTodas([...pinturas, ...ps.map(caixaDo)]);
     const fotos = imagens.filter(dela);
     if (largura(caixa) < 4 && altura(caixa) < 4) continue;
-    saida.figuras.push(figura(caixa, new Set([...pinturas, ...ps].map((o) => o.op)), fotos, ps, f.alt, fotos.length < pinturas.length || ps.length > 0, folha));
+    saida.figuras.push(figura(caixa, new Set([...pinturas.map((o) => o.op), ...ps.flatMap(opsDo)]), fotos, ps, f.alt, fotos.length < pinturas.length || ps.length > 0, folha));
     textos = textos.filter((p) => !dela(p));
     tracos = tracos.filter((p) => !dela(p));
     fundos = fundos.filter((p) => !dela(p));
@@ -239,10 +248,60 @@ export function separar(lida: PaginaLida): PaginaSeparada {
   // Dentro de uma tabela, um fundo que sobrou já está na célula.
   fundos = fundos.filter((f) => !saida.grades.some((g) => area(intersecao(f, g)) > area(f) * 0.9));
 
+  // ---- Quadros de cantos redondos ----
+  const linhaDeFora = (c: Caixa) => tracos.some((t) => encostam(t, c, 2) && !(t.x1 > c.x1 && t.x2 < c.x2 && t.y1 > c.y1 && t.y2 < c.y2));
+  const redondos = desenhos.filter((d) => d.redondo).sort((a, b) => area(b) - area(a));
+  for (const d of redondos) {
+    if (usados.has(d)) continue;
+    // O fundo e a linha vêm em pedidos separados; e há quem desenhe a linha como um quadro dentro do outro.
+    const mesmos = redondos.filter((o) => !usados.has(o) && Math.abs(o.x1 - d.x1) < 4 && Math.abs(o.x2 - d.x2) < 4 && Math.abs(o.y1 - d.y1) < 4 && Math.abs(o.y2 - d.y2) < 4);
+    const deDentro = mesmos.find((o) => o !== d && o.op === d.op && d.redondo!.cor && o.redondo!.cor && o.x1 - d.x1 > 0.1);
+    const linha = deDentro ? { cor: d.redondo!.cor!, grossura: deDentro.x1 - d.x1 } : mesmos.find((o) => o.redondo!.linha)?.redondo!.linha;
+    const cor = mesmos.findLast((o) => o.redondo!.cor && !(deDentro && o.op === d.op))?.redondo!.cor;
+    const outros = desenhos.filter((o) => !mesmos.includes(o) && largura(o) + altura(o) > 12);
+    if (!dentroDe(textos, d).some((p) => !p.torto) || linhaDeFora(d) || outros.some((o) => encostam(o, d, 2) && !contem(o, ...meioDe(d))) || paginaToda(d)) continue;
+    if (linha && largura(d) > corpo * 5) saida.quadros.push({ x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, moldura: linha, ...(cor && cor !== "ffffff" ? { fundo: cor } : {}) });
+    else if (cor && !linha) fundos.push({ x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, cor, op: d.op, marca: d.marca });
+    else continue;
+    for (const o of mesmos) usados.add(o);
+  }
+  desenhos = desenhos.filter((d) => !usados.has(d));
+
+  // ---- Faixas coloridas que vão de um lado a outro da folha: ficam atrás do texto, presas à página ----
+  const largas: Fundo[] = [];
+  for (const f of fundos) {
+    const [l, a] = [largura(f) / folha.x2, altura(f) / folha.y2];
+    if (f.cor === "ffffff" || (a < 0.6 && l < 0.6)) continue;
+    const tem = letras(dentroDe(textos, f).filter((p) => !p.torto)) > 0;
+    const dentro = desenhos.filter((d) => contem(f, ...meioDe(d)) && largura(d) + altura(d) > 12);
+    const inteiros = dentro.every((d) => d.x1 >= f.x1 && d.x2 <= f.x2 && d.y1 >= f.y1 && d.y2 <= f.y2);
+    if (a >= 0.6 ? !tem && dentro.length > 0 : tem ? !dentro.length && !imagens.some((i) => encostam(i, f)) || !inteiros || linhaDeFora(f) : l < 0.85 || dentro.length > 0) continue;
+    largas.push(f);
+    if (a >= 0.6 && tem) saida.paineis.push({ x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2, cor: f.cor });
+    if (tem) textos = mudarDentro(textos, f, (p) => (p.sobreFaixa = true));
+    saida.figuras.push({ x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2, oQue: { ops: new Set([f.op]) }, densidade: 0.5, temFoto: false, palavras: "", alt: "", solta: "atras", avisa: false });
+  }
+  fundos = fundos.filter((f) => !largas.includes(f));
+  /** Em que lado das faixas em pé está: o que é de um lado não se mistura com o do outro. */
+  const divisas = saida.paineis.flatMap((p) => [p.x1, p.x2]);
+  const ladoDe = (c: Caixa) => divisas.filter((x) => x < (c.x1 + c.x2) / 2).length;
+
   // ---- Fundos com texto por cima ----
   const restantes: Fundo[] = [];
+  const porCimaDe = new Set<Fundo>();
   for (const f of fundos) {
     const ds = dentroDe(textos, f, 0.5).filter((p) => !p.torto);
+    // Outras cores por cima, e só umas palavras: é um desenho feito de retângulos (um mapa, uma planta), e não um quadro de texto.
+    const porCima = [...lida.fundos, ...desenhos.filter((d) => d.branco)].filter((o) => o !== f && o.op > f.op && !saida.grades.some((g) => area(intersecao(g, o)) > 0) && area(o) > corpo * corpo * 2 && area(o) < area(f) * 0.9 && area(intersecao(o, f)) > area(o) * 0.9);
+    if (ds.length && porCima.length >= 2 && letras(ds) < 60) {
+      porCimaDe.add(f);
+      restantes.push(f, ...lida.fundos.filter((o) => porCima.includes(o) && !fundos.includes(o)));
+      continue;
+    }
+    if (restantes.some((r) => r !== f && area(r) > area(f) && area(intersecao(r, f)) > area(f) * 0.9 && porCimaDe.has(r))) {
+      restantes.push(f);
+      continue;
+    }
     const ligado = desenhos.some((d) => encostam(d, f, 1) && largura(d) + altura(d) > 12);
     if (!ds.length || ligado || f.cor === "ffffff") {
       if (f.cor !== "ffffff") restantes.push(f);
@@ -255,7 +314,7 @@ export function separar(lida: PaginaLida): PaginaSeparada {
       continue;
     }
     const outro = saida.quadros.find((q) => area(intersecao(q, f)) > area(f) * 0.8);
-    if (outro) outro.fundo = f.cor;
+    if (outro && area(f) > area(outro) * 0.6) outro.fundo = f.cor;
     else saida.quadros.push({ x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2, fundo: f.cor });
   }
   // Uma barra colorida ao lado do quadro é a moldura dele.
@@ -273,23 +332,38 @@ export function separar(lida: PaginaLida): PaginaSeparada {
 
   // ---- Figuras: o que sobrou, junto do que está perto ----
   const pinturas: Pintura[] = [...soltos.map((t): Pintura => ({ ...t, tipo: "traco" })), ...fundos.map((f): Pintura => ({ ...f, tipo: "fundo" })), ...desenhos.map((d): Pintura => ({ ...d, tipo: "desenho" })), ...imagens.map((i): Pintura => ({ ...i, tipo: "imagem" }))];
-  const todosSegs = segmentar(textos.filter((p) => !p.torto), 1);
-  const esq = todosSegs.length ? Math.min(...todosSegs.map((s) => s.x1)) : 0;
-  const dir = todosSegs.length ? Math.max(...todosSegs.map((s) => s.x2)) : lida.largura;
-  for (const grupo of ladoALado(aglomerar(pinturas, 7), todosSegs)) {
+  const segsDaFolha = segmentar(textos.filter((p) => !p.torto), 1);
+  for (const grupo of Array.from({ length: divisas.length + 1 }, (_, i) => pinturas.filter((p) => ladoDe(p) === i)).flatMap((ps) => ladoALado(aglomerar(ps, 7), segsDaFolha))) {
     let caixa: Caixa = juntarTodas(grupo);
+    const todosSegs = segsDaFolha.filter((s) => ladoDe(s) === ladoDe(caixa));
+    const esq = todosSegs.length ? Math.min(...todosSegs.map((s) => s.x1)) : 0;
+    const dir = todosSegs.length ? Math.max(...todosSegs.map((s) => s.x2)) : lida.largura;
     const fotos = grupo.filter((p) => p.tipo === "imagem");
     const soFoto = fotos.length === grupo.length;
     if (largura(caixa) < 5 && altura(caixa) < 5) continue;
     if (!soFoto && grupo.length < 3 && area(caixa) < 60) continue; // Um risquinho perdido.
-    if (saida.grades.some((g) => area(intersecao(g, caixa)) > area(caixa) * 0.9) && !fotos.length) continue;
+    const naTabela = saida.grades.find((g) => area(intersecao(g, caixa)) > area(caixa) * 0.9);
+    if (naTabela) {
+      // Restos de linha e de fundo já estão nas bordas da tabela. Um desenho de verdade, ou uma foto, vai para a célula.
+      const vale = fotos.length > 0 || (largura(caixa) > 8 && altura(caixa) > 8 && (grupo.length >= 6 || grupo.some((p) => p.tipo === "desenho")));
+      if (vale && naTabela.celulas.some((c) => contemTodo({ x1: naTabela.xs[c.coluna]!, x2: naTabela.xs[c.coluna + c.colunas]!, y1: naTabela.ys[c.linha]!, y2: naTabela.ys[c.linha + c.linhas]! }, caixa))) {
+        const ps = dentroDe(textos, caixa);
+        const f = figura(caixa, new Set([...grupo.map((p) => p.op), ...(soFoto ? [] : ps.flatMap(opsDo))]), fotos, soFoto ? [] : ps, "", !soFoto && ps.length > 0, folha);
+        saida.figurasDaGrade.push(f);
+        if (!soFoto) textos = textos.filter((p) => !ps.includes(p));
+        continue;
+      }
+      if (!fotos.length) continue;
+    }
     let ps = dentroDe(textos, caixa);
     const alt = "";
     if (ps.length && (soFoto || letras(ps) > 300 || (area(caixa) > area(folha) * 0.5 && letras(ps) > 100))) {
       saida.figuras.push({ ...figura(caixa, new Set(grupo.map((p) => p.op)), fotos, [], alt, false, folha), solta: "atras" });
       continue;
     }
-    if (!soFoto) {
+    // Uma barrinha sozinha (de progresso, de enfeite) não tem rótulo dentro dela.
+    const barrinha = altura(caixa) < corpo && grupo.every((p) => p.tipo === "fundo");
+    if (!soFoto && !barrinha) {
       // Os nomes ao redor do desenho fazem parte dele: rótulos, números dos eixos.
       const deDentro = new Set(ps);
       let cresceu = true;
@@ -309,7 +383,7 @@ export function separar(lida: PaginaLida): PaginaSeparada {
       }
       ps = textos.filter((p) => deDentro.has(p) || contem(caixa, ...meioDe(caixaDo(p))));
     }
-    saida.figuras.push(figura(caixa, new Set([...grupo, ...ps].map((p) => p.op)), fotos, ps, alt, !soFoto || ps.length > 0, folha));
+    saida.figuras.push(figura(caixa, new Set([...grupo.map((p) => p.op), ...ps.flatMap(opsDo)]), fotos, ps, alt, ps.length > 0 || (!soFoto && area(caixa) > area(folha) * 0.03), folha));
     const fora = new Set(ps);
     textos = textos.filter((p) => !fora.has(p));
   }
@@ -318,11 +392,13 @@ export function separar(lida: PaginaLida): PaginaSeparada {
   return saida;
 }
 
+const contemTodo = (fora: Caixa, c: Caixa) => c.x1 >= fora.x1 - 1.5 && c.x2 <= fora.x2 + 1.5 && c.y1 >= fora.y1 - 1.5 && c.y2 <= fora.y2 + 1.5;
+
 function figura(caixa: Caixa, ops: Set<number>, fotos: { densidade?: number }[], ps: Pedaco[], alt: string, avisa: boolean, folha: Caixa): FiguraPedida {
   // Um ponto a mais de cada lado, para a linha da borda não sair cortada.
   const c = intersecao({ x1: caixa.x1 - 1, y1: caixa.y1 - 1, x2: caixa.x2 + 1, y2: caixa.y2 + 1 }, folha);
   const deFoto = Math.max(1, ...fotos.map((f) => f.densidade ?? 1));
-  return { ...c, oQue: { ops }, densidade: avisa ? Math.max(3, Math.min(4.2, deFoto)) : Math.min(4.2, deFoto), temFoto: fotos.length > 0, palavras: textoDe([...ps].sort((a, b) => a.op - b.op)), alt, solta: null, avisa };
+  return { ...c, oQue: { ops }, densidade: ops.size > fotos.length ? Math.max(3, Math.min(4.2, deFoto)) : Math.min(4.2, deFoto), temFoto: fotos.length > 0, palavras: textoDe([...ps].sort((a, b) => a.op - b.op)), alt, solta: null, avisa };
 }
 
 /** Desenhos vizinhos, na mesma altura e sem texto entre eles, são um só: as barras de um gráfico, as peças de um esquema. */

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Linha } from "../../contratos/reconhecer.ts";
-import { paraPedacos } from "./reconhecido.ts";
+import { emPe, paraPedacos } from "./reconhecido.ts";
 
 /** Uma linha como o reconhecimento a mede, em pixels de uma imagem de 300 pontos por polegada. */
 const linha = (texto: string, base: number, tamanho: number): Linha => {
@@ -35,4 +35,17 @@ it("põe tudo nas medidas da página, com o espaço entre as palavras", () => {
 
 it("uma página sem palavra nenhuma não dá erro", () => {
   expect(paraPedacos([{ linhas: [{ palavras: [] }] }], ESCALA)).toEqual([]);
+});
+
+it("a folha escaneada de lado ou de cabeça para baixo fica em pé", () => {
+  // Uma imagem de 200 × 100, com uma palavra no canto de cima, à esquerda.
+  const blocos = [{ linhas: [{ palavras: [{ texto: "vaso", x1: 10, y1: 20, x2: 15, y2: 60, certeza: 90 }] }] }];
+  const vira = (giro: 0 | 90 | 180 | 270) => {
+    const { x1, y1, x2, y2 } = emPe(blocos, giro, { largura: 200, altura: 100 })[0]!.linhas[0]!.palavras[0]!;
+    return [x1, y1, x2, y2];
+  };
+  expect(vira(0)).toEqual([10, 20, 15, 60]);
+  expect(vira(90)).toEqual([40, 10, 80, 15]);
+  expect(vira(180)).toEqual([185, 40, 190, 80]);
+  expect(vira(270)).toEqual([20, 185, 60, 190]);
 });

@@ -19,6 +19,7 @@ const VAZIAS: Opcoes = { senha: "", repetida: "", ver: false };
 
 export const colocarSenha = (senhas: Senhas, motor: MotorDeTela): Molde<Opcoes> => ({
   aceita: { tipo: "pdf" },
+  inteiro: true,
   opcoes: VAZIAS,
   esquecer: VAZIAS,
   Opcoes: OpcoesDaSenha,

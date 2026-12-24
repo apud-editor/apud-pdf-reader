@@ -25,7 +25,11 @@ function leituras(escrito: string): { formato: FormatoDoNumero; valor: number; m
   if (!m) return [];
   const n = m[2]!;
   const modelo = `${m[1]}%${m[3]}`;
-  if (/^\d+$/.test(n)) return [{ formato: "decimal", valor: Number(n), modelo }];
+  if (/^\d+$/.test(n)) {
+    // "09." e depois "10.": o dez serve aos dois jeitos de contar.
+    const [comum, comZero] = (["decimal", "decimal0"] as const).map((formato) => ({ formato, valor: Number(n), modelo }));
+    return /^0\d$/.test(n) ? [comZero!] : /^\d\d$/.test(n) ? [comum!, comZero!] : [comum!];
+  }
   const maiuscula = n === n.toUpperCase();
   const saida: { formato: FormatoDoNumero; valor: number; modelo: string }[] = [];
   const r = lerRomano(n);

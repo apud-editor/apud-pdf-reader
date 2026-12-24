@@ -85,6 +85,7 @@ export function diminuir(medidas: Medidas): Molde<Opcoes> {
 
   return {
     aceita: { tipo: "pdf" },
+    inteiro: true,
     opcoes: { tamanho: 5_000_000 },
     Opcoes: OpcoesDoTamanho,
     Centro,
@@ -105,7 +106,7 @@ export function diminuir(medidas: Medidas): Molde<Opcoes> {
         const esperar = () => medidas.esperar(tamanho, parar, (foi) => foi > 0 && andar(Math.floor(foi * total)));
         let medido = await esperar();
         // Um grifo novo, por exemplo, muda o arquivo depois da medida.
-        if ((await arquivo!.ler()).byteLength !== medido.resumo.antes) {
+        if (await medidas.mudou(caminho, medido)) {
           medidas.deNovo();
           medido = await esperar();
         }

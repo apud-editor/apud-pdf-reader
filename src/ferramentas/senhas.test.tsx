@@ -137,3 +137,15 @@ it("tirar: o que abre sem senha não pede nada; se não há mesmo o que tirar, d
   await espera();
   expect(alerta()).toContain("O PDF não tem senha.");
 });
+
+it("num PDF estragado, a cópia tem de ter todas as páginas que a oficina achou, e não só as que o PDF.js viu", async () => {
+  apoio.oficina = { ler: async () => ({ paginas: 3 }) as never, remontar: async () => ({ pdf: bytes("3"), perdidas: [] }) };
+  await entrar("tirar-senha", "Livre.pdf");
+  senhas.tirar.mockResolvedValueOnce(bytes("2"));
+  clicar(botao("Tirar a senha"));
+  await espera();
+  expect(alerta()).toContain("saiu com defeito");
+  clicar(botao("Tentar de novo"));
+  await espera();
+  expect([...apoio.salvador.arquivos.keys()]).toEqual(["Livre (sem senha).pdf"]);
+});

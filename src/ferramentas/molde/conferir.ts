@@ -3,11 +3,11 @@
 import type { MotorDeTela, PdfAberto } from "../../contratos/pdf.ts";
 import { ErroDaFerramenta } from "./tipos.ts";
 
-/** `usar`: o que mais se quer dele, enquanto está aberto. Rejeita se ele não abre ou se faltam páginas. */
+/** `paginas`: quantas tem de ter, ou nulo para não contar. `usar`: o que mais se quer dele, enquanto está aberto. Rejeita se ele não abre ou se faltam páginas. */
 export async function conferirPdf<T = void>(
   motor: MotorDeTela,
   pdf: Uint8Array,
-  paginas: number,
+  paginas: number | null,
   { senha, parar, usar }: { senha?: string; parar?: AbortSignal; usar?: (aberto: PdfAberto) => Promise<T> } = {},
 ): Promise<T | undefined> {
   const inteiro = pdf.byteLength === pdf.buffer.byteLength && pdf.buffer instanceof ArrayBuffer;
@@ -17,7 +17,7 @@ export async function conferirPdf<T = void>(
     throw new ErroDaFerramenta(SAIU_RUIM);
   });
   try {
-    if (aberto.paginas !== paginas) throw new ErroDaFerramenta(SAIU_RUIM);
+    if (paginas !== null && aberto.paginas !== paginas) throw new ErroDaFerramenta(SAIU_RUIM);
     return await usar?.(aberto);
   } finally {
     void aberto.fechar();

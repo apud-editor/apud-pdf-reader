@@ -20,6 +20,7 @@ const VAZIAS: Opcoes = { senha: undefined, ver: false };
 
 export const tirarSenha = (senhas: Senhas, motor: MotorDeTela): Molde<Opcoes> => ({
   aceita: { tipo: "pdf" },
+  inteiro: true,
   opcoes: VAZIAS,
   esquecer: VAZIAS,
   Opcoes: OpcoesDaSenha,

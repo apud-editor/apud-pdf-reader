@@ -84,6 +84,10 @@ export class Medidas {
     if (agora) this.#comecar(agora.arquivo);
   }
 
+  async mudou(caminho: string, { resumo }: Medido): Promise<boolean> {
+    return (await this.ler(caminho)).byteLength !== resumo.antes;
+  }
+
   /** `aoAndar`: de 0 a 1. Rejeita com o que impediu de medir. */
   esperar(tamanho: Tamanho, parar: AbortSignal, aoAndar: (foi: number) => void): Promise<Medido> {
     this.preferir(tamanho);
@@ -136,7 +140,7 @@ export class Medidas {
     const serve = pdf.length > 0 && resumo.depois <= resumo.antes * VALE;
     const [pagina, foto] = resumo.onde ?? [1, null];
     const novo = serve ? pdf : new Uint8Array(await this.ler(arquivo.caminho));
-    const visto = await conferirPdf(this.motor, novo, arquivo.paginas, {
+    const visto = await conferirPdf(this.motor, novo, serve ? arquivo.paginas : null, {
       senha: arquivo.senha,
       usar: async (aberto) => {
         const parte = pedacoDaPagina(await aberto.pagina(pagina), foto);

@@ -8,6 +8,7 @@ import { abrirPdf, usarAbas, type Lugar } from "../moldura/abas.ts";
 import { nomeDo } from "../ponte/do-tauri.ts";
 import { lerArquivoDoTipo } from "../ponte/escolher.ts";
 import { ponte } from "../ponte/index.ts";
+import { oficina } from "../ponte/oficina.ts";
 import { salvador } from "../ponte/salvar.ts";
 import type { Ficha } from "./fichas.ts";
 import type { QualquerSessao } from "./molde/contexto.ts";
@@ -19,6 +20,7 @@ const doPrograma: Apoio = {
   motor: motorDeTela,
   ler: lerArquivoDoTipo,
   salvador,
+  oficina,
   abrirPdf,
   mostrarNaPasta: (caminho) => ponte.mostrarNaPasta(caminho),
   senhaDe,

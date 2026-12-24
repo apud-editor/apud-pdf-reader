@@ -11,10 +11,10 @@ import { estruturaServe, lerEstrutura, type Dito } from "./estrutura.ts";
 import { maisComum, mediana, meio, segmentar } from "./linhas.ts";
 import { Listas } from "./listas.ts";
 import { acharMargens, chaveDaMargem, type MargemDaPagina } from "./margens.ts";
-import { paraParagrafo, posicaoDoMarcador, tirarMarcador, type Contexto } from "./montar.ts";
+import { palavrasDaFigura, paragrafoVazio, paraFigura, paraParagrafo, posicaoDoMarcador, tirarMarcador, type Contexto } from "./montar.ts";
 import { acharNotas } from "./notas.ts";
 import { textoDaLinha, type Limites } from "./paragrafos.ts";
-import type { FiguraPedida, PaginaSeparada } from "./separar.ts";
+import type { PaginaSeparada } from "./separar.ts";
 import { acharTitulos } from "./titulos.ts";
 import { mesmoEstilo, Vocabulario } from "./trechos.ts";
 
@@ -193,7 +193,7 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
       const noAlto = k === 0 && !emendadas.has(i) && (abriu || secaoDaPagina().blocos.every((b) => b.tipo === "figura" && b.solta) || novaPagina);
       if (c.tipo === "regua") {
         const p = secaoDaPagina().blocos.at(-1);
-        if (p?.tipo === "paragrafo" && mesmaFolha && c.regua.x2 - c.regua.x1 > (c.lugar.x2 - c.lugar.x1) * 0.5) p.tracoAbaixo = { cor: c.regua.cor, grossura: c.regua.grossura };
+        if (p?.tipo === "paragrafo" && mesmaFolha && c.regua.x2 - c.regua.x1 > (c.lugar.x2 - c.lugar.x1) * 0.5) p.tracoAbaixo = { cor: c.regua.cor, grossura: c.regua.grossura, vao: Math.max(1, Math.min(30, c.regua.y1 - anterior!.c.caixa.y2)) };
         return;
       }
       let bloco: Bloco | null;
@@ -206,14 +206,17 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
       if (abriu) bloco.novaPagina = true;
       abriu = false;
       if (k > 0 && acabouAColuna(emBlocos[i]!.colocados, c, m.fundo, corpo)) bloco.novaColuna = true;
-      medidos.push({ c, bloco, pagina: i, vao: mesmaFolha ? distanciaEntre(anterior!.c, c, passoDoTexto) : acima.length ? Math.min(...acima.map((o) => distanciaEntre(o.c, c, passoDoTexto))) : noAlto ? Math.max(0, topoDe(c) - m.margens.cima) : null, noAlto, anterior: mesmaFolha || acima.length ? anterior!.bloco : null });
+      medidos.push({ c, bloco, pagina: i, vao: mesmaFolha ? distanciaEntre(anterior!.c, c, passoDoTexto, anterior!.bloco.tipo === "paragrafo" && anterior!.bloco.tracoAbaixo ? anterior!.bloco.tracoAbaixo.vao + anterior!.bloco.tracoAbaixo.grossura : 0) : acima.length ? Math.min(...acima.map((o) => distanciaEntre(o.c, c, passoDoTexto))) : noAlto ? Math.max(0, topoDe(c) - m.margens.cima) : null, noAlto, anterior: mesmaFolha || acima.length ? anterior!.bloco : null });
       secaoDaPagina().blocos.push(bloco);
     });
   });
 
   porAncoras(medidos, paginas);
   const estilos = acharEstilos(medidos, corpo);
+  // Quem não se sabe de que lado está, está à esquerda: não herda o meio nem a direita dos títulos vizinhos.
+  for (const { bloco } of medidos) if (bloco.tipo === "paragrafo" && !bloco.alinhamento && ["centro", "direita"].includes(estiloDe(bloco, estilos).alinhamento)) bloco.alinhamento = "esquerda";
   espacar(medidos, estilos);
+  for (const s of secoes) s.blocos = porLadoALado(s.blocos, medidos, limites);
   const uteis = secoes.filter((s) => s.blocos.length);
   if (!uteis.length) uteis.push({ largura: 595.3, altura: 841.9, margens: { cima: 72, baixo: 72, esquerda: 72, direita: 72, cabecalho: 36, rodape: 36 }, colunas: { quantas: 1, vao: 0 }, continua: false, numeracao: null, cabecalho: null, rodape: null, blocos: [paragrafoVazio(1)] });
   uteis[0]!.continua = false;
@@ -290,7 +293,7 @@ function acharLimites(paginas: PaginaSeparada[]): Limites[] {
   const boas = medidas.filter((m) => m && m.linhas >= 8);
   const base = boas.length ? boas : medidas.filter((m) => m);
   const larguras = base.map((m) => m!.x2 - m!.x1).sort((a, b) => a - b);
-  const comum = larguras[Math.floor((larguras.length - 1) * 0.9)] ?? 400;
+  const comum = larguras[Math.round((larguras.length - 1) * 0.9)] ?? 400;
   const esquerda = mediana(base.map((m) => m!.x1));
   return paginas.map((pg, i) => {
     const m = medidas[i];
@@ -372,7 +375,8 @@ function moldura(paginas: PaginaSeparada[], corpos: ({ y1: number; y2: number } 
   // Se nenhuma página está cheia, o PDF não mostra a margem de baixo: vale uma comum.
   const comum = Math.max(pe, Math.min(cima, 72));
   const sobra = a - ultimo;
-  const baixo = Math.max(pe, 14, sobra > comum * 1.5 + 24 ? comum : sobra - 7);
+  // Com uma folha de texto só também: não há outra que precise começar no mesmo lugar, e assim uma linha a mais ainda cabe.
+  const baixo = Math.max(pe, 14, sobra > comum * 1.5 + 24 || cheios.length === 1 ? Math.min(comum, Math.max(sobra - 7, 0)) : sobra - 7);
   const comTexto = limites.filter((_, i) => corpos[i]);
   const usados = comTexto.length ? comTexto : limites;
   const esquerda = Math.max(0, mediana(usados.map((k) => k.x1)));
@@ -389,6 +393,50 @@ function moldura(paginas: PaginaSeparada[], corpos: ({ y1: number; y2: number } 
   return { largura: l, altura: a, margens: { cima, baixo, esquerda, direita, cabecalho: altos.length ? Math.max(0, Math.min(...altos)) : Math.min(36, cima / 2), rodape: doPe.length ? Math.max(0, Math.min(...doPe)) : Math.min(36, baixo / 2) }, fundo: a - baixo };
 }
 const corpoDe = (pg: PaginaSeparada) => mediana(pg.textos.map((p) => p.tamanho)) || 10;
+
+/** O que está lado a lado na página, em larguras diferentes ou sobre uma cor, fica lado a lado no Word: numa tabela sem bordas. */
+function porLadoALado(blocos: Bloco[], medidos: Medido[], limites: Limites[]): Bloco[] {
+  const de = new Map(medidos.map((m) => [m.bloco, m]));
+  const saida: Bloco[] = [];
+  for (let i = 0; i < blocos.length; ) {
+    const lado = de.get(blocos[i]!)?.c.lugar.lado;
+    let j = i + 1;
+    while (lado && j < blocos.length && de.get(blocos[j]!)?.c.lugar.lado?.conjunto === lado.conjunto) j++;
+    if (!lado) {
+      saida.push(blocos[i]!);
+      i = j;
+      continue;
+    }
+    const ms = blocos.slice(i, j).map((b) => de.get(b)!);
+    i = j;
+    const topo = Math.min(...ms.map((m) => topoDe(m.c)));
+    const lados = [...new Map(ms.map((m) => [m.c.lugar.indice, m.c.lugar])).values()].sort((a, b) => a.indice - b.indice);
+    const primeiro = ms[0]!.bloco;
+    const xs = [...lados.map((l) => l.lado!.x1), lados[lados.length - 1]!.lado!.x2];
+    const tabela: Tabela = {
+      tipo: "tabela",
+      soLugar: true,
+      larguras: xs.slice(1).map((x, k) => x - xs[k]!),
+      recuo: xs[0]! - limites[ms[0]!.pagina]!.x1,
+      folga: { cima: 0, baixo: 0, lado: 0 },
+      antes: Math.max(0, (primeiro.antes ?? 0) - (topoDe(ms[0]!.c) - topo)),
+      pagina: primeiro.pagina,
+      ...(primeiro.novaPagina ? { novaPagina: true } : {}),
+      linhas: [{
+        altura: 1,
+        cabecalho: false,
+        celulas: lados.map((l, k) => {
+          const dela = ms.filter((m) => m.c.lugar.indice === l.indice);
+          dela[0]!.bloco.antes = Math.max(0, topoDe(dela[0]!.c) - topo);
+          return { blocos: dela.map((m) => m.bloco), colunas: 1, linhas: 1, bordas: { cima: null, baixo: null, esquerda: null, direita: null }, folga: { esquerda: Math.max(0, l.lado!.texto.x1 - xs[k]!), direita: Math.max(0, xs[k + 1]! - l.lado!.texto.x2 - 1.5) }, ...(l.lado!.cor ? { fundo: l.lado!.cor } : {}) };
+        }),
+      }],
+    };
+    delete primeiro.novaPagina;
+    saida.push(tabela);
+  }
+  return saida;
+}
 
 /** O mínimo que tem de caber no fim da página para o bloco não passar inteiro para a seguinte. */
 function precisa(c: Colocado, corpo: number): number {
@@ -464,25 +512,8 @@ function agruparPaginas(paginas: PaginaSeparada[], margens: MargemDaPagina[]): G
   return grupos;
 }
 
-function paraFigura(f: FiguraPedida, limites: Limites, pagina: number): Figura | null {
-  if (!f.imagem) return null;
-  const [l, a] = [f.x2 - f.x1, f.y2 - f.y1];
-  const total = limites.x2 - limites.x1;
-  const cabe = f.solta ? 1 : Math.min(1, total / l);
-  const noMeio = Math.abs((f.x1 + f.x2) / 2 - (limites.x1 + limites.x2) / 2) < total * 0.03;
-  const alinhamento = f.solta || l > total * 0.94 ? "esquerda" : noMeio ? "centro" : f.x1 - limites.x1 > total * 0.3 && limites.x2 - f.x2 < 6 ? "direita" : "esquerda";
-  const alt = [f.alt, f.palavras].filter(Boolean).join(". ");
-  const recuo = alinhamento === "esquerda" && !f.solta ? Math.max(0, Math.min(f.x1 - limites.x1, total - l * cabe)) : 0;
-  return { tipo: "figura", imagem: f.imagem, largura: l * cabe, altura: a * cabe, alinhamento, recuo: recuo < 3 ? 0 : recuo, alt, antes: null, pagina, ...(f.solta ? { solta: { x: f.x1, y: f.y1, atras: f.solta === "atras" } } : {}), ...(f.comentarios ? { comentarios: f.comentarios } : {}) };
-}
-
-/** A figura não pôde ser desenhada: ao menos as palavras dela ficam. */
-function palavrasDaFigura(f: FiguraPedida, corpo: number, pagina: number): Paragrafo | null {
-  if (!f.palavras) return null;
-  return { ...paragrafoVazio(pagina), trechos: [{ tipo: "texto", texto: f.palavras, estilo: { letra: { nome: "", negrito: false, italico: false, serifa: false, mono: false }, tamanho: corpo, cor: "000000" } }] };
-}
-
-const paragrafoVazio = (pagina: number): Paragrafo => ({ tipo: "paragrafo", papel: "texto", nivel: 0, trechos: [], alinhamento: null, recuo: { esquerda: 0, primeira: 0 }, antes: null, entrelinha: null, pagina });
+/** A cara do marcador, sem o valor: "2." e "3." são iguais, "b)" é outra. */
+const forma = (s: string) => (/\d/.test(s) ? s.replace(/\d+/, "1") : s.replace(/[A-Za-z]+/, "a"));
 
 /** Quais dos textos com marcador são mesmo itens de lista. Um "1." solto no meio do texto não é. */
 function decidirListas(fila: NaFila[]): Set<TextoColocado> {
@@ -498,16 +529,19 @@ function decidirListas(fila: NaFila[]): Set<TextoColocado> {
     if (t.dito) return;
     const m = t.cru.marcador!;
     const pos = posicaoDoMarcador(t.cru)!;
-    const vizinhos = [comMarca[i - 1], comMarca[i + 1]].filter((o) => o?.cru.marcador?.tipo === m.tipo && Math.abs(textos.indexOf(o) - textos.indexOf(t)) <= 4);
+    const longe = (o: TextoColocado) => Math.abs(textos.indexOf(o) - textos.indexOf(t));
+    const vizinhos = [comMarca[i - 1], comMarca[i + 1]].filter((o) => o?.cru.marcador?.tipo === m.tipo && longe(o) <= 4);
     if (m.tipo === "sinal") {
       if (/[-–]/.test(m.escrito) ? vizinhos.length > 0 || (pos.pendura && t.cru.linhas.length > 1) : true) sim.add(t);
       return;
     }
-    if (!vizinhos.length || !pos.pendura) return;
-    const forma = (s: string) => s.replace(/[\dA-Za-z]+/, "#");
-    if (vizinhos.some((o) => forma(o!.cru.marcador!.escrito) === forma(m.escrito)) || comMarca.some((o) => sim.has(o) && Math.abs(textos.indexOf(o) - textos.indexOf(t)) <= 6)) sim.add(t);
+    if (!pos.pendura) return;
+    // Os irmãos são os de mesma cara ("1." e "2."), mesmo com itens de dentro ("a)", "b)") no meio.
+    const irmao = (o: TextoColocado) => o.cru.marcador?.tipo === "numero" && forma(o.cru.marcador.escrito) === forma(m.escrito) && longe(o) <= 10;
+    const irmaos = [comMarca.slice(0, i).findLast(irmao), comMarca.slice(i + 1).find(irmao)].filter((o) => o !== undefined);
+    // Um item que não acompanha o texto no meio de outros que acompanham: melhor nenhum virar lista do que metade.
+    if (irmaos.length ? irmaos.every((o) => posicaoDoMarcador(o.cru)!.pendura) : vizinhos.length > 0 && comMarca.some((o) => sim.has(o) && longe(o) <= 6)) sim.add(t);
   });
-  // Um item que não acompanha o texto no meio de outros que acompanham: melhor nenhum virar lista do que metade.
   return sim;
 }
 
@@ -517,7 +551,7 @@ function paraTexto(c: TextoColocado, cx: Contexto, limites: Limites, listas: Lis
   if (c.quadro?.fundo) p.fundo = c.quadro.fundo;
   if (c.quadro?.moldura) p.moldura = c.quadro.moldura;
   if (c.quadro?.folga) {
-    const fora = c.lugar.colunas > 1 ? c.quadro : limites;
+    const fora = c.lugar.lado?.texto ?? (c.lugar.colunas > 1 ? c.quadro : limites);
     p.quadro = { esquerda: Math.max(0, c.quadro.x1 - fora.x1), direita: Math.max(0, fora.x2 - c.quadro.x2), ...c.quadro.folga };
   }
   if (papel === "titulo") p.recuo = p.recuo.esquerda < 3 ? { esquerda: 0, primeira: 0 } : p.recuo;
@@ -584,7 +618,7 @@ const quadroDe = (c: Colocado) => (c.tipo === "texto" ? c.quadro : null);
 const topoDe = (c: Colocado) => (c.tipo === "texto" ? c.cru.linhas[0]!.base - c.cru.linhas[0]!.tamanho * SOBE : c.caixa.y1);
 
 /** `passoDoTexto` é a entrelinha que o parágrafo de uma linha só ganha do estilo. */
-function distanciaEntre(a: Colocado, b: Colocado, passoDoTexto: number): number {
+function distanciaEntre(a: Colocado, b: Colocado, passoDoTexto: number, traco = 0): number {
   const [qa, qb] = [quadroDe(a), quadroDe(b)];
   const topo = qb && qb !== qa ? qb.y1 : topoDe(b);
   let fundo = qa && qa !== qb ? qa.y2 : a.caixa.y2;
@@ -592,7 +626,7 @@ function distanciaEntre(a: Colocado, b: Colocado, passoDoTexto: number): number 
     const l = a.cru.linhas[a.cru.linhas.length - 1]!;
     fundo = l.base + ((a.cru.passo ?? (a.papel === "titulo" ? 1.15 : passoDoTexto)) - SOBE) * l.tamanho;
   }
-  return Math.max(0, topo - fundo);
+  return Math.max(0, topo - fundo - traco);
 }
 
 type Estilos = Pick<Documento, "normal" | "titulos" | "legenda" | "lista">;

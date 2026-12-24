@@ -17,7 +17,21 @@ export interface Regiao<T extends Item> extends Caixa {
   vao: number;
   /** As colunas têm quase a mesma largura: no Word, viram colunas também. */
   iguais: boolean;
+  /** As larguras são diferentes, ou há cor atrás: no Word, ficam lado a lado numa tabela sem bordas. */
+  lado?: Lado;
 }
+
+export interface Lado {
+  /** Quais regiões são do mesmo conjunto. */
+  conjunto: number;
+  x1: number;
+  x2: number;
+  /** De onde até onde vai o texto dele. */
+  texto: { x1: number; x2: number };
+  cor?: string;
+}
+
+let conjuntos = 0;
 
 export interface Ordem<T extends Item> {
   regioes: Regiao<T>[];
@@ -126,12 +140,17 @@ export function ordenar<T extends Item>(itens: T[], larguraDaFolha: number, fund
     const caixas = colunas.map(juntarTodas);
     const larguras = caixas.map(largura);
     const vao = mediana(caixas.slice(1).map((c, k) => c.x1 - caixas[k]!.x2));
-    // Uma lateral estreita ao lado do texto: quem lê primeiro qual?
-    if (Math.max(...larguras) > Math.min(...larguras) * 1.6) incerta = true;
     const iguais = Math.max(...larguras) < Math.min(...larguras) * 1.25;
+    const conjunto = ++conjuntos;
     colunas.forEach((c, indice) => {
       const dentro = funda < 4 ? ordenar(c, larguraDaFolha, funda + 1) : { regioes: [], incerta: false };
-      if (dentro.regioes.some((r) => r.colunas > 1)) {
+      if (!iguais) {
+        // Lado a lado como na página; o que houver em colunas dentro de um lado fica nele, um depois do outro.
+        const [a, b] = [caixas[indice - 1], caixas[indice + 1]];
+        const lado: Lado = { conjunto, texto: { x1: caixas[indice]!.x1, x2: caixas[indice]!.x2 }, x1: a ? (a.x2 + caixas[indice]!.x1) / 2 : caixas[indice]!.x1, x2: b ? (caixas[indice]!.x2 + b.x1) / 2 : caixas[indice]!.x2 };
+        incerta ||= dentro.regioes.some((r) => r.colunas > 1);
+        for (const r of dentro.regioes.length ? dentro.regioes : [{ itens: c }]) regioes.push({ ...caixas[indice]!, itens: r.itens, colunas: colunas.length, indice, vao, iguais, lado });
+      } else if (dentro.regioes.some((r) => r.colunas > 1)) {
         incerta = true;
         regioes.push(...dentro.regioes);
       } else regioes.push({ ...caixas[indice]!, itens: c, colunas: colunas.length, indice, vao, iguais });
@@ -140,4 +159,37 @@ export function ordenar<T extends Item>(itens: T[], larguraDaFolha: number, fund
   }
   fecharSoltos();
   return { regioes, incerta };
+}
+
+/** Numa página com faixas coloridas em pé, são elas que dizem onde é cada lado. */
+export function ordenarComPaineis<T extends Item>(itens: T[], larguraDaFolha: number, paineis: (Caixa & { cor: string })[]): Ordem<T> {
+  const cortes: number[] = [0];
+  for (const x of [...paineis.flatMap((p) => [p.x1, p.x2]), larguraDaFolha].sort((a, b) => a - b)) if (x - cortes[cortes.length - 1]! > 20) cortes.push(Math.min(x, larguraDaFolha));
+  if (larguraDaFolha - cortes[cortes.length - 1]! <= 20) cortes[cortes.length - 1] = larguraDaFolha;
+  const [y1, y2] = [Math.min(...paineis.map((p) => p.y1)), Math.max(...paineis.map((p) => p.y2))];
+  const altos = itens.filter((i) => (i.y1 + i.y2) / 2 < y1);
+  const baixos = itens.filter((i) => (i.y1 + i.y2) / 2 > y2);
+  const meio = itens.filter((i) => !altos.includes(i) && !baixos.includes(i));
+  const atravessa = meio.some((i) => cortes.slice(1, -1).some((x) => i.x1 < x - 4 && i.x2 > x + 4));
+  if (cortes.length < 3 || atravessa || !meio.length) return ordenar(itens, larguraDaFolha);
+  const conjunto = ++conjuntos;
+  const saida: Ordem<T> = { regioes: [], incerta: false };
+  const juntar = (o: Ordem<T>) => {
+    saida.regioes.push(...o.regioes);
+    saida.incerta ||= o.incerta;
+  };
+  juntar(ordenar(altos, larguraDaFolha));
+  cortes.slice(1).forEach((x2, indice) => {
+    const x1 = cortes[indice]!;
+    const dela = meio.filter((i) => (i.x1 + i.x2) / 2 >= x1 && (i.x1 + i.x2) / 2 < x2);
+    if (!dela.length) return;
+    const c = juntarTodas(dela);
+    const caixa = { ...c, x2: Math.max(c.x2, x2 - Math.max(4, c.x1 - x1)) };
+    const cor = paineis.find((p) => p.x1 <= x1 + 4 && p.x2 >= x2 - 4)?.cor;
+    const dentro = ordenar(dela, larguraDaFolha, 1);
+    saida.incerta ||= dentro.regioes.some((r) => r.colunas > 1);
+    for (const r of dentro.regioes) saida.regioes.push({ ...caixa, itens: r.itens, colunas: cortes.length - 1, indice, vao: 0, iguais: false, lado: { conjunto, x1, x2, texto: { x1: caixa.x1, x2: caixa.x2 }, ...(cor ? { cor } : {}) } });
+  });
+  juntar(ordenar(baixos, larguraDaFolha));
+  return saida;
 }
