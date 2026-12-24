@@ -30,18 +30,23 @@ export function porqueNaoGravou(motivo: Motivo | null, nome?: string): string {
   return nome ? `Suas anotações em ${pdf} não foram gravadas.` : NAO_GRAVADAS;
 }
 
+/** Pôr as anotações na versão nova as deixaria na página errada, ou em nenhuma. */
+export const porquePerdeuPaginas = (nome?: string) => `Outro programa tirou páginas ${nome ? `de “${nome}”` : "deste PDF"}. ${NAO_GRAVADAS}`;
+
 interface Vigia {
   loja: LojaDaAba;
   /** O nome do PDF, quando a aba dele não está na frente. */
   nome(): string | undefined;
   /** Depois de juntar o que faltava à versão que outro programa gravou, as páginas na tela são as antigas. */
   abrirDeNovo(): void;
+  /** Abre a janela "Salvar uma cópia". */
+  salvarCopia(): void;
 }
 
 let quantos = 0;
 
 /** Avisa quando algo não foi gravado, e tira o aviso quando passa a estar. */
-export function vigiarAGravacao({ loja, nome, abrirDeNovo }: Vigia): { mostrar(): void; esconder(): void; trocarDeAba(): void; parar(): void } {
+export function vigiarAGravacao({ loja, nome, abrirDeNovo, salvarCopia }: Vigia): { mostrar(): void; esconder(): void; trocarDeAba(): void; parar(): void } {
   const id = `gravacao-${++quantos}`;
   let avisado: string | null = null;
 
@@ -52,17 +57,19 @@ export function vigiarAGravacao({ loja, nome, abrirDeNovo }: Vigia): { mostrar()
     if (await loja.gravarNaVersaoNova()) abrirDeNovo();
     else mostrar();
   };
+  const deNovo = { nome: "Tentar de novo", aoClicar: () => void tentar() };
+  const copia = { nome: "Salvar uma cópia…", aoClicar: salvarCopia };
   const mostrar = () => {
     const motivo = loja.motivo();
     if (loja.semLer() !== null) {
       const texto = nome() ? `Não deu para abrir as anotações de “${nome()}”. O que você anotar nele não será gravado.` : "Não deu para abrir as anotações deste PDF. O que você anotar nele não será gravado.";
-      return void avisar({ id, naoGravou: true, texto, acoes: [{ nome: "Tentar de novo", aoClicar: () => void tentar() }] });
+      return void avisar({ id, naoGravou: true, texto, acoes: [deNovo, copia] });
     }
     const estado = loja.estado();
     if (estado !== "erro" && estado !== "nao-aceita") return;
-    const acoes =
-      motivo === "mudou-no-disco" ? [{ nome: "Gravar na versão nova", aoClicar: () => void naVersaoNova() }] : naoAdianta(motivo) ? [] : [{ nome: "Tentar de novo", aoClicar: () => void tentar() }];
-    avisar({ id, naoGravou: true, texto: porqueNaoGravou(motivo, nome()), acoes });
+    if (loja.perdeuPaginas()) return void avisar({ id, naoGravou: true, texto: porquePerdeuPaginas(nome()), acoes: [copia] });
+    const antes = motivo === "mudou-no-disco" ? [{ nome: "Gravar na versão nova", aoClicar: () => void naVersaoNova() }] : naoAdianta(motivo) ? [] : [deNovo];
+    avisar({ id, naoGravou: true, texto: porqueNaoGravou(motivo, nome()), acoes: [...antes, copia] });
   };
 
   const mudou = () => {
@@ -77,7 +84,7 @@ export function vigiarAGravacao({ loja, nome, abrirDeNovo }: Vigia): { mostrar()
     if (!loja.falta()) return;
     const estado = loja.estado();
     const porque = estado === "gravando" ? `Ainda falta gravar o que você anotou${nome() ? ` em “${nome()}”` : ""}.` : porqueNaoGravou(loja.motivo(), nome());
-    avisar({ id, naoGravou: true, texto: `${porque} Para sair assim mesmo, feche a janela de novo.` });
+    avisar({ id, naoGravou: true, texto: `${porque} Para sair assim mesmo, feche a janela de novo.`, acoes: [copia] });
   };
   const parar = loja.ouvir(mudou);
   aJanelaFicou.add(aoFicar);

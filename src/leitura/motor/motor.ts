@@ -37,7 +37,8 @@ export interface Pecas {
   pdfjs: Pdfjs;
   /** O endereço das pastas do PDF.js, com a barra no fim. */
   pastas: string;
-  novoTrabalhador(): Trabalhador;
+  /** `verbosity`: quanto o PDF.js resmunga. Vai já no começo: depois, o primeiro PDF não resmungaria. */
+  novoTrabalhador(verbosity: number): Trabalhador;
 }
 
 /** Quantas páginas desenhadas guardam as figuras já abertas, para voltar depressa. */
@@ -47,7 +48,7 @@ const TUDO = 5;
 export function criarMotor({ pdfjs, pastas, novoTrabalhador }: Pecas): MotorDeTela {
   return {
     async abrir(dados, senha, parar) {
-      const trabalhador = novoTrabalhador();
+      const trabalhador = novoTrabalhador(TUDO);
       const estragos = { quantos: 0 };
       trabalhador.ouvir((texto) => {
         if (falaDeEstrago(texto)) estragos.quantos++;
@@ -268,6 +269,8 @@ class PdfDoPdfjs implements PdfAberto {
     const data = (v: unknown) => this.pdfjs.PDFDateString.toDateObject(texto(v) ?? "")?.toISOString() ?? null;
     return { titulo: texto(info.Title), autor: texto(info.Author), criado: data(info.CreationDate), mudado: data(info.ModDate), idioma: texto(info.Language) };
   }
+
+  bytes = (): Promise<Uint8Array> => this.doc.getData();
 
   async fechar(): Promise<void> {
     await this.doc.loadingTask.destroy();

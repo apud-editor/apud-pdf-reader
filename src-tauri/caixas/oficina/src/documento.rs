@@ -90,6 +90,11 @@ impl<'a> Documento<'a> {
         self.pdf.catalog().ok()
     }
 
+    /// O número do catálogo.
+    pub fn raiz(&self) -> Option<ObjectId> {
+        self.pdf.trailer.get(b"Root").ok()?.as_reference().ok()
+    }
+
     /// O dicionário da página, ou `None` se ele se estragou.
     pub fn pagina(&self, indice: usize) -> Option<&Dictionary> {
         self.objeto(*self.paginas.get(indice)?).and_then(|o| self.dicionario(o))
