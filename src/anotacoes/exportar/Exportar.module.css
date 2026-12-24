@@ -1,0 +1,19 @@
+.botao {
+  height: var(--altura-30);
+  margin-right: -6px;
+  padding: 0 var(--esp-10);
+  border: 0;
+  border-radius: var(--canto-p);
+  background: transparent;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s;
+}
+.botao:hover {
+  background: var(--sob);
+}
+.botao[aria-expanded="true"] {
+  background: var(--marcado);
+}

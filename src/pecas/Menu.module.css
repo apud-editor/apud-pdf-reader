@@ -1,6 +1,12 @@
 .lista {
   outline: none;
 }
+.topo {
+  display: block;
+  padding: var(--esp-8) var(--esp-10) var(--esp-6);
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+}
 .fio {
   height: 1px;
   margin: 6px 10px;

@@ -25,7 +25,8 @@
   margin: 0;
   font: var(--titulo-painel);
 }
-.alto > button {
+/* O primeiro botão empurra os dois para a direita. */
+.alto > button:first-of-type {
   margin-left: auto;
 }
 .quantas {
