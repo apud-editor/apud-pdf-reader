@@ -177,6 +177,14 @@ describe("a mesa", () => {
     mesa.segurar("teste", []);
     expect(mesa.cena().montadas.some((m) => m.pagina.numero === 500)).toBe(false);
   });
+
+  it("segurar uma página logo depois de rolar não desfaz a rolagem", async () => {
+    const { mesa, el } = await posta();
+    mesa.ouvirCena(() => mesa.aplicaRolagem());
+    el.scrollTop = 400;
+    mesa.segurar("teste", [500]);
+    expect(el.scrollTop).toBe(400);
+  });
 });
 
 /** Cada página tem 90 pontos de margem em volta, menos o número, a 40 do pé. */

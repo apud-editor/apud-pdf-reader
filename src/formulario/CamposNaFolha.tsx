@@ -26,6 +26,7 @@ export function CamposNaFolha({ leitura, pagina, escala }: Props) {
   const campos = useSyncExternalStore(loja.ouvir, () => loja.campos?.() ?? NENHUM);
   const paradas = useMemo(() => paradasDe(campos, pagina.numero), [campos, pagina.numero]);
   const mesa = mesaDe(leitura.pdf);
+  const apertando = useRef(false);
   useEffect(() => () => mesa.segurar(SEGURA, []), [mesa]);
   if (!paradas.length) return null;
 
@@ -38,7 +39,13 @@ export function CamposNaFolha({ leitura, pagina, escala }: Props) {
     sessao.visitas++;
     // A folha do campo em que se escreve não sai da tela, por mais que a pessoa role.
     mesa.segurar(SEGURA, [pagina.numero]);
-    mostrar(e.target);
+    // Com o botão do mouse apertado a página não anda: o campo sairia de baixo dele, e o clique se perderia.
+    if (!apertando.current) mostrar(e.target);
+  };
+  const apertou = () => {
+    apertando.current = true;
+    const soltou = new AbortController();
+    for (const fim of ["pointerup", "pointercancel"]) window.addEventListener(fim, () => (soltou.abort(), (apertando.current = false)), { capture: true, signal: soltou.signal });
   };
   const saiu = () => document.hasFocus() && mesa.segurar(SEGURA, []);
 
@@ -57,7 +64,7 @@ export function CamposNaFolha({ leitura, pagina, escala }: Props) {
   };
 
   return (
-    <div className={css.campos} onFocus={entrou} onBlur={saiu} onKeyDown={tecla}>
+    <div className={css.campos} onPointerDownCapture={apertou} onFocus={entrou} onBlur={saiu} onKeyDown={tecla}>
       {paradas.map(({ campo, lugares }) => (
         <UmCampo key={lugares[0]!.noPdfJs} leitura={leitura} pagina={pagina} escala={escala} campo={campo} lugares={lugares} />
       ))}

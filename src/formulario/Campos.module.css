@@ -95,7 +95,8 @@ button.seta:hover {
 .casas {
   position: absolute;
   z-index: 1;
-  inset: 0;
+  /* Os traços param antes da borda, que escurece quando se escreve. */
+  inset: 1px 0;
   display: flex;
   color: var(--pg-texto);
   font-family: var(--letra-escrita);
