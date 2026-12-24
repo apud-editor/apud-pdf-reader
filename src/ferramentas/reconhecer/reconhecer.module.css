@@ -1,0 +1,10 @@
+.opcoes {
+  display: grid;
+  gap: var(--esp-20);
+  margin: 0 0 var(--esp-24);
+}
+.quais {
+  margin-top: 0;
+  color: var(--texto-2);
+  font: var(--letra-painel);
+}

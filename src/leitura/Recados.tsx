@@ -4,13 +4,14 @@
 import { useEffect, useReducer } from "react";
 import type { Leitura } from "../encaixes/index.ts";
 import { usarTelaCheia } from "../moldura/tela-cheia.ts";
+import { usarAvisoNaTela } from "../pecas/Aviso.tsx";
 import { BotaoDeBarra } from "../pecas/Botao.tsx";
 import css from "./Recados.module.css";
 
 export interface Recado {
   texto: string;
   acao?: { nome: string; aoClicar: () => void };
-  /** Um trabalho em andamento: mostra a rodinha. */
+  /** Um trabalho em andamento: mostra o traço que anda. */
   andando?: boolean;
 }
 
@@ -30,6 +31,7 @@ const doPrograma = () => Object.values(achadas).map((m) => m.default);
 
 export function Recados({ leitura, fontes }: { leitura: Leitura; /** Só para os testes. */ fontes?: readonly FonteDeRecado[] }) {
   const cheia = usarTelaCheia();
+  const comAviso = usarAvisoNaTela();
   const [, refazer] = useReducer((n: number) => n + 1, 0);
   const todas = fontes ?? doPrograma();
   useEffect(() => {
@@ -42,10 +44,10 @@ export function Recados({ leitura, fontes }: { leitura: Leitura; /** Só para os
     return recado ? [{ id: f.id, ...recado }] : [];
   });
   return (
-    <div role="status" className={css.lugar} hidden={cheia}>
+    <div role="status" className={css.lugar} hidden={cheia} data-com-aviso={comAviso || undefined}>
       {recados.map(({ id, texto, acao, andando }) => (
         <div key={id} className={css.recado}>
-          {andando && <span className={css.roda} aria-hidden="true" />}
+          {andando && <span className={css.anda} aria-hidden="true" />}
           <span className={css.texto}>{texto}</span>
           {acao && <BotaoDeBarra nome={acao.nome} forte onClick={acao.aoClicar} />}
         </div>

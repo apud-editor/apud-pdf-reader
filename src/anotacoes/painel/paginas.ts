@@ -34,7 +34,11 @@ class PaginasDoPainel {
   #sumario: Promise<readonly Capitulo[]> | null = null;
   readonly #ouvintes = new Set<() => void>();
 
-  constructor(private readonly pdf: PdfAberto) {}
+  constructor(private readonly pdf: PdfAberto) {
+    selecaoDe(pdf).aoMudarTexto((numero) => {
+      if (this.#pedidas.delete(numero)) void this.ler(numero);
+    });
+  }
 
   ouvir = (aviso: () => void) => {
     this.#ouvintes.add(aviso);
@@ -49,6 +53,7 @@ class PaginasDoPainel {
       pedido = Promise.all([this.pdf.pagina(numero), selecaoDe(this.pdf).texto(numero)]).then(
         ([pagina, texto]) => {
           const da = { pagina, texto };
+          if (this.#pedidas.get(numero) !== pedido) return da;
           this.#prontas.set(numero, da);
           this.#avisa();
           return da;

@@ -45,6 +45,10 @@ export class Busca {
   #ouvintes = new Set<() => void>();
   #guardadas = new Map<number, Indice>();
   #letras = 0;
+  /** Quantas vezes o texto de cada página mudou. */
+  #versoes = new Map<number, number>();
+  /** Alguma das páginas procuradas tem texto. */
+  #temTexto = false;
   /** O atual ainda não foi mostrado: o primeiro Enter vai até ele, e não ao seguinte. */
   #esperando = false;
   /** O achado que a tela ainda precisa pôr à vista de lado. */
@@ -55,7 +59,9 @@ export class Busca {
   constructor(
     private readonly pdf: PdfAberto,
     private readonly limite = LIMITE_DE_LETRAS,
-  ) {}
+  ) {
+    pdf.aoMudarTexto?.((numero) => void this.#mudou(numero));
+  }
 
   estado = () => this.#estado;
   ouvir = (aviso: () => void) => {
@@ -92,7 +98,7 @@ export class Busca {
 
     const paginas = this.pdf.paginas;
     const inicio = Math.min(paginas, Math.max(1, de));
-    let temTexto = false;
+    this.#temTexto = false;
     let avisado = performance.now();
     let descanso = avisado;
     for (let k = 0; k < paginas; k++) {
@@ -102,7 +108,7 @@ export class Busca {
         indice = await this.#le(numero);
         if (vez !== this.#vez) return;
       }
-      temTexto ||= !!indice?.texto;
+      this.#temTexto ||= !!indice?.texto;
       const achados = indice ? achar(indice, pedido) : [];
       let primeiro = false;
       if (achados.length) {
@@ -127,7 +133,30 @@ export class Busca {
         descanso = performance.now();
       }
     }
-    this.#publica({ ...this.#conta(false), semTexto: !temTexto });
+    this.#publica({ ...this.#conta(false), semTexto: !this.#temTexto });
+  }
+
+  /** A página era imagem, e foi lida: o que se procura agora se procura nela também. A tela não sai de onde está. */
+  async #mudou(numero: number) {
+    this.#versoes.set(numero, (this.#versoes.get(numero) ?? 0) + 1);
+    this.#letras -= this.#guardadas.get(numero)?.texto.length ?? 0;
+    this.#guardadas.delete(numero);
+    const { pedido } = this.#estado;
+    if (!pedido) return;
+    const vez = this.#vez;
+    const indice = await this.#le(numero);
+    if (vez !== this.#vez || !indice) return;
+    this.#temTexto ||= !!indice.texto;
+    const achados = achar(indice, pedido);
+    if (achados.length) this.#achados.set(numero, achados);
+    else this.#achados.delete(numero);
+    if (this.#atual && !this.#achados.get(this.#atual.pagina)?.[this.#atual.i]) this.#atual = null;
+    if (!this.#atual && this.#achados.size) {
+      this.#atual = { pagina: [...this.#achados.keys()][0]!, i: 0 };
+      this.#esperando = true;
+    }
+    const { procurando } = this.#estado;
+    this.#publica({ ...this.#conta(procurando), semTexto: !procurando && !this.#temTexto });
   }
 
   /** Vai ao próximo (1) ou ao anterior (-1), dando a volta. */
@@ -165,8 +194,10 @@ export class Busca {
   }
 
   async #le(numero: number): Promise<Indice | undefined> {
+    const versao = this.#versoes.get(numero);
     try {
       const indice = indexar(arrumar(await this.pdf.texto(numero)));
+      if (this.#versoes.get(numero) !== versao) return this.#le(numero);
       // Cheio, não se guarda mais: trocar as primeiras pelas últimas não aproveitaria nenhuma na busca seguinte.
       if (this.#letras + indice.texto.length <= this.limite && !this.#guardadas.has(numero)) {
         this.#guardadas.set(numero, indice);

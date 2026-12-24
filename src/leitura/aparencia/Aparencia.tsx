@@ -7,6 +7,7 @@ import { Janelinha } from "../../pecas/Janelinha.tsx";
 import { usarAtalhos } from "../../pecas/teclado.ts";
 import { mudarAparencia, mudarPrograma, temaNaTela, usarAparencia } from "../../tema/tema.ts";
 import { comandosDe, useSoTexto } from "../comandos.ts";
+import { usarTemTexto } from "../escaneado/usar.ts";
 import css from "./Aparencia.module.css";
 
 interface NaBarra {
@@ -18,6 +19,7 @@ export function NoAa({ leitura }: NaBarra) {
   const botao = useRef<HTMLButtonElement>(null);
   const { pagina, margens, juntas, ...a } = usarAparencia();
   const soTexto = useSoTexto(leitura);
+  const temTexto = usarTemTexto(leitura);
   const comandos = comandosDe(leitura);
   return (
     <>
@@ -41,7 +43,7 @@ export function NoAa({ leitura }: NaBarra) {
               opcoes={[
                 { valor: "pagina", nome: "A página" },
                 // Numa página que é só imagem não há texto para mostrar.
-                { valor: "texto", nome: "Só o texto", desligada: leitura.escaneado },
+                { valor: "texto", nome: "Só o texto", desligada: !temTexto },
               ]}
               valor={soTexto ? "texto" : "pagina"}
               aoMudar={(v) => void (v === "texto" ? comandos.verSoTexto() : comandos.voltarAPagina())}

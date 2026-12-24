@@ -2,7 +2,9 @@
 import * as pdfjs from "pdfjs-dist";
 import doPdfjs from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { criarLeitor } from "../index.ts";
-import type { Idioma, LeitorDePaginas, PaginaLida } from "../../contratos/reconhecer.ts";
+import { lerImagens, linhasDaPagina } from "../ler-imagens.ts";
+import type { Idioma, LeitorDePaginas, LinhaLida, PaginaLida } from "../../contratos/reconhecer.ts";
+import { motorDeTela } from "../../leitura/motor/index.ts";
 
 pdfjs.GlobalWorkerOptions.workerSrc = doPdfjs;
 
@@ -122,6 +124,18 @@ const prova = {
     const ms = performance.now() - comeco;
     performance.mark("leitura-acaba");
     return { paginas, ms, trabalhadores: leitor.trabalhadores };
+  },
+  /** O caminho inteiro, do PDF escaneado às linhas no lugar delas na página: o que a ferramenta e a leitura usam. */
+  async linhasDoPdf(de: string, maximo?: number): Promise<{ pagina: number; linhas: LinhaLida[] }[]> {
+    await leitor?.fechar();
+    const l = (leitor = criarLeitor(maximo ? { maximo } : {}));
+    const pdf = await motorDeTela.abrir(await (await fetch(de)).arrayBuffer());
+    const paginas = Array.from({ length: pdf.paginas }, (_, i) => i + 1);
+    const imagens = lerImagens({ abrir: async () => pdf, leitor: async () => l, idioma: "por", imagens: () => paginas, parar: new AbortController().signal });
+    const saida = [];
+    for (const pagina of paginas) saida.push({ pagina, linhas: linhasDaPagina((await imagens.ler(pagina))!) });
+    await imagens.fechar();
+    return saida;
   },
   /** Pede a mesma página muitas vezes de uma vez e larga logo: só interessa o que a entrega pesa na tela. */
   async muitasDeUmaVez(estrago: Estrago, quantas: number): Promise<void> {

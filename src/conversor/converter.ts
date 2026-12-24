@@ -4,7 +4,7 @@ import type { Acabador, Resto } from "./acabar.ts";
 import { separar, type PaginaSeparada } from "./entender/separar.ts";
 import { LeitorDoPdf, type FolhaLida } from "./ler/index.ts";
 import { abrir, type MotorDoPdf } from "./ler/pdfjs.ts";
-import { emPe, paraPedacos } from "./ler/reconhecido.ts";
+import { desentortar, emPe, paraPedacos } from "./ler/reconhecido.ts";
 import type { Comentario } from "./ler/tipos.ts";
 
 export type Pedido = Parameters<PdfEmWord>[0];
@@ -79,7 +79,7 @@ async function prepararPagina(folha: FolhaLida, pedido: Pedido, conferir: ValeCo
     const escala = texto ? texto.escala / folha.escala : 1;
     const { largura, altura } = pagina;
     const giro = texto?.giro ?? 0;
-    const textos = texto ? paraPedacos(emPe(texto.blocos, giro, { largura: largura * escala, altura: altura * escala }), escala) : [];
+    const textos = texto ? paraPedacos(desentortar(emPe(texto.blocos, giro, { largura: largura * escala, altura: altura * escala }), texto.inclinacao), escala) : [];
     if (textos.length) return { ...pagina, ...(giro % 180 && { largura: altura, altura: largura }), textos, figuras: [], tracosDaPagina: [], fundosDaPagina: [], ehImagem: false, reconhecida: true };
     conferir.push({ pagina: numero, motivo: "pagina-virou-imagem" });
   }

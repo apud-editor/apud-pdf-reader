@@ -37,6 +37,9 @@ type Medida = "letra" | "palavra" | "paragrafo";
 export class Selecao {
   #textos = new Map<number, TextoDaPagina>();
   #pedidos = new Map<number, Promise<TextoDaPagina>>();
+  /** Quantas vezes o texto de cada página mudou. */
+  #versoes = new Map<number, number>();
+  #ouvintesDoTexto = new Set<(numero: number) => void>();
   #camadas = new Map<number, HTMLElement>();
   #atual: Selecionado | null = null;
   #ouvintes = new Set<() => void>();
@@ -45,7 +48,9 @@ export class Selecao {
   constructor(
     private readonly pdf: PdfAberto,
     private readonly mesa: Mesa,
-  ) {}
+  ) {
+    pdf.aoMudarTexto?.((numero) => this.#outroTexto(numero));
+  }
 
   /** O que está selecionado agora, na ordem do texto. */
   atual = () => this.#atual;
@@ -54,12 +59,30 @@ export class Selecao {
     return () => void this.#ouvintes.delete(aviso);
   };
 
+  /** Avisa quando o texto de uma página passa a ser outro. Quem o pedir de novo já recebe o novo. */
+  aoMudarTexto = (aviso: (numero: number) => void) => {
+    this.#ouvintesDoTexto.add(aviso);
+    return () => void this.#ouvintesDoTexto.delete(aviso);
+  };
+  /** Muda quando o texto da página muda. */
+  versao = (numero: number) => this.#versoes.get(numero) ?? 0;
+
+  #outroTexto(numero: number) {
+    // As letras não são mais as mesmas: a seleção que passa por ali apontaria para outras.
+    if (this.#atual && this.#atual.de.pagina <= numero && this.#atual.ate.pagina >= numero && this.#textos.get(numero)?.tamanho) this.limpar();
+    this.#textos.delete(numero);
+    this.#pedidos.delete(numero);
+    this.#versoes.set(numero, this.versao(numero) + 1);
+    for (const f of [...this.#ouvintesDoTexto]) f(numero);
+  }
+
   texto(numero: number): Promise<TextoDaPagina> {
     let pedido = this.#pedidos.get(numero);
     if (!pedido) {
       pedido = this.pdf.texto(numero).then((trechos) => {
         const texto = arrumar(trechos);
-        this.#textos.set(numero, texto);
+        // O que se pediu antes de a página mudar não vale mais.
+        if (this.#pedidos.get(numero) === pedido) this.#textos.set(numero, texto);
         return texto;
       });
       this.#pedidos.set(numero, pedido);

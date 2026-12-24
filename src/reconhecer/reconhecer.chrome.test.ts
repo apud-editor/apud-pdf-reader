@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { abrirChrome, servirProva, type Servidor } from "./prova/servir.ts";
+import type { LinhaLida } from "../contratos/reconhecer.ts";
 import type { Estrago, Lido, Prova } from "./prova/prova.ts";
 
 declare const window: { prova: Prova };
@@ -133,7 +134,7 @@ const escaneada = (n: 1 | 2, mais: Partial<Estrago> = {}): Estrago => ({ de: `/d
 
 beforeAll(async () => {
   const [um, dois] = jpegs(ler("testes/pdfs/escaneado.pdf"));
-  servidor = await servirProva({ "escaneado-1.jpg": um!, "escaneado-2.jpg": dois!, "colunas.pdf": ler("testes/pdfs/colunas.pdf") });
+  servidor = await servirProva({ "escaneado-1.jpg": um!, "escaneado-2.jpg": dois!, "colunas.pdf": ler("testes/pdfs/colunas.pdf"), "escaneado.pdf": ler("testes/pdfs/escaneado.pdf") });
   chrome = await abrirChrome();
 }, 120_000);
 
@@ -145,6 +146,21 @@ afterAll(async () => {
 describe("reconhecer o texto, com a regra de segurança do programa", () => {
   beforeAll(() => abrir(), 60_000);
   afterAll(() => contexto.close());
+
+  it("do PDF escaneado às linhas da página sai o que a oficina espera (testes/contratos/texto-reconhecido.json)", async () => {
+    const combinado = JSON.parse(ler("testes/contratos/texto-reconhecido.json").toString()) as { pagina: number; linhas: LinhaLida[] }[];
+    const lido = await pagina.evaluate(() => window.prova.linhasDoPdf("/dados/escaneado.pdf"));
+    /** Onde começa cada palavra, na página. */
+    const palavras = (paginas: typeof lido) =>
+      paginas.flatMap(({ pagina, linhas }) =>
+        linhas.flatMap((l) => l.palavras.map(([texto, de]) => ({ texto, pagina, x: l.x + de * Math.cos((l.angulo * Math.PI) / 180), y: l.y + de * Math.sin((l.angulo * Math.PI) / 180) }))),
+      );
+    const [certas, vieram] = [palavras(combinado), palavras(lido)];
+    // Outra versão do Chrome desenha a imagem com um fio de diferença.
+    const iguais = certas.filter((c) => vieram.some((v) => v.pagina === c.pagina && v.texto === c.texto && Math.hypot(v.x - c.x, v.y - c.y) < 1.5));
+    expect(iguais.length / certas.length).toBeGreaterThan(0.97);
+    expect(Math.abs(vieram.length - certas.length)).toBeLessThan(5);
+  });
 
   it("lê pelo menos 97% das palavras das páginas escaneadas, cada uma no seu lugar", async () => {
     const { resultado, tarefaMaisPesada } = await medindoATela(() => lerPaginas([escaneada(1), escaneada(2)]));

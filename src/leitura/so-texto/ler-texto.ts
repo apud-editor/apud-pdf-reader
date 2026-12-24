@@ -6,6 +6,7 @@ import { entender } from "../../conversor/entender/index.ts";
 import { separar, type PaginaSeparada } from "../../conversor/entender/separar.ts";
 import { LeitorDoPdf, type Imagem } from "../../conversor/ler/index.ts";
 import { abrir, type MotorDoPdf, type PdfAbertoParaLer } from "../../conversor/ler/pdfjs.ts";
+import { comOTextoLido, type Lida } from "./lido.ts";
 
 export type Peca =
   | { tipo: "bloco"; bloco: Bloco; /** O sinal ou o número do item, como estava escrito. */ marcador?: string }
@@ -26,16 +27,18 @@ const VIZINHAS = 2;
 /** Páginas lidas que ficam na memória. */
 const GUARDADAS = 60;
 
-type Lida = PaginaSeparada | null;
+type Separada = PaginaSeparada | null;
 
 export class LeitorDeTexto {
   #pdf: Promise<PdfAbertoParaLer> | null = null;
   #leitor: LeitorDoPdf | null = null;
-  #lidas = new Map<number, Lida>();
+  #lidas = new Map<number, Separada>();
   #feitas = new Map<number, PaginaEmTexto>();
   /** As imagens que são só desenho, sem foto: na página escura, essas mudam com ela. */
   readonly #desenhos = new WeakSet<Imagem>();
   #fila: number[] = [];
+  /** Os grupos em que uma página mudou. Se foi enquanto se entendia o grupo, ele se refaz. */
+  #mudados = new Set<number>();
   #andando = false;
   #fechado = false;
 
@@ -46,6 +49,8 @@ export class LeitorDeTexto {
     readonly paginas: number,
     private readonly aoLer: (paginas: readonly PaginaEmTexto[]) => void,
     private readonly aoFalhar: (erro: unknown) => void = () => {},
+    /** O que já se leu de uma página que é imagem. */
+    private readonly lido: (numero: number) => Promise<Lida | null> = async () => null,
   ) {}
 
   pagina = (numero: number) => this.#feitas.get(numero) ?? null;
@@ -56,6 +61,16 @@ export class LeitorDeTexto {
     const grupos = paginas.filter((n) => n >= 1 && n <= this.paginas && !this.#feitas.has(n)).map((n) => Math.floor((n - 1) / JUNTAS));
     this.#fila = [...new Set(grupos)];
     if (!this.#andando) void this.#anda();
+  }
+
+  /** A página era imagem, e foi lida. As vizinhas também se refazem: um parágrafo pode vir de uma para a outra. */
+  refazer(numero: number) {
+    const grupos = new Set([numero - VIZINHAS, numero, numero + VIZINHAS].map((n) => Math.floor((n - 1) / JUNTAS)));
+    this.#lidas.delete(numero);
+    for (const g of grupos) this.#mudados.add(g);
+    const prontas = [...this.#feitas.keys()].filter((n) => grupos.has(Math.floor((n - 1) / JUNTAS)));
+    for (const n of prontas) this.#feitas.delete(n);
+    if (prontas.length) this.pedir([...prontas, ...this.#fila.map((g) => g * JUNTAS + 1)]);
   }
 
   fechar() {
@@ -72,8 +87,13 @@ export class LeitorDeTexto {
         const grupo = this.#fila.shift()!;
         const de = grupo * JUNTAS + 1;
         if (this.#feitas.has(de)) continue;
+        this.#mudados.delete(grupo);
         const paginas = await this.#entende(de, Math.min(this.paginas, de + JUNTAS - 1));
         if (this.#fechado) return;
+        if (this.#mudados.has(grupo)) {
+          this.#fila.unshift(grupo);
+          continue;
+        }
         for (const p of paginas) this.#feitas.set(p.numero, p);
         this.aoLer(paginas);
       }
@@ -107,13 +127,15 @@ export class LeitorDeTexto {
   }
 
   /** `comFiguras`: as vizinhas só ajudam com o texto, e o desenho delas fica para a vez delas. */
-  async #le(numero: number, comFiguras: boolean): Promise<Lida> {
+  async #le(numero: number, comFiguras: boolean): Promise<Separada> {
     const guardada = this.#lidas.get(numero);
     if (guardada === null || (guardada && (!comFiguras || [...guardada.figuras, ...guardada.figurasDaGrade].every((f) => f.imagem)))) return guardada;
     try {
       const folha = await this.#leitor!.pagina(numero);
       try {
-        const p = separar(folha.lida);
+        const crua = separar(folha.lida);
+        const lido = crua.ehImagem ? await this.lido(numero) : null;
+        const p = lido ? comOTextoLido(crua, lido) : crua;
         // O que é da folha, e não do texto, fica nela: o fundo colorido, o rabisco que alguém fez por cima.
         if (!p.ehImagem) p.figuras = p.figuras.filter((f) => !f.solta);
         for (const f of comFiguras ? [...p.figuras, ...p.figurasDaGrade] : []) {
