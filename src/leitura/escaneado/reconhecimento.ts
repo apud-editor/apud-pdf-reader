@@ -4,7 +4,7 @@ import type { MotorDeTela } from "../../contratos/pdf.ts";
 import type { LeitorDePaginas } from "../../contratos/reconhecer.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { criarLoja } from "../../pecas/loja.ts";
-import { idiomaDo } from "../../reconhecer/idiomas.ts";
+import { idiomaDo, idiomaDoPdf } from "../../reconhecer/idiomas.ts";
 import { daParaLer, eImagem } from "../../reconhecer/imagens.ts";
 import { lerImagens, linhasDaPagina } from "../../reconhecer/ler-imagens.ts";
 import { comandosDe } from "../comandos.ts";
@@ -138,7 +138,7 @@ export class Reconhecimento {
     const parar = lido.fechou;
     const guardado = await this.#guarda();
     for (const [numero, linhas] of guardado?.lidas ?? []) if (!lido.linhas(numero)) lido.por(numero, linhas);
-    const idioma = idiomaDo((await pdf.informacoes().catch(() => null))?.idioma);
+    const idioma = idiomaDo(await idiomaDoPdf(pdf, parar));
     const bytes = await pdf.bytes!();
     parar.throwIfAborted();
     // Outra cópia aberta: desenhar para ler não entra na fila das páginas que a pessoa está vendo.

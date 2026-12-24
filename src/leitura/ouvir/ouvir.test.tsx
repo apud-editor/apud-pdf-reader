@@ -97,6 +97,20 @@ describe("nada sai do computador", () => {
     expect(escolherVoz(todas, "fr-FR")).toBeNull();
   });
 
+  it("um PDF em português que se diz em inglês é lido com a voz em português; com pouco texto, vale o que ele diz", async () => {
+    const ingles = voz("David", "en-US", true);
+    vozes = [ingles, DO_COMPUTADOR];
+    const frase = "A reunião do prédio não foi adiada, e os moradores da torre já sabem que a água vai faltar na segunda.";
+    void ouvirDaqui(leituraDe(pdf([[frase, frase, frase]], { idioma: "en-US" })));
+    await assenta();
+    expect(faladas[0]!.voice).toBe(DO_COMPUTADOR);
+
+    faladas = [];
+    void ouvirDaqui(leituraDe(pdf([["Page one."]], { idioma: "en-US", cabecalho: "News" })));
+    await assenta();
+    expect(faladas[0]!.voice).toBe(ingles);
+  });
+
   it("sem voz no computador, avisa e não lê", async () => {
     vi.useFakeTimers();
     vozes = [DA_INTERNET];

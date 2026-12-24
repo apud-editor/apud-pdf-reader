@@ -634,6 +634,38 @@ fn desfazer_apaga_so_o_que_ainda_e_nosso() {
 }
 
 #[test]
+fn fechar_o_programa_tira_so_o_grupo_que_nao_se_completou() {
+    let p = Pasta::nova();
+    let grupos = Grupos::default();
+    let salvar = |grupo: &str, nome: &str| grupos.guardar(grupo.into(), criar_novo(&p.0, nome, NOVO_PDF).unwrap());
+    // Um pronto que chegou aos poucos, um que se salvou de uma vez (nunca se abre), e um pela metade.
+    grupos.abrir("pronto".into());
+    salvar("pronto", "a 1.pdf");
+    salvar("pronto", "a 2.pdf");
+    grupos.concluir("pronto");
+    salvar("de uma vez", "b.pdf");
+    grupos.abrir("no meio".into());
+    salvar("no meio", "c 1.pdf");
+    assert!(grupos.criou(&p.0.join("c 1.pdf")));
+    grupos.fechar();
+    assert_eq!(p.nomes(), ["a 1.pdf", "a 2.pdf", "b.pdf"]);
+    grupos.fechar();
+    assert_eq!(p.nomes(), ["a 1.pdf", "a 2.pdf", "b.pdf"]);
+}
+
+#[test]
+fn desfazer_um_grupo_nao_mexe_nos_outros() {
+    let p = Pasta::nova();
+    let grupos = Grupos::default();
+    for (grupo, nome) in [("um", "a.pdf"), ("dois", "b.pdf"), ("um", "c.pdf")] {
+        grupos.guardar(grupo.into(), criar_novo(&p.0, nome, NOVO_PDF).unwrap());
+    }
+    grupos.desfazer("um");
+    assert_eq!(p.nomes(), ["b.pdf"]);
+    assert!(!grupos.criou(&p.0.join("a.pdf")) && grupos.criou(&p.0.join("b.pdf")));
+}
+
+#[test]
 fn a_queda_no_meio_de_varios_deixa_inteiros_os_que_ja_estavam_e_a_vez_seguinte_limpa() {
     for passo in [Passo::CriouTemporario, Passo::Acrescentou, Passo::VaiTrocar] {
         let p = Pasta::nova();
