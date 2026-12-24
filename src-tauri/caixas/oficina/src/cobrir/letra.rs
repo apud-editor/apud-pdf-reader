@@ -256,6 +256,11 @@ fn de_sempre(pdf: &Inteiro, f: &Dictionary) -> Option<HashMap<u32, f64>> {
     Some((0..256).zip(&nomes).filter_map(|(c, n)| Some((c, l.sinais.get(std::str::from_utf8(n).ok()?)?.1[coluna]))).collect())
 }
 
+/// "eacute", "quoteleft"…
+pub fn sinal_de_sempre(nome: &str) -> bool {
+    lista_de_sempre().sinais.contains_key(nome)
+}
+
 /// O código de um sinal numa das tabelas de sempre.
 pub fn codigo_na_tabela(tabela: &str, sinal: &str) -> Option<u32> {
     (32..).zip(lista_de_sempre().tabelas.get(tabela)?).find(|(_, n)| **n == sinal).map(|(c, _)| c)

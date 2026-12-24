@@ -14,6 +14,7 @@ use super::leitura::{ler, usados, Lida, NaTela, Usados};
 use super::limpo::{faltam_desenhos, limpar, Ficou, Folha, Titulo};
 use super::linhas::{planejar, quadros_parados, Mudancas, Pedido};
 use super::pagina::{folha, refazer, Banca, Destino, Duvida, Plano};
+use crate::diminuir::em_paralelo;
 use crate::falha::{Falha, Motivo};
 use crate::inteiro::Inteiro;
 use crate::pdfium::{motor, Motor, Pdf};
@@ -278,6 +279,8 @@ impl Cobrindo {
                 } else {
                     let dados = std::mem::take(&mut t.dados);
                     t.cobertos = Cobertos::novos(dados, (0..paginas).map(|i| self.resto(t, i)));
+                    // O arquivo de uma letra também tem textos: o nome dela, o de quem a fez.
+                    t.tocadas.extend(self.letras_que_dizem(&t.cobertos.dados));
                     Passo::Letras
                 }
             }
@@ -335,10 +338,29 @@ impl Cobrindo {
                 }
             }
             Passo::Procurar => {
-                let copia = Inteiro::mesmo_assinado(&t.copia, &self.senha, &motor.abrir(&t.copia, Some(&self.senha))?)?;
+                let copia = Inteiro::mesmo_assinado(&t.copia, &senha, &motor.abrir(&t.copia, Some(&senha))?)?;
                 let a_vista: Vec<&str> = (0..paginas).filter(|i| !t.imagens.contains_key(i)).map(|i| self.resto(t, i)).collect();
-                conferencia::procurar(&copia, &t.copia, &t.cobertos.dados, &a_vista)?;
-                Passo::Pronto
+                let mut achados: BTreeSet<ObjectId> = conferencia::procurar(&copia, &t.cobertos.dados, &a_vista).into_iter().collect();
+                let solto = conferencia::solto_no_arquivo(&t.copia, &t.cobertos.dados, &a_vista);
+                if !achados.is_empty() {
+                    let mut em_paginas = BTreeSet::new();
+                    for (i, id) in copia.paginas().iter().enumerate() {
+                        let mut da_pagina = alcance(&copia, *id);
+                        if !da_pagina.is_disjoint(&achados) {
+                            t.estranhas.insert(i, "o que foi coberto ainda está num pedaço dela");
+                            em_paginas.append(&mut da_pagina);
+                        }
+                    }
+                    achados.retain(|id| !em_paginas.contains(id));
+                }
+                if solto || !achados.is_empty() {
+                    return Err(Falha::nova(Motivo::Estrutura, "o que foi coberto ainda está no arquivo"));
+                }
+                if t.estranhas.is_empty() {
+                    Passo::Pronto
+                } else {
+                    self.recomecar(t)?
+                }
             }
             Passo::Pronto => Passo::Pronto,
         };
@@ -347,6 +369,7 @@ impl Cobrindo {
 
     /// As páginas de que restou dúvida viram imagem, e o resto se faz de novo.
     fn recomecar(&mut self, t: &mut Tentativa) -> Result<Passo, Falha> {
+        if std::env::var("VER").is_ok() { println!("vez {}: {:?} imagens {:?}", t.vez, t.estranhas, t.imagens); std::fs::write(format!("/tmp/vez{}.pdf", t.vez), &t.copia).unwrap(); }
         t.vez += 1;
         let repetida = t.estranhas.iter().find(|(i, _)| t.imagens.contains_key(i));
         if let Some((i, motivo)) = repetida.or(t.estranhas.first_key_value()).filter(|_| repetida.is_some() || t.vez > VEZES) {
@@ -355,6 +378,16 @@ impl Cobrindo {
         let novas = std::mem::take(&mut t.estranhas);
         t.imagens.extend(novas);
         Ok(Passo::Letras)
+    }
+
+    fn letras_que_dizem(&self, dados: &[Dado]) -> Vec<ObjectId> {
+        let procura = conferencia::Procura::nova(dados);
+        let letras: Vec<ObjectId> = self.base.objetos().iter().filter(|(_, o)| e_letra(o)).map(|(id, _)| *id).collect();
+        let base = &self.base;
+        em_paralelo(&letras, |id| {
+            let diz = alcance(base, *id).iter().filter_map(|i| base.objetos().get(i)).any(|o| o.as_stream().is_ok() && procura.no_objeto(base, o));
+            diz.then_some(*id)
+        }).into_iter().flatten().collect()
     }
 
     fn preparar(&mut self, motor: &Motor, pdf: &Pdf, t: &Tentativa, i: usize) -> Preparada {
@@ -584,6 +617,7 @@ impl Cobrindo {
         let mut trocas = std::mem::take(&mut t.trocas);
         trocas.append(&mut self.banca.novos);
         let mut pdf = fechar::juntar(&self.base, trocas);
+        conferencia::trocar_nomes(&mut pdf, &t.cobertos.dados);
         fechar::apertar_tudo(&mut pdf);
         t.copia = pdf.escrever(&BTreeMap::new(), pdf.cifra())?.into();
         Ok(())
@@ -650,28 +684,31 @@ fn desenhar_tarjas(tarjas: &[Tarja], saida: &mut Vec<u8>) {
     saida.extend_from_slice(b"Q\n");
 }
 
-/// Todas as letras a que se chega a partir de um objeto, sem voltar para as outras páginas.
-fn letras_de(pdf: &Inteiro, id: ObjectId) -> BTreeSet<ObjectId> {
-    let (mut achadas, mut vistos, mut por_ver) = (BTreeSet::new(), BTreeSet::new(), vec![id]);
+/// Tudo a que se chega a partir de um objeto, sem voltar para as outras páginas.
+fn alcance(pdf: &Inteiro, id: ObjectId) -> BTreeSet<ObjectId> {
+    let (mut vistos, mut por_ver) = (BTreeSet::new(), vec![id]);
     while let Some(id) = por_ver.pop() {
         if !vistos.insert(id) {
             continue;
         }
         let Some(o) = pdf.objetos().get(&id) else { continue };
-        let d = match o {
-            Object::Dictionary(d) => Some(d),
-            Object::Stream(s) => Some(&s.dict),
+        let mae = match o {
+            Object::Dictionary(d) => d.get(b"Parent").and_then(Object::as_reference).ok(),
             _ => None,
         };
-        let tipo = d.and_then(|d| d.get(b"Type").ok()).and_then(|t| t.as_name().ok());
-        if tipo == Some(b"Font") {
-            achadas.insert(id);
-        }
         let mut quais = Vec::new();
         super::figuras::referencias(o, &mut quais);
-        por_ver.extend(quais.into_iter().filter(|r| d.is_none_or(|d| d.get(b"Parent").and_then(Object::as_reference).ok() != Some(*r))));
+        por_ver.extend(quais.into_iter().filter(|r| Some(*r) != mae && !pdf.paginas().contains(r)));
     }
-    achadas
+    vistos
+}
+
+fn e_letra(o: &Object) -> bool {
+    o.as_dict().and_then(|d| d.get(b"Type")).and_then(Object::as_name).is_ok_and(|t| t == b"Font")
+}
+
+fn letras_de(pdf: &Inteiro, id: ObjectId) -> BTreeSet<ObjectId> {
+    alcance(pdf, id).into_iter().filter(|id| pdf.objetos().get(id).is_some_and(e_letra)).collect()
 }
 
 fn letras_presas(pdf: &Inteiro) -> BTreeSet<ObjectId> {

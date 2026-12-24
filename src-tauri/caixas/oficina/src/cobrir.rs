@@ -28,6 +28,73 @@ mod testes {
     use std::collections::BTreeMap;
 
     #[test]
+    fn primeira_copia() {
+        use trabalho::*;
+        let Ok(arquivo) = std::env::var("PDF") else { return };
+        let termos: Vec<String> = std::env::var("TERMOS").unwrap_or_default().split('|').filter(|t| !t.is_empty()).map(String::from).collect();
+        for arquivo in arquivo.split(' ') {
+            let nome = arquivo.rsplit('/').next().unwrap();
+            let t = std::time::Instant::now();
+            let mut c = match Cobrindo::nova(std::fs::read(arquivo).unwrap(), "") { Ok(c) => c, Err(e) => { println!("{nome}: {e}"); continue } };
+            let mut trechos = vec![];
+            let mut i = 0;
+            while i < c.paginas() {
+                let (ate, paginas) = c.letras(i).unwrap();
+                for (n, letras) in paginas.iter().enumerate() {
+                    let texto: String = letras.iter().map(|l| l.sinal).collect();
+                    let em_letra = |b: usize| texto[..b].chars().count();
+                    let mut quais: Vec<(usize, usize)> = termos.iter().flat_map(|t| dado::Dado::novo(t).unwrap().onde(&texto)).map(|(a, b)| (em_letra(a), em_letra(b))).collect();
+                    if termos.is_empty() {
+                        // De sete em sete palavras.
+                        let mut comeco = None;
+                        let mut palavras = vec![];
+                        for (k, l) in letras.iter().enumerate() {
+                            if l.sinal.is_whitespace() { if let Some(c) = comeco.take() { palavras.push((c, k)) } } else if comeco.is_none() { comeco = Some(k) }
+                        }
+                        if let Some(c) = comeco { palavras.push((c, letras.len())) }
+                        quais = palavras.into_iter().skip(1).step_by(7).collect();
+                    }
+                    trechos.extend(quais.into_iter().map(|(a, b)| Trecho { pagina: i + n, onde: Onde::Letras(a, b) }));
+                }
+                i = ate;
+            }
+            let lido = t.elapsed();
+            if trechos.is_empty() { println!("{nome}: nada"); continue }
+            let n = trechos.len();
+            c.cobrir(trechos).unwrap();
+            let r = loop { match c.andar() { Ok(f) if f >= 1.0 => break c.acabar(), Ok(_) => {}, Err(e) => break Err(e) } };
+            match r {
+                Ok((c, copia)) => {
+                    std::fs::create_dir_all("/tmp/cobertos").unwrap();
+                    std::fs::write(format!("/tmp/cobertos/{nome}"), &copia).unwrap();
+                    println!("{nome}: {n} trechos, imagens {:?} continuam {:?} {:?} {} bytes, leu {lido:?} fez {:?}", c.imagens, c.continuam.iter().map(|c| (&c.texto, &c.paginas)).take(4).collect::<Vec<_>>(), c.ficou, copia.len(), t.elapsed() - lido);
+                }
+                Err(e) => println!("{nome}: {n} trechos, NÃO: {e}"),
+            }
+        }
+    }
+
+    #[test]
+    fn ver_glifos() {
+        let Ok(arquivo) = std::env::var("PDF") else { return };
+        let c: Vec<f64> = std::env::var("ONDE").unwrap().split(' ').map(|n| n.parse().unwrap()).collect();
+        let motor = motor().unwrap();
+        let bytes = std::fs::read(&arquivo).unwrap();
+        let de = Inteiro::mesmo_assinado(&bytes, "", &motor.abrir(&bytes, Some("")).unwrap()).unwrap();
+        let de = limpo::limpar(&de).pdf;
+        let bytes = de.escrever(&BTreeMap::new(), None).unwrap();
+        let pdf = motor.abrir(&bytes, Some("")).unwrap();
+        let mut banca = pagina::Banca::nova(&de);
+        let l = leitura::ler(&motor, &pdf, &de, &mut banca, c[0] as usize);
+        let o = match &l.olhada { Ok(o) => o, Err(e) => { println!("{e:?}"); return } };
+        for l in &l.letras {
+            if l.quadro.x1 >= c[1] && l.quadro.x2 <= c[3] && l.quadro.y1 >= c[2] && l.quadro.y2 <= c[4] {
+                println!("{:?} {} {:?} {:?}", l.sinal, l.suposta, l.quadro, l.glifo.map(|g| &o.glifos[g]));
+            }
+        }
+    }
+
+    #[test]
     fn as_letras_caem_onde_o_pdfium_diz() {
         for pasta in ["/tmp/limpos"] {
             for f in std::fs::read_dir(pasta).unwrap().flatten() {

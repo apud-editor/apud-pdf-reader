@@ -2,20 +2,25 @@
 //! lugar, e o resto da página é o que era.
 
 use super::dado::{dobrado, sem_porcento, Dado};
+use super::desenho::{comandos_de_tabela, Valor};
 use super::figuras::{e_figura, CINZA_DA_TARJA};
 use super::geometria::{tamanho, Caixa, Matriz, Ponto, Tarja};
-use super::limpo::{aberto, texto};
-use crate::conferir::diferenca_fora_de;
-use crate::falha::{Falha, Motivo};
+use super::letra::sinal_de_sempre;
+use super::limpo::{aberto, nome, texto};
+use crate::conferir::{diferenca_fora_de, LADO};
+use crate::diminuir::em_paralelo;
+use crate::falha::Falha;
 use crate::inteiro::Inteiro;
 use crate::pdfium::Pdf;
-use lopdf::Object;
+use lopdf::{Object, ObjectId};
 use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
 /// Quanto a cor de um pedaço da página pode mudar, de 0 a 255, sem ser outra coisa: uma foto escrita de novo.
 const PARECIDO: f64 = 4.0;
-/// O mesmo numa página que virou imagem.
-const PARECIDA: f64 = 9.0;
+/// Uma página que virou imagem se compara de perto: de longe, as linhas finas de uma foto encolhida saem mais claras.
+const LADO_DA_FOTO: f64 = 1600.0;
 /// Quanto uma letra pode estar longe de onde se mandou, em pontos.
 const LONGE: f64 = 0.6;
 
@@ -31,8 +36,10 @@ pub fn pagina(antes: &Pdf, depois: &Pdf, indice: usize, lugar: Matriz, esperada:
         return Ok(None);
     }
     let Some(lidas) = depois.pagina(indice).map(|p| p.letras_lidas().unwrap_or_default()) else { return Ok(Some("a página não abre na cópia")) };
-    let lidas: Vec<(char, Ponto)> = lidas.iter().filter(|l| !l.suposta).map(|l| (l.sinal, l.origem)).collect();
-    if let Some(estranho) = letras(&esperada.letras, &lidas) {
+    let lidas: Vec<(char, Ponto)> = lidas.iter().filter(|l| !l.suposta && !l.sinal.is_whitespace()).map(|l| (l.sinal, l.origem)).collect();
+    // O PDFium não lê todos os espaços, e escolhe quais pela distância entre as palavras.
+    let quer: Vec<(char, Ponto)> = esperada.letras.iter().filter(|l| !l.0.is_whitespace()).copied().collect();
+    if let Some(estranho) = letras(&quer, &lidas) {
         return Ok(Some(estranho));
     }
     let Some(volta) = lugar.inversa() else { return Ok(Some("a página não tem tamanho")) };
@@ -40,7 +47,7 @@ pub fn pagina(antes: &Pdf, depois: &Pdf, indice: usize, lugar: Matriz, esperada:
     let na_imagem = |(l, a): (i32, i32)| volta.depois(Matriz([f64::from(l), 0.0, 0.0, -f64::from(a), 0.0, f64::from(a)]));
     let tarja_ruim = Cell::new(false);
     let vez = Cell::new(0);
-    let d = diferenca_fora_de(antes, depois, indice, |desenho, medidas| {
+    let d = diferenca_fora_de(antes, depois, indice, if esperada.imagem { LADO_DA_FOTO } else { LADO }, |desenho, medidas| {
         let m = na_imagem(medidas);
         // O segundo desenho é o da cópia.
         vez.set(vez.get() + 1);
@@ -54,8 +61,8 @@ pub fn pagina(antes: &Pdf, depois: &Pdf, indice: usize, lugar: Matriz, esperada:
     if tarja_ruim.get() {
         return Ok(Some("a tarja não está no lugar"));
     }
-    let limite = if esperada.imagem { PARECIDA } else { PARECIDO };
-    Ok(d.is_some_and(|d| d.pedaco > limite).then_some("o resto da página mudou"))
+    if std::env::var("VER").is_ok() { println!("pagina {} {:?}", indice + 1, d.as_ref().map(|d| (d.media, d.maior, d.pedaco))); }
+    Ok(d.is_some_and(|d| d.pedaco > PARECIDO).then_some("o resto da página mudou"))
 }
 
 /// As letras que se leem na cópia são as que se esperava, e cada uma está no seu lugar.
@@ -65,7 +72,7 @@ fn letras(quer: &[(char, Ponto)], lidas: &[(char, Ponto)]) -> Option<&'static st
         return None;
     }
     // A ordem pode mudar: o PDFium lê pela posição, e algumas andaram.
-    let mut faltam: std::collections::HashMap<char, Vec<Ponto>> = std::collections::HashMap::new();
+    let mut faltam: HashMap<char, Vec<Ponto>> = HashMap::new();
     for (c, p) in quer {
         faltam.entry(*c).or_default().push(*p);
     }
@@ -79,10 +86,12 @@ fn letras(quer: &[(char, Ponto)], lidas: &[(char, Ponto)]) -> Option<&'static st
             if quer.iter().any(|q| perto(q, &(*c, *p))) {
                 continue;
             }
+            if std::env::var("VER").is_ok() { println!("sobrou {c:?} {p:?}, esperava {:?}", quer.iter().filter(|q| tamanho([p[0] - q.1[0], p[1] - q.1[1]]) < 3.0).collect::<Vec<_>>()); }
             return Some("apareceu uma letra que não devia estar lá");
         }
     }
     let sobraram = faltam.values().flatten().filter(|p| !lidas.iter().any(|(_, q)| tamanho([p[0] - q[0], p[1] - q[1]]) < LONGE)).count();
+    if sobraram > 0 && std::env::var("VER").is_ok() { println!("faltou {:?}", faltam.iter().flat_map(|(c, v)| v.iter().map(move |p| (c, p))).filter(|(_, p)| !lidas.iter().any(|(_, q)| tamanho([p[0] - q[0], p[1] - q[1]]) < LONGE)).take(5).collect::<Vec<_>>()); }
     (sobraram > 0).then_some("sumiu uma letra que não estava coberta")
 }
 
@@ -113,101 +122,212 @@ fn esta_escura(desenho: &[u8], medidas: (i32, i32), m: Matriz, t: &Tarja) -> boo
     escura
 }
 
-/// Procura cada dado em tudo o que o arquivo tem, aberto, e de todos os jeitos em que se escreve.
-///
-/// `a_vista`: o texto que continua à mostra. Um dado que se cobriu num lugar e se deixou em outro está nele, e então
-/// também no desenho daquela página.
-pub fn procurar(copia: &Inteiro, bytes: &[u8], dados: &[Dado], a_vista: &[&str]) -> Result<(), Falha> {
-    // Um texto curto aparece por acaso no meio de qualquer coisa.
-    const CURTO: usize = 5;
-    let a_vista: Vec<String> = a_vista.iter().map(|t| dobrado(t)).collect();
-    let dados: Vec<&Dado> = dados.iter().filter(|d| d.dobrado.chars().count() >= CURTO).collect();
-    let sumidos: Vec<&str> = dados.iter().map(|d| &d.dobrado[..]).filter(|d| !a_vista.iter().any(|t| t.contains(d))).collect();
-    let todos: Vec<&str> = dados.iter().map(|d| &d.dobrado[..]).collect();
-    let achou = |onde: &'static str| Err(Falha::nova(Motivo::Estrutura, format!("o que foi coberto ainda está {onde}")));
+/// O que o próprio PDF chama assim, e que não conta nada de ninguém.
+const DE_SEMPRE: &str = "A AESV2 AESV3 AIS ASCII85Decode ASCIIHexDecode AbsoluteColorimetric Alpha All Alternate AntiAlias Ascent AvgWidth BBox BG BG2 BM BS \
+    Background BaseEncoding BaseFont BitsPerComponent BitsPerCoordinate BitsPerFlag BitsPerSample Black BlackIs1 BlackPoint Border Bounds C C0 C1 CA \
+    CCITTFaxDecode CF CFM CIDFontType0 CIDFontType0C CIDFontType2 CIDSystemInfo CIDToGIDMap CIDInit CMYK CMap CMapName CMapType CNS1 CS CalCMYK CalGray CalRGB \
+    CapHeight Catalog CharProcs Color ColorBurn ColorDodge ColorSpace ColorTransform Colorants Colors Columns Compatible Contents Coords Count CropBox CryptFilter \
+    Cyan D DCTDecode DP DV DW DW2 DamagedRowsBeforeError Darken Decode DecodeParms Default DefaultCMYK DefaultGray DefaultRGB DescendantFonts Descent Dest \
+    DeviceCMYK DeviceGray DeviceN DeviceRGB Difference Differences Domain EarlyChange Encode EncodedByteAlign Encoding EndOfBlock EndOfLine Exclusion ExtGState \
+    Extend F FL Filter First FirstChar Fit FitB FitBH FitBV FitH FitR FitV Flags FlateDecode Font FontBBox FontDescriptor FontFile FontFile2 FontFile3 \
+    FontMatrix FontName FontStretch FontWeight Form Function FunctionType Functions G Gamma GoTo Group H HT HardLight Height Hue I ICCBased Identity Identity-H \
+    Identity-V Image ImageMask Index Indexed Info Intent Interpolate ItalicAngle JBIG2Decode JBIG2Globals JPXDecode K Kids LC LJ LW LZWDecode Lab Last LastChar \
+    Leading Length Length1 Length2 Length3 Lighten Limits Link Luminosity ML MMType1 MacExpertEncoding MacRomanEncoding Magenta Mask Matrix Matte MaxWidth \
+    MediaBox MissingWidth Multiply N Names Next None Normal Nums O OE OP OPM Off On OpenType Order Ordering Outlines Overlay P Page PageLabels Pages PaintType \
+    Parent Pattern PatternType Perceptual Predictor Prev ProcSet Process QuadPoints R RGB RI RL Range Rect Registry RelativeColorimetric Resources Root Rotate \
+    Rows RunLengthDecode S SA SM SMask SMaskInData Saturation Screen Separation Shading ShadingType Size SoftLight Spot St StandardEncoding StdCF StemH StemV StmF StrF \
+    Subtype Supplement Symbol ZapfDingbats TK TR TR2 TilingType Title ToUnicode TrueType Type Type0 Type1 Type1C Type3 U UCR UCR2 UE UCS URI UserUnit V V2 \
+    VerticesPerRow W W2 WMode WhitePoint Width Widths WinAnsiEncoding X XHeight XObject XStep XYZ YStep Yellow Adobe Adobe-Identity-UCS";
 
-    for (id, o) in copia.objetos() {
-        let mut soltos = Vec::new();
-        textos_soltos(o, &mut soltos);
-        if soltos.iter().any(|b| tem(b, &todos)) {
-            return achou("num texto escondido do arquivo");
-        }
-        let Object::Stream(s) = o else { continue };
-        if e_figura(copia, &s.dict) {
-            // Nos pontos de uma foto não há letras; o que se procura é o que pudesse vir junto deles.
-            if tem_escrito(&s.content, &dados) {
-                return achou("numa foto");
-            }
-            continue;
-        }
-        let conteudo = aberto(copia, s).ok_or_else(|| Falha::nova(Motivo::Estrutura, format!("o objeto {} não se abriu", id.0)))?;
-        if tem(&conteudo, &sumidos) || hexadecimais(&conteudo).iter().any(|b| tem(b, &sumidos)) {
-            return achou("num pedaço do arquivo");
-        }
-    }
-    // Fora de qualquer objeto também se pode esconder alguma coisa.
-    if tem_escrito(bytes, &dados.into_iter().filter(|d| sumidos.contains(&&d.dobrado[..])).collect::<Vec<_>>()) {
-        return achou("solto no arquivo");
-    }
-    Ok(())
+/// Letras que não vêm dentro do PDF: o nome é o que diz ao leitor qual usar.
+const LETRAS_DE_SEMPRE: [&str; 11] = ["Arial", "ArialMT", "ArialNarrow", "Helvetica", "Times", "TimesNewRoman", "TimesNewRomanPS", "TimesNewRomanPSMT", "Courier", "CourierNew", "CourierNewPSMT"];
+
+/// O nome é do PDF, de uma letra de sempre ou um que este programa deu.
+fn nome_de_sempre(n: &[u8]) -> bool {
+    static TODOS: OnceLock<HashSet<&str>> = OnceLock::new();
+    let Ok(n) = std::str::from_utf8(n) else { return false };
+    let letra = n.split([',', '-']).next().unwrap_or(n);
+    let dado_aqui = |n: &str| {
+        let numero = n.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+        n.len() - numero.len() <= 1 && !numero.is_empty() && numero.len() <= 6 && numero.bytes().all(|b| b.is_ascii_digit())
+    };
+    TODOS.get_or_init(|| DE_SEMPRE.split_whitespace().collect()).contains(n) || LETRAS_DE_SEMPRE.contains(&letra) || sinal_de_sempre(n) || dado_aqui(n)
 }
 
-fn textos_soltos<'a>(o: &'a Object, saida: &mut Vec<&'a [u8]>) {
-    let mut do_dicionario = |d: &'a lopdf::Dictionary| {
-        for (chave, o) in d.iter() {
-            saida.push(chave);
-            textos_soltos(o, saida);
+/// O dado escrito num texto do arquivo: em qualquer codificação, com ou sem pontuação, com as letras juntas ou não.
+pub struct Procura<'d> {
+    dados: Vec<&'d Dado>,
+}
+
+impl<'d> Procura<'d> {
+    pub fn nova(dados: impl IntoIterator<Item = &'d Dado>) -> Self {
+        Self { dados: dados.into_iter().collect() }
+    }
+
+    /// Num texto ou num nome, onde nada aparece por acaso.
+    pub fn no_texto(&self, b: &[u8]) -> bool {
+        !self.dados.is_empty() && leituras(b).iter().any(|t| {
+            let junto = dobrado(t);
+            self.dados.iter().any(|d| if d.comum() { d.esta_em(t) } else { junto.contains(&d.dobrado) })
+        })
+    }
+
+    /// No meio de bytes de outra coisa (o arquivo de uma letra), em que um dado curto apareceria sozinho.
+    pub fn nos_bytes(&self, b: &[u8]) -> bool {
+        let raros: Vec<&Dado> = self.dados.iter().filter(|d| !d.comum()).copied().collect();
+        !raros.is_empty() && leituras(b).iter().map(|t| dobrado(t)).any(|t| raros.iter().any(|d| t.contains(&d.dobrado)))
+    }
+
+    /// Escrito por extenso, byte por byte. É o que se pode procurar nos pontos de uma foto.
+    pub fn por_extenso(&self, b: &[u8]) -> bool {
+        self.dados.iter().filter(|d| d.texto.len() >= 6).any(|d| {
+            let largo = |f: fn(u16) -> [u8; 2]| d.texto.encode_utf16().flat_map(f).collect::<Vec<u8>>();
+            let latino: Vec<u8> = d.texto.chars().map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?')).collect();
+            [d.texto.as_bytes().to_vec(), latino, largo(u16::to_be_bytes), largo(u16::to_le_bytes)].iter().any(|f| achar(b, f))
+        })
+    }
+
+    fn no_nome(&self, n: &[u8]) -> bool {
+        !nome_de_sempre(n) && self.no_texto(n)
+    }
+
+    /// Num desenho ou numa tabela de letras: os textos e os nomes, e não os números, que juntos dariam qualquer coisa.
+    fn no_desenho(&self, b: &[u8]) -> bool {
+        let (mut textos, mut nomes) = (Vec::new(), Vec::new());
+        for c in comandos_de_tabela(b) {
+            let Ok(c) = c else { return self.nos_bytes(b) };
+            c.valores.iter().for_each(|v| do_valor(v, &mut textos, &mut nomes));
         }
-    };
-    match o {
-        Object::String(b, _) | Object::Name(b) => saida.push(b),
-        Object::Array(v) => v.iter().for_each(|o| textos_soltos(o, saida)),
-        Object::Dictionary(d) => do_dicionario(d),
-        Object::Stream(s) => do_dicionario(&s.dict),
+        self.no_texto(&textos) || nomes.iter().any(|n| self.no_nome(n))
+    }
+
+    /// Algum pedaço deste objeto tem um dado.
+    pub fn no_objeto(&self, pdf: &Inteiro, o: &Object) -> bool {
+        let (mut textos, mut nomes) = (Vec::new(), Vec::new());
+        soltos(o, &mut textos, &mut nomes);
+        if textos.iter().any(|b| self.no_texto(b)) || nomes.iter().any(|b| self.no_nome(b)) {
+            return true;
+        }
+        let Object::Stream(s) = o else { return false };
+        if e_figura(pdf, &s.dict) {
+            return self.por_extenso(&s.content);
+        }
+        let Some(b) = aberto(pdf, s) else { return true };
+        // Letras, perfis de cor e funções são bytes; o resto se escreve com comandos.
+        if ["Length1", "N", "FunctionType"].iter().any(|c| s.dict.has(c.as_bytes())) || matches!(nome(pdf, &s.dict, "Subtype"), b"Type1C" | b"CIDFontType0C" | b"OpenType") {
+            self.nos_bytes(&b)
+        } else {
+            self.no_desenho(&b) || self.por_extenso(&b)
+        }
+    }
+}
+
+fn do_valor(v: &Valor, textos: &mut Vec<u8>, nomes: &mut Vec<Vec<u8>>) {
+    match v {
+        Valor::Texto(t) => textos.extend_from_slice(t),
+        Valor::Nome(n) => nomes.push(n.clone()),
+        Valor::Lista(v) => v.iter().for_each(|v| do_valor(v, textos, nomes)),
+        Valor::Dicionario(d) => d.iter().for_each(|(n, v)| {
+            nomes.push(n.clone());
+            do_valor(v, textos, nomes);
+        }),
         _ => {}
     }
 }
 
-/// O dado está nestes bytes, em alguma escrita, com ou sem pontuação e com as letras juntas ou separadas.
-fn tem(b: &[u8], dados: &[&str]) -> bool {
-    if dados.is_empty() || b.is_empty() {
-        return false;
+fn soltos<'a>(o: &'a Object, textos: &mut Vec<&'a [u8]>, nomes: &mut Vec<&'a [u8]>) {
+    let d = match o {
+        Object::String(b, _) => return textos.push(b),
+        Object::Name(b) => return nomes.push(b),
+        Object::Array(v) => return v.iter().for_each(|o| soltos(o, textos, nomes)),
+        Object::Dictionary(d) => d,
+        Object::Stream(s) => &s.dict,
+        _ => return,
+    };
+    for (chave, o) in d.iter() {
+        nomes.push(chave);
+        soltos(o, textos, nomes);
     }
-    let mut leituras = vec![String::from_utf8_lossy(b).into_owned(), b.iter().map(|b| *b as char).collect(), texto(b)];
+}
+
+fn leituras(b: &[u8]) -> Vec<String> {
+    let mut v = vec![String::from_utf8_lossy(b).into_owned(), b.iter().map(|b| *b as char).collect(), texto(b)];
     for de in 0..2.min(b.len()) {
-        leituras.push(String::from_utf16_lossy(&b[de..].chunks_exact(2).map(|p| u16::from_be_bytes([p[0], p[1]])).collect::<Vec<_>>()));
-        leituras.push(String::from_utf16_lossy(&b[de..].chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect::<Vec<_>>()));
+        for ler in [u16::from_be_bytes, u16::from_le_bytes] {
+            v.push(String::from_utf16_lossy(&b[de..].chunks_exact(2).map(|p| ler([p[0], p[1]])).collect::<Vec<_>>()));
+        }
     }
     if b.contains(&b'%') {
-        leituras.push(String::from_utf8_lossy(&sem_porcento(b)).into_owned());
+        v.push(String::from_utf8_lossy(&sem_porcento(b)).into_owned());
     }
-    leituras.iter().map(|t| dobrado(t)).any(|t| dados.iter().any(|d| t.contains(d)))
+    v
 }
 
-/// Os bytes dos textos escritos em hexadecimal.
-fn hexadecimais(b: &[u8]) -> Vec<Vec<u8>> {
-    b.split(|c| !c.is_ascii_hexdigit()).filter(|p| p.len() >= 6 && p.len() % 2 == 0).map(|p| {
-        p.chunks_exact(2).map(|p| p.iter().fold(0, |n, c| n << 4 | (*c as char).to_digit(16).unwrap_or(0) as u8)).collect()
-    }).collect()
+/// Procura cada dado em tudo o que o arquivo tem, aberto, e devolve os objetos em que o achou.
+///
+/// `a_vista`: o texto que continua à mostra. Um dado que se cobriu num lugar e se deixou em outro está nele, e então
+/// também no desenho daquela página.
+pub fn procurar(copia: &Inteiro, dados: &[Dado], a_vista: &[&str]) -> Vec<ObjectId> {
+    let a_vista: Vec<String> = a_vista.iter().map(|t| dobrado(t)).collect();
+    let sumidos = Procura::nova(dados.iter().filter(|d| !a_vista.iter().any(|t| t.contains(&d.dobrado))));
+    if sumidos.dados.is_empty() {
+        return Vec::new();
+    }
+    let todos: Vec<(&ObjectId, &Object)> = copia.objetos().iter().collect();
+    em_paralelo(&todos, |(id, o)| sumidos.no_objeto(copia, o).then_some(**id)).into_iter().flatten().collect()
 }
 
-/// O dado escrito por extenso, byte por byte.
-fn tem_escrito(b: &[u8], dados: &[&Dado]) -> bool {
-    dados.iter().filter(|d| d.texto.len() >= 6).any(|d| {
-        let largo = |f: fn(u16) -> [u8; 2]| d.texto.encode_utf16().flat_map(f).collect::<Vec<u8>>();
-        let latino: Vec<u8> = d.texto.chars().map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?')).collect();
-        [d.texto.as_bytes().to_vec(), latino, largo(u16::to_be_bytes), largo(u16::to_le_bytes)].iter().any(|f| achar(b, f))
-    })
+/// Fora de qualquer objeto também se pode esconder alguma coisa.
+pub fn solto_no_arquivo(bytes: &[u8], dados: &[Dado], a_vista: &[&str]) -> bool {
+    let a_vista: Vec<String> = a_vista.iter().map(|t| dobrado(t)).collect();
+    Procura::nova(dados.iter().filter(|d| !a_vista.iter().any(|t| t.contains(&d.dobrado)))).por_extenso(bytes)
 }
 
 fn achar(b: &[u8], o_que: &[u8]) -> bool {
-    let primeiro = o_que[0];
-    let mut i = 0;
-    while let Some(p) = b[i..].iter().position(|c| *c == primeiro) {
-        if b[i + p..].starts_with(o_que) {
+    let mut resto = b;
+    while let Some(p) = resto.iter().position(|c| *c == o_que[0]) {
+        if resto[p..].starts_with(o_que) {
             return true;
         }
-        i += p + 1;
+        resto = &resto[p + 1..];
     }
     false
+}
+
+/// Os nomes que contariam um dado ganham outro, o mesmo em todo o arquivo.
+pub fn trocar_nomes(pdf: &mut Inteiro, dados: &[Dado]) {
+    fn trocar(o: &mut Object, novo: &mut impl FnMut(&[u8]) -> Option<Vec<u8>>) {
+        let d = match o {
+            Object::Name(n) => {
+                if let Some(outro) = novo(n) {
+                    *n = outro;
+                }
+                return;
+            }
+            Object::Array(v) => return v.iter_mut().for_each(|o| trocar(o, novo)),
+            Object::Dictionary(d) => d,
+            Object::Stream(s) => &mut s.dict,
+            _ => return,
+        };
+        let chaves: Vec<Vec<u8>> = d.iter().map(|(c, _)| c.clone()).collect();
+        for c in chaves {
+            if let Some(outro) = novo(&c) {
+                let v = d.remove(&c).unwrap_or(Object::Null);
+                d.set(outro, v);
+            }
+        }
+        d.iter_mut().for_each(|(_, o)| trocar(o, novo));
+    }
+    let procura = Procura::nova(dados);
+    let mut vistos: HashMap<Vec<u8>, Option<Vec<u8>>> = HashMap::new();
+    let mut quantos = 0;
+    let mut novo = |n: &[u8]| {
+        vistos.entry(n.to_vec()).or_insert_with(|| {
+            procura.no_nome(n).then(|| {
+                quantos += 1;
+                format!("N{quantos}").into_bytes()
+            })
+        }).clone()
+    };
+    pdf.objetos_mut().values_mut().for_each(|o| trocar(o, &mut novo));
 }

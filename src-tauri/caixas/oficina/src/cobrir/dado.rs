@@ -30,6 +30,13 @@ impl Dado {
         (dobrado.chars().count() >= CURTO).then_some(Self { texto, dobrado })
     }
 
+    /// Curto demais para se achar por acaso no meio de bytes ou de números.
+    pub fn comum(&self) -> bool {
+        // Um sinal do chinês ou do japonês vale por mais de uma letra.
+        let peso: usize = self.dobrado.chars().map(|c| if c >= '\u{2e80}' { 2 } else { 1 }).sum();
+        peso < if self.dobrado.chars().any(char::is_alphabetic) { 5 } else { 8 }
+    }
+
     /// Os trechos do texto em que o dado está, em bytes. O de "Ana" não está em "banana".
     pub fn onde(&self, texto: &str) -> Vec<(usize, usize)> {
         let (letras, dado): (Vec<_>, Vec<char>) = (dobrar(texto), self.dobrado.chars().collect());

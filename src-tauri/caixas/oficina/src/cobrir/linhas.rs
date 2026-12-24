@@ -184,22 +184,47 @@ pub fn planejar(glifos: &[Glifo], pedidos: &[Pedido], figuras: &[Caixa]) -> Muda
         let mut linha: Vec<NaLinha> = Vec::new();
         for (k, g) in glifos.iter().enumerate() {
             if mesma_linha(&glifos[i], g) {
-                vistas[k] |= some[k];
                 let largura = g.avanco.max(0.0) * tamanho(g.m.vetor([1.0, 0.0]));
                 linha.push(NaLinha { qual: k, u: ao_longo(d, g.origem()), largura, corpo: regua(g).1 });
             }
         }
         linha.sort_by(|a, b| a.u.total_cmp(&b.u).then(a.qual.cmp(&b.qual)));
-        for coluna in colunas(&linha, glifos) {
-            if coluna.iter().any(|n| some[n.qual]) {
-                arrumar(coluna, glifos, d, &some, &com_tarja, figuras, &mut m);
-            }
+        let da_letra = |linha: &[NaLinha]| {
+            let c = colunas(linha, glifos).into_iter().find(|c| linha[c.clone()].iter().any(|n| n.qual == i));
+            c.expect("a letra está na sua linha")
+        };
+        let mut coluna = linha.drain(da_letra(&linha)).collect::<Vec<_>>();
+        // Duas linhas pequenas ao lado de uma letra grande não são uma linha só.
+        if empilhadas(&coluna, glifos) {
+            coluna.retain(|n| bem_na_linha(&glifos[i], &glifos[n.qual]));
+            let quais = da_letra(&coluna);
+            coluna = coluna.drain(quais).collect();
         }
+        for n in &coluna {
+            vistas[n.qual] |= some[n.qual];
+        }
+        arrumar(&coluna, glifos, d, &some, &com_tarja, figuras, &mut m);
     }
     m
 }
 
-fn colunas<'l>(linha: &'l [NaLinha], glifos: &[Glifo]) -> Vec<&'l [NaLinha]> {
+/// Mais exigente que [`mesma_linha`]: vale também para a menor das duas letras.
+fn bem_na_linha(a: &Glifo, b: &Glifo) -> bool {
+    let ((da, ta), (_, tb)) = (regua(a), regua(b));
+    de_traves(da, [a.origem()[0] - b.origem()[0], a.origem()[1] - b.origem()[1]]).abs() < 0.45 * ta.min(tb)
+}
+
+/// Há uma letra em cima da outra, de linhas diferentes.
+fn empilhadas(linha: &[NaLinha], glifos: &[Glifo]) -> bool {
+    linha.iter().enumerate().any(|(i, a)| {
+        linha[i + 1..].iter().take_while(|b| b.u < a.u + a.largura).any(|b| {
+            let juntas = (a.u + a.largura).min(b.u + b.largura) - b.u;
+            juntas > 0.3 * a.largura.min(b.largura) && !bem_na_linha(&glifos[a.qual], &glifos[b.qual])
+        })
+    })
+}
+
+fn colunas(linha: &[NaLinha], glifos: &[Glifo]) -> Vec<std::ops::Range<usize>> {
     let (mut cortes, mut fim) = (vec![0], f64::NEG_INFINITY);
     for (i, n) in linha.iter().enumerate() {
         if i > 0 && glifos[n.qual].novo && n.u - fim > OUTRA_COLUNA * n.corpo {
@@ -208,7 +233,7 @@ fn colunas<'l>(linha: &'l [NaLinha], glifos: &[Glifo]) -> Vec<&'l [NaLinha]> {
         fim = fim.max(n.u + n.largura);
     }
     cortes.push(linha.len());
-    cortes.windows(2).map(|c| &linha[c[0]..c[1]]).collect()
+    cortes.windows(2).map(|c| c[0]..c[1]).collect()
 }
 
 /// Um pedaço da linha que anda junto: uma palavra, ou o que sumiu.
@@ -570,6 +595,21 @@ mod testes {
         assert_eq!(m.destinos.iter().filter(|d| **d == Destino::Some).count(), 8);
         assert!(m.destinos[..4].iter().chain(&m.destinos[quantas..quantas + 4]).all(|d| *d == Destino::Some));
         assert!(m.destinos[quantas * 2..].iter().all(|d| *d == Destino::Fica));
+    }
+
+    /// Duas linhas pequenas ao lado de uma grande, cada uma com a sua.
+    #[test]
+    fn linhas_pequenas_ao_lado_de_uma_grande_nao_se_misturam() {
+        let mut g = linha("Vale 4", 50.0, 100.0, 0.0);
+        for n in &mut g {
+            n.m.0[0] = 16.0;
+            n.m.0[3] = 16.0;
+        }
+        g.extend(linha("de cima", 120.0, 104.0, 0.0));
+        g.extend(linha("Rita embaixo", 120.0, 96.0, 0.0));
+        let m = planejar(&g, &[Pedido::Letras(vec![5]), Pedido::Letras((13..17).collect())], &[]);
+        assert!(m.destinos[6..13].iter().all(|d| *d == Destino::Fica));
+        assert_eq!(m.tarjas.len(), 2);
     }
 
     #[test]
