@@ -19,6 +19,8 @@ export interface ArquivoDaLista {
   escaneado: boolean;
   /** As que são imagem, sem texto que se leia. Só com `acharImagens`, e só depois de procurar em todas. */
   imagens?: readonly number[];
+  /** O que o PDF diz ter ("pt-BR"). Só com `acharImagens`, para saber em que idioma ler. */
+  idioma?: string | null;
   /** Pediu senha para abrir. Continua assim depois que a pessoa a deu. */
   temSenha?: boolean;
   /** A que a pessoa escreveu, depois de conferida (`darSenha`). */

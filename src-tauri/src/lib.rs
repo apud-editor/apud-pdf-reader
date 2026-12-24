@@ -13,6 +13,7 @@ mod montar;
 mod mudou_de_pasta;
 mod oficina;
 mod pastas;
+mod reconhecido;
 mod salvar;
 mod senhas;
 
@@ -65,6 +66,8 @@ pub fn run() {
             pastas::listar_pasta,
             pastas::pastas_escolhidas,
             pastas::tirar_pasta,
+            reconhecido::cancelar_texto,
+            reconhecido::por_texto,
             salvar::abrir_criado,
             salvar::abrir_grupo,
             salvar::concluir_grupo,

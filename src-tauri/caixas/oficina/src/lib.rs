@@ -35,6 +35,7 @@ mod onde;
 pub mod pedidos;
 mod pdfium;
 mod processo;
+pub mod reconhecido;
 mod recusa;
 mod remontar;
 pub mod senha;
@@ -49,6 +50,7 @@ pub use impressora::{Impressora, OQueFaz, Papel, Situacao, Util};
 pub use imprimir::{Lado, NoPapel, ParaImprimir, Trabalho};
 pub use montar::{Aviso, Montagem, Numero, Origem, Pagina};
 pub use processo::servir;
+pub use reconhecido::PaginaLida;
 use serde::{Deserialize, Serialize};
 
 /// Em pontos do PDF, com a origem embaixo, à esquerda, na página sem giro.

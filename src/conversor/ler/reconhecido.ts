@@ -42,6 +42,35 @@ export function emPe(blocos: Bloco[], giro: Giro, { largura, altura }: { largura
   }));
 }
 
+/** Menos torta que isto, não faz diferença. */
+const QUASE_RETA = 0.15;
+
+/**
+ * As palavras de uma folha torta, como se ela tivesse sido posta reta. Sem isto a margem anda de uma linha para outra, e
+ * cada linha parece um parágrafo. `inclinacao`: em graus, positiva quando as linhas descem para a direita.
+ */
+export function desentortar(blocos: Bloco[], inclinacao = 0): Bloco[] {
+  if (Math.abs(inclinacao) < QUASE_RETA) return blocos;
+  const [cos, sen] = [Math.cos((inclinacao * Math.PI) / 180), Math.sin((inclinacao * Math.PI) / 180)];
+  const [s, resto] = [Math.abs(sen), cos * cos - sen * sen];
+  // Em torno do meio do texto, para ele não sair do lugar na folha.
+  const todas = blocos.flatMap((b) => b.linhas.flatMap((l) => l.palavras));
+  const meio = (de: number[], ate: number[]) => (Math.min(...de) + Math.max(...ate)) / 2;
+  const [cx, cy] = [meio(todas.map((p) => p.x1), todas.map((p) => p.x2)), meio(todas.map((p) => p.y1), todas.map((p) => p.y2))];
+  return blocos.map((b) => ({
+    linhas: b.linhas.map((l) => ({
+      palavras: l.palavras.map((p) => {
+        const [x, y] = [(p.x1 + p.x2) / 2 - cx, (p.y1 + p.y2) / 2 - cy];
+        const [mx, my] = [cx + x * cos + y * sen, cy + y * cos - x * sen];
+        // A caixa que veio é reta, em volta da palavra torta: a palavra é menor que ela.
+        const [l, a] = [p.x2 - p.x1, p.y2 - p.y1];
+        const [largura, altura] = [Math.max((l * cos - a * s) / resto, 1), Math.max((a * cos - l * s) / resto, 1)];
+        return { ...p, x1: mx - largura / 2, x2: mx + largura / 2, y1: my - altura / 2, y2: my + altura / 2 };
+      }),
+    })),
+  }));
+}
+
 /** `escala` é quantos pontos da imagem cabem em 1 ponto da página. */
 export function paraPedacos(blocos: Bloco[], escala: number): Pedaco[] {
   const linhas = blocos.flatMap((b, bloco) => b.linhas.map((l, linha) => ({ l: { palavras: l.palavras.filter((p) => p.texto.trim()) }, bloco, linha }))).filter((o) => o.l.palavras.length);

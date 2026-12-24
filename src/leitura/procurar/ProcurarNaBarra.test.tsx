@@ -8,6 +8,8 @@ import { abas, abrirPdf, esvaziarAbas, fecharAba } from "../../moldura/abas.ts";
 import { QuadroDaLeitura } from "../../moldura/QuadroDaLeitura.tsx";
 import { achar, apertar, clicar, mostrar, procurar } from "../../pecas/para-testes.tsx";
 import { comandosDe } from "../comandos.ts";
+import { reconhecimentoDe } from "../escaneado/reconhecimento.ts";
+import { comTextoLido, textoLidoDe } from "../escaneado/texto-lido.ts";
 import { Folhas } from "../Folhas.tsx";
 import { voltaDe } from "../saltar.ts";
 import { selecaoDe } from "../texto/selecao.ts";
@@ -22,6 +24,7 @@ function leituraDe(paginas: string[]) {
     pagina: async (numero: number) => ({ numero, largura: 600, altura: 800, giro: 0 }),
     desenhar: async () => {},
     texto: async (n: number) => (paginas[n - 1] ? [linha(paginas[n - 1]!)] : []),
+    fechar: async () => {},
   } as unknown as PdfAberto;
   return { caminho: "C:\\um.pdf", nome: "um.pdf", pdf, anotacoes: new LojaNaMemoria(), escaneado: false };
 }
@@ -157,4 +160,32 @@ it("fechar a aba para a busca e esquece o texto", async () => {
   expect(buscaDe(leitura.pdf).letrasGuardadas).toBe(0);
   expect(buscaDe(leitura.pdf).estado().total).toBe(0);
   expect(procurar("button", "Procurar no PDF")).toBeTruthy();
+});
+
+it("num PDF escaneado, a janelinha oferece reconhecer o texto, e o foco volta para o que se procura", async () => {
+  const leitura = { ...leituraDe(["", ""]), escaneado: true };
+  comTextoLido(leitura.pdf);
+  const r = reconhecimentoDe(leitura)!;
+  // Quem lê se prova em ../escaneado: aqui, só o que a janelinha mostra.
+  const comecar = vi.spyOn(r, "comecar").mockImplementation(async () => r.fase.mudar(() => "lendo"));
+  mostrar(
+    <QuadroDaLeitura leitura={leitura}>
+      <Folhas leitura={leitura} />
+    </QuadroDaLeitura>,
+  );
+  await assenta();
+  await tecla("Ctrl+F");
+  await escreve("tomate");
+  const janela = () => document.querySelector("[role=dialog]")!;
+  expect(janela().textContent).toContain("As páginas são imagens");
+  await act(async () => clicar(achar("button", "Reconhecer o texto")));
+  expect(comecar).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(campo());
+  expect(janela().textContent).toContain("Reconhecendo o texto…");
+  expect(procurar("button", "Reconhecer o texto")).toBeUndefined();
+  // A primeira página ficou pronta.
+  act(() => textoLidoDe(leitura.pdf)!.por(1, [{ x: 50, y: 600, angulo: 0, tamanho: 12, palavras: [["Tomate", 0, 40]] }]));
+  await assenta();
+  expect(numeros()).toBe("1 de 1");
+  expect(marcados()).toBe(1);
 });

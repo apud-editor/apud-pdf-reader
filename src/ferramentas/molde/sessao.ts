@@ -253,7 +253,8 @@ export class Sessao<O extends object> {
         const escaneado = this.molde.aceita.tipo === "pdf" && (await eEscaneado(aberto));
         const capa = await this.desenhar({ caminho, senha }, 1, LARGURA_DA_CAPA).catch(() => null);
         if (capa) this.#capas.set(id, capa);
-        return { estado: "pronto", paginas: aberto.paginas, escaneado, foto: aberto.foto, ...(senha !== undefined && { temSenha: true }) };
+        const idioma = this.molde.acharImagens ? (await aberto.informacoes?.().catch(() => null))?.idioma : undefined;
+        return { estado: "pronto", paginas: aberto.paginas, escaneado, idioma, foto: aberto.foto, ...(senha !== undefined && { temSenha: true }) };
       });
     } catch (erro) {
       const estado = problemaDe(erro);
