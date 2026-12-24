@@ -122,6 +122,13 @@ it.concurrent.each([[1400], [1000], [800], [640], [533], [400]])("com %i px de l
   await p.context().close();
 });
 
+it.concurrent.each([["150%", 1.5, 1536], ["175%", 1.75, 1391]])("com o Windows em %s e um tema de contraste, a página que cabe não rola para o lado", { timeout: 60_000 }, async (_, ampliado, largura) => {
+  const p = await ler({ largura, altura: 860, ampliado, altoContraste: "escuro" });
+  const barras = await p.locator("[role=region][aria-label^='Páginas de']").evaluate((m: HTMLElement) => ({ doLado: m.offsetWidth > m.clientWidth, embaixo: m.offsetHeight > m.clientHeight }));
+  expect(barras).toEqual({ doLado: true, embaixo: false });
+  await p.context().close();
+});
+
 it.concurrent("com o movimento reduzido, nada anda, e a espera ainda mostra até onde foi", { timeout: 60_000 }, async () => {
   const p = await naEspera();
   const agora = () =>
