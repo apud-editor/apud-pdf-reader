@@ -1,6 +1,6 @@
 //! A oficina em outro processo: o que acontece quando ela cai, se prende ou perde o leitor.
 
-use leitor_oficina::{Anotacao, Motivo, Mudanca, Oficina};
+use leitor_oficina::{Anotacao, Fonte, Levar, Motivo, Mudanca, Oficina};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -43,7 +43,7 @@ fn le_grava_e_le_de_novo() {
     assert_eq!((aberto.lido.paginas, aberto.lido.anotacoes.len()), (6, 0));
     // Os nomes que a interface espera (PdfLido, em src/ponte/oficina.ts).
     let nomes: Vec<_> = serde_json::to_value(&aberto).unwrap().as_object().unwrap().keys().cloned().collect();
-    assert_eq!(nomes, ["anotacoes", "marca", "noPdfJs", "paginas", "recusa"]);
+    assert_eq!(nomes, ["anotacoes", "assinado", "marca", "noPdfJs", "paginas", "recusa"]);
     let marca = oficina.gravar(&arquivo, "", &aberto.marca, por("a")).unwrap();
     assert_ne!(marca, aberto.marca);
     let marca = oficina.gravar(&arquivo, "", &marca, por("b")).unwrap();
@@ -119,6 +119,56 @@ fn derrubada_no_meio_de_uma_gravacao_o_arquivo_fica_inteiro() {
     assert!(quedas > 5 && gravadas.len() > 5, "{quedas} quedas em 60");
     // Nenhum temporário para trás.
     assert_eq!(fs::read_dir(arquivo.parent().unwrap()).unwrap().count(), 1);
+}
+
+static NAO_PARE: AtomicBool = AtomicBool::new(false);
+
+#[test]
+fn a_copia_sai_do_disco_ou_da_memoria() {
+    let (oficina, arquivo) = (oficina(), horta("copia", "horta.pdf"));
+    let original = fs::read(&arquivo).unwrap();
+    let marca = oficina.ler(&arquivo, "").unwrap().marca;
+    let do_disco = |marca| Fonte::Disco { caminho: &arquivo, marca };
+    let (carta, copia) = oficina.copiar(do_disco(Some(&marca)), "", Levar::Todas, por("a"), &NAO_PARE).unwrap();
+    assert_eq!((carta.paginas, carta.ficaram.len()), (6, 0));
+    assert_eq!(leitor_oficina::pedidos::ler(&copia, "").unwrap().anotacoes, [nota("a")]);
+    assert_eq!(fs::read(&arquivo).unwrap(), original);
+
+    // Outro programa mudou o arquivo, e depois ele sumiu: a cópia sai do que o leitor tem.
+    oficina.gravar(&arquivo, "", &marca, por("do outro")).unwrap();
+    let falha = oficina.copiar(do_disco(Some(&marca)), "", Levar::Todas, por("a"), &NAO_PARE).unwrap_err();
+    assert_eq!(falha.motivo, Motivo::MudouNoDisco);
+    fs::remove_file(&arquivo).unwrap();
+    let falha = oficina.copiar(do_disco(None), "", Levar::Todas, por("a"), &NAO_PARE).unwrap_err();
+    assert_eq!(falha.motivo, Motivo::Sumiu);
+    let (_, copia) = oficina.copiar(Fonte::Memoria(&original), "", Levar::Todas, por("a"), &NAO_PARE).unwrap();
+    let da_memoria = oficina.ler_da_memoria(&copia, "").unwrap();
+    assert_eq!((da_memoria.marca, da_memoria.lido.anotacoes), (String::new(), vec![nota("a")]));
+    assert!(!arquivo.exists());
+}
+
+#[test]
+fn a_oficina_que_cai_ou_se_prende_ao_copiar_nao_deixa_nada_para_tras() {
+    let boa = horta("copia-cai", "horta.pdf");
+    let original = fs::read(&boa).unwrap();
+    let ruim = boa.with_file_name("derruba.pdf");
+    fs::copy(&boa, &ruim).unwrap();
+    let copiar = |oficina: &Oficina, caminho: &Path, parar: &AtomicBool| oficina.copiar(Fonte::Disco { caminho, marca: None }, "", Levar::Nenhuma, por("a"), parar);
+    assert_eq!(copiar(&oficina(), &ruim, &NAO_PARE).unwrap_err().motivo, Motivo::Caiu);
+    let presa = boa.with_file_name("prende.pdf");
+    fs::rename(&ruim, &presa).unwrap();
+    // A pessoa desistiu: volta logo, mesmo com a oficina presa.
+    let (parar, inicio) = (AtomicBool::new(false), Instant::now());
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(Duration::from_millis(300));
+            parar.store(true, Ordering::Relaxed);
+        });
+        assert_eq!(copiar(&oficina(), &presa, &parar).unwrap_err().motivo, Motivo::Cancelou);
+    });
+    assert!(inicio.elapsed() < Duration::from_secs(10));
+    assert_eq!(fs::read(&presa).unwrap(), original);
+    assert_eq!(fs::read_dir(boa.parent().unwrap()).unwrap().count(), 2);
 }
 
 /// Sem o leitor do outro lado, ela some, mesmo presa num pedido.

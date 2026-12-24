@@ -3,3 +3,7 @@
   color: var(--texto-2);
   font: var(--letra-painel);
 }
+/* Três botões na mesma linha. */
+form:has(> .largo) {
+  width: 540px;
+}

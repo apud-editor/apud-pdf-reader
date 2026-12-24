@@ -93,7 +93,8 @@ function DoPdf({ leitura, pedirDados = dadosDoArquivo }: Props) {
 
 const CAPA = { largura: 72, altura: 96 };
 
-function Capa({ pdf }: { pdf: PdfAberto }) {
+/** A primeira página, ao lado do título de uma janela. */
+export function Capa({ pdf }: { pdf: PdfAberto }) {
   const lugar = useRef<HTMLCanvasElement>(null);
   const [tamanho, setTamanho] = useState(CAPA);
   useEffect(() => {

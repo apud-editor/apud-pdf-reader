@@ -75,6 +75,20 @@ export function abrirPdfs(arquivos: readonly { caminho: string; nome: string }[]
   });
 }
 
+/**
+ * A aba passa a ser de outro arquivo, no mesmo lugar: a cópia que a pessoa acabou de salvar, ou o PDF que mudou de pasta.
+ * Se ele já está aberto em outra aba, esta fecha e a outra vem para a frente.
+ */
+export function trocarPdfDaAba(id: string, caminho: string, nome: string) {
+  loja.mudar((a) => {
+    const aba = a.pdfs.find((p) => p.id === id);
+    if (!aba) return a;
+    const outra = comCaminho(a, caminho);
+    if (outra && outra !== aba) return { ...a, pdfs: a.pdfs.filter((p) => p !== aba), ativa: a.ativa === id ? outra.id : a.ativa };
+    return { ...a, pdfs: a.pdfs.map((p) => (p === aba ? { ...aba, caminho, nome } : p)) };
+  });
+}
+
 const guardas = new Map<string, () => boolean>();
 
 /**

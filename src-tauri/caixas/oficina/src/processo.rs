@@ -17,20 +17,20 @@ pub struct Numerado<T> {
 pub type Atendido = Result<(Value, Vec<u8>), Falha>;
 
 /// Atende até o leitor fechar, e nunca volta.
-pub fn servir(atender: impl Fn(Pedido) -> Atendido) -> ! {
-    let (chegou, pedidos) = mpsc::channel::<Numerado<Pedido>>();
+pub fn servir(atender: impl Fn(Pedido, Vec<u8>) -> Atendido) -> ! {
+    let (chegou, pedidos) = mpsc::channel::<(Numerado<Pedido>, Vec<u8>)>();
     // Quem escuta é outra linha de trabalho: se o leitor sumir no meio de um pedido demorado, a oficina some junto.
     std::thread::spawn(move || {
         let mut entrada = stdin().lock();
-        while let Ok((pedido, _)) = receber(&mut entrada) {
+        while let Ok(pedido) = receber(&mut entrada) {
             if chegou.send(pedido).is_err() {
                 break;
             }
         }
         sumir()
     });
-    for Numerado { numero, conteudo } in pedidos {
-        let (carta, anexo) = match atender(conteudo) {
+    for (Numerado { numero, conteudo }, anexo) in pedidos {
+        let (carta, anexo) = match atender(conteudo, anexo) {
             Ok((carta, anexo)) => (Ok(carta), anexo),
             Err(falha) => (Err(falha), Vec::new()),
         };
