@@ -41,6 +41,8 @@ const guardadas = criarLoja(VAZIAS);
 const loja: typeof guardadas = { ...guardadas, mudar: (troca) => guardadas.mudar((a) => lembrar(a, troca(a))) };
 export const abas = loja.ler;
 export const usarAbas = () => usarLoja(loja);
+/** Para o que não é tela e precisa saber quando uma aba fecha (a voz, a busca). */
+export const ouvirAbas = loja.ouvir;
 /** Há quantos PDFs este esteve na frente: 0 é o da frente (ou o último que esteve), -1 é o que nunca veio. */
 export const usarRecencia = (id: string) => useSyncExternalStore(loja.ouvir, () => loja.ler().recentes.indexOf(id));
 /** Só para os testes: volta ao começo. */
