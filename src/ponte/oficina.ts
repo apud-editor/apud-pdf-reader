@@ -17,6 +17,10 @@ export const MOTIVOS = [
   // Quem fez o PDF não deixa anotar.
   "protegido",
   "grande-demais",
+  // Era para tirar a senha, e ele não tem.
+  "sem-senha",
+  // A senha nova tem um sinal que nem todo leitor entende, ou é comprida demais.
+  "senha-nao-serve",
   // O arquivo ou a pasta não deixam gravar.
   "so-leitura",
   // Outro programa está segurando o arquivo.

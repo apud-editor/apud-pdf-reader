@@ -12,20 +12,26 @@
 mod anotar;
 mod aparencia;
 mod cliente;
+mod conferir;
 mod cores;
 mod datas;
+pub mod diminuir;
 mod documento;
 mod falha;
 mod folha;
+mod fotos;
 mod impressora;
 mod imprimir;
+mod inteiro;
 mod ler;
 mod mensagens;
+mod onde;
 pub mod pedidos;
 mod pdfium;
 mod processo;
 mod recusa;
 mod remontar;
+pub mod senha;
 
 pub use anotar::Mudanca;
 pub use cliente::{Aberto, Oficina, Remontado};

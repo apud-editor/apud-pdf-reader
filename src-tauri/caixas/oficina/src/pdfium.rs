@@ -16,6 +16,9 @@ const DEIXA_ANOTAR: c_ulong = 1 << 5;
 /// O terceiro bit: imprimir. O décimo segundo: imprimir nítido, e não só em baixa qualidade.
 const DEIXA_IMPRIMIR: c_ulong = 1 << 2;
 const DEIXA_IMPRIMIR_NITIDO: c_ulong = 1 << 11;
+/// Imprimir, mudar, copiar e anotar. As travas novas (revisão 3 em diante) têm mais três: preencher, montar e imprimir nítido.
+const DEIXA_TUDO: c_ulong = 0b1111 << 2;
+const DEIXA_TUDO_NOVO: c_ulong = DEIXA_TUDO | 1 << 8 | 1 << 10 | 1 << 11;
 
 pub struct Motor(Box<dyn PdfiumLibraryBindings>);
 
@@ -237,6 +240,29 @@ impl Pdf<'_> {
             (self.motor.0.FPDF_GetDocPermissions(self.documento.cast()) as c_ulong, self.motor.0.FPDF_GetSecurityHandlerRevision(self.documento.cast()))
         };
         revisao < 3 || deixa & DEIXA_IMPRIMIR_NITIDO != 0
+    }
+
+    /// Ninguém proibiu nada, ou a senha dada é a de quem proibiu.
+    pub fn deixa_tudo(&self) -> bool {
+        let (deixa, revisao) = unsafe {
+            (self.motor.0.FPDF_GetDocPermissions(self.documento.cast()) as c_ulong, self.motor.0.FPDF_GetSecurityHandlerRevision(self.documento.cast()))
+        };
+        let tudo = if revisao < 3 { DEIXA_TUDO } else { DEIXA_TUDO_NOVO };
+        deixa & tudo == tudo
+    }
+
+    pub fn quantas_anotacoes(&self, indice: usize) -> usize {
+        self.pagina(indice).map_or(0, |p| p.anotacoes().len())
+    }
+
+    /// A página como aparece na tela, quatro bytes por ponto. `None` quando ela não abre.
+    pub fn desenho(&self, indice: usize, (largura, altura): (i32, i32), com_anotacoes: bool) -> Result<Option<Vec<u8>>, Falha> {
+        let Some(pagina) = self.pagina(indice) else { return Ok(None) };
+        let imagem = self.motor.imagem(largura, altura)?;
+        let como = if com_anotacoes { COM_ANOTACOES } else { 0 };
+        // SAFETY: a página e a imagem estão abertas.
+        unsafe { self.motor.0.FPDF_RenderPageBitmap(imagem.imagem.cast(), pagina.pagina.cast(), 0, 0, largura, altura, 0, como) };
+        Ok(Some(imagem.bytes().to_vec()))
     }
 
     /// Largura e altura em pontos, já girada como a pessoa a vê. Zero quando a página não abre.
