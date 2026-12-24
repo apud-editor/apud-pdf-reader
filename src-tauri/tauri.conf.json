@@ -4,9 +4,9 @@
   "version": "0.0.1",
   "identifier": "app.apud.leitor",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "node scripts/pdfium.mjs && npm run dev",
     "devUrl": "http://localhost:1430",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "node scripts/pdfium.mjs && npm run build",
     "frontendDist": "../dist"
   },
   "app": {

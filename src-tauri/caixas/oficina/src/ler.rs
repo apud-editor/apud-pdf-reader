@@ -1,0 +1,208 @@
+//! Do PDF para a interface: todas as anotações do arquivo, as nossas e as dos outros programas.
+//!
+//! As nossas levam um dicionário só delas, `/APUDLeitor`, com o que o PDF não sabe guardar: o trecho grifado, os quadros
+//! do trecho só comentado e a nota que é do PDF todo. O resto (cor, comentário, lugar) se lê dos campos que qualquer
+//! programa entende, para valer o que a pessoa tiver mudado num deles.
+
+use crate::documento::Documento;
+use crate::{cores, datas, Anotacao, Cor, Quadro};
+use lopdf::{decode_text_string, Dictionary, Object, ObjectId};
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+
+pub const NOSSA: &str = "APUDLeitor";
+
+const ESCONDIDA: i64 = 2; // Hidden
+const SEM_VER: i64 = 32; // NoView
+
+/// Uma anotação e onde ela está no arquivo.
+#[derive(Debug, Clone)]
+pub struct Achada {
+    pub anotacao: Anotacao,
+    /// A página em que está, a partir de zero.
+    pub indice: usize,
+    /// `None` quando ela está escrita dentro da própria lista da página, sem número.
+    pub objeto: Option<ObjectId>,
+    /// A posição na lista da página.
+    pub posicao: usize,
+    /// O código que ela teria sem o /NM. Uma anotação com o /NM repetido muda de código quando a outra some.
+    pub outro_codigo: String,
+}
+
+impl Achada {
+    pub fn atende_por(&self, id: &str) -> bool {
+        self.anotacao.comum().id == id || self.outro_codigo == id
+    }
+}
+
+/// A lista de anotações da página, como está escrita.
+pub fn lista_da_pagina(doc: &Documento, indice: usize) -> Vec<Object> {
+    match doc.pagina(indice).and_then(|p| doc.campo(p, "Annots")) {
+        Some(Object::Array(v)) => v.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// Sem o trecho das que são de fora: esse só o PDFium sabe ler (`pedidos.rs`).
+pub fn ler(doc: &Documento) -> Vec<Achada> {
+    let mut achadas = Vec::new();
+    let mut codigos = HashSet::new();
+    let mut vistas = HashSet::new();
+    for indice in 0..doc.paginas().len() {
+        for (posicao, item) in lista_da_pagina(doc, indice).iter().enumerate() {
+            let objeto = item.as_reference().ok();
+            // A mesma página pode aparecer duas vezes no PDF; a anotação é uma só.
+            if objeto.is_some_and(|o| !vistas.insert(o)) {
+                continue;
+            }
+            let Some(Object::Dictionary(d)) = doc.seguir(item) else { continue };
+            let outro_codigo = match objeto {
+                Some((n, g)) => format!("fora-{n}-{g}"),
+                None => sem_repetir(&codigos, format!("fora-p{}-{}", indice + 1, resumo(d))),
+            };
+            let nm = texto(doc, d, "NM");
+            let id = if nm.is_empty() || codigos.contains(&nm) { outro_codigo.clone() } else { nm };
+            let Some(anotacao) = entender(doc, d, indice as u32 + 1, id) else { continue };
+            codigos.insert(anotacao.comum().id.to_string());
+            achadas.push(Achada { anotacao, indice, objeto, posicao, outro_codigo });
+        }
+    }
+    achadas
+}
+
+fn sem_repetir(codigos: &HashSet<String>, codigo: String) -> String {
+    if !codigos.contains(&codigo) {
+        return codigo;
+    }
+    (2..).map(|n| format!("{codigo}-{n}")).find(|c| !codigos.contains(c)).unwrap_or(codigo)
+}
+
+fn resumo(d: &Dictionary) -> String {
+    let mut bytes = Vec::new();
+    let _ = lopdf::Writer::write_object(&mut bytes, &Object::Dictionary(d.clone()));
+    Sha256::digest(&bytes)[..6].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// O dicionário de uma anotação, na forma do contrato. `None` para o que não é anotação de leitura (links, campos de
+/// formulário, sons…) e para o que está escondido.
+pub fn entender(doc: &Documento, d: &Dictionary, pagina: u32, id: String) -> Option<Anotacao> {
+    let subtipo = doc.campo(d, "Subtype")?.as_name().ok()?;
+    let bandeiras = doc.campo(d, "F").and_then(|o| o.as_i64().ok()).unwrap_or(0);
+    // "Aceita", "Rejeitada" e afins são respostas guardadas como se fossem notas.
+    if bandeiras & (ESCONDIDA | SEM_VER) != 0 || d.has(b"StateModel") {
+        return None;
+    }
+    let nossa = match doc.campo(d, NOSSA) {
+        Some(Object::Dictionary(n)) => Some(n),
+        _ => None,
+    };
+    let de_fora = match nossa {
+        Some(n) => matches!(doc.campo(n, "DeFora"), Some(Object::Boolean(true))),
+        None => true,
+    };
+    let autor = texto(doc, d, "T");
+    let (m, c) = (datas::para_iso(&texto(doc, d, "M")), datas::para_iso(&texto(doc, d, "CreationDate")));
+    let mudada_em = if m.is_empty() { c.clone() } else { m.clone() };
+    let criada_em = if c.is_empty() { m } else { c };
+    let comentario = texto(doc, d, "Contents");
+    let quadro = numeros(doc, doc.campo(d, "Rect")).chunks_exact(4).next().map(ao_menos_um_ponto);
+    let tipo = nossa.and_then(|n| doc.campo(n, "Tipo")).and_then(|o| o.as_name().ok());
+    let trecho = nossa.map(|n| texto(doc, n, "Trecho")).unwrap_or_default();
+
+    Some(match (tipo, subtipo) {
+        // O trecho e a área só comentados: para os outros programas, uma nota ao lado.
+        (Some(b"Grifo"), b"Text") => {
+            let guardados = numeros(doc, nossa.and_then(|n| doc.campo(n, "Quadros")));
+            let quadros = guardados.chunks_exact(4).filter_map(quadro_de_quatro).collect();
+            Anotacao::Grifo { id, autor, criada_em, mudada_em, de_fora, pagina, cor: None, quadros, trecho, comentario }
+        }
+        (Some(b"Area"), b"Text") => {
+            let quadro = nossa.and_then(|n| um_quadro(doc, doc.campo(n, "Quadro")))?;
+            Anotacao::Area { id, autor, criada_em, mudada_em, de_fora, pagina, cor: None, quadro, comentario }
+        }
+        (_, b"Highlight") => {
+            // Grifo sem cor escrita é amarelo em todos os leitores.
+            let cor = cor(doc, d).and_then(cores::mais_parecida).or(Some(Cor::Amarelo));
+            let quadros = quadros(doc, d, quadro);
+            Anotacao::Grifo { id, autor, criada_em, mudada_em, de_fora, pagina, cor, quadros, trecho, comentario }
+        }
+        (_, b"Underline" | b"Squiggly" | b"StrikeOut") => {
+            let quadros = quadros(doc, d, quadro);
+            Anotacao::Sublinhado { id, autor, criada_em, mudada_em, de_fora, pagina, quadros, trecho, comentario }
+        }
+        (_, b"Square" | b"Circle" | b"Line" | b"Polygon" | b"PolyLine" | b"Ink" | b"Stamp" | b"Caret" | b"Redact") => {
+            let cor = cor(doc, d).and_then(cores::mais_parecida);
+            Anotacao::Area { id, autor, criada_em, mudada_em, de_fora, pagina, cor, quadro: quadro?, comentario }
+        }
+        (_, b"FreeText") => Anotacao::Texto { id, autor, criada_em, mudada_em, de_fora, pagina, quadro: quadro?, texto: comentario },
+        (_, b"Text" | b"FileAttachment") => {
+            let do_pdf_todo = matches!(nossa.and_then(|n| doc.campo(n, "PdfTodo")), Some(Object::Boolean(true)));
+            let pagina = (!do_pdf_todo).then_some(pagina);
+            Anotacao::Nota { id, autor, criada_em, mudada_em, de_fora, pagina, texto: comentario }
+        }
+        _ => return None,
+    })
+}
+
+pub fn texto(doc: &Documento, d: &Dictionary, chave: &str) -> String {
+    let Some(o @ Object::String(bytes, _)) = doc.campo(d, chave) else { return String::new() };
+    let t = decode_text_string(o).unwrap_or_else(|_| bytes.iter().map(|b| *b as char).collect());
+    arrumar(&t)
+}
+
+/// O PDF separa as linhas com `\r`; a interface, com `\n`. Os outros sinais invisíveis (que vêm junto num texto
+/// copiado) não sobrevivem à ida e volta, e não fazem falta.
+pub fn arrumar(t: &str) -> String {
+    t.replace("\r\n", "\n").replace('\r', "\n").chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect()
+}
+
+fn numeros(doc: &Documento, o: Option<&Object>) -> Vec<f64> {
+    let Some(Object::Array(v)) = o else { return Vec::new() };
+    v.iter().filter_map(|n| doc.seguir(n)).filter_map(|n| n.as_float_f64().ok()).filter(|n| n.is_finite()).map(arredondar).collect()
+}
+
+/// Três casas: um milésimo de ponto não se vê, e o PDF guarda os números com pouca precisão.
+pub fn arredondar(n: f64) -> f64 {
+    (n * 1000.0).round() / 1000.0
+}
+
+pub fn um_quadro(doc: &Documento, o: Option<&Object>) -> Option<Quadro> {
+    numeros(doc, o).chunks_exact(4).next().and_then(quadro_de_quatro)
+}
+
+fn quadro_de_quatro(v: &[f64]) -> Option<Quadro> {
+    let q = Quadro { x1: v[0].min(v[2]), y1: v[1].min(v[3]), x2: v[0].max(v[2]), y2: v[1].max(v[3]) };
+    (q.x1 < q.x2 && q.y1 < q.y2).then_some(q)
+}
+
+/// Uma linha reta de outro programa pode não ter altura nenhuma, e um quadro do contrato tem sempre.
+fn ao_menos_um_ponto(v: &[f64]) -> Quadro {
+    let (x1, y1) = (v[0].min(v[2]), v[1].min(v[3]));
+    Quadro { x1, y1, x2: v[0].max(v[2]).max(x1 + 1.0), y2: v[1].max(v[3]).max(y1 + 1.0) }
+}
+
+/// Um quadro por linha. Cada um vem como quatro cantos, e cada programa os escreve numa ordem.
+fn quadros(doc: &Documento, d: &Dictionary, inteiro: Option<Quadro>) -> Vec<Quadro> {
+    let cantos = numeros(doc, doc.campo(d, "QuadPoints"));
+    let v: Vec<_> = cantos
+        .chunks_exact(8)
+        .filter_map(|c| {
+            let lado = |de: usize, f: fn(f64, f64) -> f64| c[de + 2..].iter().step_by(2).fold(c[de], |a, b| f(a, *b));
+            quadro_de_quatro(&[lado(0, f64::min), lado(1, f64::min), lado(0, f64::max), lado(1, f64::max)])
+        })
+        .collect();
+    if v.is_empty() { inteiro.into_iter().collect() } else { v }
+}
+
+fn cor(doc: &Documento, d: &Dictionary) -> Option<[f32; 3]> {
+    let c: Vec<f32> = [doc.campo(d, "C"), doc.campo(d, "IC")]
+        .into_iter()
+        .map(|o| numeros(doc, o).iter().map(|n| *n as f32).collect::<Vec<_>>())
+        .find(|v| !v.is_empty())?;
+    match c[..] {
+        [cinza] => Some([cinza; 3]),
+        [r, g, b] => Some([r, g, b]),
+        [c, m, y, k] => Some([c, m, y].map(|t| (1.0 - t) * (1.0 - k))),
+        _ => None,
+    }
+}

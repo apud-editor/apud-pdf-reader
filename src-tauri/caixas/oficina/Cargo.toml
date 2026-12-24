@@ -7,6 +7,25 @@ description = "O que mexe no PDF (PDFium), num processo separado do programa"
 edition = "2021"
 license = "MIT"
 
+# Só para os testes: a oficina com defeitos de propósito (tests/processo.rs).
+[[bin]]
+name = "oficina-de-prova"
+path = "tests/prova/oficina.rs"
+test = false
+
 [dependencies]
+leitor-guarda = { path = "../guarda" }
+# Lê a estrutura do arquivo, para acrescentar só o que mudou.
+lopdf = { version = "0.48", default-features = false }
+# A versão anda junto com a do PDFium (scripts/pdfium.mjs): pdfium_NNNN tem de ser a mesma de lá.
+pdfium-render = { version = "=0.9.8", default-features = false, features = ["pdfium_8179"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
+
+# Os testes abrem centenas de PDFs: as bibliotecas vão otimizadas, para eles acabarem depressa.
+[profile.dev.package."*"]
+opt-level = 3

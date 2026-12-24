@@ -19,6 +19,7 @@ export const NOME_DA_MARCA = ".conferir-tudo-ok";
 export const PASSOS = [
   { nome: "Montar a interface (build)", comando: "npm run build" },
   { nome: "Testes da interface", comando: "npm test" },
+  { nome: "Buscar o PDFium", comando: "node scripts/pdfium.mjs" },
   { nome: "Gravação segura (Rust)", comando: "cargo test --manifest-path src-tauri/caixas/guarda/Cargo.toml" },
   { nome: "Oficina do PDF (Rust)", comando: "cargo test --manifest-path src-tauri/caixas/oficina/Cargo.toml" },
 ];
