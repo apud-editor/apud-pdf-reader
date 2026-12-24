@@ -131,6 +131,7 @@
   --pg-texto-2: #5c5c5c;
   --selecao: #dedede;
   --achado: #dcdcdc;
+  --achado-atual: #cfcfcf;
   --grifo-amarelo: #fbe5a3;
   --grifo-laranja: #ffd6b3;
   --grifo-rosa: #f7cfe2;
@@ -144,6 +145,7 @@
   --pg-texto-2: #5f594c;
   --selecao: #dcd6c6;
   --achado: #dcd6c6;
+  --achado-atual: #cec6b0;
   --grifo-amarelo: #f6db8a;
   --grifo-laranja: #f6cba4;
   --grifo-rosa: #efc4d6;
@@ -157,6 +159,7 @@
   --pg-texto-2: #a8a8a8;
   --selecao: #424242;
   --achado: #484848;
+  --achado-atual: #5a5a5a;
   --grifo-amarelo: #54431a;
   --grifo-laranja: #5e3a1c;
   --grifo-rosa: #58283f;
