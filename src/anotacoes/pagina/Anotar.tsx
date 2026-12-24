@@ -129,6 +129,7 @@ function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura:
     <FecharSemGravar
       nome={semPdf(aba.nome)}
       motivo={loja.motivo()}
+      perdeuPaginas={loja.perdeuPaginas()}
       aoFicar={() => {
         setPerguntando(false);
         vigia.current?.mostrar();
