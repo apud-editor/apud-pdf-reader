@@ -1,0 +1,45 @@
+.bloco {
+  margin-bottom: 18px;
+}
+.rotulo {
+  display: block;
+  margin-bottom: var(--esp-8);
+  font-weight: 600;
+}
+.pasta {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  min-height: 42px;
+  padding: 0 var(--esp-6) 0 14px;
+  border-radius: var(--canto-m);
+  background: var(--sob);
+}
+.pasta > svg {
+  flex: none;
+  color: var(--icone);
+}
+.pasta > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pasta button {
+  height: 30px;
+  padding: 0 var(--esp-10);
+  font-weight: 500;
+}
+.pasta button:hover:not(:disabled) {
+  background: var(--neutro-sob);
+}
+.nota,
+.erro {
+  margin: var(--esp-12) 0 0;
+  text-wrap: pretty;
+}
+.nota {
+  color: var(--texto-2);
+}
+.erro {
+  color: var(--atencao);
+}

@@ -21,7 +21,7 @@ export class LojaDaAba implements LojaDeAnotacoes {
 
   constructor(
     readonly caminho: string,
-    private readonly senha?: string,
+    readonly senha?: string,
     private readonly abrir = abrirLoja,
   ) {
     this.#provisoria.ouvir(this.#avisa);

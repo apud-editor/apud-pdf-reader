@@ -222,13 +222,13 @@ function diferenca(de: readonly Anotacao[], para: readonly Anotacao[]): Mudanca[
 const chave = (caminho: string) => caminho.replaceAll("/", "\\").toLocaleLowerCase();
 const abertas = new Map<string, LojaNoPdf>();
 
-/** Lê as anotações do PDF e devolve a loja dele. Rejeita com ErroDaOficina. */
-export async function abrirLoja(caminho: string, senha = "", oficina = aDoPrograma): Promise<LojaNoPdf> {
+/** Lê as anotações do PDF e devolve a loja dele. Rejeita com ErroDaOficina. `ler`: quando o PDF não é o do disco. */
+export async function abrirLoja(caminho: string, senha = "", oficina = aDoPrograma, ler = () => oficina.ler(caminho, senha)): Promise<LojaNoPdf> {
   // Fechou e abriu de novo: espera o que faltava gravar. Se não deu, a mesma loja volta, com o que não foi gravado.
   vigiarAJanela();
   const anterior = abertas.get(chave(caminho));
   if (anterior && !(await anterior.fechar())) return anterior;
-  const loja = new LojaNoPdf(oficina, caminho, senha, await oficina.ler(caminho, senha));
+  const loja = new LojaNoPdf(oficina, caminho, senha, await ler());
   abertas.set(chave(caminho), loja);
   return loja;
 }

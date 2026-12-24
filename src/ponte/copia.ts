@@ -22,6 +22,8 @@ export interface ParaCopiar {
   marca?: string;
   /** O que o leitor tem na memória, para quando o arquivo do disco sumiu, mudou ou não se lê. */
   daMemoria?: DaMemoria;
+  /** O do disco está estragado, e o que a pessoa vê é o que se conseguiu remontar na memória. */
+  soDaMemoria?: boolean;
   parar?: AbortSignal;
 }
 
@@ -123,7 +125,7 @@ const meios: MeiosDaCopia = { montar: ponte.noPrograma ? noPrograma : deMentira,
 export async function salvarCopia(
   caminho: string,
   senha: string,
-  { pasta, nome, anotacoes, faltam, marca, daMemoria, parar }: ParaCopiar,
+  { pasta, nome, anotacoes, faltam, marca, daMemoria, soDaMemoria, parar }: ParaCopiar,
   { montar, conferir, salvar }: MeiosDaCopia = meios,
 ): Promise<CopiaSalva> {
   const pedido: Pedido = { caminho, senha, marca, levar: anotacoes, faltam };
@@ -134,11 +136,11 @@ export async function salvarCopia(
   };
   let montada: Montada;
   try {
-    montada = await montar(pedido, null, parar);
+    montada = soDaMemoria && daMemoria ? await montarDaMemoria(daMemoria) : await montar(pedido, null, parar);
     // Uma página que a pessoa vê e o disco não tem mais.
-    if (montada.ficaram.length && daMemoria) montada = await montarDaMemoria(daMemoria);
+    if (montada.ficaram.length && daMemoria && !soDaMemoria) montada = await montarDaMemoria(daMemoria);
   } catch (erro) {
-    if (!(daMemoria && erro instanceof ErroDaOficina && O_DISCO_NAO_SERVE.includes(erro.motivo))) throw erro;
+    if (soDaMemoria || !(daMemoria && erro instanceof ErroDaOficina && O_DISCO_NAO_SERVE.includes(erro.motivo))) throw erro;
     montada = await montarDaMemoria(daMemoria);
   }
   const { pdf, paginas, ficaram } = montada;

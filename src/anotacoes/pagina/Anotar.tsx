@@ -3,6 +3,7 @@ import type { Leitura } from "../../encaixes/index.ts";
 import { mesaDe } from "../../leitura/mesa.ts";
 import { selecaoDe } from "../../leitura/texto/selecao.ts";
 import { abas, ativarAba, fecharAba, guardarAba, semPdf, usarAbas, type AbaDePdf } from "../../moldura/abas.ts";
+import { pedidoDeCopia, pedirCopia } from "../../nada-se-perde/pedido.ts";
 import { avisar, tirarAviso } from "../../pecas/Aviso.tsx";
 import { usarLoja } from "../../pecas/loja.ts";
 import { usarAtalhos } from "../../pecas/teclado.ts";
@@ -35,7 +36,7 @@ export function Anotar({ aba, leitura, comFolhas, abrirDeNovo }: Props) {
   return (
     <>
       {loja && <NaImagem leitura={leitura} loja={loja} />}
-      {loja && <Gravacao aba={aba} loja={loja} abrirDeNovo={abrirDeNovo} />}
+      {loja && <Gravacao aba={aba} leitura={leitura} loja={loja} abrirDeNovo={abrirDeNovo} />}
       <Desfazer leitura={leitura} />
       {comFolhas && <NasFolhas leitura={leitura} />}
     </>
@@ -69,7 +70,7 @@ function Desfazer({ leitura }: { leitura: Leitura }) {
 /** Quanto se espera calado, ao fechar a aba, antes de dizer que ainda grava. */
 const DEMORA = 800;
 
-function Gravacao({ aba, loja, abrirDeNovo }: { aba: AbaDePdf; loja: LojaDaAba; abrirDeNovo: () => void }) {
+function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura: Leitura; loja: LojaDaAba; abrirDeNovo: () => void }) {
   const [perguntando, setPerguntando] = useState(false);
   const naFrente = usarAbas().ativa === aba.id;
   const vigia = useRef<ReturnType<typeof vigiarAGravacao>>(null);
@@ -78,11 +79,22 @@ function Gravacao({ aba, loja, abrirDeNovo }: { aba: AbaDePdf; loja: LojaDaAba; 
     deNovo.current = abrirDeNovo;
   });
 
+  const salvarCopia = useCallback(() => {
+    ativarAba(aba.id);
+    pedirCopia(leitura);
+  }, [aba.id, leitura]);
   useEffect(() => {
     const nome = () => (abas().ativa === aba.id ? undefined : semPdf(aba.nome));
-    const v = (vigia.current = vigiarAGravacao({ loja, nome, abrirDeNovo: () => deNovo.current() }));
+    const v = (vigia.current = vigiarAGravacao({ loja, nome, abrirDeNovo: () => deNovo.current(), salvarCopia }));
     return v.parar;
-  }, [loja, aba.id, aba.nome]);
+  }, [loja, aba.id, aba.nome, salvarCopia]);
+  // Com a janela da cópia aberta, o aviso espera; se a pessoa desistiu dela, ele volta.
+  const copiando = usarLoja(pedidoDeCopia) === leitura;
+  useEffect(() => {
+    if (!copiando) return;
+    vigia.current?.esconder();
+    return () => vigia.current?.mostrar();
+  }, [copiando]);
   // O aviso é um só para todas as abas: com outra na frente, ele diz o nome do PDF.
   const primeira = useRef(true);
   useEffect(() => {
@@ -124,6 +136,10 @@ function Gravacao({ aba, loja, abrirDeNovo }: { aba: AbaDePdf; loja: LojaDaAba; 
       aoTentar={() => {
         setPerguntando(false);
         void loja.tentarDeNovo().then(fechar);
+      }}
+      aoCopiar={() => {
+        setPerguntando(false);
+        salvarCopia();
       }}
       aoFechar={() => {
         loja.largar();

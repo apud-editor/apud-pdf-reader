@@ -64,10 +64,17 @@ const daMarca = (marca: string | undefined) => {
 
 /** O arquivo abriu, ou acabou de ser gravado: é por aqui que se acha o mesmo em outra pasta. */
 export function identificar(caminho: string, marca: string) {
-  const chave = chaveDoCaminho(caminho);
-  marcas.set(chave, marca);
+  if (!daMarca(marca).marca) return;
+  marcas.set(chaveDoCaminho(caminho), marca);
+  const antes = paradaDe(caminho);
   // Sem passá-la para a frente das outras.
-  paradas.mudar((lista) => (lista.some((p) => chaveDoCaminho(p.caminho) === chave && p.marca !== marca) ? lista.map((p) => (chaveDoCaminho(p.caminho) === chave ? { ...p, ...daMarca(marca) } : p)) : lista));
+  if (antes && antes.marca !== marca) paradas.mudar((lista) => lista.map((p) => (p === antes ? { ...p, ...daMarca(marca) } : p)));
+}
+
+/** A pessoa passa a ler outro arquivo, igual a este: começa no mesmo lugar e com o mesmo tamanho. */
+export function copiarParada(de: string, para: { caminho: string; nome: string }) {
+  const { tamanho: _t, marca: _m, ...lugar } = paradaDe(de) ?? {};
+  if ("caminho" in lugar) guardarParada({ ...(lugar as Parada), ...para, quando: new Date().toISOString() });
 }
 
 /** O arquivo mudou de pasta. Se ele já tinha sido aberto na nova, fica a parada mais recente das duas. */
