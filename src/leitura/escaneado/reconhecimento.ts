@@ -45,6 +45,8 @@ const doPrograma: Meios = {
 };
 
 const AMOSTRA = 8;
+/** Daqui para cima é um documento escaneado com uma capa feita no computador, e não um livro com fotos: a leitura oferece. */
+const METADE = 0.5;
 /** Num PDF comum, olhar as páginas espera a primeira aparecer. */
 const SOSSEGO = 1500;
 
@@ -70,10 +72,12 @@ export class Reconhecimento {
     const { leitura, lido, meios } = this;
     if (!leitura.escaneado) {
       await new Promise((r) => setTimeout(r, SOSSEGO));
-      if (lido.fechou.aborted || !(await this.#quaseTodasSaoImagens())) return;
+      if (lido.fechou.aborted) return;
+      const parte = await this.#quantasSaoImagens();
+      if (parte > 0) lido.acheiImagens();
+      if (parte < METADE) return;
       this.misturado = true;
     }
-    lido.temImagens = true;
     if (await meios.guardados.temAlgum().catch(() => false)) {
       const g = await this.#guarda();
       for (const [numero, linhas] of g?.lidas ?? []) lido.por(numero, linhas);
@@ -82,18 +86,16 @@ export class Reconhecimento {
     if (!lido.fechou.aborted && this.fase.ler() === "nada") this.#passa("oferece");
   }
 
-  /** Pelo menos metade das páginas da amostra: um documento escaneado com uma capa feita no computador, e não um livro com fotos. */
-  async #quaseTodasSaoImagens(): Promise<boolean> {
+  /** De 0 a 1, numa amostra das páginas. */
+  async #quantasSaoImagens(): Promise<number> {
     const { pdf } = this.leitura;
     const quantas = Math.min(AMOSTRA, pdf.paginas);
-    let [sim, nao] = [0, 0];
-    for (let i = 0; i < quantas && nao * 2 <= quantas; i++) {
-      const e = await eImagem(pdf, 1 + Math.floor((i * pdf.paginas) / quantas), this.lido.fechou).catch(() => false);
+    let sao = 0;
+    for (let i = 0; i < quantas; i++) {
+      if (await eImagem(pdf, 1 + Math.floor((i * pdf.paginas) / quantas), this.lido.fechou).catch(() => false)) sao++;
       this.lido.fechou.throwIfAborted();
-      if (e) sim++;
-      else nao++;
     }
-    return sim * 2 >= quantas;
+    return sao / quantas;
   }
 
   /** O que há guardado deste PDF. Sem poder guardar, o texto só dura até fechar a aba. */

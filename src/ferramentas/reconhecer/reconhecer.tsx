@@ -7,7 +7,7 @@ import type { PaginaComTexto, TextoNoPdf } from "../../ponte/reconhecido.ts";
 import { idiomaDo, LISTA_DE_IDIOMAS } from "../../reconhecer/idiomas.ts";
 import { daParaLer } from "../../reconhecer/imagens.ts";
 import { lerImagens, linhasDaPagina } from "../../reconhecer/ler-imagens.ts";
-import { Bloco, ErroDaFerramenta, semFinal, type ArquivoDaLista, type DasOpcoes, type Molde } from "../index.ts";
+import { ErroDaFerramenta, semFinal, type ArquivoDaLista, type DasOpcoes, type Molde } from "../index.ts";
 import { conferirPdf } from "../molde/conferir.ts";
 import { todasAsPaginas } from "../molde/paginas.ts";
 import { aConferir } from "../montagem.ts";
@@ -100,9 +100,13 @@ const jaTemTexto = ({ escaneado, imagens }: ArquivoDaLista) => !escaneado && ima
 
 function OIdioma({ arquivos, opcoes, mudar, desligada }: DasOpcoes<Opcoes>) {
   const [arquivo] = arquivos;
-  if (arquivo && jaTemTexto(arquivo)) return <p className={css.jaTem}>As páginas já têm texto.</p>;
-  const idioma = <Lista rotulo="Idioma do texto" opcoes={LISTA_DE_IDIOMAS} valor={opcoes.idioma ?? idiomaDo(arquivo?.idioma)} aoMudar={(v) => mudar({ idioma: v })} disabled={desligada} />;
+  if (arquivo && jaTemTexto(arquivo)) return <p className={`${css.opcoes} ${css.quais}`}>As páginas já têm texto.</p>;
   // Num PDF misturado, quais são. No escaneado inteiro, o cartão já diz.
   const quais = arquivo && !arquivo.escaneado ? quaisSaoImagem({ arquivos, paginas: null }) : null;
-  return quais ? <Bloco nome={quais}>{idioma}</Bloco> : idioma;
+  return (
+    <div className={css.opcoes}>
+      {quais && <p className={css.quais}>{quais}</p>}
+      <Lista rotulo="Idioma do texto" opcoes={LISTA_DE_IDIOMAS} valor={opcoes.idioma ?? idiomaDo(arquivo?.idioma)} aoMudar={(v) => mudar({ idioma: v })} disabled={desligada} />
+    </div>
+  );
 }

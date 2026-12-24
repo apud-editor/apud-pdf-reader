@@ -12,7 +12,7 @@ import { selecaoDe } from "../texto/selecao.ts";
 import recado from "./escaneado.recado.ts";
 import { caixaNaMemoria, TextosGuardados } from "./guardado.ts";
 import { maisPerto, reconhecimentoDe, type Meios, type Reconhecimento } from "./reconhecimento.ts";
-import { textoLidoDe } from "./texto-lido.ts";
+import { aoAcharImagens, textoLidoDe } from "./texto-lido.ts";
 
 const FOLHA = { x1: 0, y1: 0, x2: 600, y2: 800 };
 const NOME = "carta.pdf";
@@ -144,15 +144,21 @@ it("as páginas perto da vista vêm primeiro, e a seguinte antes da anterior", (
   expect(ordem).toEqual([4, 5, 3, 6, 7, 2, 1]);
 });
 
-it("o PDF misturado: quase todo imagem, oferece; um livro com uma foto, não. As páginas com texto ficam como estão", async () => {
+it("o PDF misturado: quase todo imagem, oferece; com uma só, a ferramenta serve, mas a leitura não oferece. As páginas com texto ficam como estão", async () => {
   vi.useFakeTimers();
   const quase = await abre("tici");
   const livro = await abre("ittt");
+  const comum = await abre("ttt");
+  const seRefaz = vi.fn();
+  const parar = aoAcharImagens(seRefaz);
   await vi.advanceTimersByTimeAsync(5000);
   vi.useRealTimers();
-  await Promise.all([quase.r.conhecido, livro.r.conhecido]);
+  await Promise.all([quase, livro, comum].map((a) => a.r.conhecido));
   expect(diz(livro.leitura)).toBeNull();
-  expect(textoLidoDe(livro.leitura.pdf)!.temImagens).toBe(false);
+  expect([livro, comum].map((a) => textoLidoDe(a.leitura.pdf)!.temImagens)).toEqual([true, false]);
+  // O menu "Mais", já montado, passa a mostrar a ferramenta.
+  expect(seRefaz).toHaveBeenCalledTimes(2);
+  parar();
   expect(diz(quase.leitura)).toBe("Muitas páginas são imagens");
   expect(textoLidoDe(quase.leitura.pdf)!.temImagens).toBe(true);
   conteudo = "tici";

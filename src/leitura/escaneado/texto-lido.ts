@@ -13,8 +13,7 @@ export class TextoLido {
   readonly fechou = this.#aoFechar.signal;
   /** Só o que o próprio PDF tem. */
   readonly doPdf: PdfAberto["texto"];
-  /** Quase todas as páginas são imagens, ainda que uma ou outra tenha texto. Só se sabe um pouco depois de abrir. */
-  temImagens = false;
+  #temImagens = false;
 
   constructor(pdf: PdfAberto) {
     this.doPdf = pdf.texto.bind(pdf);
@@ -41,11 +40,28 @@ export class TextoLido {
     return [...this.#lidas.values()].some((linhas) => linhas.length > 0);
   }
 
+  /** Há páginas que são imagens, ainda que outras tenham texto. Só se sabe um pouco depois de abrir. */
+  get temImagens() {
+    return this.#temImagens;
+  }
+  acheiImagens() {
+    this.#temImagens = true;
+    for (const f of [...ouvintesDasImagens]) f();
+  }
+
   por(numero: number, linhas: readonly LinhaLida[]) {
     if (this.fechou.aborted) return;
     this.#lidas.set(numero, linhas);
     if (linhas.length) for (const f of [...this.#ouvintes]) f(numero);
   }
+}
+
+const ouvintesDasImagens = new Set<() => void>();
+
+/** Quando se descobre que um PDF aberto tem páginas que são imagens. */
+export function aoAcharImagens(aviso: () => void): () => void {
+  ouvintesDasImagens.add(aviso);
+  return () => void ouvintesDasImagens.delete(aviso);
 }
 
 const textos = new WeakMap<PdfAberto, TextoLido>();

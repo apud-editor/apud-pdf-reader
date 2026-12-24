@@ -1,9 +1,9 @@
 // A FICHA DE CADA FERRAMENTA: o nome, o grupo e o lugar de todas já estão aqui, como no protótipo. Quem faz a ferramenta
 // usa a ficha dela em `ferramenta(FICHAS["dividir"], …)`; enquanto ninguém usa, ela não aparece em lugar nenhum.
 import type { EncaixeDe } from "../encaixes/index.ts";
-import { textoLidoDe } from "../leitura/escaneado/texto-lido.ts";
+import { aoAcharImagens, textoLidoDe } from "../leitura/escaneado/texto-lido.ts";
 
-export type Ficha = Pick<EncaixeDe<"ferramenta">, "id" | "ordem" | "grupo" | "nome" | "noMenu" | "aparece">;
+export type Ficha = Pick<EncaixeDe<"ferramenta">, "id" | "ordem" | "grupo" | "nome" | "noMenu" | "aparece" | "quandoMudar">;
 
 export const FICHAS = {
   juntar: { id: "juntar", ordem: 10, grupo: "organizar", nome: "Juntar PDFs", noMenu: "Juntar com outro PDF…" },
@@ -18,7 +18,7 @@ export const FICHAS = {
   cobrir: { id: "cobrir", ordem: 210, grupo: "proteger", nome: "Cobrir dados", noMenu: "Cobrir dados…" },
   "colocar-senha": { id: "colocar-senha", ordem: 220, grupo: "proteger", nome: "Colocar senha", noMenu: "Colocar senha…", aparece: (l) => !l.pdf.temSenha },
   "tirar-senha": { id: "tirar-senha", ordem: 230, grupo: "proteger", nome: "Tirar a senha", noMenu: "Tirar a senha…", aparece: (l) => l.pdf.temSenha },
-  reconhecer: { id: "reconhecer", ordem: 240, grupo: "proteger", nome: "Reconhecer o texto", noMenu: "Reconhecer o texto…", aparece: (l) => l.escaneado || !!textoLidoDe(l.pdf)?.temImagens },
+  reconhecer: { id: "reconhecer", ordem: 240, grupo: "proteger", nome: "Reconhecer o texto", noMenu: "Reconhecer o texto…", aparece: (l) => l.escaneado || !!textoLidoDe(l.pdf)?.temImagens, quandoMudar: aoAcharImagens },
 } satisfies Record<string, Ficha>;
 
 export const GRUPOS = [
