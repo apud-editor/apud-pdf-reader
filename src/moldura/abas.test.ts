@@ -147,3 +147,22 @@ it("a aba guardada só fecha quando quem a guarda deixa", () => {
   expect(nomes()).toBe("c");
   b();
 });
+
+it("com dois guardas, o que chegou por último responde primeiro, e os dois têm de deixar", () => {
+  const perguntou: string[] = [];
+  const podem = { grava: false, tela: false };
+  const guarda = (qual: keyof typeof podem) => guardarAba(id("a"), () => (perguntou.push(qual), podem[qual]));
+  guarda("grava");
+  const soltar = guarda("tela");
+  fecharAba(id("a"));
+  expect(perguntou).toEqual(["tela"]);
+  podem.tela = true;
+  fecharAba(id("a"));
+  expect(perguntou).toEqual(["tela", "tela", "grava"]);
+  expect(nomes()).toBe("abc");
+  soltar();
+  podem.grava = true;
+  fecharAba(id("a"));
+  expect(perguntou.at(-1)).toBe("grava");
+  expect(nomes()).toBe("bc");
+});

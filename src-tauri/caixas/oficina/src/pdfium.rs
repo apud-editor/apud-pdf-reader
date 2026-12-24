@@ -17,6 +17,8 @@ const DEIXA_ANOTAR: c_ulong = 1 << 5;
 /// O terceiro bit: imprimir. O décimo segundo: imprimir nítido, e não só em baixa qualidade.
 const DEIXA_IMPRIMIR: c_ulong = 1 << 2;
 const DEIXA_IMPRIMIR_NITIDO: c_ulong = 1 << 11;
+/// O quarto bit: mudar o PDF. O décimo primeiro: só pôr, tirar e girar páginas.
+const DEIXA_MONTAR: c_ulong = 1 << 3 | 1 << 10;
 /// Imprimir, mudar, copiar e anotar. As travas novas (revisão 3 em diante) têm mais três: preencher, montar e imprimir nítido.
 const DEIXA_TUDO: c_ulong = 0b1111 << 2;
 const DEIXA_TUDO_NOVO: c_ulong = DEIXA_TUDO | 1 << 8 | 1 << 10 | 1 << 11;
@@ -101,6 +103,11 @@ impl Pdf<'_> {
     /// Tem senha para abrir ou proibições de quem o fez.
     pub fn cifrado(&self) -> bool {
         (unsafe { self.motor.0.FPDF_GetSecurityHandlerRevision(self.documento.cast()) }) != -1
+    }
+
+    /// Quem fez o PDF deixa mudar as páginas dele de lugar.
+    pub fn deixa_montar(&self) -> bool {
+        self.permissoes() & DEIXA_MONTAR != 0
     }
 
     /// `None` quando a página está estragada.
@@ -236,10 +243,12 @@ const ESCONDIDA: c_int = 1 << 1;
 const SAI_NO_PAPEL: c_int = 1 << 2;
 const NAO_NA_TELA: c_int = 1 << 5;
 const TEXTO: c_int = 1; // FPDF_PAGEOBJ_TEXT
+const DESENHO: c_int = 5; // FPDF_PAGEOBJ_FORM
 const COM_ANOTACOES: c_int = 0x01; // FPDF_ANNOT
 const EM_CINZA: c_int = 0x08; // FPDF_GRAYSCALE
 const PARA_PAPEL: c_int = 0x800; // FPDF_PRINTING
 const ACHATAR_PARA_PAPEL: c_int = 1; // FLAT_PRINT
+const ACHATOU: c_int = 1; // FLATTEN_SUCCESS
 /// Numa página com mais peças que isto, procurar as letras de baixo dos grifos demoraria mais que imprimir.
 const PECAS_DEMAIS: c_int = 3000;
 
@@ -314,9 +323,9 @@ impl Pdf<'_> {
         drop(pdf);
         if tem_campos {
             let pdf = abrir()?;
-            let antes = pdf.achatar_so_os_campos(indice);
+            let achatou = pdf.achatar_so_os_campos(indice);
             match &pdf.pagina(indice) {
-                Some(campos) if campos.so_o_achatado(antes) => campos.desenhar(tela, lugar, jeito, 0)?,
+                Some(campos) if achatou && campos.so_o_achatado() => campos.desenhar(tela, lugar, jeito, 0)?,
                 _ => {}
             };
         }
@@ -324,10 +333,10 @@ impl Pdf<'_> {
     }
 
     /// Troca os campos da página pelo desenho deles, preenchidos, e tira as outras anotações. Só nesta abertura.
-    /// Devolve quantas peças a página tinha antes.
-    fn achatar_so_os_campos(&self, indice: usize) -> c_int {
+    /// Devolve se havia o que desenhar.
+    fn achatar_so_os_campos(&self, indice: usize) -> bool {
         let b = &self.motor.0;
-        let mut antes = 0;
+        let mut achatou = false;
         // É o começo de FPDF_FORMFILLINFO: a versão, e o resto zerado, porque ninguém vai clicar em nada. Com folga.
         let mut quem_ouve = [0u64; 128];
         quem_ouve[0] = 2;
@@ -342,8 +351,14 @@ impl Pdf<'_> {
                 if !formulario.is_null() {
                     b.FORM_OnAfterLoadPage(pagina.pagina.cast(), formulario);
                 }
-                antes = b.FPDFPage_CountObjects(pagina.pagina.cast());
-                b.FPDFPage_Flatten(pagina.pagina.cast(), ACHATAR_PARA_PAPEL);
+                // Se a página herda a medida de quem está acima dela, o PDFium inventaria outra, do tamanho dos campos.
+                let mut folha = [0f32; 4]; // como FS_RECTF: esquerda, alto, direita e pé
+                if b.FPDF_GetPageBoundingBox(pagina.pagina.cast(), (&raw mut folha).cast()) != 0 {
+                    let [esquerda, alto, direita, pe] = folha;
+                    b.FPDFPage_SetMediaBox(pagina.pagina.cast(), esquerda, pe, direita, alto);
+                    b.FPDFPage_SetCropBox(pagina.pagina.cast(), esquerda, pe, direita, alto);
+                }
+                achatou = b.FPDFPage_Flatten(pagina.pagina.cast(), ACHATAR_PARA_PAPEL) == ACHATOU;
                 if !formulario.is_null() {
                     b.FORM_OnBeforeClosePage(pagina.pagina.cast(), formulario);
                 }
@@ -352,7 +367,7 @@ impl Pdf<'_> {
                 b.FPDFDOC_ExitFormFillEnvironment(formulario);
             }
         }
-        antes
+        achatou
     }
 }
 
@@ -481,12 +496,16 @@ impl Pagina<'_> {
     }
 
     /// Depois de `achatar_so_os_campos`, o desenho dos campos é a última peça da página. Deixa só ela.
-    fn so_o_achatado(&self, antes: c_int) -> bool {
+    ///
+    /// O resto da página pode ter mudado: se ela usava a lista de letras e imagens de quem está acima dela, passou a ter
+    /// uma só sua, e o que ela chamava pelo nome não se acha mais.
+    fn so_o_achatado(&self) -> bool {
         let mut pecas = self.pecas();
-        if pecas.len() as c_int != antes + 1 {
+        // SAFETY: a peça é desta página, que está aberta.
+        let achatado = pecas.pop().is_some_and(|p| unsafe { self.motor.0.FPDFPageObj_GetType(p.cast()) } == DESENHO);
+        if !achatado {
             return false;
         }
-        pecas.pop();
         pecas.into_iter().for_each(|p| self.tirar(p));
         true
     }

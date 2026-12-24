@@ -30,24 +30,43 @@ impl<'a> Documento<'a> {
             return Err(Falha::nova(Motivo::GrandeDemais, "o arquivo passa de 1 GB"));
         }
         let comeco = bytes.windows(5).take(1024).position(|j| j == b"%PDF-").unwrap_or(0);
-        let opcoes = |force_reconstruct| LoadOptions {
-            password: Some(senha.into()),
-            filter: Some(so_o_esqueleto),
-            force_reconstruct,
-            ..LoadOptions::default()
-        };
-        let ler = |refazer| {
-            Document::load_mem_with_options(bytes, opcoes(refazer)).map_err(|e| Falha::nova(Motivo::Estrutura, e.to_string()))
-        };
-        let mut pdf = ler(refazer_indice)?;
-        if pdf.page_iter().next().is_none() && !refazer_indice {
-            pdf = ler(true)?;
-        }
-        let paginas: Vec<_> = pdf.page_iter().collect();
-        if paginas.is_empty() {
-            return Err(Falha::nova(Motivo::Estrutura, "não achei nenhuma página"));
-        }
+        let (pdf, paginas) = carregar(bytes, senha, refazer_indice, Some(so_o_esqueleto))?;
         Ok(Self { bytes, comeco, pdf, paginas })
+    }
+
+    /// Com o desenho das páginas também, para copiá-las para outro PDF (`montar.rs`). Não depende mais dos `bytes`.
+    pub fn inteiro(bytes: &[u8], senha: &str, refazer_indice: bool) -> Result<Documento<'static>, Falha> {
+        let (pdf, paginas) = carregar(bytes, senha, refazer_indice, None)?;
+        Ok(Documento { bytes: &[], comeco: 0, pdf, paginas })
+    }
+
+    /// Os objetos que o índice do arquivo anuncia e que não se conseguiu ler.
+    pub fn perdidos(&self) -> Vec<ObjectId> {
+        let entradas = self.pdf.reference_table.entries.iter();
+        let anunciados = entradas.filter_map(|(&n, e)| match *e {
+            XrefEntry::Normal { generation, .. } => Some((n, generation)),
+            XrefEntry::Compressed { .. } => Some((n, 0)),
+            XrefEntry::Free | XrefEntry::UnusableFree => None,
+        });
+        anunciados.filter(|id| id.0 > 0 && !self.pdf.objects.contains_key(id)).collect()
+    }
+
+    /// Põe no lugar os objetos que faltavam e que outra leitura do mesmo arquivo achou.
+    pub fn completar(&mut self, outra: Documento, quais: &[ObjectId]) {
+        let mut objetos = outra.pdf.objects;
+        for id in quais {
+            if let Some(o) = objetos.remove(id) {
+                self.pdf.objects.insert(*id, o);
+            }
+        }
+    }
+
+    pub fn versao(&self) -> &str {
+        &self.pdf.version
+    }
+
+    pub fn fim(&self) -> &Dictionary {
+        &self.pdf.trailer
     }
 
     pub fn paginas(&self) -> &[ObjectId] {
@@ -204,6 +223,22 @@ impl<'a> Documento<'a> {
         write!(saida, "\nstartxref\n{onde}\n%%EOF\n").map_err(erro)?;
         Ok(saida)
     }
+}
+
+fn carregar(bytes: &[u8], senha: &str, refazer_indice: bool, filter: Option<lopdf::FilterFunc>) -> Result<(Document, Vec<ObjectId>), Falha> {
+    let ler = |force_reconstruct| {
+        let opcoes = LoadOptions { password: Some(senha.into()), filter, force_reconstruct, ..LoadOptions::default() };
+        Document::load_mem_with_options(bytes, opcoes).map_err(|e| Falha::nova(Motivo::Estrutura, e.to_string()))
+    };
+    let mut pdf = ler(refazer_indice)?;
+    if pdf.page_iter().next().is_none() && !refazer_indice {
+        pdf = ler(true)?;
+    }
+    let paginas: Vec<_> = pdf.page_iter().collect();
+    if paginas.is_empty() {
+        return Err(Falha::nova(Motivo::Estrutura, "não achei nenhuma página"));
+    }
+    Ok((pdf, paginas))
 }
 
 /// O desenho das páginas não interessa aqui, e guardá-lo dobraria a memória de um PDF grande.

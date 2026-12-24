@@ -55,6 +55,9 @@ const DA_OFICINA: Partial<Record<Motivo, string>> = {
   "sem-espaco": "O disco está cheio. Libere espaço e tente de novo.",
 };
 
+/** Vazia quando não há nada de útil a dizer. */
+export const fraseDaOficina = (motivo: Motivo): string | undefined => DA_OFICINA[motivo];
+
 /** `pasta`: já escrita como a pessoa vê, "Documentos › Casa". */
 export function fraseDe(erro: unknown, pasta: string): string {
   if (erro instanceof ErroDaFerramenta) return erro.frase;

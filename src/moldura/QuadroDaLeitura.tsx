@@ -117,7 +117,7 @@ export function itensDoMais(leitura: Leitura): ItemDeMenu[] {
 
   const ferramentas = encaixesDe("ferramenta").filter(serve);
   if (ferramentas.length) {
-    const itens = ferramentas.map((f) => ({ rotulo: f.noMenu, aoClicar: () => abrirFerramenta(f.id, leitura.caminho) }));
+    const itens = ferramentas.map((f) => ({ rotulo: f.noMenu, aoClicar: () => (f.naLeitura ? f.naLeitura(leitura) : abrirFerramenta(f.id, leitura.caminho)) }));
     linhas.push({ ordem: ORDEM_DAS_FERRAMENTAS, item: { rotulo: "Ferramentas", itens } });
   }
 

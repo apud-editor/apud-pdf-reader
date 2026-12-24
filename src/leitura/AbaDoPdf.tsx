@@ -4,6 +4,7 @@ import { Anotar } from "../anotacoes/pagina/Anotar.tsx";
 import type { LojaDaAba } from "../anotacoes/pagina/loja-da-aba.ts";
 import { ErroAoAbrir } from "../contratos/pdf.ts";
 import type { Leitura } from "../encaixes/index.ts";
+import { TelaDeOrganizar } from "../ferramentas/organizar/Organizar.tsx";
 import { TelaDeImprimir } from "../imprimir/Imprimir.tsx";
 import { JanelaDeInformacoes } from "../informacoes/Informacoes.tsx";
 import { trocarPdfDaAba, usarAbas, usarRecencia, type AbaDePdf } from "../moldura/abas.ts";
@@ -205,6 +206,7 @@ function Aberto({ aba, leitura, senha, comImagens, abrirDeNovo, continuarNaCopia
       <Recados leitura={leitura} />
       {resultado && <JanelaDeMedida resultado={resultado} aoFechar={() => setResultado(null)} />}
       <TelaDeImprimir leitura={leitura} senha={senha} />
+      <TelaDeOrganizar aba={aba} leitura={leitura} senha={senha} />
       <JanelaDeInformacoes leitura={leitura} />
       <NadaSePerde leitura={leitura} naFrente={naFrente} aoContinuar={continuarNaCopia} aoFaltarPaginas={() => abrirDeNovo(true)} />
     </QuadroDaLeitura>

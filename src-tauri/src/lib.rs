@@ -9,6 +9,7 @@ mod imagens;
 mod imagens_em_pdf;
 mod imprimir;
 mod informacoes;
+mod montar;
 mod mudou_de_pasta;
 mod oficina;
 mod pastas;
@@ -52,6 +53,8 @@ pub fn run() {
             imprimir::pdf_para_imprimir,
             imprimir::previa_da_pagina,
             informacoes::dados_do_arquivo,
+            montar::largar_montagem,
+            montar::montar_pdf,
             mudou_de_pasta::procurar_pdf,
             oficina::gravar_anotacoes,
             oficina::ler_anotacoes,

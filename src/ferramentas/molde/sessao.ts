@@ -387,6 +387,7 @@ export class Sessao<O extends object> {
       },
       perdidas: this.#inteiros?.perdidas(a.caminho, a.senha) ?? [],
       ler: () => (this.#inteiros ? this.#inteiros.ler(a.caminho, a.senha) : this.apoio.ler(this.molde.aceita.tipo, a.caminho)),
+      medidas: (numero: number) => this.#prateleira.com(a.caminho, a.senha, (aberto) => aberto.pagina(numero)),
     }));
     const total = doTrabalho.reduce((soma, a) => soma + a.paginas.length, 0);
     this.#mudar({ fase: "esperar", falha: null, feito: null, naoAbriu: null, andamento: { ...NADA, total } });
@@ -534,6 +535,7 @@ export const trancado = (a: ArquivoDaLista) => !!a.temSenha && a.estado !== "pro
 /** Mais nítido que duas vezes não se percebe numa página pequena, e pesa. */
 const nitidez = () => Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
 
+/** Desenha a página numa tela nova, com `largura` pontos de tela. */
 export async function desenharPagina(aberto: Aberto, numero: number, largura: number, parar?: AbortSignal, parte?: Quadro) {
   const tela = document.createElement("canvas");
   const pagina = await aberto.pagina(numero);

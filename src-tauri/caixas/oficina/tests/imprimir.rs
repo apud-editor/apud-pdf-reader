@@ -105,6 +105,14 @@ fn sem_os_grifos_saem_as_marcas_e_ficam_os_campos_preenchidos() {
     }
 }
 
+/// Quando a página usa a lista de letras de todas, o PDFium lhe dá uma nova ao juntar os campos, e a conta das peças muda.
+#[test]
+fn os_campos_saem_tambem_na_pagina_sem_lista_propria() {
+    let foto = Foto::de("inteiro.pdf", 1, (400, 380), COM_TUDO);
+    assert!(foto.tem_letra([220, 262, 300, 278]), "o campo");
+    assert!(foto.tem_letra([40, 20, 200, 45]), "a página");
+}
+
 #[test]
 fn o_grifo_de_outro_programa_e_o_preto_e_branco() {
     let amarelo = |f: &Foto| f.pontos.chunks_exact(4).filter(|p| p[0] > 200 && p[1] > 200 && p[2] < 80).count();

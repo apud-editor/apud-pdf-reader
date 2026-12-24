@@ -1,6 +1,7 @@
 // O QUE UMA FERRAMENTA PREENCHE. O resto (escolher, esperar, salvar, abrir, o que não deu certo) é do molde.
 // O passo a passo, com um exemplo, está em documentos/estado/4a.md.
 import type { ComponentType } from "react";
+import type { Pagina } from "../../contratos/pdf.ts";
 import type { TipoDeArquivo } from "../../ponte/escolher.ts";
 import type { NomeDoSelo } from "../desenhos.tsx";
 import type { Foto } from "./foto.ts";
@@ -51,6 +52,8 @@ export interface ArquivoDoTrabalho {
   perdidas: readonly number[];
   /** Lê do disco na hora. Peça um arquivo de cada vez, para não ter todos na memória. */
   ler(): Promise<ArrayBuffer>;
+  /** O tamanho e o giro de uma página, como o PDF os guarda. Rejeita com ErroDaPagina se ela está estragada. */
+  medidas(numero: number): Promise<Pagina>;
 }
 
 export interface Trabalho<O> {
@@ -132,6 +135,10 @@ export interface Molde<O extends object> {
   Opcoes?: ComponentType<DasOpcoes<O>>;
   /** No lugar da lista de arquivos, quando a ferramenta mostra outra coisa. Desenhe as páginas com `<PaginaDoArquivo>`. */
   Centro?: ComponentType<DasOpcoes<O>>;
+  /** No painel, no lugar da caixa "Vai se chamar" (a lista "Vão sair", de Dividir). `nomes` são os que os arquivos vão ter. */
+  Saem?: ComponentType<DasOpcoes<O> & { nomes: readonly string[] }>;
+  /** No painel, embaixo da caixa "Vai se chamar" ("Vai ter 30 páginas"). */
+  Depois?: ComponentType<DasOpcoes<O>>;
   /** No lugar da capa de cada arquivo da lista. */
   Papel?: ComponentType<DoPapel<O>>;
   /** Sem isto, basta ter um arquivo que abre. */
@@ -146,7 +153,7 @@ export interface Molde<O extends object> {
   /** O que volta ao começo quando o arquivo é outro, e quando fica pronto. É aqui que uma senha se esquece. */
   esquecer?: Partial<O>;
   frases: {
-    /** O botão da tela: "Converter em Word". */
+    /** O botão da tela: "Converter em Word". Muda com as escolhas em "Dividir em 2 PDFs". */
     botao: Frase<O>;
     /** "Convertendo em Word…" */
     espera: Frase<O>;

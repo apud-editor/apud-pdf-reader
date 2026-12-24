@@ -233,6 +233,12 @@ export async function abrirLoja(caminho: string, senha = "", oficina = aDoProgra
   return loja;
 }
 
+/**
+ * Para quem vai ler o PDF do disco (as ferramentas): grava antes o que falta nele. Devolve `false` se algo ficou de fora.
+ * Um PDF que não está aberto não tem o que gravar.
+ */
+export const gravarOQueFalta = (caminho: string): Promise<boolean> => abertas.get(chave(caminho))?.gravarJa() ?? Promise.resolve(true);
+
 /** O disco pode estar preso (uma rede que caiu, por exemplo), e a janela não espera para sempre. */
 const ESPERA_AO_FECHAR = 10_000;
 let jaTentou = false;

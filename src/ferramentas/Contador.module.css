@@ -1,0 +1,23 @@
+.linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  margin-bottom: var(--esp-16);
+  font: var(--letra-painel);
+}
+.linha > span {
+  flex: 1;
+}
+.linha input {
+  min-width: 0;
+  height: var(--altura-30);
+  padding: 0;
+  border: 0;
+  border-radius: var(--canto-pp);
+  background: transparent;
+  font-weight: 600;
+  text-align: center;
+}
+.linha input:hover:not(:disabled) {
+  background: var(--sob);
+}

@@ -1,0 +1,111 @@
+// MONTAR UM PDF NOVO com páginas de outros: é o que junta, organiza, divide e numera. O trabalho é da oficina, num
+// processo só para ele (src-tauri/src/montar.rs). Devolve os bytes: quem salva é o molde das ferramentas.
+import { Channel } from "@tauri-apps/api/core";
+import { conferirPdf } from "../ferramentas/molde/conferir.ts";
+import { ponte } from "./index.ts";
+import { gravarOQueFalta } from "./loja-no-pdf.ts";
+import { chamar, ErroDaOficina } from "./oficina.ts";
+
+/** Os mesmos campos de src-tauri/caixas/oficina/src/montar.rs. */
+export interface Montagem {
+  fontes: readonly Fonte[];
+  /** As páginas do PDF novo, na ordem. */
+  paginas: readonly PaginaEscolhida[];
+  numeros?: readonly NumeroNaPagina[];
+}
+
+export interface Fonte {
+  caminho: string;
+  senha: string;
+  /** Quantas páginas a pessoa viu nele. Se o arquivo mudou de tamanho, não se monta nada. */
+  total: number;
+  /** Com título, o PDF vira um item no sumário. Sem título, o PDF novo é uma versão deste. */
+  titulo?: string;
+  /** Leva os arquivos que vão anexados a ele. */
+  anexos: boolean;
+}
+
+export interface PaginaEscolhida {
+  /** A posição em `fontes`. A mesma página não entra duas vezes pela mesma fonte: ponha o PDF duas vezes. */
+  fonte: number;
+  /** A partir de 1. */
+  numero: number;
+  /** Quanto girar além do que ela já é girada, no sentido do relógio. */
+  giro: 0 | 90 | 180 | 270;
+}
+
+export interface NumeroNaPagina {
+  /** O lugar dela no PDF novo, a partir de 1. */
+  pagina: number;
+  texto: string;
+  /** Onde começa a linha do texto, em pontos do PDF. */
+  x: number;
+  y: number;
+  tamanho: number;
+  /** Para onde o texto corre, em graus, no sentido contrário ao do relógio. */
+  giro: number;
+}
+
+/** O que ficou para trás e a pessoa precisa saber. */
+export type AvisoDaMontagem =
+  | { aviso: "sem-senha" | "sem-assinatura"; fonte: number }
+  /** O que a pessoa anotou e ainda não estava gravado no PDF. Este é daqui, e não da oficina. */
+  | { aviso: "sem-anotacoes"; fonte: number }
+  | { aviso: "pagina-em-branco"; fonte: number; pagina: number };
+
+export interface Montado {
+  pdf: Uint8Array;
+  avisos: AvisoDaMontagem[];
+}
+
+export interface Montador {
+  /** `aoAndar`: quantos dos PDFs de `fontes` já entraram. Rejeita com ErroDaOficina, e com "cancelou" se a pessoa parou. */
+  montar(montagem: Montagem, aoAndar?: (fontes: number) => void): Promise<Montado>;
+  /** Chame sempre no fim: devolve a memória. */
+  fechar(): void;
+}
+
+/** O programa manda o tamanho dos avisos (4 bytes), os avisos em JSON e, daí em diante, o PDF. */
+export function abrirMontado(bytes: ArrayBuffer): Montado {
+  const tamanho = new DataView(bytes).getUint32(0, true);
+  const avisos = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, tamanho))) as AvisoDaMontagem[];
+  return { pdf: new Uint8Array(bytes, 4 + tamanho), avisos };
+}
+
+/** Um por trabalho. Montar vários PDFs com o mesmo é mais rápido: ele não lê o original de novo. */
+function doPrograma(parar?: AbortSignal): Montador {
+  const id = crypto.randomUUID();
+  const largar = () => void chamar("largar_montagem", { id }).catch(console.error);
+  parar?.addEventListener("abort", largar, { once: true });
+  return {
+    async montar(montagem, aoAndar = () => {}) {
+      if (parar?.aborted) throw new ErroDaOficina("cancelou");
+      // O PDF pode estar aberto numa aba, com um grifo feito agora mesmo.
+      const gravou = await Promise.all(montagem.fontes.map((f) => gravarOQueFalta(f.caminho).catch(() => false)));
+      const montado = abrirMontado(await chamar<ArrayBuffer>("montar_pdf", { id, montagem, aoAndar: new Channel<number>(aoAndar) }));
+      const { motorDeTela } = await import("../leitura/motor/index.ts");
+      await conferirPdf(motorDeTela, montado.pdf, montagem.paginas.length, { parar });
+      const semAnotacoes = [...gravou.keys()].filter((i) => !gravou[i]).map((fonte) => ({ aviso: "sem-anotacoes" as const, fonte }));
+      return { ...montado, avisos: [...montado.avisos, ...semAnotacoes] };
+    },
+    fechar() {
+      parar?.removeEventListener("abort", largar);
+      largar();
+    },
+  };
+}
+
+/** No navegador não há oficina: sai o primeiro PDF como está. */
+const deMentira = (parar?: AbortSignal): Montador => ({
+  async montar({ fontes, paginas }, aoAndar = () => {}) {
+    for (const i of fontes.keys()) {
+      await new Promise((r) => setTimeout(r, 400));
+      if (parar?.aborted) throw new ErroDaOficina("cancelou");
+      aoAndar(i + 1);
+    }
+    return { pdf: new Uint8Array(await ponte.lerArquivo(fontes[paginas[0]!.fonte]!.caminho)), avisos: [] };
+  },
+  fechar() {},
+});
+
+export const abrirMontador = ponte.noPrograma ? doPrograma : deMentira;

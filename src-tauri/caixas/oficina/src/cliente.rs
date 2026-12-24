@@ -7,6 +7,7 @@ use crate::mensagens::{escrever, receber};
 use crate::impressora::{Impressora, OQueFaz, Situacao};
 use crate::imprimir::{ParaImprimir, Trabalho};
 use crate::copia::Levar;
+use crate::montar::{Aviso, Montagem};
 use crate::pedidos::{Copiado, Jeito, Lido, Pedido, Perdidas};
 use crate::processo::Numerado;
 use crate::Mudanca;
@@ -157,6 +158,20 @@ impl Oficina {
         resultado
     }
 
+    /// Monta um PDF novo, só na memória, e diz o que ele deixou para trás. Chama `ao_andar` com quantos dos PDFs já
+    /// entraram. `parar` desiste no meio.
+    ///
+    /// Use uma oficina só para isto. Montar várias vezes a partir do mesmo PDF não o lê de novo.
+    pub fn montar(&self, montagem: &Montagem, parar: &AtomicBool, mut ao_andar: impl FnMut(usize)) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
+        let passos = montagem.em_passos()?;
+        self.sem_pressa::<()>(Pedido::LargarMontagem, parar)?;
+        for (i, passo) in passos.into_iter().enumerate() {
+            self.sem_pressa::<()>(Pedido::Montar { passo }, parar)?;
+            ao_andar(i + 1);
+        }
+        self.sem_pressa_com_anexo(Pedido::AcabarMontagem { numeros: montagem.numeros.clone() }, parar)
+    }
+
     /// Um PDF com uma página por imagem, já conferido. `ao_andar` recebe quantas já entraram, e a que falhar é a
     /// seguinte. `parar` desiste no meio.
     ///
@@ -236,10 +251,14 @@ impl Oficina {
     }
 
     fn sem_pressa<T: DeserializeOwned>(&self, pedido: Pedido, parar: &AtomicBool) -> Result<T, Falha> {
+        self.sem_pressa_com_anexo(pedido, parar).map(|(carta, _)| carta)
+    }
+
+    fn sem_pressa_com_anexo<T: DeserializeOwned>(&self, pedido: Pedido, parar: &AtomicBool) -> Result<(T, Vec<u8>), Falha> {
         if parar.load(Ordering::Relaxed) {
             return Err(Falha::nova(Motivo::Cancelou, "a pessoa parou"));
         }
-        self.pedir_ate(pedido, &[], SEM_PRESSA.max(self.tempo), Some(parar)).map(|(carta, _)| carta)
+        self.pedir_ate(pedido, &[], SEM_PRESSA.max(self.tempo), Some(parar))
     }
 
     fn pedir<T: DeserializeOwned>(&self, pedido: Pedido) -> Result<(T, Vec<u8>), Falha> {
@@ -300,6 +319,9 @@ impl Viva {
     fn perguntar(&mut self, pedido: Pedido, anexo: &[u8], tempo: Duration, parar: Option<&AtomicBool>) -> Result<(Result<Value, Falha>, Vec<u8>), Falha> {
         self.ultimo += 1;
         let caiu = |o_que: &str| Falha::nova(Motivo::Caiu, o_que);
+        // Montar um PDF não deixa nada pela metade fora deste processo: pode acabar na hora.
+        let monta = matches!(pedido, Pedido::LargarMontagem | Pedido::Montar { .. } | Pedido::AcabarMontagem { .. });
+        let desiste = if monta { Duration::ZERO } else { DESISTE };
         escrever(&mut self.entrada, &Numerado { numero: self.ultimo, conteudo: pedido }, anexo).map_err(|e| caiu(&e.to_string()))?;
         let (inicio, mut parou) = (Instant::now(), None);
         let resposta = loop {
@@ -308,8 +330,8 @@ impl Viva {
             if !matches!(resposta, Err(RecvTimeoutError::Timeout)) || inicio.elapsed() >= tempo {
                 break resposta;
             }
-            if parar.is_some_and(|p| p.load(Ordering::Relaxed)) && parou.get_or_insert_with(Instant::now).elapsed() >= DESISTE {
-                return Err(Falha::nova(Motivo::Cancelou, "a pessoa parou, e a oficina não respondia"));
+            if parar.is_some_and(|p| p.load(Ordering::Relaxed)) && parou.get_or_insert_with(Instant::now).elapsed() >= desiste {
+                return Err(Falha::nova(Motivo::Cancelou, "a pessoa parou no meio do pedido"));
             }
         };
         match resposta {

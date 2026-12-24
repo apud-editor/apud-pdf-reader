@@ -12,6 +12,7 @@ use crate::falha::{Falha, Motivo};
 use crate::imagens_em_pdf::{self, FolhaDeImagem};
 use crate::impressora;
 use crate::imprimir::{self, Lado, Trabalho};
+use crate::montar;
 use crate::pdfium::{motor, Pdf};
 pub use crate::pdfium::Jeito;
 use crate::recusa::{assinaturas, recusa};
@@ -48,6 +49,10 @@ pub enum Pedido {
     ImprimirLado { lado: Lado },
     AcabarImpressao,
     LargarImpressao,
+    /// Um por PDF de que se usam páginas.
+    Montar { passo: montar::Passo },
+    AcabarMontagem { numeros: Vec<montar::Numero> },
+    LargarMontagem,
     /// Imagens em PDF: começar, uma imagem por pedido, acabar (o PDF vem no anexo).
     ComecarImagens,
     PorImagem { folha: FolhaDeImagem },
@@ -112,6 +117,15 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         Pedido::AcabarImpressao => sem_anexo(imprimir::acabar()?),
         Pedido::LargarImpressao => {
             imprimir::largar();
+            sem_anexo(())
+        }
+        Pedido::Montar { passo } => sem_anexo(montar::passo(passo, abrir)?),
+        Pedido::AcabarMontagem { numeros } => {
+            let (avisos, pdf) = montar::acabar(&numeros)?;
+            Ok((json!(avisos), pdf))
+        }
+        Pedido::LargarMontagem => {
+            montar::largar();
             sem_anexo(())
         }
         Pedido::ComecarImagens => {

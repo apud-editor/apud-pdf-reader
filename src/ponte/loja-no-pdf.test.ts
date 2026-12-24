@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import exemplo from "../../testes/contratos/anotacoes.json";
 import type { Anotacao, Nota } from "../contratos/anotacoes.ts";
-import { abrirLoja, aJanelaFicou, podeFecharAJanela, type LojaNoPdf } from "./loja-no-pdf.ts";
+import { abrirLoja, aJanelaFicou, gravarOQueFalta, podeFecharAJanela, type LojaNoPdf } from "./loja-no-pdf.ts";
 import { ErroDaOficina, oficinaDeMentira, type Motivo, type Mudanca, type Oficina } from "./oficina.ts";
 
 const nota = (id: string, texto = id): Nota => ({
@@ -300,4 +300,17 @@ it("quando a janela não fecha, quem está na tela fica sabendo", async () => {
   aJanelaFicou.delete(aviso);
   p.falha = null;
   await expect(podeFecharAJanela()).resolves.toBe(true);
+});
+
+it("quem vai ler o PDF do disco grava antes o que falta, e fica sabendo se não deu", async () => {
+  const p = prova();
+  const loja = await abrir(p);
+  loja.criar(nota("1", "grifei agora"));
+  expect(await gravarOQueFalta("A.pdf")).toBe(true);
+  expect(await p.noArquivo()).toEqual(["grifei agora"]);
+  p.falha = "so-leitura";
+  loja.criar(nota("2"));
+  expect(await gravarOQueFalta("a.pdf")).toBe(false);
+  // Um PDF que não está aberto não tem o que gravar.
+  expect(await gravarOQueFalta("outro.pdf")).toBe(true);
 });

@@ -1,0 +1,12 @@
+.vaiTer {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font: var(--letra-painel);
+}
+.vaiTer span {
+  color: var(--texto-2);
+}
+.vaiTer strong {
+  font-weight: 600;
+}

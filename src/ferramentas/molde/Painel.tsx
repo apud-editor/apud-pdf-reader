@@ -28,7 +28,12 @@ export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
         {paginas && molde.paginas === "depois" && <BlocoDasPaginas desligada={desligada || um!.estado === "lendo"} />}
       </div>
       {/* Quando o que não deu certo foi a pasta ou o nome, é aqui que se resolve. */}
-      {destino && (
+      {destino && molde.Saem && (
+        <div className={apagado}>
+          <molde.Saem {...passar} nomes={destino.nomes} />
+        </div>
+      )}
+      {destino && (!molde.Saem || (fase === "erro" && falha?.mudarResolve)) && (
         <div className={fase === "erro" && falha?.mudarResolve ? "" : apagado}>
           <Bloco nome={destino.titulo ?? "Vai se chamar"}>
             <div className={css.destino}>
@@ -46,6 +51,11 @@ export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
               </Botao>
             </div>
           </Bloco>
+        </div>
+      )}
+      {molde.Depois && passar.arquivos.length > 0 && (
+        <div className={apagado}>
+          <molde.Depois {...passar} />
         </div>
       )}
       {destino?.nomes.length === 1 && molde.abrirAoTerminar && (

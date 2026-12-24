@@ -29,6 +29,7 @@ mod inteiro;
 mod ler;
 mod letra;
 mod mensagens;
+mod montar;
 mod onde;
 pub mod pedidos;
 mod pdfium;
@@ -44,6 +45,7 @@ pub use falha::{Falha, Motivo};
 pub use imagens_em_pdf::{FolhaDeImagem, Retangulo};
 pub use impressora::{Impressora, OQueFaz, Papel, Situacao, Util};
 pub use imprimir::{Lado, NoPapel, ParaImprimir, Trabalho};
+pub use montar::{Aviso, Montagem, Numero, Origem, Pagina};
 pub use processo::servir;
 use serde::{Deserialize, Serialize};
 
