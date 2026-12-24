@@ -9,6 +9,12 @@
   gap: var(--esp-8);
   pointer-events: none;
 }
+/* O aviso, embaixo no meio, chega até aqui numa janela estreita. */
+@media (max-width: 1300px) {
+  .lugar[data-com-aviso] {
+    bottom: 74px;
+  }
+}
 .lugar[hidden] {
   display: none;
 }
