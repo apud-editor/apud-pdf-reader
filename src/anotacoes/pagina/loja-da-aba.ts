@@ -2,7 +2,7 @@
 // está na tela ouve sempre esta. O PDF não espera pelas anotações: se a leitura delas demora, ele abre, e elas entram
 // depois; se falha, ele abre assim mesmo. O que a pessoa anotar nesse meio-tempo passa para a de verdade quando ela vem.
 import type { Anotacao, EstadoDaGravacao, LojaDeAnotacoes } from "../../contratos/anotacoes.ts";
-import { abrirLoja, type LojaNoPdf } from "../../ponte/loja-no-pdf.ts";
+import { abrirLoja, semLojaAinda, type LojaNoPdf } from "../../ponte/loja-no-pdf.ts";
 import { ErroDaOficina, type Motivo } from "../../ponte/oficina.ts";
 import { LojaNaMemoria } from "../loja-na-memoria.ts";
 
@@ -25,6 +25,7 @@ export class LojaDaAba implements LojaDeAnotacoes {
     private readonly abrir = abrirLoja,
   ) {
     this.#provisoria.ouvir(this.#avisa);
+    semLojaAinda.add(this.#aoFecharAJanela);
     this.#lendo = this.#ler();
   }
 
@@ -68,10 +69,8 @@ export class LojaDaAba implements LojaDeAnotacoes {
 
   /** Tenta ler, se não tinha lido, e gravar o que falta. Devolve se ficou tudo gravado. */
   async tentarDeNovo(): Promise<boolean> {
-    if (this.#semLer) {
-      this.#lendo = this.#ler();
-      await this.#lendo;
-    }
+    if (this.#semLer) this.#lendo = this.#ler();
+    await this.#lendo;
     return !!this.#real && this.#real.gravarJa();
   }
 
@@ -87,6 +86,7 @@ export class LojaDaAba implements LojaDeAnotacoes {
   /** A pessoa quis fechar sem gravar o que falta. */
   largar() {
     this.#parou = true;
+    semLojaAinda.delete(this.#aoFecharAJanela);
     this.#real?.largar();
   }
 
@@ -94,11 +94,13 @@ export class LojaDaAba implements LojaDeAnotacoes {
   encerrar() {
     if (this.#parou) return;
     this.#parou = true;
+    semLojaAinda.delete(this.#aoFecharAJanela);
     void this.#real?.fechar();
   }
 
   // ── O miolo ──
 
+  #aoFecharAJanela = async () => !this.falta() || this.tentarDeNovo();
   #dentro = (): LojaNaMemoria => this.#real ?? this.#provisoria;
   #avisa = () => {
     for (const f of [...this.#ouvintes]) f();
@@ -111,6 +113,7 @@ export class LojaDaAba implements LojaDeAnotacoes {
       if (this.#parou) return void loja.fechar();
       const escritas = this.#provisoria.lista();
       this.#real = loja;
+      semLojaAinda.delete(this.#aoFecharAJanela);
       this.#semLer = null;
       if (escritas.length) loja.juntar(() => escritas.forEach((a) => loja.criar(a)));
       loja.ouvir(this.#avisa);

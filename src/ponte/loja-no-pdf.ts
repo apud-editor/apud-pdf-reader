@@ -130,6 +130,8 @@ export class LojaNoPdf extends LojaNaMemoria {
   #mudou() {
     if (this.#vista === this.lista()) return;
     this.#vista = this.lista();
+    // O que ela fez agora não estava no aviso de antes: fechar a janela avisa outra vez.
+    jaTentou = false;
     this.#acertarEstado();
     if (this.recusa || this.estado() === "gravado") return void clearTimeout(this.#relogio);
     this.#desde ??= Date.now();
@@ -202,11 +204,11 @@ const abertas = new Map<string, LojaNoPdf>();
 /** Lê as anotações do PDF e devolve a loja dele. Rejeita com ErroDaOficina. */
 export async function abrirLoja(caminho: string, senha = "", oficina = aDoPrograma): Promise<LojaNoPdf> {
   // Fechou e abriu de novo: espera o que faltava gravar. Se não deu, a mesma loja volta, com o que não foi gravado.
+  vigiarAJanela();
   const anterior = abertas.get(chave(caminho));
   if (anterior && !(await anterior.fechar())) return anterior;
   const loja = new LojaNoPdf(oficina, caminho, senha, await oficina.ler(caminho, senha));
   abertas.set(chave(caminho), loja);
-  vigiarAJanela();
   return loja;
 }
 
@@ -216,11 +218,13 @@ let jaTentou = false;
 
 /** Avisa quando a janela não fechou porque algo não foi gravado. */
 export const aJanelaFicou = new Set<() => void>();
+/** Quem tem algo escrito e ainda não tem loja: tenta gravar, e devolve se conseguiu. */
+export const semLojaAinda = new Set<() => Promise<boolean>>();
 
 /** Grava o que falta em todos os PDFs. Se algum não gravar, a janela não fecha; se a pessoa insistir, fecha. */
 export async function podeFecharAJanela(): Promise<boolean> {
   const demorou = new Promise<boolean>((sim) => setTimeout(() => sim(false), ESPERA_AO_FECHAR));
-  const gravou = Promise.all([...abertas.values()].map((l) => l.gravarJa())).then((r) => r.every(Boolean));
+  const gravou = Promise.all([...[...abertas.values()].map((l) => l.gravarJa()), ...[...semLojaAinda].map((tenta) => tenta())]).then((r) => r.every(Boolean));
   const pode = (await Promise.race([gravou, demorou])) || jaTentou;
   jaTentou = !pode;
   if (!pode) for (const avisa of [...aJanelaFicou]) avisa();

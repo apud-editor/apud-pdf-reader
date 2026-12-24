@@ -235,6 +235,17 @@ it("a janela só fecha com tudo gravado, ou se a pessoa insistir", async () => {
   expect(await podeFecharAJanela()).toBe(true);
 });
 
+it("o que se anota depois do aviso pede outro aviso, e não some com a janela", async () => {
+  const p = prova();
+  const loja = await abrir(p);
+  p.falha = "sem-espaco";
+  loja.criar(nota("a"));
+  expect(await podeFecharAJanela()).toBe(false);
+  loja.criar(nota("b"));
+  expect(await podeFecharAJanela()).toBe(false);
+  expect(await podeFecharAJanela()).toBe(true);
+});
+
 it("a janela não espera para sempre por um disco preso", async () => {
   const p = prova();
   p.demora = 1_000_000;

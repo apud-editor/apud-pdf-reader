@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { ErroDaOficina } from "../../ponte/oficina.ts";
-import { abrirLoja } from "../../ponte/loja-no-pdf.ts";
+import { abrirLoja, podeFecharAJanela } from "../../ponte/loja-no-pdf.ts";
 import { oficinaDeMentira } from "../../ponte/oficina.ts";
 import { LojaDaAba } from "./loja-da-aba.ts";
 import { grifo } from "./para-testes.ts";
@@ -74,4 +74,20 @@ it("sair da tela grava o que falta; largar, não", async () => {
   dois.loja.encerrar();
   await vi.waitFor(async () => expect(await um.noArquivo()).toEqual(["do arquivo", "nova"]));
   expect(await dois.noArquivo()).toEqual(["do arquivo"]);
+});
+
+it("fechar a janela com algo escrito que nem loja tem: tenta de novo e, se não dá, a janela fica", async () => {
+  const p = prova();
+  p.falha();
+  await p.loja.pronta();
+  expect(await podeFecharAJanela()).toBe(true);
+  p.loja.criar(grifo("sem lugar"));
+  const [primeira] = [podeFecharAJanela(), await new Promise((r) => setTimeout(r, 5))];
+  p.falha();
+  expect(await primeira).toBe(false);
+  const segunda = podeFecharAJanela();
+  await new Promise((r) => setTimeout(r, 5));
+  p.le();
+  expect(await segunda).toBe(true);
+  expect(await p.noArquivo()).toEqual(["do arquivo", "sem lugar"]);
 });
