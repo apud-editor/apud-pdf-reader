@@ -1,6 +1,6 @@
 // AS FRASES DE QUANDO A CÓPIA NÃO SE SALVA. A janela continua aberta: trocar o nome ou a pasta e tentar de novo é ali.
 import { ErroDaOficina, type Motivo } from "../ponte/oficina.ts";
-import { ErroAoSalvar, type MotivoDeSalvar } from "../ponte/salvar.ts";
+import { ErroAoSalvar } from "../ponte/salvar.ts";
 
 const DE_NOVO = "A cópia não foi salva. Tente de novo.";
 const CHEIO = "O disco está cheio. Libere espaço ou escolha uma pasta de outro disco em “Mudar…”.";
@@ -33,7 +33,7 @@ export const DA_OFICINA: Record<Motivo, string> = {
   outro: DE_NOVO,
 };
 
-const AO_SALVAR: Record<MotivoDeSalvar, string> = {
+const AO_SALVAR: Record<ErroAoSalvar["motivo"], string> = {
   "nome-proibido": "O Windows não aceita este nome. Escolha outro.",
   "caminho-longo": "O nome e a pasta, juntos, são compridos demais para o Windows. Encurte o nome.",
   "so-leitura": "Esta pasta não deixa gravar. Escolha outra em “Mudar…”.",
@@ -41,6 +41,8 @@ const AO_SALVAR: Record<MotivoDeSalvar, string> = {
   "sem-espaco": CHEIO,
   trancado: "Outro programa está usando a pasta. Tente de novo.",
   "tipo-errado": DE_NOVO,
+  // Só acontece ao abrir.
+  "sem-programa": DE_NOVO,
   outro: DE_NOVO,
 };
 
