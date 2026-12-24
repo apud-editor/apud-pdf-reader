@@ -6,6 +6,7 @@ mod arquivos;
 mod copia;
 mod diminuir;
 mod imagens;
+mod imagens_em_pdf;
 mod imprimir;
 mod informacoes;
 mod montar;
@@ -31,6 +32,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .on_window_event(salvar::ao_fechar)
         .invoke_handler(tauri::generate_handler![
             abrir::arquivos_para_abrir,
             arquivos::ler_arquivo,
@@ -41,6 +43,8 @@ pub fn run() {
             diminuir::largar_diminuir,
             diminuir::medir_fotos,
             imagens::ler_imagem,
+            imagens_em_pdf::cancelar_imagens_em_pdf,
+            imagens_em_pdf::imagens_em_pdf,
             imprimir::cancelar_impressao,
             imprimir::detalhes_da_impressora,
             imprimir::fechar_impressao,
@@ -62,6 +66,8 @@ pub fn run() {
             pastas::pastas_escolhidas,
             pastas::tirar_pasta,
             salvar::abrir_criado,
+            salvar::abrir_grupo,
+            salvar::concluir_grupo,
             salvar::desfazer_grupo,
             salvar::prever_nomes,
             salvar::salvar_arquivo,

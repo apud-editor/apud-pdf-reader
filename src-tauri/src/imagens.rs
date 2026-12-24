@@ -6,6 +6,10 @@ use tauri::ipc::Response;
 /// Os mesmos de `IMAGENS`, em src/ponte/escolher.ts: o que o programa sabe desenhar.
 const TIPOS: [&str; 5] = ["jpg", "jpeg", "png", "webp", "bmp"];
 
+pub(crate) fn e_uma_imagem(caminho: &Path) -> bool {
+    caminho.is_absolute() && caminho.extension().is_some_and(|e| TIPOS.iter().any(|t| e.eq_ignore_ascii_case(t)))
+}
+
 /// Devolve os bytes. Só lê imagem: a interface não pode pedir qualquer arquivo do computador.
 #[tauri::command]
 pub async fn ler_imagem(caminho: String) -> Result<Response, String> {
