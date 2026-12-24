@@ -26,7 +26,13 @@ beforeAll(async () => {
   });
   await servidor.listen();
   chrome = await abrirChrome();
-}, 60_000);
+  // Na primeira visita o Vite prepara o programa inteiro, e com o computador cheio isso passa de 30 s. Fica aqui, e não na
+  // conta do primeiro teste.
+  const primeira = await chrome.newPage();
+  await primeira.goto(`${servidor.resolvedUrls!.local[0]}?abertos=1`, { timeout: 150_000 });
+  await primeira.getByRole("button", { name: /^(Começar|Continuar) a ler/ }).waitFor({ timeout: 150_000 });
+  await primeira.close();
+}, 180_000);
 afterAll(async () => {
   await chrome?.close();
   await servidor?.close();
