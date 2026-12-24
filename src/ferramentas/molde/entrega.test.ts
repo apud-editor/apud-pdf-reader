@@ -2,6 +2,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { ErroAoSalvar } from "../../ponte/salvar.ts";
 import { apoioDeMentira, bytes, escolhido, type ApoioDeMentira } from "../para-testes.ts";
+import { Entrega } from "./entrega.ts";
 import { Sessao } from "./sessao.ts";
 import type { Molde, Trabalho } from "./tipos.ts";
 
@@ -102,4 +103,40 @@ it("o programa só desfaz sozinho o grupo que não foi concluído", async () => 
   const s = await nova(quatro);
   await s.comecar();
   expect(concluir).toHaveBeenCalledOnce();
+});
+
+it("cancelar no último instante, com tudo gravado e a tela ainda esperando, tira todos", async () => {
+  const abrirGrupo = apoio.salvador.abrirGrupo.bind(apoio.salvador);
+  let s!: Awaited<ReturnType<typeof nova>>;
+  apoio.salvador.abrirGrupo = async (pasta) => {
+    const grupo = await abrirGrupo(pasta);
+    return { ...grupo, concluir: async () => (await grupo.concluir(), s.cancelar()) };
+  };
+  s = await nova(quatro);
+  await s.comecar();
+  await vi.waitFor(() => expect(salvos()).toEqual([]));
+  expect(s.estado.fase).toBe("escolher");
+});
+
+it("o que foi aceito como pronto não se desfaz mais, chame quem chamar; o que já saiu não se aceita", async () => {
+  const nomes = ["a 1.jpg", "a 2.jpg"];
+  const parar = new AbortController();
+  const nova = () => new Entrega(apoio.salvador, "C:\\Casa", nomes, parar.signal, 0);
+  const aceita = nova();
+  for (const n of nomes) await aceita.entregar(bytes(n));
+  await aceita.concluir();
+  expect(aceita.aceitar()).toHaveLength(2);
+  await aceita.desfazer();
+  expect(salvos()).toEqual(nomes);
+
+  const desfeita = nova();
+  await desfeita.entregar(bytes("1"));
+  await desfeita.desfazer();
+  expect(() => desfeita.aceitar()).toThrow();
+  const cancelada = nova();
+  await cancelada.entregar(bytes("1"));
+  parar.abort();
+  expect(() => cancelada.aceitar()).toThrow();
+  await cancelada.desfazer();
+  expect(salvos()).toEqual(nomes);
 });

@@ -48,6 +48,31 @@ function acerto(certo: string[], lido: string[]): number {
   return antes[lido.length]! / certo.length;
 }
 
+/**
+ * As palavras certas que não têm nada no lugar delas no que saiu: letra por letra, mais da metade ficou sem par. A palavra
+ * lida com letras erradas, ou grudada na vizinha, não sumiu.
+ */
+function sumidas(certo: string[], lido: string[]): string[] {
+  const [a, b] = [certo.join(""), lido.join("")];
+  const conta = Array.from({ length: a.length + 1 }, (_, i) => new Uint16Array(b.length + 1).fill(i));
+  for (let j = 0; j <= b.length; j++) conta[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) conta[i]![j] = Math.min(conta[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1), conta[i - 1]![j]! + 1, conta[i]![j - 1]! + 1);
+  }
+  const semPar = new Set<number>();
+  for (let i = a.length, j = b.length; i > 0; ) {
+    if (j > 0 && conta[i]![j] === conta[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)) (i--, j--);
+    else if (conta[i]![j] === conta[i - 1]![j]! + 1) semPar.add(--i);
+    else j--;
+  }
+  let comeco = 0;
+  return certo.filter((palavra) => {
+    const letras = Array.from(palavra, (_, k) => comeco + k);
+    comeco += palavra.length;
+    return letras.filter((k) => semPar.has(k)).length > palavra.length / 2;
+  });
+}
+
 // Onde a palavra "tomate" está na página 2 de horta.pdf, em pontos (medido com o PDFium).
 const TOMATE = { x1: 268.16, y1: 602.55, x2: 304.24, y2: 610.38 };
 const ALTURA_DA_FOLHA = 841.92;
@@ -134,7 +159,7 @@ const escaneada = (n: 1 | 2, mais: Partial<Estrago> = {}): Estrago => ({ de: `/d
 
 beforeAll(async () => {
   const [um, dois] = jpegs(ler("testes/pdfs/escaneado.pdf"));
-  servidor = await servirProva({ "escaneado-1.jpg": um!, "escaneado-2.jpg": dois!, "colunas.pdf": ler("testes/pdfs/colunas.pdf"), "escaneado.pdf": ler("testes/pdfs/escaneado.pdf") });
+  servidor = await servirProva({ "escaneado-1.jpg": um!, "escaneado-2.jpg": dois!, "colunas.pdf": ler("testes/pdfs/colunas.pdf"), "escaneado.pdf": ler("testes/pdfs/escaneado.pdf"), "livro-antigo.pdf": ler("testes/pdfs/livro-antigo.pdf") });
   chrome = await abrirChrome();
 }, 120_000);
 
@@ -151,7 +176,7 @@ describe("reconhecer o texto, com a regra de segurança do programa", () => {
     const combinado = JSON.parse(ler("testes/contratos/texto-reconhecido.json").toString()) as { pagina: number; linhas: LinhaLida[] }[];
     const lido = await pagina.evaluate(() => window.prova.linhasDoPdf("/dados/escaneado.pdf"));
     /** Onde começa cada palavra, na página. */
-    const palavras = (paginas: typeof lido) =>
+    const palavras = (paginas: typeof combinado) =>
       paginas.flatMap(({ pagina, linhas }) =>
         linhas.flatMap((l) => l.palavras.map(([texto, de]) => ({ texto, pagina, x: l.x + de * Math.cos((l.angulo * Math.PI) / 180), y: l.y + de * Math.sin((l.angulo * Math.PI) / 180) }))),
       );
@@ -161,6 +186,24 @@ describe("reconhecer o texto, com a regra de segurança do programa", () => {
     expect(iguais.length / certas.length).toBeGreaterThan(0.97);
     expect(Math.abs(vieram.length - certas.length)).toBeLessThan(5);
   });
+
+  it("de um livro velho e gasto não some palavra nenhuma; da carta à mão, só sai o que se leu com certeza", async () => {
+    const certo = JSON.parse(ler("testes/pdfs/livro-antigo.json").toString()) as { livro: [string, string][] };
+    const palavras = certo.livro.flatMap(([, texto]) => texto.split(" ")).filter((p) => /[\p{L}\p{N}]/u.test(p));
+    const [livro, carta] = await pagina.evaluate(() => window.prova.linhasDoPdf("/dados/livro-antigo.pdf"));
+    const sairam = (p: typeof livro) => p!.linhas.flatMap((l) => l.palavras.map(([texto]) => texto));
+    const lidas = (p: typeof livro) => p!.lidas.flatMap((b) => b.linhas.flatMap((l) => l.palavras));
+    // Outra versão do Chrome desenha a página com um fio de diferença, e uma palavra pode não se ler. Mas nenhuma se joga fora.
+    const naoLidas = sumidas(palavras, lidas(livro).map((p) => p.texto));
+    expect(naoLidas.length).toBeLessThan(3);
+    expect(sumidas(palavras, sairam(livro))).toEqual(naoLidas);
+    // A página é mesmo gasta: com só o que se leu com certeza, faltariam muitas.
+    expect(sumidas(palavras, lidas(livro).filter((p) => p.certeza >= 65).map((p) => p.texto)).length).toBeGreaterThan(20);
+
+    const duvidosas = lidas(carta).filter((p) => p.certeza < 30 && p.texto.length > 2).map((p) => p.texto);
+    expect(duvidosas.length).toBeGreaterThan(5);
+    expect(sairam(carta).filter((texto) => duvidosas.includes(texto))).toEqual([]);
+  }, 120_000);
 
   it("lê pelo menos 97% das palavras das páginas escaneadas, cada uma no seu lugar", async () => {
     const { resultado, tarefaMaisPesada } = await medindoATela(() => lerPaginas([escaneada(1), escaneada(2)]));

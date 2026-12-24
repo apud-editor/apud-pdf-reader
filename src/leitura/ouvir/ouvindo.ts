@@ -3,11 +3,12 @@ import type { PdfAberto } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { avisar, tirarAviso } from "../../pecas/Aviso.tsx";
 import { criarLoja } from "../../pecas/loja.ts";
+import { idiomaDoPdf } from "../../reconhecer/idiomas.ts";
 import { comandosDe } from "../comandos.ts";
 import { aoFecharAAba } from "../procurar/ao-fechar.ts";
 import { emendar } from "../texto/copiar.ts";
 import { leitorDePaginas } from "./texto-para-ler.ts";
-import { acharVoz, PADRAO } from "./vozes.ts";
+import { acharVoz } from "./vozes.ts";
 
 /** O PDF que está sendo lido agora. A voz do computador é uma só: começar outro para o primeiro. */
 export const lendo = criarLoja<PdfAberto | null>(null);
@@ -55,7 +56,8 @@ export async function ouvirDaqui(leitura: Leitura): Promise<void> {
   deixaDeVigiar = aoFecharAAba(leitura.caminho, pararDeOuvir);
 
   try {
-    const idioma = (await leitura.pdf.informacoes().catch(() => null))?.idioma || PADRAO;
+    const idioma = await idiomaDoPdf(leitura.pdf);
+    if (parou()) return;
     const voz = await acharVoz(speechSynthesis, idioma);
     if (parou()) return;
     if (!voz) {

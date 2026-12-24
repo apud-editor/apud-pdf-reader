@@ -9,6 +9,7 @@ export class Entrega {
   #grupo: Promise<Grupo> | null = null;
   #fila: Promise<unknown> = Promise.resolve();
   #desfeita: Promise<void> | null = null;
+  #aceita = false;
   #quantos = 0;
 
   constructor(
@@ -39,8 +40,17 @@ export class Entrega {
     await (await this.#grupo)?.concluir();
   }
 
-  /** Tira o que entrou, depois do arquivo que estiver sendo gravado neste instante. */
+  /** Os arquivos passam a ser da pessoa: daqui em diante nada os tira da pasta, chame quem chamar. Só depois de `concluir`. */
+  aceitar(): readonly Salvo[] {
+    this.parar.throwIfAborted();
+    if (this.#desfeita) throw new Error("Os arquivos já saíram da pasta");
+    this.#aceita = true;
+    return this.salvos;
+  }
+
+  /** Tira o que entrou, depois do arquivo que estiver sendo gravado neste instante. Do que já foi aceito, não tira nada. */
   desfazer(): Promise<void> {
+    if (this.#aceita) return Promise.resolve();
     this.#desfeita ??= this.#fila.then(async () => (await this.#grupo)?.desfazer()).catch((e) => console.error("desfazer:", e));
     return this.#desfeita;
   }

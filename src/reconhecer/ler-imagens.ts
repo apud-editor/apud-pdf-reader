@@ -39,7 +39,7 @@ export interface LeitorDeImagens {
 
 /** O que se leu de uma página, sem o que não é de confiança, no lugar em que está nela. */
 export const linhasDaPagina = (lida: ImagemLida, escritos?: readonly Quadro[]): LinhaLida[] =>
-  emLinhas({ ...lida, blocos: soOQueSeLeu(lida.blocos) }, lida.imagem, lida.pagina, escritos);
+  emLinhas({ ...lida, blocos: soOQueSeLeu(lida.blocos, lida) }, lida.imagem, lida.pagina, escritos);
 
 export function lerImagens({ abrir, leitor, idioma, imagens, parar }: Ajuda): LeitorDeImagens {
   let aberto: ReturnType<Ajuda["abrir"]> | null = null;

@@ -140,7 +140,8 @@ export class MotorDoNavegador implements Motor<PedidoDeLeitura, PaginaLida> {
     }
     const pronto = this.tesseract.then(async (t) => {
       // O padrão do tesseract.js é "um bloco só", que mistura as colunas.
-      if (!this.morto) await t.setParameters({ tessedit_pageseg_mode: PSM.AUTO, user_defined_dpi: "300" });
+      // Numa página manchada ele conta quantos acentos achou, e isso sairia no console como se fosse um erro.
+      if (!this.morto) await t.setParameters({ tessedit_pageseg_mode: PSM.AUTO, user_defined_dpi: "300", debug_file: "/dev/null" });
       return t;
     });
     this.tesseract = pronto;

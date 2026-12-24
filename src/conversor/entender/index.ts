@@ -1,6 +1,7 @@
 // Junta as páginas num documento só: o que atravessa a página se emenda, o que se repete vai para o cabeçalho, e cada
 // trecho ganha o papel que tem no Word. Não lê PDF nem escreve Word.
 import type { ValeConferir } from "../../contratos/conversor.ts";
+import { acharIdioma } from "../../reconhecer/idiomas.ts";
 import { semNome } from "../ler/letras.ts";
 import type { Caixa, Comentario, SobreOPdf } from "../ler/tipos.ts";
 import { altura, caixaDo } from "../ler/tipos.ts";
@@ -45,7 +46,13 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
 
   const corpo = maisComum(paginas.flatMap((pg) => pg.textos.map((p) => [meio(p.tamanho), p.texto.length] as [number, number]))) ?? 11;
   const vocabulario = new Vocabulario();
-  for (const pg of paginas) for (const s of segmentar(pg.textos)) vocabulario.juntar(textoDaLinha(s));
+  const linhas: string[] = [];
+  for (const pg of paginas)
+    for (const s of segmentar(pg.textos)) {
+      const linha = textoDaLinha(s);
+      vocabulario.juntar(linha);
+      linhas.push(linha);
+    }
   const limites = acharLimites(paginas);
 
   // A estrutura do PDF só vale se servir para o documento inteiro.
@@ -224,7 +231,7 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
   return {
     titulo: semValor(sobre.titulo),
     autor: semValor(sobre.autor),
-    idioma: idiomaCompleto(sobre.idioma),
+    idioma: idiomaCompleto(acharIdioma(linhas.join("\n"), sobre.idioma)),
     ...estilos,
     secoes: uteis,
     listas: listas.listas,
@@ -249,8 +256,8 @@ export function semRepetir(lista: ValeConferir[]): ValeConferir[] {
     .sort((a, b) => a.pagina - b.pagina);
 }
 
-function idiomaCompleto(i: string | null): string {
-  const m = i?.replace("_", "-").match(/^([a-z]{2,3})(?:-([A-Za-z]{2}))?\b/i);
+function idiomaCompleto(i: string): string {
+  const m = i.trim().replace("_", "-").match(/^([a-z]{2,3})(?:-([A-Za-z]{2}))?\b/i);
   if (!m) return "pt-BR";
   const lingua = m[1]!.toLowerCase();
   const pais = m[2]?.toUpperCase() ?? { pt: "BR", en: "US", es: "ES", fr: "FR", it: "IT", de: "DE" }[lingua];
