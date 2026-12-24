@@ -1,15 +1,20 @@
-.pagina {
-  display: flex;
-  align-items: center;
-  height: var(--altura-30);
-  padding: 0 var(--esp-10);
+.numero {
+  flex: none;
+  width: 44px;
+  height: var(--altura-28);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--canto-p);
+  background: var(--superficie);
+  text-align: center;
+}
+.numero:hover {
+  border-color: var(--borda);
+}
+.de {
+  padding: 0 var(--esp-6);
   color: var(--texto-2);
   white-space: nowrap;
-}
-.numero {
-  margin-right: var(--esp-6);
-  color: var(--texto);
-  font-weight: 500;
 }
 .zoom {
   flex: none;

@@ -11,10 +11,9 @@ import { QuadroDaLeitura, usarPaineis } from "./QuadroDaLeitura.tsx";
 
 const imprimir = vi.fn();
 const chamadas = vi.hoisted(() => ({ encaixes: [] as Encaixe[] }));
-vi.mock("../encaixes/index.ts", async (original) => {
-  const { organizar } = await original<typeof import("../encaixes/index.ts")>();
-  return { organizar, encaixesDe: (onde: Encaixe["onde"]) => organizar(chamadas.encaixes).get(onde) ?? [] };
-});
+vi.mock("../encaixes/index.ts", () => ({
+  encaixesDe: (onde: Encaixe["onde"]) => chamadas.encaixes.filter((e) => e.onde === onde).sort((a, b) => a.ordem - b.ordem),
+}));
 
 function BotaoDoPainel() {
   const paineis = usarPaineis();
