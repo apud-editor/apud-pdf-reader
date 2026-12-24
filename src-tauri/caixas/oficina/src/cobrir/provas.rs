@@ -4,7 +4,7 @@ use super::ataque::{cobrir, ler};
 use super::fontes::Refeita;
 use super::pagina::{Banca, Destino, Plano};
 use super::{fechar, fontes, leitura, limpo, pagina, Onde, Trecho};
-use crate::conferir::diferenca_com_campos;
+use crate::conferir::{diferenca_fora_de, Diferenca, LADO};
 use crate::falha::Motivo;
 use crate::inteiro::Inteiro;
 use crate::pdfium::{motor, Pdf};
@@ -23,6 +23,10 @@ fn provas(pasta: &str) -> Vec<(String, Vec<u8>, &'static str)> {
         let senha = if nome == "senha" || nome.starts_with("cifra-") || nome == "so-o-dono-anota" { "vaso" } else { "" };
         (nome, std::fs::read(c).unwrap(), senha)
     }).collect()
+}
+
+fn mudou(antes: &Pdf, depois: &Pdf, i: usize) -> Option<Diferenca> {
+    diferenca_fora_de(antes, depois, i, LADO, |_, _| {}).unwrap()
 }
 
 fn escritas(pdf: &Pdf, i: usize) -> String {
@@ -133,7 +137,7 @@ fn a_letra_feita_de_novo_e_a_mesma() {
         let depois = motor.abrir(&novo, None).unwrap();
         for i in 0..pdf.paginas() {
             assert_eq!(escritas(&depois, i), escritas(&pdf, i), "{nome}, página {}", i + 1);
-            let d = diferenca_com_campos(&pdf, &depois, i).unwrap();
+            let d = mudou(&pdf, &depois, i);
             assert!(d.is_none_or(|d| d.pedaco < IGUAL), "{nome}, página {}", i + 1);
         }
     }
@@ -158,7 +162,7 @@ fn o_pdf_limpo_desenha_igual() {
             let depois = motor.abrir(&novo, None).unwrap();
             // Os primeiros bastam: as páginas de um PDF se parecem.
             for i in (0..antes.paginas().min(8)).filter(|i| antes.pagina(*i).is_some() && limpo.paginas[*i].tirados.is_empty() && !limpo.paginas[*i].duvida) {
-                let d = diferenca_com_campos(&antes, &depois, i).unwrap();
+                let d = mudou(&antes, &depois, i);
                 assert!(d.as_ref().is_none_or(|d| d.pedaco < IGUAL), "{nome}, página {}: {:?}", i + 1, d.map(|d| d.pedaco));
             }
         }

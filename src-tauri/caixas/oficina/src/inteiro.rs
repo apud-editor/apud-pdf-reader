@@ -67,13 +67,6 @@ impl Inteiro {
         }
     }
 
-    pub fn por(&mut self, objeto: impl Into<Object>) -> ObjectId {
-        self.pdf.max_id += 1;
-        let id = (self.pdf.max_id, 0);
-        self.pdf.objects.insert(id, objeto.into());
-        id
-    }
-
     pub fn raiz(&self) -> ObjectId {
         self.pdf.trailer.get(b"Root").and_then(Object::as_reference).unwrap_or_default()
     }

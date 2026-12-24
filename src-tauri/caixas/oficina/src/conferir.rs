@@ -59,12 +59,7 @@ pub fn diferenca(antes: &Pdf, depois: &Pdf, indice: usize, com_anotacoes: bool) 
     medir(antes, depois, indice, LADO, |pdf, medidas| pdf.desenho(indice, medidas, com_anotacoes))
 }
 
-/// O mesmo, também com os campos de formulário, que o PDFium deixa de fora do desenho comum.
-pub fn diferenca_com_campos(antes: &Pdf, depois: &Pdf, indice: usize) -> Result<Option<Diferenca>, Falha> {
-    medir(antes, depois, indice, LADO, |pdf, medidas| pdf.desenho_inteiro(indice, medidas))
-}
-
-/// O mesmo, num desenho com este lado maior e sem olhar para os lugares que `tapar` pinta igual nos dois: quatro bytes
+/// O mesmo, também com os campos de formulário, num desenho com este lado maior e sem olhar para os lugares que `tapar` pinta igual nos dois: quatro bytes
 /// por ponto, e a largura e a altura.
 pub fn diferenca_fora_de(antes: &Pdf, depois: &Pdf, indice: usize, lado: f64, tapar: impl Fn(&mut [u8], (i32, i32))) -> Result<Option<Diferenca>, Falha> {
     medir(antes, depois, indice, lado, |pdf, medidas| {

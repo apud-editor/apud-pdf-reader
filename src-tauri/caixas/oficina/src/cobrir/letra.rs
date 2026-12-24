@@ -107,7 +107,7 @@ fn composta(pdf: &Inteiro, f: &Dictionary, id: ObjectId, textos: Option<Mapa>) -
                 ate => {
                     let ate = ate.as_float_f64().ok()? as u32;
                     let n = pdf.seguir(w.get(i + 2)?)?.as_float_f64().ok()? / 1000.0;
-                    (de..=ate.min(0xffff)).for_each(|k| drop(dos_desenhos.insert(k, n)));
+                    dos_desenhos.extend((de..=ate.min(0xffff)).map(|k| (k, n)));
                     i += 3;
                 }
             }
