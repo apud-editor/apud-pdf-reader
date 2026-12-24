@@ -1,0 +1,34 @@
+/* A mistura deixa a letra aparecer, como uma caneta marca-texto (ver "A cor da página" em tema.css). */
+.tinta {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: var(--mistura);
+}
+.tinta i,
+.traco,
+.contorno {
+  position: absolute;
+  pointer-events: none;
+}
+.grifo {
+  background: var(--cor);
+  transition: background 0.12s;
+}
+.grifo[data-acesa] {
+  background: color-mix(in srgb, var(--traco) 58%, var(--cor));
+}
+/* Na página escura a letra é clara: um grifo forte demais a apagaria. */
+[data-pagina="escura"] .grifo[data-acesa] {
+  background: color-mix(in srgb, var(--traco) 26%, var(--cor));
+}
+.cinza {
+  background: var(--selecao);
+}
+.traco {
+  background: var(--pg-texto);
+}
+.contorno {
+  outline: 2px solid var(--traco, var(--traco-sublinhado));
+  outline-offset: 2px;
+}

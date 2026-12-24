@@ -1,0 +1,46 @@
+.cartao {
+  width: 300px;
+  padding: var(--esp-6);
+}
+.campo,
+.lido {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  max-height: min(240px, 40vh);
+  margin: 0;
+  padding: var(--esp-8) var(--esp-10);
+  overflow: auto;
+  overflow-wrap: break-word;
+  line-height: 1.45;
+}
+.campo {
+  border: 0;
+  resize: none;
+  background: transparent;
+  field-sizing: content;
+}
+/* O cartão inteiro é a caixa: o contorno em volta só do campo o cortaria ao meio. */
+.campo:focus-visible {
+  outline: none;
+}
+.campo::placeholder {
+  color: var(--apagado);
+  opacity: 1;
+}
+.lido {
+  white-space: pre-line;
+}
+.pe {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.campo + .pe,
+.lido + .pe {
+  padding-top: var(--esp-4);
+  border-top: 1px solid var(--linha-leve);
+}
+.vao {
+  flex: 1;
+}

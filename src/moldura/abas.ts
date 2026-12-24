@@ -75,8 +75,22 @@ export function abrirPdfs(arquivos: readonly { caminho: string; nome: string }[]
   });
 }
 
+const guardas = new Map<string, () => boolean>();
+
+/**
+ * Antes de a aba fechar, `pode` diz se ela já pode. Se não, quem a guarda resolve (grava, pergunta) e depois chama
+ * `fecharAba(id, true)`. Devolve como deixar de guardar.
+ */
+export function guardarAba(id: string, pode: () => boolean): () => void {
+  guardas.set(id, pode);
+  return () => {
+    if (guardas.get(id) === pode) guardas.delete(id);
+  };
+}
+
 /** Fecha a aba. Se era a da frente, vem a da direita; se não há, a da esquerda. */
-export function fecharAba(id: string) {
+export function fecharAba(id: string, jaPode = false) {
+  if (!jaPode && guardas.get(id)?.() === false) return;
   loja.mudar((a) => {
     const posicao = a.pdfs.findIndex((p) => p.id === id);
     const aba = a.pdfs[posicao];

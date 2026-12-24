@@ -94,6 +94,7 @@ export class Mesa {
   #desenhista: Desenhista | null = null;
   #zoomParou: ReturnType<typeof setTimeout> | undefined;
   #cena: Cena = { escala: 0, largura: 0, altura: 0, montadas: [] };
+  #escondidas: ReadonlyMap<number, readonly string[]> = new Map();
   #vista: Vista = { pagina: 1, ate: 1, lugar: { pagina: 1 }, zoom: 1, ajuste: "livre", falhas: [] };
   #ouvemACena = new Set<() => void>();
   #ouvemAVista = new Set<() => void>();
@@ -180,6 +181,12 @@ export class Mesa {
     if ((this.#presas.get(quem) ?? []).join() === paginas.join()) return;
     this.#presas.set(quem, paginas);
     this.#publica();
+  }
+
+  /** Que anotações do arquivo ficam fora da imagem de cada página, porque a tela as desenha por cima (parte 3a). */
+  esconder(porPagina: ReadonlyMap<number, readonly string[]>) {
+    this.#escondidas = porPagina;
+    this.#mira();
   }
 
   /** Põe a mesa numa janela rolável. Devolve como tirá-la: as imagens saem da memória, o lugar e o zoom ficam. */
@@ -600,6 +607,7 @@ export class Mesa {
       },
       recorte: (n, sobra) => this.#recorte(n - 1, sobra),
       mexendo: this.#zoomParou !== undefined,
+      semEstas: (n) => this.#escondidas.get(n) ?? [],
     });
   }
 

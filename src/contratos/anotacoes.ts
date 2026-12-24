@@ -78,6 +78,25 @@ export interface LojaDeAnotacoes {
   podeDesfazer(): boolean;
   desfazer(): void;
   refazer(): void;
+  /**
+   * Tudo o que `faz` mudar vira um passo só do desfazer. Chamadas seguidas com a mesma `chave` continuam o mesmo passo: é
+   * assim que escrever um comentário não vira um passo por letra. Pode faltar: `loja.juntar ? loja.juntar(faz) : faz()`.
+   */
+  juntar?(faz: () => void, chave?: string): void;
+}
+
+/**
+ * O trecho que passa de uma página para outra é uma anotação em cada página, com os códigos "abc~1", "abc~2". Elas têm a
+ * mesma cor e o mesmo comentário, e mudam e se apagam juntas.
+ */
+export const codigoDaParte = (codigo: string, parte: number) => `${codigo}~${parte}`;
+
+/** As partes do trecho de que `a` faz parte, na ordem das páginas; só ela, quando ele não atravessa páginas. */
+export function irmas(lista: readonly Anotacao[], a: Anotacao): Anotacao[] {
+  const trecho = (x: Anotacao) => (x.deFora ? null : (/^(.+)~\d+$/.exec(x.id)?.[1] ?? null));
+  const deste = trecho(a);
+  if (deste === null) return [a];
+  return lista.filter((x) => trecho(x) === deste).sort((x, y) => (x.pagina ?? 0) - (y.pagina ?? 0));
 }
 
 /** O comentário vazio de um trecho sem cor não deixa nada para trás. */

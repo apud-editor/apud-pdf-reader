@@ -4,12 +4,12 @@ import { Desenhista, MEDIDAS, type Medidas, type Mira } from "./desenhista.ts";
 
 /** Um PDF em que cada desenho só acaba quando o teste manda. */
 function pdfDeMentira() {
-  const pedidos: { numero: number; escala: number; parte?: Quadro; parar: AbortSignal; acaba: () => void; falha: (e: Error) => void }[] = [];
-  const desenhar: PdfAberto["desenhar"] = (numero, tela, escala, parar, parte) =>
+  const pedidos: { numero: number; escala: number; parte?: Quadro; semEstas?: readonly string[]; parar: AbortSignal; acaba: () => void; falha: (e: Error) => void }[] = [];
+  const desenhar: PdfAberto["desenhar"] = (numero, tela, escala, parar, parte, semEstas) =>
     new Promise((acaba, falha) => {
       tela.width = tela.height = Math.round(100 * escala);
       parar!.addEventListener("abort", () => acaba());
-      pedidos.push({ numero, escala, parar: parar!, acaba, falha, ...(parte && { parte }) });
+      pedidos.push({ numero, escala, parar: parar!, acaba, falha, ...(parte && { parte }), ...(semEstas?.length && { semEstas }) });
     });
   const abertos = () => pedidos.filter((p) => !p.parar.aborted).map((p) => p.numero);
   return { desenhar, pedidos, abertos };
@@ -155,6 +155,36 @@ describe("o desenhista", () => {
     expect(d.folha(1).falhou).toBe(true);
     d.mirar(mira([1, 2]));
     expect(pdf.pedidos.filter((p) => p.numero === 1)).toHaveLength(1);
+  });
+
+  it("quando muda o que fica fora da imagem, desenha de novo só aquela página, e a antiga fica até lá", async () => {
+    const d = novo();
+    let fora: Record<number, string[]> = {};
+    const m = () => mira([1, 2], [], { semEstas: (n) => fora[n] ?? [] });
+    d.mirar(m());
+    pdf.pedidos[0]!.acaba();
+    pdf.pedidos[1]!.acaba();
+    await espera();
+    fora = { 1: ["5R"] };
+    d.mirar(m());
+    // Uma lista nova com os mesmos nomes não é mudança.
+    fora = { 1: ["5R"] };
+    d.mirar(m());
+    expect(pdf.pedidos.slice(2)).toMatchObject([{ numero: 1, semEstas: ["5R"] }]);
+    expect(d.folha(1).inteira).toMatchObject({ semEstas: [], previa: false });
+    pdf.pedidos[2]!.acaba();
+    await espera();
+    expect(d.folha(1).inteira).toMatchObject({ semEstas: ["5R"] });
+    expect(pdf.pedidos).toHaveLength(3);
+  });
+
+  it("o desenho que já ia sair com o que não devia para no meio e recomeça", async () => {
+    const d = novo();
+    d.mirar(mira([1]));
+    d.mirar(mira([1], [], { semEstas: () => ["5R"] }));
+    expect(pdf.pedidos[0]!.parar.aborted).toBe(true);
+    await espera();
+    expect(pdf.pedidos[1]).toMatchObject({ numero: 1, semEstas: ["5R"] });
   });
 
   it("ao fechar, para tudo e devolve a memória", async () => {

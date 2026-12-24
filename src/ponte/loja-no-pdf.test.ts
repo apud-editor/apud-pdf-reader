@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import exemplo from "../../testes/contratos/anotacoes.json";
 import type { Anotacao, Nota } from "../contratos/anotacoes.ts";
-import { abrirLoja, podeFecharAJanela, type LojaNoPdf } from "./loja-no-pdf.ts";
+import { abrirLoja, aJanelaFicou, podeFecharAJanela, type LojaNoPdf } from "./loja-no-pdf.ts";
 import { ErroDaOficina, oficinaDeMentira, type Motivo, type Mudanca, type Oficina } from "./oficina.ts";
 
 const nota = (id: string, texto = id): Nota => ({
@@ -235,6 +235,17 @@ it("a janela só fecha com tudo gravado, ou se a pessoa insistir", async () => {
   expect(await podeFecharAJanela()).toBe(true);
 });
 
+it("o que se anota depois do aviso pede outro aviso, e não some com a janela", async () => {
+  const p = prova();
+  const loja = await abrir(p);
+  p.falha = "sem-espaco";
+  loja.criar(nota("a"));
+  expect(await podeFecharAJanela()).toBe(false);
+  loja.criar(nota("b"));
+  expect(await podeFecharAJanela()).toBe(false);
+  expect(await podeFecharAJanela()).toBe(true);
+});
+
 it("a janela não espera para sempre por um disco preso", async () => {
   const p = prova();
   p.demora = 1_000_000;
@@ -246,4 +257,47 @@ it("a janela não espera para sempre por um disco preso", async () => {
   // Deixa a espera acabar, para não sobrar para o próximo teste.
   await passar(1_000_000);
   expect(await podeFecharAJanela()).toBe(true);
+});
+
+it("gravar na versão nova: fica o que o outro programa fez, e entra só o que faltava", async () => {
+  const p = prova([nota("a"), nota("b")]);
+  const loja = await abrir(p);
+  // Outro programa apagou a "b" e pôs a "c".
+  const { marca } = await p.oficina.ler("a.pdf", "");
+  await p.oficina.gravar("a.pdf", "", marca, [{ fazer: "apagar", id: "b" }, { fazer: "por", anotacao: nota("c") }]);
+  loja.criar(nota("d"));
+  loja.mudar({ ...nota("a"), texto: "a mudada" });
+  await passar(1000);
+  expect(loja.motivo()).toBe("mudou-no-disco");
+  expect(await p.noArquivo()).toEqual(["a", "c"]);
+  await expect(loja.gravarNaVersaoNova()).resolves.toBe(true);
+  expect((await p.noArquivo()).sort()).toEqual(["a mudada", "c", "d"]);
+  expect(loja.lista().map((a) => a.id).sort()).toEqual(["a", "c", "d"]);
+  expect([loja.estado(), loja.motivo(), loja.podeDesfazer()]).toEqual(["gravado", null, false]);
+});
+
+it("a versão nova que não se lê deixa tudo como estava, por gravar", async () => {
+  const p = prova();
+  const loja = await abrir(p);
+  loja.criar(nota("a"));
+  p.falha = "mudou-no-disco";
+  await passar(1000);
+  p.oficina.ler = async () => Promise.reject(new ErroDaOficina("sumiu"));
+  await expect(loja.gravarNaVersaoNova()).resolves.toBe(false);
+  expect(loja.lista().map((a) => a.id)).toEqual(["a"]);
+  expect(loja.estado()).toBe("erro");
+});
+
+it("quando a janela não fecha, quem está na tela fica sabendo", async () => {
+  const p = prova();
+  const loja = await abrir(p);
+  const aviso = vi.fn();
+  aJanelaFicou.add(aviso);
+  loja.criar(nota("a"));
+  p.falha = "trancado";
+  await expect(podeFecharAJanela()).resolves.toBe(false);
+  expect(aviso).toHaveBeenCalledTimes(1);
+  aJanelaFicou.delete(aviso);
+  p.falha = null;
+  await expect(podeFecharAJanela()).resolves.toBe(true);
 });

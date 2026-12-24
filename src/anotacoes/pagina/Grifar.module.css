@@ -1,0 +1,36 @@
+/* Os dois botões são um só para quem olha: acendem juntos. */
+.grupo {
+  display: flex;
+  align-items: center;
+  border-radius: var(--canto-p);
+}
+.grupo:hover {
+  background: var(--sob);
+}
+.grupo[data-ligado] {
+  background: var(--marcado);
+}
+.grupo button.grifar {
+  padding-right: var(--esp-4);
+}
+.grupo button.grifar[aria-pressed="true"] {
+  background: transparent;
+}
+.grupo button.seta {
+  width: 24px;
+  margin-right: 0;
+  border-radius: var(--canto-pp);
+}
+.grupo button:hover,
+.grupo button.grifar[aria-pressed="true"]:hover {
+  background: var(--marcado);
+}
+.cores {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-4);
+  padding: var(--esp-2);
+}
+.grupo:focus {
+  outline: none;
+}

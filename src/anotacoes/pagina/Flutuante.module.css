@@ -1,0 +1,20 @@
+/* O lugar das peças soltas: a janela das folhas, sem a barra e sem os painéis. O que passa dela não aparece. */
+.palco {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  overflow: clip;
+  pointer-events: none;
+}
+.peca {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 1px solid var(--linha);
+  border-radius: var(--canto-m);
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: var(--flutua);
+  pointer-events: auto;
+}

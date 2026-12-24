@@ -1,5 +1,5 @@
 // O que se faz com uma anotação a partir do painel. Só pede à loja: quem grava, e avisa quando não consegue, é ela.
-import type { Anotacao, Cor, Nota } from "../../contratos/anotacoes.ts";
+import { irmas, type Anotacao, type Cor, type LojaDeAnotacoes, type Nota } from "../../contratos/anotacoes.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { avisar } from "../../pecas/Aviso.tsx";
 import { focoDe } from "../foco.ts";
@@ -31,13 +31,21 @@ export function sublinhada(a: Anotacao): Anotacao | null {
   return { ...resto, tipo: "sublinhado" };
 }
 
-/** Muda a que está na loja agora, e não uma cópia antiga: a cor pode ter mudado enquanto se escrevia. */
+/** Um passo só do desfazer. */
+const juntar = (loja: LojaDeAnotacoes, faz: () => void) => (loja.juntar ? loja.juntar(faz) : faz());
+
+/**
+ * Muda a que está na loja agora, e não uma cópia antiga: a cor pode ter mudado enquanto se escrevia. O trecho que
+ * atravessa páginas é uma anotação em cada uma, e muda inteiro.
+ */
 export function mudar(leitura: Leitura, id: string, como: (a: Anotacao) => Anotacao | null) {
-  const atual = leitura.anotacoes.lista().find((a) => a.id === id);
+  const { anotacoes } = leitura;
+  const atual = anotacoes.lista().find((a) => a.id === id);
   if (!atual || !podeMudar(atual)) return;
-  const nova = como(atual);
-  if (!nova) return;
-  leitura.anotacoes.mudar({ ...nova, mudadaEm: agora() });
+  const mudadaEm = agora();
+  juntar(anotacoes, () => {
+    for (const nova of irmas(anotacoes.lista(), atual).map(como)) if (nova) anotacoes.mudar({ ...nova, mudadaEm });
+  });
 }
 
 /** Trocar a cor com o filtro ligado não pode fazer a anotação sumir debaixo do mouse: aí voltam todas. */
@@ -66,7 +74,8 @@ export function anotar(leitura: Leitura, texto: string, pagina: number | null): 
 
 export function apagar(leitura: Leitura, a: Anotacao) {
   const { anotacoes } = leitura;
-  anotacoes.apagar(a.id);
+  const partes = irmas(anotacoes.lista(), a);
+  juntar(anotacoes, () => partes.forEach((p) => anotacoes.apagar(p.id)));
   const depois = anotacoes.lista();
   focoDe(leitura).mudar((f) => ({
     escolhida: f.escolhida === a.id ? null : f.escolhida,
@@ -81,7 +90,7 @@ export function apagar(leitura: Leitura, a: Anotacao) {
         aoClicar: () => {
           // Se a pessoa já fez outra coisa depois, "desfazer" desfaria essa outra: aí a apagada é posta de volta.
           if (anotacoes.lista() === depois) anotacoes.desfazer();
-          else if (!anotacoes.lista().some((x) => x.id === a.id)) anotacoes.criar(a);
+          else juntar(anotacoes, () => partes.filter((p) => !anotacoes.lista().some((x) => x.id === p.id)).forEach((p) => anotacoes.criar(p)));
           focoDe(leitura).mudar((f) => ({ ...f, escolhida: a.id }));
         },
       },

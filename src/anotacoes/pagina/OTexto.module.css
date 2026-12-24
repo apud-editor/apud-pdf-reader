@@ -1,0 +1,9 @@
+.texto {
+  position: absolute;
+  overflow: hidden;
+  color: var(--pg-texto);
+  font-family: Helvetica, Arial, sans-serif;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  pointer-events: none;
+}

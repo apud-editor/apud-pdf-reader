@@ -24,6 +24,8 @@ export class LojaNoPdf extends LojaNaMemoria {
   readonly recusa: Motivo | null;
   /** Do id de cada anotação que já estava no arquivo ao abrir para o nome que o PDF.js dá a ela. */
   readonly noPdfJs: Readonly<Record<string, string>>;
+  /** As anotações como estavam no arquivo ao abrir: são as que a imagem das páginas traz. */
+  readonly lidas: readonly Anotacao[];
 
   readonly #oficina: Oficina;
   readonly #caminho: string;
@@ -50,6 +52,7 @@ export class LojaNoPdf extends LojaNaMemoria {
     this.#marca = lido.marca;
     this.recusa = lido.recusa;
     this.noPdfJs = lido.noPdfJs;
+    this.lidas = lido.anotacoes;
     this.#vista = lido.anotacoes;
     this.#noArquivo = new Map(lido.anotacoes.map((a) => [a.id, a]));
     this.ouvir(() => this.#mudou());
@@ -68,6 +71,34 @@ export class LojaNoPdf extends LojaNaMemoria {
     clearTimeout(this.#relogio);
     // Uma gravação de cada vez, na ordem.
     const vez = this.#fila.then(() => this.#gravar());
+    this.#fila = vez;
+    return vez;
+  }
+
+  /**
+   * Para quando outro programa mudou o arquivo: lê de novo e põe, em cima do que está lá agora, só o que falta gravar.
+   * O que o outro programa fez fica. Devolve se gravou; aí as páginas na tela são as antigas, e quem chama abre o PDF de
+   * novo.
+   */
+  gravarNaVersaoNova(): Promise<boolean> {
+    const vez = this.#fila.then(async () => {
+      let lido: PdfLido;
+      try {
+        lido = await this.#oficina.ler(this.#caminho, this.#senha);
+      } catch {
+        return false;
+      }
+      const faltam = this.#falta();
+      const lista = new Map(lido.anotacoes.map((a) => [a.id, a]));
+      this.#noArquivo = new Map(lista);
+      this.#marca = lido.marca;
+      for (const m of faltam) {
+        if (m.fazer === "por") lista.set(m.anotacao.id, m.anotacao);
+        else lista.delete(m.id);
+      }
+      this.recomecar([...lista.values()]);
+      return this.#gravar();
+    });
     this.#fila = vez;
     return vez;
   }
@@ -99,6 +130,8 @@ export class LojaNoPdf extends LojaNaMemoria {
   #mudou() {
     if (this.#vista === this.lista()) return;
     this.#vista = this.lista();
+    // O que ela fez agora não estava no aviso de antes: fechar a janela avisa outra vez.
+    jaTentou = false;
     this.#acertarEstado();
     if (this.recusa || this.estado() === "gravado") return void clearTimeout(this.#relogio);
     this.#desde ??= Date.now();
@@ -171,11 +204,11 @@ const abertas = new Map<string, LojaNoPdf>();
 /** Lê as anotações do PDF e devolve a loja dele. Rejeita com ErroDaOficina. */
 export async function abrirLoja(caminho: string, senha = "", oficina = aDoPrograma): Promise<LojaNoPdf> {
   // Fechou e abriu de novo: espera o que faltava gravar. Se não deu, a mesma loja volta, com o que não foi gravado.
+  vigiarAJanela();
   const anterior = abertas.get(chave(caminho));
   if (anterior && !(await anterior.fechar())) return anterior;
   const loja = new LojaNoPdf(oficina, caminho, senha, await oficina.ler(caminho, senha));
   abertas.set(chave(caminho), loja);
-  vigiarAJanela();
   return loja;
 }
 
@@ -183,12 +216,18 @@ export async function abrirLoja(caminho: string, senha = "", oficina = aDoProgra
 const ESPERA_AO_FECHAR = 10_000;
 let jaTentou = false;
 
+/** Avisa quando a janela não fechou porque algo não foi gravado. */
+export const aJanelaFicou = new Set<() => void>();
+/** Quem tem algo escrito e ainda não tem loja: tenta gravar, e devolve se conseguiu. */
+export const semLojaAinda = new Set<() => Promise<boolean>>();
+
 /** Grava o que falta em todos os PDFs. Se algum não gravar, a janela não fecha; se a pessoa insistir, fecha. */
 export async function podeFecharAJanela(): Promise<boolean> {
   const demorou = new Promise<boolean>((sim) => setTimeout(() => sim(false), ESPERA_AO_FECHAR));
-  const gravou = Promise.all([...abertas.values()].map((l) => l.gravarJa())).then((r) => r.every(Boolean));
+  const gravou = Promise.all([...[...abertas.values()].map((l) => l.gravarJa()), ...[...semLojaAinda].map((tenta) => tenta())]).then((r) => r.every(Boolean));
   const pode = (await Promise.race([gravou, demorou])) || jaTentou;
   jaTentou = !pode;
+  if (!pode) for (const avisa of [...aJanelaFicou]) avisa();
   return pode;
 }
 

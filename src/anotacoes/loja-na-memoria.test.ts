@@ -51,3 +51,46 @@ it("avisa quem ouve, e para quando a pessoa sai", () => {
   l.apagar("a2");
   expect(aviso).toHaveBeenCalledTimes(1);
 });
+
+it("juntar: tudo vira um passo só do desfazer, e avisa uma vez", () => {
+  const l = nova();
+  const antes = l.lista();
+  const aviso = vi.fn();
+  l.ouvir(aviso);
+  l.juntar(() => {
+    l.apagar("a1");
+    l.apagar("a2");
+  });
+  expect(aviso).toHaveBeenCalledTimes(1);
+  l.desfazer();
+  expect(l.lista()).toEqual(antes);
+  l.refazer();
+  expect(ids(l)).toEqual(["a3", "a4", "a5", "a6"]);
+});
+
+it("juntar com a mesma chave continua o passo; outra chave, ou outra mudança no meio, começa um novo", () => {
+  const l = nova();
+  const escreve = (comentario: string, chave: string) => l.juntar(() => l.mudar({ ...(l.lista().find((x) => x.id === "a2") as Grifo), comentario }), chave);
+  const comentario = () => (l.lista().find((x) => x.id === "a2") as Grifo).comentario;
+  const antes = comentario();
+  for (const letras of ["P", "Pe", "Per"]) escreve(letras, "a2 1");
+  escreve("Outra vez", "a2 2");
+  l.desfazer();
+  expect(comentario()).toBe("Per");
+  l.desfazer();
+  expect(comentario()).toBe(antes);
+  escreve("Um", "a2 3");
+  l.apagar("a4");
+  escreve("Dois", "a2 3");
+  l.desfazer();
+  expect(comentario()).toBe("Um");
+});
+
+it("juntar que não muda nada, ou que volta ao que era, não deixa passo para desfazer", () => {
+  const l = nova();
+  l.juntar(() => {});
+  const nota = { ...l.lista()[0]!, id: "nova" };
+  l.juntar(() => l.criar(nota), "n");
+  l.juntar(() => l.apagar("nova"), "n");
+  expect(l.podeDesfazer()).toBe(false);
+});

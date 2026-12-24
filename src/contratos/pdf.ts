@@ -80,8 +80,12 @@ export interface PdfAberto {
   /**
    * Desenha na tela dada. `escala` 1 = 1 ponto por pixel da tela. `parar` cancela sem erro.
    * `parte` desenha só aquele pedaço da página, e a tela fica do tamanho dele.
+   * `semEstas` deixa fora da imagem algumas das anotações do arquivo, pelo `nome` que `anotacoesDoArquivo` dá: são as que
+   * a tela desenha por cima. Sem isto, a imagem sai com todas (é o que serve às miniaturas e à impressão).
    */
-  desenhar(numero: number, tela: HTMLCanvasElement, escala: number, parar?: AbortSignal, parte?: Quadro): Promise<void>;
+  desenhar(numero: number, tela: HTMLCanvasElement, escala: number, parar?: AbortSignal, parte?: Quadro, semEstas?: readonly string[]): Promise<void>;
+  /** Onde está cada anotação que veio no arquivo. Pode faltar. */
+  anotacoesDoArquivo?(numero: number): Promise<{ nome: string; quadro: Quadro }[]>;
   /** Vazio quando a página é imagem (PDF escaneado). */
   texto(numero: number): Promise<Trecho[]>;
   links(numero: number): Promise<Link[]>;

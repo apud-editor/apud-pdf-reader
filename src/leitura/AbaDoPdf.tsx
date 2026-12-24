@@ -1,6 +1,7 @@
 // O QUE A ABA DE UM PDF MOSTRA: enquanto abre, a barra vazia; depois as folhas, o pedido de senha ou o que deu errado.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { LojaNaMemoria } from "../anotacoes/loja-na-memoria.ts";
+import { Anotar } from "../anotacoes/pagina/Anotar.tsx";
+import { LojaDaAba } from "../anotacoes/pagina/loja-da-aba.ts";
 import { ErroAoAbrir } from "../contratos/pdf.ts";
 import type { Leitura } from "../encaixes/index.ts";
 import { TelaDeImprimir } from "../imprimir/Imprimir.tsx";
@@ -51,6 +52,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     if (!veio) return;
     let vale = true;
     let aberta: Leitura | null = null;
+    let anotacoes: LojaDaAba | null = null;
     let pararDeLembrar: (() => void) | null = null;
     const { senha, vez } = tentativa;
     void (async () => {
@@ -63,7 +65,9 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
       }
       if (!vale) return;
       try {
-        const leitura = await abrirLeitura(motorDeTela, { caminho: aba.caminho, nome: aba.nome, dados: dados.current, senha, anotacoes: new LojaNaMemoria() });
+        anotacoes = new LojaDaAba(aba.caminho, senha);
+        const leitura = await abrirLeitura(motorDeTela, { caminho: aba.caminho, nome: aba.nome, dados: dados.current, senha, anotacoes });
+        await anotacoes.pronta();
         if (!vale) return void leitura.pdf.fechar();
         aberta = leitura;
         pararDeLembrar = lembrarOndeParou(leitura);
@@ -71,6 +75,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
         dados.current = null;
         setEstado({ fase: "aberto", leitura, senha });
       } catch (erro) {
+        anotacoes?.encerrar();
         if (!vale) return;
         const motivo = erro instanceof ErroAoAbrir ? erro.motivo : "outro";
         if (motivo === "pede-senha" || motivo === "senha-errada") return setEstado({ fase: "senha", errada: motivo === "senha-errada", vez });
@@ -82,6 +87,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     })();
     return () => {
       vale = false;
+      anotacoes?.encerrar();
       pararDeLembrar?.();
       void aberta?.pdf.fechar();
     };
@@ -99,7 +105,12 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     return <NaoDeuParaAbrir aba={aba} motivo={estado.motivo} aoTentar={deNovo} />;
   }
   if (estado.fase === "abrindo") return <QuadroDaLeitura leitura={null} />;
-  return <Aberto aba={aba} leitura={estado.leitura} senha={estado.senha} comImagens={recencia < COM_IMAGENS} />;
+  // Volta ao mesmo lugar e ao mesmo tamanho: quem cuida é `lembrarOndeParou`.
+  const abrirDeNovo = () => {
+    setEstado({ fase: "abrindo" });
+    tentar(estado.senha);
+  };
+  return <Aberto aba={aba} leitura={estado.leitura} senha={estado.senha} comImagens={recencia < COM_IMAGENS} abrirDeNovo={abrirDeNovo} />;
 }
 
 interface DoAberto {
@@ -107,9 +118,10 @@ interface DoAberto {
   leitura: Leitura;
   senha?: string;
   comImagens: boolean;
+  abrirDeNovo: () => void;
 }
 
-function Aberto({ aba, leitura, senha, comImagens }: DoAberto) {
+function Aberto({ aba, leitura, senha, comImagens, abrirDeNovo }: DoAberto) {
   // Com duas páginas lado a lado, quem lê a última chegou ao fim. Na primeira linha, ainda não andou nada.
   const pagina = useVista(leitura, (v) => (v.pagina === 1 && v.ate < leitura.pdf.paginas ? 1 : v.ate));
   const soTexto = useSoTexto(leitura);
@@ -146,6 +158,7 @@ function Aberto({ aba, leitura, senha, comImagens }: DoAberto) {
           <Folhas leitura={leitura} />
         ))
       )}
+      <Anotar aba={aba} leitura={leitura} comFolhas={comImagens && !medindo && !soTexto} abrirDeNovo={abrirDeNovo} />
       <Voltar leitura={leitura} />
       {resultado && <JanelaDeMedida resultado={resultado} aoFechar={() => setResultado(null)} />}
       <TelaDeImprimir leitura={leitura} senha={senha} />

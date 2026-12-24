@@ -8,6 +8,7 @@ import {
   ativarNumero,
   esvaziarAbas,
   fecharAba,
+  guardarAba,
   INICIO,
   irPara,
   moverAba,
@@ -128,4 +129,21 @@ it("lembra os PDFs que estiveram na frente, o mais recente primeiro", () => {
   ativarAba(INICIO);
   fecharAba(c!);
   expect(abas().recentes).toEqual([a, b]);
+});
+
+it("a aba guardada só fecha quando quem a guarda deixa", () => {
+  let pode = false;
+  const a = id("a");
+  const deixa = guardarAba(a, () => pode);
+  fecharAba(a);
+  expect(nomes()).toBe("abc");
+  // Quem guarda resolveu, e fecha sem que se pergunte de novo.
+  fecharAba(a, true);
+  expect(nomes()).toBe("bc");
+  deixa();
+  const b = guardarAba(id("b"), () => pode);
+  pode = true;
+  fecharAba(id("b"));
+  expect(nomes()).toBe("c");
+  b();
 });
