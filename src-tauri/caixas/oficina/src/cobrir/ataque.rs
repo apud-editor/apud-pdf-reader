@@ -212,7 +212,7 @@ fn nada_sobra_nos_lugares_escondidos() {
     // Quem ataca sabe achar: no original, o dado está em mais de vinte lugares.
     assert!(atacar(&ler("cobrir/marta/no-arquivo"), &MARTA).len() > 20);
     let (coberto, copia) = cobrir_as_duas("no-arquivo", |_, l, d| cada_vez(l, d));
-    assert_eq!((coberto.ficou.comentarios, coberto.ficou.anexos, coberto.ficou.campos), (4, 2, 2));
+    assert_eq!((coberto.ficou.comentarios, coberto.ficou.anexos, coberto.ficou.campos), (2, 2, 2));
     assert_eq!((coberto.imagens.len(), coberto.continuam.len()), (0, 0));
     let doc = Document::load_mem(&copia).unwrap();
     let mut titulos: Vec<String> = doc.objects.values().filter_map(|o| lopdf::decode_text_string(o.as_dict().ok()?.get(b"Title").ok()?).ok()).collect();

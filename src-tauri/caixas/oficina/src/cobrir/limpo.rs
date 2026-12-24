@@ -21,6 +21,7 @@ const FUNDO: usize = 24;
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ficou {
+    /// Os que têm algo escrito. Os grifos e o texto posto na página continuam à vista, como parte dela.
     pub comentarios: usize,
     pub anexos: usize,
     /// Os campos continuam à vista, preenchidos, mas não se preenchem mais.
@@ -92,8 +93,10 @@ pub fn limpar(de: &Inteiro) -> Limpo {
                     match nome(de, a, "Subtype") {
                         b"FileAttachment" => anexos += 1,
                         b"Widget" => campos += 1,
-                        b"Popup" | b"Link" => {}
-                        _ => comentarios += 1,
+                        b"Text" | b"Sound" => comentarios += 1,
+                        // O texto escrito na página continua nela. De um grifo só se perde o que se comentou nele.
+                        b"Popup" | b"Link" | b"FreeText" => {}
+                        _ => comentarios += usize::from(matches!(de.campo(a, "Contents"), Some(Object::String(t, _)) if !t.is_empty())),
                     }
                 }
                 c.pagina(p, arvore, &ids)
