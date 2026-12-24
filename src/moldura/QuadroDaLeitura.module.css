@@ -40,7 +40,7 @@
   /* Numa janela muito estreita, ou com o Windows bem ampliado, as três zonas não cabem: a última desce uma linha. */
   flex-wrap: wrap;
   align-items: center;
-  row-gap: var(--esp-6);
+  gap: var(--esp-6) var(--esp-8);
   min-height: var(--medida-barra);
   padding: var(--esp-8) var(--esp-12);
 }
