@@ -20,7 +20,7 @@ export function Configuracoes() {
   const marca = usarMarcaAtual();
   const [licencas, setLicencas] = useState(false);
   return (
-    <div className={css.tela}>
+    <main className={css.tela}>
       <div className={css.dentro}>
         <h1>Configurações</h1>
 
@@ -98,7 +98,7 @@ export function Configuracoes() {
         </Assunto>
       </div>
       {licencas && <Licencas aoFechar={() => setLicencas(false)} />}
-    </div>
+    </main>
   );
 }
 

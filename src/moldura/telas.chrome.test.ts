@@ -55,6 +55,12 @@ const TELAS: Record<string, () => Promise<Page>> = {
     await botao(p, "Ferramentas").click();
     return p;
   },
+  "as Configurações": async () => {
+    const p = await telas.abrir();
+    await botao(p, "Configurações").click();
+    await botao(p, "Tornar o leitor padrão…").waitFor();
+    return p;
+  },
   "a leitura": () => ler(),
   "a leitura com os dois painéis": async () => {
     const p = await ler();
