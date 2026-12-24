@@ -5,6 +5,7 @@ mod abrir;
 mod arquivos;
 mod imagens;
 mod oficina;
+mod pastas;
 mod salvar;
 
 use tauri::Manager;
@@ -30,6 +31,12 @@ pub fn run() {
             oficina::gravar_anotacoes,
             oficina::ler_anotacoes,
             oficina::remontar_pdf,
+            pastas::escolher_pasta,
+            pastas::ficha_do_pdf,
+            pastas::ler_pdf_sem_baixar,
+            pastas::listar_pasta,
+            pastas::pastas_escolhidas,
+            pastas::tirar_pasta,
             salvar::abrir_criado,
             salvar::desfazer_grupo,
             salvar::prever_nomes,

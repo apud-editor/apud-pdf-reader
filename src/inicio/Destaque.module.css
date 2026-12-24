@@ -1,0 +1,109 @@
+.lugar {
+  container-type: inline-size;
+}
+.destaque {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  height: 300px;
+  padding: 0 40px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--cera);
+  color: var(--texto);
+}
+/* O botão é o quadro inteiro, por baixo do que se vê: só a estrela fica por cima dele. */
+.tudo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.tudo:focus-visible {
+  outline-offset: -4px;
+}
+.capa {
+  flex: none;
+  width: 172px;
+  transition: transform 0.18s var(--curva);
+}
+.destaque:hover .capa {
+  transform: translateY(-4px);
+}
+.estrela {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 8px;
+  box-shadow: var(--solta);
+  opacity: 0;
+}
+.destaque:hover .estrela,
+.estrela[data-cheia],
+.estrela:focus-visible {
+  opacity: 1;
+}
+.texto {
+  position: relative;
+  flex: 0 1 300px;
+  min-width: 0;
+}
+.texto > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  /* a perna do "g" da última linha */
+  padding-bottom: 2px;
+  font: var(--titulo-capa);
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.onde {
+  display: block;
+  margin: 20px 0 var(--esp-10);
+  font: var(--letra-painel);
+}
+.texto {
+  --linha: color-mix(in srgb, var(--tinta) 16%, transparent);
+}
+.botao {
+  display: inline-flex;
+  align-items: center;
+  height: 42px;
+  margin-top: var(--esp-28);
+  padding: 0 22px;
+  border-radius: var(--canto-m);
+  background: var(--tinta);
+  color: var(--sobre-tinta);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.destaque:hover .botao {
+  background: var(--principal-sob);
+}
+.parou {
+  position: absolute;
+  top: 44px;
+  right: 44px;
+  width: 397px;
+  border-radius: var(--canto-folha);
+  box-shadow: var(--folha);
+  transform: rotate(2.5deg);
+  transform-origin: 50% 0;
+}
+.parou > img {
+  display: block;
+  width: 100%;
+  border-radius: inherit;
+}
+@container (max-width: 1000px) {
+  .parou {
+    display: none;
+  }
+}

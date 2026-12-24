@@ -1,0 +1,57 @@
+.primeira {
+  display: flex;
+  height: 100%;
+  outline: 0;
+}
+.lado {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--esp-24);
+  min-width: 0;
+  padding: var(--esp-44) 56px 48px;
+  overflow: auto;
+}
+.convite {
+  max-width: 520px;
+}
+.convite h1 {
+  margin: 0;
+  font: var(--titulo-abertura);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.convite p {
+  margin: 18px 0 var(--esp-28);
+  color: var(--texto-2);
+  font-size: 17px;
+  line-height: 1.55;
+}
+.botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-10);
+}
+.botoes > .abrir {
+  height: var(--altura-46);
+  padding: 0 26px;
+  font-size: 15px;
+}
+.botoes > .pasta {
+  height: var(--altura-46);
+  padding: 0 var(--esp-24);
+  font-size: 14.5px;
+}
+.cena {
+  flex: 0 0 46%;
+  margin: var(--esp-12);
+  overflow: hidden;
+  border-radius: var(--canto-g);
+}
+@media (max-width: 820px) {
+  .cena {
+    display: none;
+  }
+}
