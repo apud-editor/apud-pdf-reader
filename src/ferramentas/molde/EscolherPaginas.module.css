@@ -1,0 +1,70 @@
+.grade {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  gap: 30px 34px;
+}
+@container (max-width: 640px) {
+  .grade {
+    grid-template-columns: repeat(2, max-content);
+  }
+}
+.pagina {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: start;
+  gap: var(--esp-10);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--texto-2);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.pagina:focus-visible {
+  outline-offset: 10px;
+  border-radius: var(--canto-folha);
+}
+.pagina[aria-pressed="false"] > :first-child {
+  opacity: 0.5;
+  transition: opacity 0.12s;
+}
+.pagina[aria-pressed="false"]:hover > :first-child {
+  opacity: 0.8;
+}
+.pagina[aria-pressed="true"] > :first-child {
+  border-radius: var(--canto-folha);
+  outline: 2.5px solid var(--texto);
+}
+.certo {
+  position: absolute;
+  z-index: 2;
+  top: -8px;
+  right: -8px;
+  display: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--texto);
+  color: var(--sobre-tinta);
+}
+.pagina[aria-pressed="true"] .certo {
+  display: grid;
+}
+.pagina[aria-pressed="true"] .numero {
+  color: var(--texto);
+  font-weight: 600;
+}
+/* O nome do campo já está escrito logo acima, em "Páginas". */
+.quais {
+  margin-top: var(--esp-8);
+}
+.quais label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

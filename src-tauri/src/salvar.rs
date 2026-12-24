@@ -1,0 +1,80 @@
+//! Os arquivos novos das ferramentas. Quem cria é a caixa `guarda`, que nunca passa por cima de um que existe e confere
+//! o nome e o tipo; aqui ficam só os comandos da interface (src/ponte/salvar.ts).
+
+use leitor_guarda::{criar_novo, nomes_livres, NaoCriou, Novo};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use tauri::ipc::{InvokeBody, Request};
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
+
+/// O que se criou desde que o programa abriu. "Abrir" só vale para o que está aqui.
+#[derive(Default)]
+pub struct Criados(Mutex<Vec<(String, Novo)>>);
+
+impl Criados {
+    fn lista(&self) -> MutexGuard<'_, Vec<(String, Novo)>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Vai no cabeçalho, em JSON, para os bytes do arquivo não passarem por ele.
+#[derive(serde::Deserialize)]
+struct Pedido {
+    /// Os arquivos que se fazem juntos têm o mesmo grupo.
+    grupo: String,
+    pasta: PathBuf,
+    nome: String,
+}
+
+fn ler_pedido(pedido: &Request<'_>) -> Option<Pedido> {
+    let p: Pedido = serde_json::from_slice(pedido.headers().get("pedido")?.as_bytes()).ok()?;
+    p.pasta.is_absolute().then_some(p)
+}
+
+/// Cria um arquivo e devolve o caminho dele: o nome pode ter ganhado um número.
+#[tauri::command(async)]
+pub fn salvar_arquivo(request: Request<'_>, criados: State<'_, Criados>) -> Result<PathBuf, &'static str> {
+    let (Some(Pedido { grupo, pasta, nome }), InvokeBody::Raw(conteudo)) = (ler_pedido(&request), request.body()) else {
+        return Err("outro");
+    };
+    let novo = criar_novo(&pasta, &nome, conteudo).map_err(|e| {
+        if let NaoCriou::Gravacao(g) = &e {
+            eprintln!("salvar: {g}");
+        }
+        e.palavra()
+    })?;
+    let caminho = novo.caminho.clone();
+    criados.lista().push((grupo, novo));
+    Ok(caminho)
+}
+
+/// Tira os arquivos de um grupo que não se completou. O que a pessoa já tiver mudado fica.
+#[tauri::command(async)]
+pub fn desfazer_grupo(grupo: String, criados: State<'_, Criados>) {
+    let deste: Vec<Novo> = {
+        let mut lista = criados.lista();
+        let (deste, resto): (Vec<_>, Vec<_>) = lista.drain(..).partition(|(g, _)| *g == grupo);
+        *lista = resto;
+        deste.into_iter().map(|(_, novo)| novo).collect()
+    };
+    deste.into_iter().for_each(Novo::desfazer);
+}
+
+/// Como os arquivos se chamariam se fossem criados agora.
+#[tauri::command(async)]
+pub fn prever_nomes(pasta: PathBuf, nomes: Vec<String>) -> Vec<String> {
+    nomes_livres(&pasta, &nomes)
+}
+
+/// Abre no programa que o Windows escolheu para aquele tipo.
+#[tauri::command(async)]
+pub fn abrir_criado(app: AppHandle, caminho: PathBuf, criados: State<'_, Criados>) -> Result<(), &'static str> {
+    if !criados.lista().iter().any(|(_, n)| n.caminho == caminho) {
+        return Err("outro");
+    }
+    if !Path::new(&caminho).is_file() {
+        return Err("sumiu");
+    }
+    app.opener().open_path(caminho.to_string_lossy(), None::<&str>).map_err(|_| "outro")
+}
