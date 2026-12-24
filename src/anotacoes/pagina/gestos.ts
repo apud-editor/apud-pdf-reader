@@ -170,7 +170,7 @@ export function apagar(leitura: Onde, id: string) {
   fecharCartao(leitura);
   if (!partes.length) return;
   juntar(loja, () => partes.forEach((a) => loja.apagar(a.id)));
-  const depois = loja.lista();
+  const [depois, campos] = [loja.lista(), loja.campos?.()];
   avisar({
     id: APAGADA,
     texto: "Anotação apagada",
@@ -179,7 +179,7 @@ export function apagar(leitura: Onde, id: string) {
         nome: "Desfazer",
         icone: "desfazer",
         // Se a pessoa já fez outra coisa, o último passo não é este: põe de volta só o que se apagou.
-        aoClicar: () => (loja.lista() === depois ? loja.desfazer() : juntar(loja, () => guardar(loja, partes))),
+        aoClicar: () => (loja.lista() === depois && loja.campos?.() === campos ? loja.desfazer() : juntar(loja, () => guardar(loja, partes))),
       },
     ],
   });

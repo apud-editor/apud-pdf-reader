@@ -29,8 +29,8 @@ fn medidas() -> &'static Medidas {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Letra {
     pub qual: char,
-    numero: u16,
-    largura: u16,
+    pub numero: u16,
+    pub largura: u16,
 }
 
 /// Uma lista de letras para cada linha que a pessoa escreveu. `None` se há letra que a Archivo não tem (grego, emoji…).

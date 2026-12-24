@@ -1,25 +1,11 @@
-import { useEffect } from "react";
 import { encaixesDe, type EncaixeDe } from "../encaixes/index.ts";
 import { Abelha } from "../marca/Abelha.tsx";
 import { Nome } from "../marca/Nome.tsx";
 import { usarDica } from "../pecas/Dica.tsx";
 import { Icone, type NomeDoIcone } from "../pecas/icones.tsx";
-import { criarLoja, usarLoja } from "../pecas/loja.ts";
 import { INICIO, irPara, usarAbas } from "./abas.ts";
 import { NOME_E_VERSAO } from "./versao.ts";
 import css from "./Lateral.module.css";
-
-const lateralEscondida = criarLoja(0);
-export const usarLateralEscondida = () => usarLoja(lateralEscondida) > 0;
-
-/** Para a tela que ocupa a largura toda (a primeira vez no programa): esconde a barra lateral enquanto `sim`. */
-export function usarSemLateral(sim = true) {
-  useEffect(() => {
-    if (!sim) return;
-    lateralEscondida.mudar((n) => n + 1);
-    return () => lateralEscondida.mudar((n) => n - 1);
-  }, [sim]);
-}
 
 /** O Início existe mesmo antes de a parte dele entrar. */
 const INICIO_VAZIO: EncaixeDe<"tela"> = { onde: "tela", id: INICIO, ordem: 0, nome: "Início", icone: "inicio", Componente: () => null };

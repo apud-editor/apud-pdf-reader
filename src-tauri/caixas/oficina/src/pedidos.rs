@@ -10,6 +10,7 @@ use crate::documento::Documento;
 use crate::cliente::Aberto;
 use crate::copia::{self, Levar};
 use crate::falha::{Falha, Motivo};
+use crate::formulario::{self, Campo};
 use crate::imagens_em_pdf::{self, FolhaDeImagem};
 use crate::impressora;
 use crate::imprimir::{self, Lado, Trabalho};
@@ -17,7 +18,7 @@ use crate::montar;
 use crate::pdfium::{motor, Pdf};
 pub use crate::pdfium::Jeito;
 use crate::reconhecido::{self, PaginaLida};
-use crate::recusa::{assinaturas, recusa};
+use crate::recusa::{assinaturas, recusa, recusa_a, recusa_ao_preencher};
 use crate::remontar;
 use crate::senha;
 use crate::{ler, Anotacao, Quadro};
@@ -207,6 +208,22 @@ pub struct Lido {
     pub assinado: bool,
     /// Do id da anotação para o nome que o PDF.js dá a ela, para a tela não a desenhar duas vezes.
     pub no_pdf_js: BTreeMap<String, String>,
+    pub formulario: FormularioLido,
+}
+
+/// O que o PDF tem para preencher.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormularioLido {
+    pub campos: Vec<Campo>,
+    /// Por que não dá para preencher, se não der. Pode dar para preencher e não para anotar.
+    pub recusa: Option<Motivo>,
+    /// Faz contas sozinho nos programas que rodam o JavaScript dele. Aqui, nenhum roda.
+    pub contas: bool,
+    /// Confere ou arruma sozinho o que se escreve, do mesmo jeito.
+    pub mascaras: bool,
+    /// É do tipo XFA inteiro, da Adobe: a página que se vê só diz isso, e não há campos.
+    pub so_no_adobe: bool,
 }
 
 pub fn ler(bytes: &[u8], senha: &str) -> Result<Lido, Falha> {
@@ -214,7 +231,7 @@ pub fn ler(bytes: &[u8], senha: &str) -> Result<Lido, Falha> {
     let pdf = motor.abrir(bytes, Some(senha))?;
     let paginas = pdf.paginas() as u32;
     let Ok(doc) = estrutura(bytes, senha, &pdf) else {
-        return Ok(Lido { paginas, anotacoes: Vec::new(), recusa: Some(Motivo::Estrutura), assinado: false, no_pdf_js: BTreeMap::new() });
+        return Ok(Lido { paginas, anotacoes: Vec::new(), recusa: Some(Motivo::Estrutura), assinado: false, no_pdf_js: BTreeMap::new(), formulario: FormularioLido::default() });
     };
     let mut achadas = ler::ler(&doc);
     // Vêm em ordem de página: abre cada uma só uma vez.
@@ -237,7 +254,18 @@ pub fn ler(bytes: &[u8], senha: &str) -> Result<Lido, Falha> {
     let no_pdf_js = no_pdf_js.collect();
     let anotacoes = achadas.into_iter().map(|a| a.anotacao).collect();
     let assinado = assinaturas(&doc).next().is_some();
-    Ok(Lido { paginas, anotacoes, recusa: recusa(&doc, &pdf), assinado, no_pdf_js })
+    let formulario = o_que_preencher(&doc, &pdf, senha);
+    Ok(Lido { paginas, anotacoes, recusa: recusa(&doc, &pdf), assinado, no_pdf_js, formulario })
+}
+
+fn o_que_preencher(doc: &Documento, pdf: &Pdf, senha: &str) -> FormularioLido {
+    let formulario::Formulario { achados, contas, mascaras, xfa } = formulario::ler(doc);
+    let campos: Vec<Campo> = achados.into_iter().map(|a| a.campo).collect();
+    let recusa = if campos.is_empty() { None } else { recusa_ao_preencher(doc, pdf) };
+    let so_no_adobe = xfa && campos.is_empty();
+    // Num formulário que é das duas coisas, as contas podem estar só na parte XFA.
+    let contas = contas || xfa && !so_no_adobe && formulario::a_xfa_faz_contas(pdf.bytes, senha);
+    FormularioLido { campos, recusa, contas, mascaras, so_no_adobe }
 }
 
 /// O trecho das que outro programa fez não está escrito nelas: é o que há na página, embaixo da marca.
@@ -253,8 +281,8 @@ pub fn anotar(bytes: &[u8], senha: &str, mudancas: &[Mudanca]) -> Result<Vec<u8>
     let motor = motor()?;
     let pdf = motor.abrir(bytes, Some(senha))?;
     let doc = estrutura(bytes, senha, &pdf)?;
-    if let Some(motivo) = recusa(&doc, &pdf) {
-        return Err(Falha::nova(motivo, "este PDF não aceita anotações"));
+    if let Some(motivo) = recusa_a(&doc, &pdf, mudancas) {
+        return Err(Falha::nova(motivo, "este PDF não aceita estas mudanças"));
     }
     anotar::anotar(&motor, &pdf, &doc, senha, mudancas)
 }

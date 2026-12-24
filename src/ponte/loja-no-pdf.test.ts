@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import exemplo from "../../testes/contratos/anotacoes.json";
 import type { Anotacao, Nota } from "../contratos/anotacoes.ts";
+import type { Formulario } from "../contratos/formulario.ts";
+import { campo, formularioDe } from "../formulario/para-testes.ts";
 import { abrirLoja, aJanelaFicou, gravarOQueFalta, podeFecharAJanela, type LojaNoPdf } from "./loja-no-pdf.ts";
 import { ErroDaOficina, oficinaDeMentira, type Motivo, type Mudanca, type Oficina } from "./oficina.ts";
 
@@ -9,8 +11,8 @@ const nota = (id: string, texto = id): Nota => ({
 });
 
 /** A de mentira, que conta as gravações, demora e falha quando se pede. */
-function prova(inicio: Anotacao[] = []) {
-  const base = oficinaDeMentira({ "a.pdf": inicio });
+function prova(inicio: Anotacao[] = [], formulario?: Formulario & { recusa: Motivo | null }) {
+  const base = oficinaDeMentira({ "a.pdf": inicio }, async () => formulario);
   const p = {
     gravacoes: [] as Mudanca[][],
     demora: 0,
@@ -18,6 +20,7 @@ function prova(inicio: Anotacao[] = []) {
     /** O id de uma anotação que a oficina não aceita. */
     defeito: "",
     oficina: null as unknown as Oficina,
+    camposNoArquivo: async () => Object.fromEntries((await base.ler("a.pdf", "")).formulario!.campos.map((c) => [c.id, c.valor.join()])),
     noArquivo: async () => (await base.ler("a.pdf", "")).anotacoes.map((a) => ("texto" in a ? a.texto : a.id)),
   };
   p.oficina = {
@@ -313,4 +316,100 @@ it("quem vai ler o PDF do disco grava antes o que falta, e fica sabendo se não 
   expect(await gravarOQueFalta("a.pdf")).toBe(false);
   // Um PDF que não está aberto não tem o que gravar.
   expect(await gravarOQueFalta("outro.pdf")).toBe(true);
+});
+
+const doisCampos = () => formularioDe(campo("nome"), campo("cidade", { valor: ["Itajaí"] }), campo("senha", { senha: true }));
+
+it("os campos vão na mesma gravação das anotações, e o que voltou ao que era não se grava", async () => {
+  const p = prova([], doisCampos());
+  const loja = await abrir(p);
+  loja.preencher("nome", ["An"]);
+  loja.criar(nota("a"));
+  loja.preencher("nome", ["Ana"]);
+  loja.preencher("cidade", []);
+  loja.preencher("cidade", ["Itajaí"]);
+  await passar(1000);
+  expect(p.gravacoes).toEqual([[{ fazer: "por", anotacao: nota("a") }, { fazer: "preencher", campo: "nome", valor: ["Ana"] }]]);
+  expect([loja.estado(), await p.camposNoArquivo()]).toEqual(["gravado", { nome: "Ana", cidade: "Itajaí", senha: "" }]);
+  // Ao abrir, era outro: é o que falta ao PDF que está na memória.
+  expect([loja.falta(), loja.faltaAoAbrir()]).toEqual([[], p.gravacoes[0]]);
+  while (loja.podeDesfazer()) loja.desfazer();
+  await passar(1000);
+  expect([await p.camposNoArquivo(), await p.noArquivo()]).toEqual([{ nome: "", cidade: "Itajaí", senha: "" }, []]);
+});
+
+it("preencher e anotar depressa, alternando, com o disco lento: tudo chega ao arquivo", async () => {
+  const p = prova([], doisCampos());
+  p.demora = 300;
+  const loja = await abrir(p);
+  for (let i = 0; i < 60; i++) {
+    loja.preencher("nome", [`letra ${i}`]);
+    await passar(70);
+    loja.criar(nota(`n${i}`));
+    await passar(i % 9 ? 40 : 900);
+    if (i % 7 === 3) loja.preencher("cidade", [`cidade ${i}`]);
+  }
+  const [fechou] = await Promise.all([loja.fechar(), passar(2000)]);
+  expect([fechou, await p.camposNoArquivo()]).toEqual([true, { nome: "letra 59", cidade: "cidade 59", senha: "" }]);
+  expect(await p.noArquivo()).toHaveLength(60);
+});
+
+it("a senha de um campo fica na tela, e nunca vai para o arquivo nem falta a ele", async () => {
+  const p = prova([], doisCampos());
+  const loja = await abrir(p);
+  loja.preencher("senha", ["segredo"]);
+  await passar(10_000);
+  expect([p.gravacoes, loja.estado(), loja.falta(), loja.faltaAoAbrir()]).toEqual([[], "gravado", [], []]);
+  expect(loja.campos()[2]!.valor).toEqual(["segredo"]);
+});
+
+it("quem fez o PDF deixa preencher e não anotar: o campo se grava, a anotação não, e o aviso fala só dela", async () => {
+  const p = prova([], doisCampos());
+  p.oficina.ler = async () => ({ marca: "0", paginas: 1, anotacoes: [], recusa: "protegido", noPdfJs: {}, formulario: doisCampos() });
+  const loja = await abrir(p);
+  loja.preencher("nome", ["Ana"]);
+  expect(loja.estado()).toBe("gravando");
+  await passar(1000);
+  expect([loja.estado(), p.gravacoes.length]).toEqual(["gravado", 1]);
+  loja.criar(nota("a"));
+  loja.preencher("nome", ["Ana Lúcia"]);
+  expect([loja.estado(), loja.motivo(), loja.oQueFalta()]).toEqual(["nao-aceita", "protegido", { anotou: true, preencheu: false, soSePreenche: true }]);
+  await passar(60_000);
+  expect(p.gravacoes.slice(1)).toEqual([[{ fazer: "preencher", campo: "nome", valor: ["Ana Lúcia"] }]]);
+  expect(await loja.gravarJa()).toBe(false);
+});
+
+it("o PDF que não deixa preencher diz logo, sem tentar", async () => {
+  const p = prova([], { ...doisCampos(), recusa: "assinado" });
+  const loja = await abrir(p);
+  loja.preencher("nome", ["Ana"]);
+  expect([loja.estado(), loja.motivo(), loja.oQueFalta()]).toEqual(["nao-aceita", "assinado", { anotou: false, preencheu: true, soSePreenche: false }]);
+  await passar(60_000);
+  expect(p.gravacoes).toEqual([]);
+  // A cópia leva o que não se gravou.
+  expect(loja.falta()).toEqual([{ fazer: "preencher", campo: "nome", valor: ["Ana"] }]);
+});
+
+it("quem vai ler o PDF do disco espera também pelos campos", async () => {
+  const p = prova([], doisCampos());
+  const loja = await abrir(p);
+  loja.preencher("nome", ["Ana"]);
+  expect(await gravarOQueFalta("A.PDF")).toBe(true);
+  expect((await p.camposNoArquivo()).nome).toBe("Ana");
+});
+
+it("gravar na versão nova: entra só o campo que faltava, e se ele não existe mais nada se grava", async () => {
+  const p = prova([], doisCampos());
+  const loja = await abrir(p);
+  const { marca } = await p.oficina.ler("a.pdf", "");
+  await p.oficina.gravar("a.pdf", "", marca, [{ fazer: "preencher", campo: "cidade", valor: ["Lages"] }]);
+  loja.preencher("nome", ["Ana"]);
+  await passar(1000);
+  expect(loja.motivo()).toBe("mudou-no-disco");
+  const { ler } = p.oficina;
+  p.oficina.ler = async (...a) => ({ ...(await ler(...a)), formulario: formularioDe(campo("cidade", { valor: ["Lages"] })) });
+  expect([await loja.gravarNaVersaoNova(), loja.perdeuCampos(), loja.campos()[0]!.valor]).toEqual([false, true, ["Ana"]]);
+  p.oficina.ler = ler;
+  expect([await loja.gravarNaVersaoNova(), loja.perdeuCampos()]).toEqual([true, false]);
+  expect(await p.camposNoArquivo()).toEqual({ nome: "Ana", cidade: "Lages", senha: "" });
 });

@@ -1,15 +1,17 @@
 import { useLayoutEffect, useRef } from "react";
+import type { OQueFalta } from "../../ponte/loja-no-pdf.ts";
 import type { Motivo } from "../../ponte/oficina.ts";
 import { Botao } from "../../pecas/Botao.tsx";
 import { Janela } from "../../pecas/Janela.tsx";
-import { naoAdianta, porqueNaoGravou, porquePerdeuPaginas } from "./gravacao.ts";
+import { naoAdianta, porqueNaoCabe, porqueNaoGravou, seFechar } from "./gravacao.ts";
 import css from "./FecharSemGravar.module.css";
 
 interface Props {
   nome: string;
   motivo: Motivo | null;
-  /** Outro programa tirou páginas do PDF. */
-  perdeuPaginas?: boolean;
+  oQueFalta: OQueFalta;
+  /** O que outro programa tirou do PDF, e que faz falta ao que a pessoa fez. */
+  tirou?: "páginas" | "campos" | null;
   aoFicar: () => void;
   aoTentar: () => void;
   aoCopiar: () => void;
@@ -17,7 +19,7 @@ interface Props {
 }
 
 /** Fechar a aba perderia o que não foi gravado: a pessoa decide. */
-export function FecharSemGravar({ nome, motivo, perdeuPaginas, aoFicar, aoTentar, aoCopiar, aoFechar }: Props) {
+export function FecharSemGravar({ nome, motivo, oQueFalta, tirou, aoFicar, aoTentar, aoCopiar, aoFechar }: Props) {
   // Tentar outra vez daria no mesmo: o PDF não aceita, ou outro programa o mudou.
   const semTentar = naoAdianta(motivo) || motivo === "mudou-no-disco";
   const seguro = useRef<HTMLButtonElement>(null);
@@ -38,7 +40,7 @@ export function FecharSemGravar({ nome, motivo, perdeuPaginas, aoFicar, aoTentar
         </>
       }
     >
-      <p className={semTentar ? css.texto : `${css.texto} ${css.largo}`}>{perdeuPaginas ? porquePerdeuPaginas() : porqueNaoGravou(motivo)} Se fechar agora, elas se perdem.</p>
+      <p className={semTentar ? css.texto : `${css.texto} ${css.largo}`}>{tirou ? porqueNaoCabe(tirou, oQueFalta) : porqueNaoGravou(motivo, oQueFalta)} {seFechar(oQueFalta)}</p>
     </Janela>
   );
 }

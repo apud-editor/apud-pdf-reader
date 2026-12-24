@@ -1,6 +1,7 @@
 // O contrato das anotações: a tela (partes 3a a 3c), a oficina que as grava no PDF (parte 1c) e a exportação (3e)
 // falam disto. O exemplo em testes/contratos/anotacoes.json é lido pelos testes do TypeScript e do Rust: se um lado
 // mudar sem o outro, um dos dois falha.
+import type { Campo } from "./formulario.ts";
 import type { Quadro } from "./pdf.ts";
 
 /** Na ordem em que aparecem nos menus. */
@@ -83,6 +84,13 @@ export interface LojaDeAnotacoes {
    * assim que escrever um comentário não vira um passo por letra. Pode faltar: `loja.juntar ? loja.juntar(faz) : faz()`.
    */
   juntar?(faz: () => void, chave?: string): void;
+  /**
+   * Os campos do formulário, com o valor de agora (parte 2e). A mesma lista enquanto nada muda neles. Estão aqui, e não
+   * numa loja só deles, porque o desfazer é um só e porque duas filas gravando no mesmo arquivo se atropelariam.
+   */
+  campos?(): readonly Campo[];
+  /** Troca o valor de um campo. Seguidas, com a mesma `chave`, são um passo só do desfazer. */
+  preencher?(id: string, valor: readonly string[], chave?: string): void;
 }
 
 /**

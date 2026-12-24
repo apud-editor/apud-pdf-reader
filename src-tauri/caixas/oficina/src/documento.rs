@@ -131,6 +131,21 @@ impl<'a> Documento<'a> {
         None
     }
 
+    /// As letras que uma fonte simples (de um byte por letra) sabe escrever, cada uma com o número dela.
+    pub fn letras_da_fonte(&self, fonte: &Dictionary) -> Vec<(u8, char)> {
+        // Esse mapa serve para copiar texto, e dele aqui não se guarda o conteúdo.
+        let mut fonte = fonte.clone();
+        fonte.remove(b"ToUnicode");
+        fonte.set("Type", "Font");
+        let Ok(codigos) = fonte.get_font_encoding(&self.pdf) else { return Vec::new() };
+        let uma = |n: u8| {
+            let texto = codigos.bytes_to_string(&[n]).ok()?;
+            let mut letras = texto.chars();
+            letras.next().filter(|_| letras.next().is_none()).map(|c| (n, c))
+        };
+        (32..=255).filter_map(uma).collect()
+    }
+
     pub fn proximo_numero(&self) -> Result<u32, Falha> {
         let maior = self.pdf.max_id.max(self.pdf.reference_table.max_id());
         // Um número perto do limite só aparece em arquivo forjado.

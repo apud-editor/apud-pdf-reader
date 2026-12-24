@@ -13,7 +13,7 @@ import { Barrinha } from "./Barrinha.tsx";
 import { Cartao } from "./Cartao.tsx";
 import { FecharSemGravar } from "./FecharSemGravar.tsx";
 import { desfazer, eTextoNosso, fecharCartao, grifar, partesDe, refazer } from "./gestos.ts";
-import { vigiarAGravacao } from "./gravacao.ts";
+import { gravandoAinda, oQueTirou, vigiarAGravacao } from "./gravacao.ts";
 import { foraDaImagem } from "./imagem.ts";
 import { LojaDaAba } from "./loja-da-aba.ts";
 import { marcaAtual } from "./marca.ts";
@@ -56,7 +56,7 @@ function NaImagem({ leitura, loja }: { leitura: Leitura; loja: LojaDaAba }) {
   return null;
 }
 
-const emCampo = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest("input, textarea, [contenteditable]");
+const emCampo = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest("input:not([type=checkbox], [type=radio]), textarea, [contenteditable]");
 
 function Desfazer({ leitura }: { leitura: Leitura }) {
   // Num campo, desfazer é o do próprio texto.
@@ -106,7 +106,7 @@ function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura:
 
   const fechar = useCallback(async () => {
     const id = `gravando-${aba.id}`;
-    const relogio = setTimeout(() => avisar({ id, texto: `Gravando as anotações de “${semPdf(aba.nome)}”…` }), DEMORA);
+    const relogio = setTimeout(() => avisar({ id, texto: gravandoAinda(semPdf(aba.nome), loja.oQueFalta()) }), DEMORA);
     const gravou = await loja.fechar();
     clearTimeout(relogio);
     tirarAviso(id);
@@ -131,7 +131,8 @@ function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura:
     <FecharSemGravar
       nome={semPdf(aba.nome)}
       motivo={loja.motivo()}
-      perdeuPaginas={loja.perdeuPaginas()}
+      oQueFalta={loja.oQueFalta()}
+      tirou={oQueTirou(loja)}
       aoFicar={() => {
         setPerguntando(false);
         vigia.current?.mostrar();

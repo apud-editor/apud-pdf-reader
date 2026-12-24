@@ -2,6 +2,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Anotacao, Grifo } from "../../contratos/anotacoes.ts";
 import type { Quadro } from "../../contratos/pdf.ts";
+import { campo } from "../../formulario/para-testes.ts";
 import { avisar } from "../../pecas/Aviso.tsx";
 import { focoDe } from "../foco.ts";
 import { LojaNaMemoria } from "../loja-na-memoria.ts";
@@ -134,6 +135,14 @@ it("apagar avisa, e o Desfazer do aviso devolve a apagada mesmo depois de outra 
   pintar(l, "b", "verde");
   aviso.acoes![0]!.aoClicar();
   expect(lista().map((a) => [a.id, a.cor])).toEqual([["b", "verde"], ["a", "amarelo"]]);
+});
+
+it("o Desfazer do aviso devolve a anotação, e não o campo que se preencheu depois", () => {
+  l = leituraDeMentira(new LojaNaMemoria([grifo("a")], [campo("nome")]));
+  apagar(l, "a");
+  l.anotacoes.preencher("nome", ["Rosa"]);
+  vi.mocked(avisar).mock.lastCall![0].acoes![0]!.aoClicar();
+  expect([lista().map((a) => a.id), l.anotacoes.campos()[0]!.valor]).toEqual([["a"], ["Rosa"]]);
 });
 
 it("copiar o trecho: o que atravessa páginas sai emendado", async () => {

@@ -82,10 +82,14 @@ const escrever = (texto: string) => {
 };
 const naTela = () => document.querySelector("main")!.textContent;
 
-it("a primeira vez: na largura toda, e a pasta escolhida já aparece", async () => {
+it("a primeira vez: as Ferramentas já se alcançam, e a pasta escolhida aparece", async () => {
   await abrirInicio({});
   expect(naTela()).toContain("Arraste um PDF para cá");
-  expect(document.querySelector("nav")).toBeNull();
+  clicar(achar("button", "Ferramentas"));
+  await quando(() => expect(naTela()).toContain("Juntar"));
+  clicar(achar("button", "Início"));
+  await instante();
+  expect(naTela()).toContain("Arraste um PDF para cá");
   clicar(achar("button", "Escolher pasta…"));
   await quando(() => expect(naTela()).toContain("Recentes"));
   expect(procurar("button", "Nova")).toBeDefined();

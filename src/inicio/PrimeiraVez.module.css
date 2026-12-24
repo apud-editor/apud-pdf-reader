@@ -7,14 +7,14 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: space-between;
   align-items: flex-start;
-  gap: var(--esp-24);
   min-width: 0;
   padding: var(--esp-44) 56px 48px;
   overflow: auto;
 }
 .convite {
+  /* No meio da altura. Em janela baixa a margem some e o conteúdo rola, sem cortar o começo. */
+  margin: auto 0;
   max-width: 520px;
 }
 .convite h1 {
@@ -49,6 +49,12 @@
   margin: var(--esp-12);
   overflow: hidden;
   border-radius: var(--canto-g);
+}
+/* Com a barra lateral ao lado, a janela menor aperta o convite: menos margem, e o título cabe em duas linhas. */
+@media (max-width: 1100px) {
+  .lado {
+    padding-inline: var(--esp-28);
+  }
 }
 @media (max-width: 820px) {
   .cena {

@@ -136,6 +136,7 @@
    A imagem da página é sempre a do PDF, em papel branco. Quem a pinta é a tela, por cima de `--pg`, com as três
    `--imagem-…`: um filtro, uma mistura e uma força. Na escura, o branco vira o fundo, o preto vira a letra clara, e as
    cores continuam as mesmas (o `hue-rotate` desfaz a volta que o `invert` dá nelas).
+   `--campo-…` são os campos de um formulário: azulados nas três.
    `--mistura` é a de tudo o que marca o texto (seleção, grifo, achado): escurece a página clara e clareia a escura. */
 :root,
 [data-pagina="branca"] {
@@ -155,6 +156,12 @@
   --grifo-lilas: #e2d6f6;
   --grifo-azul: #c8e0f8;
   --grifo-verde: #cfe8ca;
+  --campo-fundo: #f1f5f8;
+  --campo-mouse: #e9eff4;
+  --campo-aberto: #ffffff;
+  --campo-linha: #c9d2da;
+  --campo-caixa: #8f8f8f;
+  --campo-escolhido: #d3e0ea;
 }
 [data-pagina="papel"] {
   --pg: #f7f2e6;
@@ -173,6 +180,12 @@
   --grifo-lilas: #d9cce6;
   --grifo-azul: #bfd7e6;
   --grifo-verde: #c6dfbd;
+  --campo-fundo: #e9edeb;
+  --campo-mouse: #dfe6e6;
+  --campo-aberto: #fdfbf5;
+  --campo-linha: #bcc6c8;
+  --campo-caixa: #8b867a;
+  --campo-escolhido: #c6d6de;
 }
 [data-pagina="escura"] {
   --pg: #1e1e1e;
@@ -191,6 +204,12 @@
   --grifo-lilas: #413462;
   --grifo-azul: #1f4362;
   --grifo-verde: #2c4a2b;
+  --campo-fundo: #252d34;
+  --campo-mouse: #2c363f;
+  --campo-aberto: #191d21;
+  --campo-linha: #46525d;
+  --campo-caixa: #8a8a8a;
+  --campo-escolhido: #38485a;
 }
 
 :root {

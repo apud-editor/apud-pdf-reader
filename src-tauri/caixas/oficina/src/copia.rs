@@ -10,7 +10,7 @@ use crate::falha::{Falha, Motivo};
 use crate::ler::{self, Achada};
 use crate::pdfium::{Motor, Pdf};
 use crate::pedidos::estrutura;
-use crate::recusa::{assinaturas, recusa};
+use crate::recusa::{assinaturas, recusa, recusa_a, recusa_ao_preencher};
 use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
 use lopdf::encryption::{EncryptionState, EncryptionVersion, Permissions};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
@@ -32,7 +32,7 @@ pub enum Levar {
 pub struct Copia {
     pub pdf: Vec<u8>,
     pub paginas: u32,
-    /// Os ids das que não couberam: a página delas não existe neste PDF.
+    /// Os ids das que não couberam: a página delas, ou o campo, não existe neste PDF.
     pub ficaram: Vec<String>,
 }
 
@@ -47,7 +47,7 @@ pub fn copiar(motor: &Motor, bytes: &[u8], senha: &str, levar: &Levar, faltam: &
         if faltam.is_empty() {
             return Ok(Copia { pdf: bytes.to_vec(), paginas, ficaram: Vec::new() });
         }
-        if let Some(doc) = doc.as_ref().ok().filter(|doc| recusa(doc, &original).is_none()) {
+        if let Some(doc) = doc.as_ref().ok().filter(|doc| recusa_a(doc, &original, faltam).is_none()) {
             let (pdf, ficaram) = por(motor, &original, doc, senha, faltam)?;
             return Ok(Copia { pdf, paginas, ficaram });
         }
@@ -83,7 +83,8 @@ pub fn copiar(motor: &Motor, bytes: &[u8], senha: &str, levar: &Levar, faltam: &
 /// Uma que não vai para a cópia nem chega a ser escrita nela.
 fn vai(m: &Mudanca, levar: &Levar) -> bool {
     match (m, levar) {
-        (Mudanca::Apagar { .. }, _) | (_, Levar::Todas) => true,
+        // O que se preencheu é do formulário, e não uma anotação: vai sempre.
+        (Mudanca::Apagar { .. } | Mudanca::Preencher { .. }, _) | (_, Levar::Todas) => true,
         (_, Levar::Nenhuma) => false,
         (Mudanca::Por { anotacao }, Levar::Estas(ids)) => ids.iter().any(|id| id == anotacao.comum().id),
     }
@@ -96,11 +97,7 @@ fn por(motor: &Motor, pdf: &Pdf, doc: &Documento, senha: &str, mudancas: &[Mudan
         // Uma com defeito não pode levar as outras junto.
         Err(f) if f.motivo == Motivo::PedidoErrado => {
             let (cabem, nao): (Vec<_>, Vec<_>) = mudancas.iter().cloned().partition(|m| tentar(std::slice::from_ref(m)).is_ok());
-            let ids = nao.iter().map(|m| match m {
-                Mudanca::Por { anotacao } => anotacao.comum().id.to_string(),
-                Mudanca::Apagar { id } => id.clone(),
-            });
-            Ok((tentar(&cabem)?, ids.collect()))
+            Ok((tentar(&cabem)?, nao.iter().map(|m| m.de_quem().to_string()).collect()))
         }
         pronto => Ok((pronto?, Vec::new())),
     }
@@ -358,7 +355,7 @@ fn conferir(motor: &Motor, original: &Pdf, copia: &[u8], senha: &str, esperadas:
         }
     }
     let doc = estrutura(copia, senha, &pdf)?;
-    if let Some(motivo) = recusa(&doc, &pdf) {
+    if let Some(motivo) = recusa(&doc, &pdf).or_else(|| recusa_ao_preencher(&doc, &pdf)) {
         return errado(format!("a cópia também não aceita mudanças ({motivo:?})"));
     }
     if saiu.iter().any(|id| !matches!(doc.objeto(*id), None | Some(Object::Null))) {
