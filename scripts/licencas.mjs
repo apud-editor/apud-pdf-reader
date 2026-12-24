@@ -40,7 +40,6 @@ export const LIVRES = new Set([
 
 /** As que estão no programa e não cabem na regra 5. O Francisco sabe de cada uma: documentos/estado/5a.md. */
 export const PEDEM_ATENCAO = {
-  "Liberation Sans": "GPL-2.0, com exceção para quem a usa num documento. Vem com o PDF.js.",
   "option-ext": "MPL-2.0. Vem com o Tauri; pede que se diga onde está o código dela.",
 };
 
@@ -68,7 +67,7 @@ const AVULSAS = [
   { nome: "Mapas de letras da Adobe (CMap)", licenca: "BSD-3-Clause", texto: NO_PDFJS("cmaps/LICENSE") },
   { nome: "Perfil de cor CGATS001", licenca: "CC0-1.0", texto: NO_PDFJS("iccs/LICENSE") },
   { nome: "Letras da Foxit", licenca: "BSD-3-Clause", texto: NO_PDFJS("standard_fonts/LICENSE_FOXIT") },
-  { nome: "Liberation Sans", versao: "1.07.4", licenca: "GPL-2.0-only WITH Font-exception-2.0", texto: NO_PDFJS("standard_fonts/LICENSE_LIBERATION") },
+  { nome: "Liberation Sans", versao: "2.1.5", licenca: "OFL-1.1", texto: "src/leitura/motor/letras/LICENSE_LIBERATION" },
   { nome: "JBIG2, do PDFium", licenca: "BSD-3-Clause", texto: NO_PDFJS("wasm/LICENSE_JBIG2") },
   { nome: "JBIG2, a ligação com o PDF.js", licenca: "Apache-2.0", texto: NO_PDFJS("wasm/LICENSE_PDFJS_JBIG2") },
   { nome: "OpenJPEG, no PDF.js", licenca: "BSD-2-Clause", texto: NO_PDFJS("wasm/LICENSE_OPENJPEG") },
@@ -77,6 +76,8 @@ const AVULSAS = [
   { nome: "qcms, a ligação com o PDF.js", licenca: "MIT", texto: NO_PDFJS("wasm/LICENSE_PDFJS_QCMS") },
 ];
 const AS_DO_PDFJS = ["cmaps", "iccs", "standard_fonts", "wasm"];
+/** Vem no PDF.js e não vai no programa: no lugar vai a nossa (src/leitura/motor/pastas.ts). */
+const TROCADA = NO_PDFJS("standard_fonts/LICENSE_LIBERATION");
 
 /** O que vem dentro do PDFium: o arquivo da licença, na pasta que scripts/pdfium.mjs baixa. */
 const NO_PDFIUM = {
@@ -255,7 +256,7 @@ function avulsas() {
   const usadas = new Set(AVULSAS.map((a) => a.texto));
   for (const pasta of AS_DO_PDFJS) {
     for (const n of readdirSync(join(RAIZ, NO_PDFJS(pasta))).filter((x) => /^LICENSE/.test(x) && !/quickjs/i.test(x))) {
-      if (!usadas.has(NO_PDFJS(`${pasta}/${n}`))) throw new Error(`o PDF.js trouxe uma peça nova: ${pasta}/${n}. Ponha-a em AVULSAS.`);
+      if (!usadas.has(NO_PDFJS(`${pasta}/${n}`)) && NO_PDFJS(`${pasta}/${n}`) !== TROCADA) throw new Error(`o PDF.js trouxe uma peça nova: ${pasta}/${n}. Ponha-a em AVULSAS.`);
     }
   }
   return AVULSAS.map(({ nome, versao = "", licenca, texto }) => ({ nome, versao, licenca, textos: [limpo(ler(texto))] }));
