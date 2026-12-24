@@ -5,9 +5,11 @@ import { FioDeMel } from "../pecas/FioDeMel.tsx";
 import { Menu, type ItemDeMenu } from "../pecas/Menu.tsx";
 import { usarAtalhos } from "../pecas/teclado.ts";
 import { abrirFerramenta } from "./abas.ts";
+import { usarTelaCheia } from "./tela-cheia.ts";
 import css from "./QuadroDaLeitura.module.css";
 
 type Lado = "esquerda" | "direita";
+const NENHUM: Record<Lado, string | null> = { esquerda: null, direita: null };
 
 export interface Paineis {
   aberto(id: string): boolean;
@@ -36,7 +38,16 @@ interface Props {
 
 /** A tela de leitura sem as folhas: a barra nas três zonas, os painéis dos lados e o menu "Mais", tudo dos encaixes. */
 export function QuadroDaLeitura({ leitura, onde, children }: Props) {
-  const [abertos, setAbertos] = useState<Record<Lado, string | null>>({ esquerda: null, direita: null });
+  const [abertos, setAbertos] = useState<Record<Lado, string | null>>(NENHUM);
+
+  // Em tela cheia, só a folha: os painéis se fecham, e voltam na saída se a pessoa não abriu outro lá dentro.
+  const cheia = usarTelaCheia();
+  const [antes, setAntes] = useState<Record<Lado, string | null> | null>(null);
+  if (cheia !== (antes !== null)) {
+    setAntes(cheia ? abertos : null);
+    if (cheia) setAbertos(NENHUM);
+    else if (!abertos.esquerda && !abertos.direita) setAbertos(antes!);
+  }
 
   const paineis = useMemo<Paineis>(() => {
     const troca = (id: string, faz: (aberto: string | null) => string | null) => {
@@ -70,17 +81,19 @@ export function QuadroDaLeitura({ leitura, onde, children }: Props) {
 
   return (
     <DosPaineis.Provider value={paineis}>
-      <div className={css.quadro}>
-        <div role="toolbar" aria-label="Leitura" className={css.barra}>
-          <div className={css.fazer}>{zona("fazer")}</div>
-          <div className={css.pagina}>{zona("pagina")}</div>
-          <div className={css.ver}>
-            {zona("ver")}
-            {leitura && <Mais leitura={leitura} />}
+      <div className={css.quadro} data-cheia={cheia || undefined}>
+        <div className={css.alto}>
+          <div role="toolbar" aria-label="Leitura" className={css.barra}>
+            <div className={css.fazer}>{zona("fazer")}</div>
+            <div className={css.pagina}>{zona("pagina")}</div>
+            <div className={css.ver}>
+              {zona("ver")}
+              {leitura && <Mais leitura={leitura} />}
+            </div>
           </div>
-        </div>
-        <div className={css.fio}>
-          <FioDeMel onde={onde} />
+          <div className={css.fio}>
+            <FioDeMel onde={onde} />
+          </div>
         </div>
         <div className={css.corpo}>
           {painel("esquerda")}
