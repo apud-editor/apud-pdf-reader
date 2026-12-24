@@ -9,6 +9,7 @@ use crate::documento::Documento;
 use crate::cliente::Aberto;
 use crate::copia::{self, Levar};
 use crate::falha::{Falha, Motivo};
+use crate::imagens_em_pdf::{self, FolhaDeImagem};
 use crate::impressora;
 use crate::imprimir::{self, Lado, Trabalho};
 use crate::pdfium::{motor, Pdf};
@@ -47,6 +48,10 @@ pub enum Pedido {
     ImprimirLado { lado: Lado },
     AcabarImpressao,
     LargarImpressao,
+    /// Imagens em PDF: começar, uma imagem por pedido, acabar (o PDF vem no anexo).
+    ComecarImagens,
+    PorImagem { folha: FolhaDeImagem },
+    AcabarImagens,
     ColocarSenha { caminho: PathBuf, senha: String, nova: String },
     TirarSenha { caminho: PathBuf, senha: String },
     /// Diminuir vai em passos, sobre o PDF que este deixa aberto: andar até 1, escolher, andar até 1, acabar.
@@ -109,6 +114,12 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
             imprimir::largar();
             sem_anexo(())
         }
+        Pedido::ComecarImagens => {
+            imagens_em_pdf::comecar();
+            sem_anexo(())
+        }
+        Pedido::PorImagem { folha } => sem_anexo(imagens_em_pdf::por(&folha)?),
+        Pedido::AcabarImagens => Ok((Value::Null, imagens_em_pdf::acabar()?)),
         Pedido::ColocarSenha { caminho, senha, nova } => so_o_anexo(senha::colocar(&abrir(&caminho)?, &senha, &nova)?),
         Pedido::TirarSenha { caminho, senha } => so_o_anexo(senha::tirar(&abrir(&caminho)?, &senha)?),
         Pedido::ComecarDiminuir { caminho, senha } => sem_anexo(diminuir::comecar(abrir(&caminho)?, &senha)?),

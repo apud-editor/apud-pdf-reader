@@ -1,6 +1,7 @@
 // AS FRASES DO QUE NÃO DEU CERTO, em palavras simples.
 import { ErroAoAbrir, ErroDaPagina } from "../../contratos/pdf.ts";
 import type { TipoDeArquivo } from "../../ponte/escolher.ts";
+import { ErroDeFoto } from "./foto.ts";
 import { ErroDaOficina, type Motivo } from "../../ponte/oficina.ts";
 import { ErroAoSalvar } from "../../ponte/salvar.ts";
 import { ErroDaFerramenta, type Problema } from "./tipos.ts";
@@ -12,6 +13,7 @@ const NO_CARTAO: Record<Problema, string> = {
   estragado: "Está estragado",
   sumiu: "Não está mais na pasta",
   "nao-serve": "Não é um PDF",
+  heic: "HEIC, do iPhone: não entra",
   outro: "Não abriu",
 };
 
@@ -71,6 +73,7 @@ export const mudarResolve = (erro: unknown) =>
 /** O que `lerArquivo` e o motor rejeitam, na palavra do cartão. */
 export function problemaDe(erro: unknown): Problema {
   if (erro instanceof ErroAoAbrir) return erro.motivo;
+  if (erro instanceof ErroDeFoto) return erro.problema;
   if (erro === "sumiu" || erro === "nao-e-pdf") return erro === "sumiu" ? "sumiu" : "nao-serve";
   // O navegador não conseguiu ler a imagem.
   if (erro instanceof DOMException) return "estragado";

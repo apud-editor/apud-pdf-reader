@@ -19,6 +19,8 @@ fast_image_resize = "6.2"
 flate2 = "1.1"
 # O acaso do computador, para a chave de um PDF com senha.
 getrandom = "0.4"
+# Abre PNG, WEBP e BMP para "Imagens em PDF". O JPG não se abre: entra como está.
+image = { version = "0.25", default-features = false, features = ["bmp", "png", "webp"] }
 jpeg-encoder = { version = "0.7", features = ["simd"] }
 leitor-guarda = { path = "../guarda" }
 # Lê a estrutura do arquivo, para acrescentar só o que mudou.
@@ -43,6 +45,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_ProcessStatus",
     "Win32_System_Threading",
 ] }
+
+# Só para os testes fazerem os JPGs de prova.
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 
 # Os testes abrem centenas de PDFs: as bibliotecas vão otimizadas, para eles acabarem depressa.
 [profile.dev.package."*"]

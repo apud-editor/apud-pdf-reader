@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { usarLoja } from "../../pecas/loja.ts";
 import { usarSessao, type QualquerSessao } from "./contexto.ts";
 import { Papel, Pilha } from "./Pagina.tsx";
+import { dizer } from "./tipos.ts";
 import css from "./Espera.module.css";
 
 const LARGURA = 240;
@@ -37,17 +38,18 @@ export function Espera() {
   const { prontas, total, contando } = andamento;
   const daVez = Math.min(prontas, total - 1);
   const imagem = sessao.molde.aceita.tipo === "imagem";
+  const frase = dizer(sessao.molde.frases.espera, sessao.preparo());
   const conta = `${imagem ? "Imagem" : "Página"} ${daVez + 1} de ${total}`;
   return (
     <div className={css.espera}>
       <Folhas sessao={sessao} daVez={daVez} varias={arquivos.length > 1 || total > 1} />
       <h2 role="status" className={css.frase}>
-        {sessao.molde.frases.espera}
+        {frase}
       </h2>
       <p className={css.conta}>{contando ? conta : "\u00a0"}</p>
       <div
         role="progressbar"
-        aria-label={sessao.molde.frases.espera}
+        aria-label={frase}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={contando ? prontas : undefined}

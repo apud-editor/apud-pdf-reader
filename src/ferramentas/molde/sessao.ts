@@ -3,7 +3,7 @@
 //
 // As fases: escolher (e ajustar), esperar, pronto e erro. De qualquer uma se volta para escolher sem perder as opções.
 import { criarLoja, type Loja } from "../../pecas/loja.ts";
-import { eDoTipo, type TipoDeArquivo } from "../../ponte/escolher.ts";
+import { eDoTipo, NAO_ENTRAM, type TipoDeArquivo } from "../../ponte/escolher.ts";
 import type { ArquivoEscolhido } from "../../ponte/index.ts";
 import { comFinal, finalDe, pastaDe, semFinal, type ParaSalvar, type Salvador, type Salvo } from "../../ponte/salvar.ts";
 import type { MotorDeTela, Quadro } from "../../contratos/pdf.ts";
@@ -14,6 +14,7 @@ import { Inteiros, type ParaInteirar } from "./inteiro.ts";
 import { fraseDe, mudarResolve, problemaDe } from "./motivos.ts";
 import { escreverPaginas, lerPaginas, todasAsPaginas } from "./paginas.ts";
 import { abrirCom, Prateleira, type Aberto } from "./prateleira.ts";
+import { Entrega } from "./entrega.ts";
 import type { ArquivoDaLista, Conferir, Feito, Molde, Preparo, Trabalho } from "./tipos.ts";
 
 export type Fase = "escolher" | "esperar" | "pronto" | "erro";
@@ -44,6 +45,8 @@ export interface ArquivoPronto {
   legenda: string;
   /** A primeira página de cada um. Vazia quando nenhuma se desenhou. */
   capas: readonly HTMLCanvasElement[];
+  /** As capas abrem como um leque. */
+  leque: boolean;
 }
 
 export interface Destino {
@@ -73,6 +76,8 @@ export interface Apoio {
 const NADA = { prontas: 0, total: 0, contando: false };
 /** Com mais arquivos prontos do que isto, aparece só a capa do primeiro. */
 const CAPAS_LADO_A_LADO = 3;
+/** As folhas de um leque dos arquivos novos, como no protótipo de PDF em imagens. */
+const NO_LEQUE_DOS_PRONTOS = 3;
 /** Um arquivo pronto maior que isto não se abre só para mostrar a capa. */
 const GRANDE_DEMAIS = 150 * 2 ** 20;
 const LENDO_JUNTOS = 2;
@@ -95,6 +100,8 @@ export class Sessao<O extends object> {
   #nome: string | null = null;
   #pasta: string | null = null;
   #vezDoDestino = 0;
+  /** Os arquivos de um trabalho que parou no meio, saindo do disco. */
+  #desfazendo: Promise<void> | null = null;
   #pararDeOuvir: (() => void) | undefined;
   /** O que já ficou pronto e só não foi gravado: tentar de novo não refaz o trabalho. */
   #paraSalvar: (Feito & { capas: readonly HTMLCanvasElement[] }) | null = null;
@@ -238,13 +245,15 @@ export class Sessao<O extends object> {
     });
   }
 
-  async #conhecer({ id, caminho, senha }: ArquivoDaLista): Promise<Partial<ArquivoDaLista>> {
+  async #conhecer({ id, caminho, nome, senha }: ArquivoDaLista): Promise<Partial<ArquivoDaLista>> {
+    // Pelo nome já se sabe: nem se lê. Uma com outro final é reconhecida ao abrir.
+    if (this.molde.aceita.tipo === "imagem" && NAO_ENTRAM.some((f) => nome.toLowerCase().endsWith(`.${f}`))) return { estado: "heic" };
     try {
       return await this.#prateleira.com(caminho, senha, async (aberto) => {
         const escaneado = this.molde.aceita.tipo === "pdf" && (await eEscaneado(aberto));
         const capa = await this.desenhar({ caminho, senha }, 1, LARGURA_DA_CAPA).catch(() => null);
         if (capa) this.#capas.set(id, capa);
-        return { estado: "pronto", paginas: aberto.paginas, escaneado, ...(senha !== undefined && { temSenha: true }) };
+        return { estado: "pronto", paginas: aberto.paginas, escaneado, foto: aberto.foto, ...(senha !== undefined && { temSenha: true }) };
       });
     } catch (erro) {
       const estado = problemaDe(erro);
@@ -370,6 +379,7 @@ export class Sessao<O extends object> {
       caminho: a.caminho,
       total: a.paginas,
       senha: a.senha,
+      foto: a.foto,
       paginas: paginas ?? todasAsPaginas(a.paginas),
       // A procura pode terminar no meio do trabalho.
       get imagens() {
@@ -380,7 +390,14 @@ export class Sessao<O extends object> {
     }));
     const total = doTrabalho.reduce((soma, a) => soma + a.paginas.length, 0);
     this.#mudar({ fase: "esperar", falha: null, feito: null, naoAbriu: null, andamento: { ...NADA, total } });
+    const leque = typeof this.molde.leque === "function" ? this.molde.leque(this.preparo()) : this.molde.leque;
+    const capasDosProntos = leque === "prontos" ? NO_LEQUE_DOS_PRONTOS : nomes.length > CAPAS_LADO_A_LADO ? 1 : nomes.length;
+    const aosPoucos = typeof this.molde.aosPoucos === "function" ? this.molde.aosPoucos(this.preparo()) : this.molde.aosPoucos;
+    const entrega = aosPoucos ? new Entrega(this.apoio.salvador, pasta, nomes, signal, capasDosProntos) : null;
+    const desfazer = () => (entrega ? (this.#desfazendo = entrega.desfazer()) : undefined);
+    signal.addEventListener("abort", desfazer, { once: true });
     const trabalho: Trabalho<O> = {
+      entregar: (bytes) => (entrega ? entrega.entregar(bytes) : Promise.reject(new Error("A ferramenta não disse que entrega aos poucos"))),
       arquivos: doTrabalho,
       opcoes,
       parar: signal,
@@ -393,16 +410,26 @@ export class Sessao<O extends object> {
     };
     const menorEspera = new Promise((r) => setTimeout(r, this.apoio.menorEspera));
     try {
+      if (this.#desfazendo) await ouParar(this.#desfazendo, signal);
       if (!this.#paraSalvar) {
         const feito = await ouParar(this.molde.trabalho(trabalho), signal);
-        if (feito.arquivos.length !== nomes.length) throw new Error(`Eram ${nomes.length} arquivos, vieram ${feito.arquivos.length}`);
-        this.#paraSalvar = { ...feito, capas: await ouParar(this.#desenharProntos(nomes, feito.arquivos, arquivos), signal) };
+        const vieram = entrega ? entrega.salvos.length : feito.arquivos.length;
+        if (vieram !== nomes.length) throw new Error(`Eram ${nomes.length} arquivos, vieram ${vieram}`);
+        const prontos = entrega ? entrega.primeiros : feito.arquivos.slice(0, capasDosProntos);
+        this.#paraSalvar = { ...feito, capas: await ouParar(this.#desenharProntos(nomes, prontos, arquivos, leque === true), signal) };
       }
       const { arquivos: bytes, conferir = [], legenda, capas } = this.#paraSalvar;
       const [escrita] = await ouParar(Promise.all([this.apoio.salvador.escreverPasta(pasta), menorEspera]), signal);
-      const lista: ParaSalvar[] = nomes.map((nome, i) => ({ nome, bytes: bytes[i]! }));
       // Daqui em diante não se espera mais nada: ou o arquivo existe e a tela diz que está pronto, ou nenhum dos dois.
-      const salvos = await this.apoio.salvador.salvar(pasta, lista, signal);
+      let salvos: readonly Salvo[];
+      if (entrega) {
+        await entrega.concluir();
+        signal.throwIfAborted();
+        salvos = entrega.salvos;
+      } else {
+        const lista: ParaSalvar[] = nomes.map((nome, i) => ({ nome, bytes: bytes[i]! }));
+        salvos = await this.apoio.salvador.salvar(pasta, lista, signal);
+      }
       this.#paraSalvar = null;
       const um = salvos.length === 1;
       const imagens = salvos.every((x) => eDoTipo("imagem", x.nome));
@@ -413,6 +440,7 @@ export class Sessao<O extends object> {
           salvos,
           conferir,
           capas,
+          leque: !!leque,
           resumo: um ? salvos[0]!.nome : (resumo ?? `${salvos.length} arquivos`),
           legenda: legenda?.(escrita) ?? `${imagens ? "Salva" : "Salvo"}${um ? "" : "s"} em ${escrita}`,
         },
@@ -422,6 +450,11 @@ export class Sessao<O extends object> {
       // Quem cancelou já voltou para a tela das escolhas.
       if (signal.aborted) return;
       console.error("ferramenta:", erro);
+      // O que entrou aos poucos sai antes de a tela dizer que nada foi salvo. "Tentar de novo" refaz.
+      if (entrega) {
+        this.#paraSalvar = null;
+        await desfazer();
+      }
       const escrita = await this.apoio.salvador.escreverPasta(pasta).catch(() => pasta);
       if (signal.aborted) return;
       this.#mudar({ fase: "erro", falha: { frase: fraseDe(erro, escrita), mudarResolve: mudarResolve(erro) } });
@@ -429,13 +462,13 @@ export class Sessao<O extends object> {
   }
 
   /** A capa de cada arquivo novo, como ele ficou. O que não se desenha (um Word) fica com a capa do original. */
-  async #desenharProntos(nomes: readonly string[], prontos: Feito["arquivos"], originais: readonly ArquivoDaLista[]) {
+  async #desenharProntos(nomes: readonly string[], prontos: Feito["arquivos"], originais: readonly ArquivoDaLista[], dosOriginais: boolean) {
     const doOriginal = (i: number) => this.capa((originais[i] ?? originais[0]!).id);
     let capas: (HTMLCanvasElement | null)[];
-    if (this.molde.leque) capas = originais.map((_, i) => doOriginal(i));
+    if (dosOriginais) capas = originais.map((_, i) => doOriginal(i));
     else
       capas = await Promise.all(
-        prontos.slice(0, prontos.length > CAPAS_LADO_A_LADO ? 1 : undefined).map(async (bytes, i) => {
+        prontos.map(async (bytes, i) => {
           const tipo = /\.pdf$/i.test(nomes[i]!) ? "pdf" : eDoTipo("imagem", nomes[i]!) ? "imagem" : null;
           const blob = bytes instanceof Blob ? bytes : new Blob([bytes as Uint8Array<ArrayBuffer>]);
           if (!tipo || blob.size > GRANDE_DEMAIS) return doOriginal(i);

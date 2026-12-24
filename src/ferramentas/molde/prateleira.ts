@@ -2,9 +2,13 @@
 // memória: ficam os últimos usados. Quem está sendo usado não fecha.
 import type { MotorDeTela, Pagina, PdfAberto } from "../../contratos/pdf.ts";
 import type { TipoDeArquivo } from "../../ponte/escolher.ts";
+import { ErroDeFoto, lerCabecalho, type Foto } from "./foto.ts";
 
 /** O que a tela precisa de um arquivo aberto. Uma imagem é um arquivo de uma página. */
-export type Aberto = Pick<PdfAberto, "paginas" | "pagina" | "desenhar" | "texto" | "fotos" | "fechar">;
+export type Aberto = Pick<PdfAberto, "paginas" | "pagina" | "desenhar" | "texto" | "fotos" | "fechar"> & {
+  /** Só numa imagem. */
+  foto?: Foto;
+};
 
 interface Guardado {
   aberto: Promise<Aberto>;
@@ -59,6 +63,8 @@ export class Prateleira {
 const MAIOR_LADO = 1400;
 
 export async function abrirImagem(dados: ArrayBuffer): Promise<Aberto> {
+  const { tipo, dpi } = lerCabecalho(new Uint8Array(dados));
+  if (tipo === "heic") throw new ErroDeFoto("heic");
   const inteira = await createImageBitmap(new Blob([dados]));
   const { width, height } = inteira;
   const menor = Math.min(1, MAIOR_LADO / Math.max(width, height));
@@ -67,6 +73,7 @@ export async function abrirImagem(dados: ArrayBuffer): Promise<Aberto> {
   const pagina: Pagina = { numero: 1, largura: width, altura: height, giro: 0 };
   return {
     paginas: 1,
+    foto: { largura: width, altura: height, dpi },
     pagina: async () => pagina,
     async desenhar(_numero, tela, escala, parar) {
       if (parar?.aborted) return;
