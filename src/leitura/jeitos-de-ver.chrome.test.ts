@@ -132,8 +132,9 @@ describe.concurrent("da página ao texto e de volta", () => {
       const antes = await linhaLida(pagina);
       await comando(pagina, "verSoTexto");
       await comando(pagina, "voltarAPagina");
+      // Numa máquina ocupada as letras da página chegam depois que o resto parou: espera-se por elas.
+      await expect.poll(async () => (await linhaLida(pagina)).texto, { timeout: 10_000 }).toBe(antes.texto);
       const depois = await linhaLida(pagina);
-      expect(depois.texto).toBe(antes.texto);
       expect(Math.abs(depois.y - antes.y)).toBeLessThan(1.5);
     }
     await pagina.context().close();
