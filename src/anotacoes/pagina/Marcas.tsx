@@ -6,7 +6,7 @@ import { quadroNaTela, tamanhoNaTela, type Caixa } from "../../leitura/medidas.t
 import { selecaoDe } from "../../leitura/texto/selecao.ts";
 import { Icone } from "../../pecas/icones.tsx";
 import { focoDe } from "../foco.ts";
-import { abrir, comentarioDe, trechoDe } from "./gestos.ts";
+import { abrir, comentarioDe, eTextoNosso, trechoDe } from "./gestos.ts";
 import { LojaDaAba } from "./loja-da-aba.ts";
 import { marcaDe, NOME_DA_MARCA } from "./marca.ts";
 import { lugarDaNota, quadrosDe, usarAcesas, usarDaPagina } from "./na-pagina.ts";
@@ -22,7 +22,9 @@ interface Props {
 
 /** O que se clica nas anotações, os pontinhos e os balões da margem. A tinta é da Pintura. */
 export function Marcas(props: Props) {
-  const anotacoes = usarDaPagina(props.leitura, props.pagina.numero);
+  const todas = usarDaPagina(props.leitura, props.pagina.numero);
+  // O que a pessoa escreveu na página se clica e se arrasta na EscritaNaFolha.
+  const anotacoes = useMemo(() => todas.filter((a) => !eTextoNosso(a)), [todas]);
   return anotacoes.length ? <AsMarcas {...props} anotacoes={anotacoes} /> : null;
 }
 
@@ -119,7 +121,7 @@ const tracoDe = (a: Anotacao) => {
 function nomeDe(a: Anotacao): string {
   const marca = marcaDe(a);
   const oque =
-    a.tipo === "nota" ? "Nota" : a.tipo === "texto" ? "Texto na página" : a.tipo === "area" ? "Área" : marca === "sublinhado" ? NOME_DA_MARCA.sublinhado : marca ? `Grifo ${NOME_DA_MARCA[marca].toLowerCase()}` : "Trecho";
+    a.tipo === "nota" ? "Nota" : a.tipo === "texto" ? "Texto na página" : a.tipo === "area" ? (marca ? `Área em ${NOME_DA_MARCA[marca].toLowerCase()}` : "Área") : marca === "sublinhado" ? NOME_DA_MARCA.sublinhado : marca ? `Grifo ${NOME_DA_MARCA[marca].toLowerCase()}` : "Trecho";
   const trecho = "trecho" in a ? trechoDe([a]) : "";
   const escrito = comentarioDe(a).trim();
   return [trecho ? `${oque}: ${trecho}` : oque, escrito && (a.tipo === "nota" || a.tipo === "texto" ? escrito : `Comentário: ${escrito}`)].filter(Boolean).join(". ");

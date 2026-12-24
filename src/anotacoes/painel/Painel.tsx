@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import type { Anotacao } from "../../contratos/anotacoes.ts";
 import type { Leitura } from "../../encaixes/index.ts";
+import { comandosDe } from "../../leitura/comandos.ts";
 import { Flor } from "../../marca/Flor.tsx";
 import { BotaoDeIcone } from "../../pecas/Botao.tsx";
 import { usarDica } from "../../pecas/Dica.tsx";
@@ -7,6 +9,7 @@ import { Icone } from "../../pecas/icones.tsx";
 import { criarLoja, usarLoja } from "../../pecas/loja.ts";
 import { Menu, type ItemDeMenu } from "../../pecas/Menu.tsx";
 import { focoDe } from "../foco.ts";
+import { abrir } from "../pagina/gestos.ts";
 import { rolar, usarAcompanhar } from "./acompanhar.ts";
 import { Anotar } from "./Anotar.tsx";
 import { Bolinha } from "./cores.tsx";
@@ -187,6 +190,11 @@ function Lista({ leitura, filtro, lista }: { leitura: Leitura; filtro: Filtro; l
       <OMenu
         leitura={leitura}
         menu={menu}
+        aoEscreverNaPagina={async (a) => {
+          await comandosDe(leitura).voltarAPagina();
+          paraANota.ir(a);
+          abrir(leitura, a.id);
+        }}
         aoApagar={(id) => {
           const p = principais();
           const i = p.findIndex((x) => x.closest<HTMLElement>("[data-nota]")!.dataset.nota === id);
@@ -197,9 +205,16 @@ function Lista({ leitura, filtro, lista }: { leitura: Leitura; filtro: Filtro; l
   );
 }
 
-function OMenu({ leitura, menu, aoApagar }: { leitura: Leitura; menu: DaListaParaANota["menu"]; aoApagar: (id: string) => void }) {
+interface DoMenu {
+  leitura: Leitura;
+  menu: DaListaParaANota["menu"];
+  aoEscreverNaPagina: (a: Anotacao) => void;
+  aoApagar: (id: string) => void;
+}
+
+function OMenu({ leitura, menu, aoEscreverNaPagina, aoApagar }: DoMenu) {
   const aberto = usarLoja(menu);
   const a = usarLista(leitura).find((x) => x.id === aberto?.id);
   if (!aberto || !a) return null;
-  return <MenuDaNota leitura={leitura} a={a} trecho={aberto.trecho} ancora={aberto.ancora} aoFechar={() => menu.mudar(() => null)} aoApagar={() => aoApagar(a.id)} />;
+  return <MenuDaNota leitura={leitura} a={a} trecho={aberto.trecho} ancora={aberto.ancora} aoFechar={() => menu.mudar(() => null)} aoEscreverNaPagina={() => aoEscreverNaPagina(a)} aoApagar={() => aoApagar(a.id)} />;
 }

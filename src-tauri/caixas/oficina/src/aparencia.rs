@@ -62,7 +62,7 @@ pub fn escrito(texto: &str, q: &Quadro, giro: i64) -> Option<(Stream, f64)> {
     let mut letra = LETRA;
     let mut partidas = partir(&linhas, largo - 2.0 * MARGEM, letra);
     // Diminui até caber: texto cortado é texto perdido para quem abre em outro programa.
-    while letra > 4.0 && !cabe(&partidas, largo, alto, letra) {
+    while letra > 4.0 && !cabe(&partidas, alto, letra) {
         letra -= 0.5;
         partidas = partir(&linhas, largo - 2.0 * MARGEM, letra);
     }
@@ -97,26 +97,55 @@ pub fn fontes() -> Dictionary {
     dictionary! { "Helv" => helvetica }
 }
 
-fn cabe(linhas: &[Vec<u8>], largo: f64, alto: f64, letra: f64) -> bool {
-    let altura = linhas.len() as f64 * letra * ENTRELINHA;
-    altura <= alto + letra * (ENTRELINHA - 1.0) && linhas.iter().all(|l| largura(l, letra) <= largo - 2.0 * MARGEM + 0.5)
+/// Só a altura: `partir` já deu a cada linha a largura da caixa.
+fn cabe(linhas: &[Vec<u8>], alto: f64, letra: f64) -> bool {
+    linhas.len() as f64 * letra * ENTRELINHA <= alto + letra * (ENTRELINHA - 1.0)
 }
 
-fn partir(linhas: &[Vec<u8>], largo: f64, letra: f64) -> Vec<Vec<u8>> {
+/// Onde cada linha acaba. A tela faz a mesma conta (src/anotacoes/pagina/linhas-do-texto.ts), para o texto sair igual nos
+/// outros leitores; os dois lados leem os mesmos exemplos, em testes/contratos/texto-na-pagina.json.
+fn partir(paragrafos: &[Vec<u8>], largo: f64, letra: f64) -> Vec<Vec<u8>> {
     let mut saida = Vec::new();
-    for linha in linhas {
-        let mut atual: Vec<u8> = Vec::new();
-        for (i, palavra) in linha.split(|b| *b == b' ').enumerate() {
-            let candidata = if i == 0 { palavra.to_vec() } else { [&atual[..], b" ", palavra].concat() };
-            if i > 0 && !atual.is_empty() && largura(&candidata, letra) > largo {
-                saida.push(std::mem::replace(&mut atual, palavra.to_vec()));
-            } else {
-                atual = candidata;
+    for p in paragrafos {
+        let mut poe = |de: usize, ate: usize| {
+            let fim = p[de..ate].iter().rposition(|b| *b != b' ').map_or(de, |i| de + i + 1);
+            saida.push(p[de..fim].to_vec());
+        };
+        let (mut comeco, mut quebra) = (0, 0);
+        for i in 0..p.len() {
+            if i > comeco && pode_acabar(p, i) {
+                quebra = i;
+            }
+            // O espaço do fim da linha não conta: ele não se vê. A palavra maior que a linha se parte onde a linha acaba.
+            while p[i] != b' ' && i > comeco && largura(&p[comeco..=i], letra) > largo {
+                let ate = if quebra > comeco { quebra } else { i };
+                poe(comeco, ate);
+                comeco = ate;
             }
         }
-        saida.push(atual);
+        poe(comeco, p.len());
     }
     saida
+}
+
+/// Se a linha pode acabar antes da letra `i`: depois de um espaço ou, como numa caixa de texto do navegador, de um traço
+/// no meio da palavra.
+fn pode_acabar(p: &[u8], i: usize) -> bool {
+    if p[i] == b' ' {
+        return false;
+    }
+    match p[i - 1] {
+        b' ' => true,
+        // "-5" é um número, e não duas partes de uma palavra.
+        b'-' if p[i].is_ascii_digit() && (i == 1 || p[i - 2] == b' ') => false,
+        // Os do meio são, no Windows-1252, as reticências, o travessão menor e o maior.
+        b'-' | b'?' | 0x85 | 0x96 | 0x97 => letra_ou_numero(p[i]),
+        _ => false,
+    }
+}
+
+fn letra_ou_numero(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, 0x83 | 0x88 | 0x8a | 0x8c | 0x8e | 0x9a | 0x9c | 0x9e | 0x9f | 0xaa | 0xb2 | 0xb3 | 0xb5 | 0xb9 | 0xba | 0xbc..=0xbe) || (b >= 0xc0 && b != 0xd7 && b != 0xf7)
 }
 
 fn largura(letras: &[u8], letra: f64) -> f64 {
@@ -169,13 +198,22 @@ mod testes {
         assert!(escrito("αβγ", &CAIXA, 0).is_none());
     }
 
+    /// Os mesmos que a tela lê (src/anotacoes/pagina/linhas-do-texto.test.ts).
     #[test]
-    fn nenhuma_palavra_se_perde_ao_partir() {
-        let texto = b"uma linha  com dois espacos e umapalavramuitocompridaquenaocabe aqui".to_vec();
-        let partidas = partir(std::slice::from_ref(&texto), 60.0, 12.0);
-        assert!(partidas.len() > 2);
-        let junto = partidas.concat();
-        let sem_espaco = |v: &[u8]| v.iter().copied().filter(|b| *b != b' ').collect::<Vec<_>>();
-        assert_eq!(sem_espaco(&junto), sem_espaco(&texto));
+    fn as_linhas_acabam_onde_a_tela_mostra() {
+        let caminho = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../testes/contratos/texto-na-pagina.json");
+        let exemplos: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(caminho).unwrap()).unwrap();
+        for e in exemplos.as_array().unwrap() {
+            let (texto, largo) = (e["texto"].as_str().unwrap(), e["largura"].as_f64().unwrap());
+            let paragrafos: Vec<Vec<u8>> = texto.split('\n').map(|l| l.chars().map(|c| no_windows_1252(c).unwrap()).collect()).collect();
+            let certas: Vec<Vec<u8>> = e["linhas"].as_array().unwrap().iter().map(|l| l.as_str().unwrap().chars().map(|c| no_windows_1252(c).unwrap()).collect()).collect();
+            assert_eq!(partir(&paragrafos, largo - 2.0 * MARGEM, LETRA), certas, "{texto:?}");
+        }
+    }
+
+    #[test]
+    fn a_palavra_comprida_se_parte_e_a_letra_continua_do_mesmo_tamanho() {
+        let caixa = Quadro { x1: 0.0, y1: 0.0, x2: 120.0, y2: 63.0 };
+        assert_eq!(escrito("www.exemplo.com.br/hortas/manjericao", &caixa, 0).unwrap().1, LETRA);
     }
 }

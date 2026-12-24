@@ -17,7 +17,7 @@ import { rascunhoDe } from "./rascunho.ts";
 const pagina = vi.hoisted(() => ({ loja: null as unknown as ReturnType<typeof criarLoja<number>> }));
 vi.mock("../../leitura/comandos.ts", () => ({
   useVista: () => usarLoja(pagina.loja),
-  comandosDe: () => ({ vista: () => ({ pagina: pagina.loja.ler(), lugar: { pagina: pagina.loja.ler() } }), irPara: (l: { pagina: number }) => pagina.loja.mudar(() => l.pagina) }),
+  comandosDe: () => ({ voltarAPagina: async () => {}, vista: () => ({ pagina: pagina.loja.ler(), lugar: { pagina: pagina.loja.ler() } }), irPara: (l: { pagina: number }) => pagina.loja.mudar(() => l.pagina) }),
 }));
 
 let leitura: Leitura;
@@ -192,6 +192,16 @@ it("os três pontos trocam a cor, sublinham, mudam o comentário e copiam", asyn
   menuDe("a1");
   clicar(achar("menuitem", "Mudar o comentário"));
   expect(nomeDoFoco()).toBe("Comentário");
+});
+
+it("o texto escrito na página se muda nela: o menu leva até lá e abre a caixa", async () => {
+  mostrar(tela());
+  menuDe("a5");
+  clicar(achar("menuitem", "Mudar o texto"));
+  await assenta();
+  expect(pagina.loja.ler()).toBe(2);
+  expect(focoDe(leitura).ler()).toMatchObject({ escolhida: "a5", escrevendo: { id: "a5", onde: "pagina" } });
+  expect(nota("a5").querySelector("textarea")).toBeNull();
 });
 
 it("a de outro programa só se copia e se apaga", () => {

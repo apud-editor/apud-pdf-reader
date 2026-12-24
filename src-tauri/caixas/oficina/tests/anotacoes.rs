@@ -151,6 +151,27 @@ fn muda_de_cor_de_comentario_e_de_lugar() {
     std::fs::write(Path::new(env!("CARGO_TARGET_TMPDIR")).join("mudada.pdf"), &pdf).unwrap();
 }
 
+/// A tela não deixa sair da folha, mas a folha pode ter um tamanho qualquer.
+#[test]
+fn a_area_e_o_texto_na_beirada_e_maiores_que_a_folha() {
+    let base = exemplo(6);
+    let (area, texto) = (&base[3], &base[4]);
+    for (nome, senha) in [("horta.pdf", ""), ("giradas.pdf", ""), ("escaneado.pdf", ""), ("senha.pdf", "vaso")] {
+        let mut lista = Vec::new();
+        for (i, q) in [[0.0, 0.0, 595.0, 842.0], [539.28, 0.0, 595.28, 23.6], [0.0, 818.3, 56.0, 841.9], [-200.0, -200.0, 2000.0, 2000.0]].iter().enumerate() {
+            let quadro = json!({ "x1": q[0], "y1": q[1], "x2": q[2], "y2": q[3] });
+            for (a, qual) in [(area, "area"), (texto, "texto")] {
+                let a = mudada(&mudada(a, "quadro", quadro.clone()), "pagina", json!(1));
+                lista.push(mudada(&a, "id", json!(format!("{qual}-{i}"))));
+            }
+        }
+        let longo = mudada(&lista[1], "texto", json!("Uma linha de um texto muito comprido, que não acaba nunca. ".repeat(90).trim_end()));
+        lista[1] = longo;
+        let depois = com(&prova(nome), senha, &por(&lista));
+        assert_eq!(em_ordem(&ler(&depois, senha).unwrap().anotacoes), em_ordem(&lista), "{nome}");
+    }
+}
+
 #[test]
 fn textos_dificeis() {
     let horta = prova("horta.pdf");
