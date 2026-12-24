@@ -181,8 +181,9 @@ def versao_antiga():
     n = d.pages[0].Contents.objgen[0]
     comeco = int(antes[antes.rindex(b"startxref") + 9:].split()[0])
     novo = latino("".join(f"BT /F1 {c} Tf {x} {y} Td {escrito(t)} Tj ET\n" for x, y, c, t in LINHAS))
-    corpo = b"\n%d 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\n" % (n, len(novo), novo)
-    onde = len(antes) + 1
+    # O zero diz ao git que isto não é texto: no Windows, ele trocaria os fins de linha.
+    corpo = b"\n%%\0\n%d 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\n" % (n, len(novo), novo)
+    onde = len(antes) + 4
     tabela = b"xref\n%d 1\n%010d 00000 n \ntrailer\n<< /Size %d /Root %d 0 R /Prev %d >>\nstartxref\n%d\n%%%%EOF\n" % (n, onde, len(d.objects) + 1, d.Root.objgen[0], comeco, len(antes) + len(corpo))
     guardar("versao-antiga", antes + corpo + tabela + latino(f"{NOME} {CPF}\n"))
 

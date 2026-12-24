@@ -363,11 +363,3 @@ impl Uso<'_> {
         Some(false)
     }
 }
-
-/// Os sinais que a letra tem.
-#[cfg(test)]
-impl Tipo1 {
-    pub fn sinais(&self) -> std::collections::BTreeMap<String, usize> {
-        self.desenhos.iter().map(|(n, d)| (String::from_utf8_lossy(n).into_owned(), d.len())).collect()
-    }
-}

@@ -344,7 +344,8 @@ fn arrumar(coluna: &[NaLinha], glifos: &[Glifo], d: Ponto, some: &[bool], com_ta
     }
 
     let mut lugar = inicio;
-    let (mut pares, mut tapados): (Vec<(f64, f64)>, Vec<(f64, f64)>) = Default::default();
+    let mut pares: Vec<(f64, f64)> = Vec::new();
+    let mut tapados: Vec<(f64, f64)> = Vec::new();
     for (i, b) in blocos.iter().enumerate() {
         let novo_comprido = if b.some {
             // O erro que já havia entra na conta: o que vem depois fica o mais perto possível de onde estava.

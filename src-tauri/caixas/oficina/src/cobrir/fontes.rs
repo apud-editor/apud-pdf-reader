@@ -42,7 +42,7 @@ pub fn refazer(pdf: &Inteiro, letra: &Letra, usados: &[u32], ordem: usize, calad
         b"Type0" => o.composta(f)?,
         b"Type3" => o.desenhada(f)?,
         _ => match pdf.dicionario(f, "FontDescriptor").and_then(|m| arquivo(pdf, m)) {
-            Some((m, Arquivo::Type1(s))) => o.tipo1(f, m, &s)?,
+            Some((m, Arquivo::Type1(s))) => o.tipo1(f, m, s)?,
             Some((m, a)) => o.simples(f, m, a)?,
             // Uma letra que não veio no arquivo: os códigos seguem uma tabela conhecida, ou o que o PDF diz deles.
             None => return o.de_fora(f),
@@ -597,9 +597,7 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
             }
             Arquivo::Cff(b) => {
                 let t = cff::Table::parse(b)?;
-                if t.glyph_name(ttf_parser::GlyphId(0)).is_none() {
-                    return None;
-                }
+                t.glyph_name(ttf_parser::GlyphId(0))?;
                 self.usados.iter().map(|c| {
                     let do_nome = std::str::from_utf8(&nomes[*c as usize & 255]).ok().filter(|n| !n.is_empty()).and_then(|n| t.glyph_index_by_name(n));
                     do_nome.or_else(|| t.glyph_index(*c as u8)).map_or(0, |g| g.0)

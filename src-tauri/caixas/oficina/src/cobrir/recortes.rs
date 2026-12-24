@@ -13,7 +13,7 @@ use super::pagina::{Destino, Glifo};
 use super::trabalho::Onde;
 use crate::falha::Falha;
 use crate::pdfium::Pagina;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Quanto a tinta de uma letra pode passar do lugar dela, para os lados e para cima, em alturas da linha.
 const FOLGA: Ponto = [0.1, 0.06];
@@ -126,7 +126,7 @@ fn arrumar_linha(pagina: &Pagina, chapa: &mut Chapa, glifos: &[Glifo], destinos:
     pontos.iter().for_each(|(x, y)| *cores.entry(chapa.cor(*x, *y)).or_default() += 1);
     let Some((fundo, _)) = cores.into_iter().max_by_key(|(cor, n)| (*n, *cor)) else { return Ok(false) };
     let longe = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0);
-    let mut das_letras = std::collections::HashSet::new();
+    let mut das_letras = HashSet::new();
     com_folga.iter().for_each(|(ini, fim)| das_letras.extend(chapa.dentro(&quadro(*ini, *fim))));
     let onde = chapa.pedaco(&toda);
     let desenhar = |anda: Ponto, onde: [i32; 4]| pagina.pedaco(chapa.medidas, chapa.andar(anda), onde);

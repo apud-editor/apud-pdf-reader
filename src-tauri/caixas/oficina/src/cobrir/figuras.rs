@@ -202,7 +202,7 @@ fn pintar(linha: &mut [u8], de: usize, ate: usize, um: bool) {
     }
     mudar(&mut linha[primeiro], antes as u8);
     linha[primeiro + 1..ultimo].iter_mut().for_each(|b| mudar(b, 0));
-    if ate % 8 != 0 {
+    if !ate.is_multiple_of(8) {
         mudar(&mut linha[ultimo], depois as u8);
     }
 }
@@ -318,11 +318,8 @@ fn qualidade(jpeg: &[u8]) -> Option<Qualidade> {
                 // As tabelas podem vir depois, entre uma passada e outra; aí não se sabe tudo ainda.
                 return Some(Qualidade { luz: luz.1, cor: cor.1, grossa });
             }
-            0xc3..=0xc7 | 0xc9..=0xcf | 0xda => {
-                if marca != 0xc4 && marca != 0xcc {
-                    return None;
-                }
-            }
+            0xc4 | 0xcc => {}
+            0xc3..=0xc7 | 0xc9..=0xcf | 0xda => return None,
             _ => {}
         }
         i += 2 + tamanho;
