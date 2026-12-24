@@ -1,8 +1,9 @@
-/* Cobre a barra e as folhas da aba, com o que estiver aberto por cima delas, e deixa a moldura de fora. */
+/* Cobre a barra e as folhas da aba, com o que estiver aberto por cima delas, e deixa a moldura de fora. Fica por baixo dos avisos: é
+   aqui que a pessoa lê que a cópia está pronta. */
 .tela {
   position: absolute;
   inset: 0;
-  z-index: 60;
+  z-index: 29;
   display: flex;
   flex-direction: column;
   background: var(--mesa);
@@ -109,26 +110,32 @@
   left: auto;
 }
 .caixa {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   height: 204px;
+}
+.caixa > * {
+  grid-area: 1 / 1;
+}
+/* A folha gira, e a luz não: a sombra é de uma peça que só muda de tamanho. */
+.contorno {
+  border-radius: 1px;
+  box-shadow: var(--folha);
+  transition:
+    width 0.2s var(--curva),
+    height 0.2s var(--curva);
 }
 .papel {
   display: block;
-  flex: none;
   border-radius: 1px;
   background: var(--papel);
-  box-shadow: var(--folha);
+  transition: transform 0.2s var(--curva);
 }
 .papel canvas {
   display: block;
   width: 100%;
   height: 100%;
   border-radius: inherit;
-}
-.caixa .papel {
-  transition: transform 0.2s var(--curva);
 }
 .celula strong {
   font-weight: 600;
@@ -172,6 +179,7 @@
   pointer-events: none;
 }
 .sombra .papel {
+  box-shadow: var(--folha);
   zoom: 0.62;
   margin: 18px 0 0 18px;
   opacity: 0.94;

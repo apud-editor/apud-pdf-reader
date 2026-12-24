@@ -133,10 +133,15 @@ export class Mesa {
   }
 }
 
-/** O pedido do PDF novo. O que a pessoa abriu é o principal; cada um dos outros vira um item no sumário. */
-export function montagemDe(fontes: readonly Fonte[], folhas: readonly Folha[], anexos: boolean): Montagem {
+/**
+ * O pedido do PDF novo. O que a pessoa abriu é o principal, e cada um dos outros vira um item no sumário. Quem não tem
+ * nenhuma folha aqui fica de fora; se sobrou um só, o PDF novo é uma versão dele.
+ */
+export function montagemDe(todas: readonly Fonte[], folhas: readonly Folha[], anexos: boolean): Montagem {
+  const usadas = new Set(folhas.map((f) => f.fonte));
+  const fontes = todas.filter((f) => usadas.has(f));
   return {
-    fontes: fontes.map((f, i) => fonteDe(f, { anexos, ...(i > 0 && { titulo: semFinal(f.nome) }) })),
+    fontes: fontes.map((f) => fonteDe(f, { anexos, ...(fontes.length > 1 && f !== todas[0] && { titulo: semFinal(f.nome) }) })),
     paginas: folhas.map(({ fonte, numero, giro }) => ({ fonte: fontes.indexOf(fonte), numero, giro: (giro % 360) as 0 | 90 | 180 | 270 })),
   };
 }

@@ -1,7 +1,6 @@
 // ARRASTAR PÁGINAS NA MESA. É feito aqui, e não com o arrastar do navegador, porque a janela já usa aquele para os
 // arquivos que vêm de fora.
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
-import { usarAtalhos } from "../../pecas/teclado.ts";
 
 type Lado = "antes" | "depois";
 export interface Arrasto {
@@ -41,7 +40,6 @@ export function usarArrasto(grade: RefObject<HTMLElement | null>, mesa: Mesa) {
     setTimeout(() => window.removeEventListener("click", calar, { capture: true }));
     if (vale && a.alvo) mesa.soltar(a.ids, a.alvo.id, a.alvo.lado);
   };
-  usarAtalhos({ Esc: () => acabar(false) }, !!arrasto);
 
   const mirar = () => {
     const a = agora.current;
@@ -104,7 +102,7 @@ export function usarArrasto(grade: RefObject<HTMLElement | null>, mesa: Mesa) {
     onPointerUp: () => acabar(true),
     onPointerCancel: () => acabar(false),
   };
-  return { arrasto, sombra, gestos };
+  return { arrasto, sombra, gestos, cancelar: () => acabar(false) };
 }
 
 /** Uma cópia pequena da página que se pegou e, se vão várias, quantas. */

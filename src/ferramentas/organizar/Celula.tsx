@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { semPdf } from "../../moldura/abas.ts";
-import { encolheDeLado, TAMANHO_DE_COMECO, usarImagem } from "./desenhar.ts";
+import { escalaDe, TAMANHO_DE_COMECO, usarImagem } from "./desenhar.ts";
 import type { Folha } from "./mesa.ts";
 import css from "./Organizar.module.css";
 
@@ -30,6 +30,8 @@ export const Celula = memo(function Celula({ folha, lugar, escolhida, naMao, tra
     if (imagem.tela.width && imagem.tela.height) tela.current.getContext("2d")?.drawImage(imagem.tela, 0, 0);
   }, [imagem]);
   const { largura, altura } = imagem ?? TAMANHO_DE_COMECO;
+  const escala = escalaDe({ largura, altura }, giro);
+  const deitada = giro % 180 !== 0;
   const nome = semPdf(fonte.nome);
   return (
     <button
@@ -42,7 +44,8 @@ export const Celula = memo(function Celula({ folha, lugar, escolhida, naMao, tra
       tabIndex={naVez ? 0 : -1}
     >
       <span ref={caixa} className={css.caixa}>
-        <span data-papel="" className={css.papel} style={{ width: largura, height: altura, transform: `rotate(${giro}deg) scale(${encolheDeLado({ largura, altura }, giro)})` }}>
+        <span className={css.contorno} style={{ width: (deitada ? altura : largura) * escala, height: (deitada ? largura : altura) * escala }} />
+        <span data-papel="" className={css.papel} style={{ width: largura, height: altura, transform: `rotate(${giro}deg) scale(${escala})` }}>
           {imagem && <canvas ref={tela} />}
         </span>
       </span>

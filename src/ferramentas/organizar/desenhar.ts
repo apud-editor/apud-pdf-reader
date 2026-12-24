@@ -6,7 +6,7 @@ import { abrirCom, Prateleira } from "../molde/prateleira.ts";
 import { desenharPagina } from "../molde/sessao.ts";
 import type { Fonte } from "./mesa.ts";
 
-/** A caixa em que a página cabe. Girada de lado, ela encolhe para caber na largura da célula. */
+/** A caixa em que a página cabe. Um pouco mais larga para a que se girou de lado. */
 const LARGURA = 144;
 const ALTURA = 204;
 const DE_LADO = 160;
@@ -38,9 +38,11 @@ export class Desenhos {
       if (parar.aborted) return null;
       const { largura, altura } = tamanhoNaTela(await pdf.pagina(numero), 1);
       const cabe = Math.min(LARGURA / largura, ALTURA / altura);
-      const tela = await desenharPagina(pdf, numero, largura * cabe, parar);
+      const medidas = { largura: largura * cabe, altura: altura * cabe };
+      // Se girada ela cresce, a imagem já sai do tamanho maior: girar não pode embaçar.
+      const tela = await desenharPagina(pdf, numero, medidas.largura * Math.max(1, escalaDe(medidas, 90)), parar);
       if (parar.aborted) return null;
-      const imagem = { tela, largura: largura * cabe, altura: altura * cabe };
+      const imagem = { tela, ...medidas };
       this.#prontas.set(chaveDe({ caminho }, numero), imagem);
       if (this.#prontas.size > GUARDADAS) this.#prontas.delete(this.#prontas.keys().next().value!);
       return imagem;
@@ -83,8 +85,8 @@ export function usarImagem(lugar: RefObject<HTMLElement | null>, fonte: Fonte, n
   return perto ? imagem : null;
 }
 
-/** Quanto a página encolhe para continuar cabendo depois de girada. */
-export const encolheDeLado = ({ largura, altura }: { largura: number; altura: number }, giro: number) =>
-  giro % 180 ? Math.min(1, DE_LADO / altura, ALTURA / largura) : 1;
+/** Quanto a página encolhe, ou cresce, para continuar cabendo depois de girada. */
+export const escalaDe = ({ largura, altura }: { largura: number; altura: number }, giro: number) =>
+  giro % 180 ? Math.min(DE_LADO / altura, ALTURA / largura) : 1;
 
 export const TAMANHO_DE_COMECO = { largura: LARGURA, altura: ALTURA };

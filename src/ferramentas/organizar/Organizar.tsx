@@ -108,7 +108,7 @@ function Tela({ aba, leitura, senha }: Props) {
 
   // ─── mexer nas páginas ──────────────────────────────────────────────────────────────────────────────────────────
   const dasEscolhidas = (id: string) => (escolhidas.has(id) ? escolhidas : new Set([id]));
-  const { arrasto, sombra, gestos } = usarArrasto(grade, {
+  const { arrasto, sombra, gestos, cancelar } = usarArrasto(grade, {
     podePegar: () => !mesa.estado.salvando,
     quaisCom: (id) => (mesa.estado.escolhidas.has(id) ? mesa.estado.escolhidas : new Set([id])),
     soltar: (ids, alvo, lado) => mesa.mover(ids, alvo, lado),
@@ -134,7 +134,7 @@ function Tela({ aba, leitura, senha }: Props) {
 
   const tecla = (e: KeyboardEvent) => {
     const id = idDe(e.target);
-    if (!id) return;
+    if (!id || arrasto) return;
     const colunas = getComputedStyle(grade.current!).gridTemplateColumns.split(" ").length;
     const passo = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -colunas, ArrowDown: colunas }[e.key];
     const aqui = folhas.findIndex((f) => f.id === id);
@@ -207,10 +207,12 @@ function Tela({ aba, leitura, senha }: Props) {
 
   return createPortal(
     <Camada data-veu="" className={css.tela}>
+      {/* Com páginas na mão, só o Esc responde, e as devolve ao lugar. */}
       <Teclas
-        aoDesfazer={() => mesa.desfazer()}
-        aoEscolherTodas={() => mesa.escolherTodas()}
-        aoEsc={() => (escolhidas.size ? mesa.soltarTodas() : pedirParaSair())}
+        aoDesfazer={() => !arrasto && mesa.desfazer()}
+        aoEscolherTodas={() => !arrasto && mesa.escolherTodas()}
+        aoApagar={() => !arrasto && !nada && apagar()}
+        aoEsc={() => (arrasto ? cancelar() : escolhidas.size ? mesa.soltarTodas() : pedirParaSair())}
       />
       <header className={css.barra}>
         <BotaoDeBarra nome="Voltar à leitura" icone="seta-esquerda" importante onClick={pedirParaSair} />
@@ -305,7 +307,12 @@ function porGuardas(aba: AbaDePdf, mesa: Mesa, aoFechar: () => void) {
 }
 
 /** Dentro da camada da tela: com uma janela aberta por cima, estas teclas esperam. */
-function Teclas({ aoDesfazer, aoEscolherTodas, aoEsc }: { aoDesfazer: () => void; aoEscolherTodas: () => void; aoEsc: () => void }) {
-  usarAtalhos({ "Ctrl+Z": aoDesfazer, "Ctrl+A": aoEscolherTodas, Esc: aoEsc });
+function Teclas({ aoDesfazer, aoEscolherTodas, aoApagar, aoEsc }: Record<"aoDesfazer" | "aoEscolherTodas" | "aoApagar" | "aoEsc", () => unknown>) {
+  usarAtalhos({
+    "Ctrl+Z": () => void aoDesfazer(),
+    "Ctrl+A": () => void aoEscolherTodas(),
+    Delete: () => void aoApagar(),
+    Esc: () => void aoEsc(),
+  });
   return null;
 }
