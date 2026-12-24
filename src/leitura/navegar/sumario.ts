@@ -67,7 +67,7 @@ export function noAtual(nos: readonly No[], linha: Linha): No | null {
     const { pagina } = no.lugar;
     if (achado && pagina < achado.pagina) continue;
     // Na página da leitura a altura decide; nas de antes, vale a ordem do sumário.
-    const y = pagina === aqui ? alturaNaFolha(linha.pagina, linha.escala, no.lugar) : 0;
+    const y = pagina === aqui ? alturaNaFolha(linha.pagina, linha.escala, no.lugar) : -Infinity;
     if (y > linha.y && (!abaixo || y < abaixo.y)) abaixo = { no, y };
     if (y > linha.y || (achado?.pagina === pagina && y < achado.y)) continue;
     achado = { no, pagina, y };
