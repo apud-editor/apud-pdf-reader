@@ -4,6 +4,7 @@
 //! `pdfium.rs`, se precisar) e um método na `Oficina` (`cliente.rs`).
 
 use crate::anotar::{self, Mudanca};
+use crate::diminuir;
 use crate::documento::Documento;
 use crate::cliente::Aberto;
 use crate::copia::{self, Levar};
@@ -15,6 +16,7 @@ use crate::pdfium::{motor, Pdf};
 pub use crate::pdfium::Jeito;
 use crate::recusa::{assinaturas, recusa};
 use crate::remontar;
+use crate::senha;
 use crate::{ler, Anotacao, Quadro};
 use crate::processo::Atendido;
 use leitor_guarda::Marca;
@@ -50,6 +52,13 @@ pub enum Pedido {
     ComecarImagens,
     PorImagem { folha: FolhaDeImagem },
     AcabarImagens,
+    ColocarSenha { caminho: PathBuf, senha: String, nova: String },
+    TirarSenha { caminho: PathBuf, senha: String },
+    /// Diminuir vai em passos, sobre o PDF que este deixa aberto: andar até 1, escolher, andar até 1, acabar.
+    ComecarDiminuir { caminho: PathBuf, senha: String },
+    AndarDiminuir,
+    EscolherTamanho { limite: usize },
+    AcabarDiminuir { limite: usize },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -111,11 +120,24 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         }
         Pedido::PorImagem { folha } => sem_anexo(imagens_em_pdf::por(&folha)?),
         Pedido::AcabarImagens => Ok((Value::Null, imagens_em_pdf::acabar()?)),
+        Pedido::ColocarSenha { caminho, senha, nova } => so_o_anexo(senha::colocar(&abrir(&caminho)?, &senha, &nova)?),
+        Pedido::TirarSenha { caminho, senha } => so_o_anexo(senha::tirar(&abrir(&caminho)?, &senha)?),
+        Pedido::ComecarDiminuir { caminho, senha } => sem_anexo(diminuir::comecar(abrir(&caminho)?, &senha)?),
+        Pedido::AndarDiminuir => sem_anexo(diminuir::com_o_aberto(|d| d.andar())?),
+        Pedido::EscolherTamanho { limite } => sem_anexo(diminuir::com_o_aberto(|d| d.escolher(limite))?),
+        Pedido::AcabarDiminuir { limite } => {
+            let (resumo, pdf) = diminuir::com_o_aberto(|d| d.acabar(limite))?.unzip();
+            Ok((json!(resumo), pdf.unwrap_or_default()))
+        }
     }
 }
 
 fn sem_anexo(carta: impl Serialize) -> Atendido {
     Ok((json!(carta), Vec::new()))
+}
+
+fn so_o_anexo(pdf: Vec<u8>) -> Atendido {
+    Ok((Value::Null, pdf))
 }
 
 fn abrir_o_mesmo(caminho: &Path, marca: &str) -> Result<Vec<u8>, Falha> {

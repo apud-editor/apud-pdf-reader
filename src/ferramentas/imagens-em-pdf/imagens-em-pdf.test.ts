@@ -107,6 +107,6 @@ describe("o que a ferramenta faz", () => {
 
   it("um PDF com páginas a menos não sai", async () => {
     const montador: Montador = { montar: async (folhas) => pdfDeFolhas(folhas.slice(1).map((f) => ({ ...f, jpg: { bytes: new Uint8Array([0xff]), largura: 1, altura: 1 } }))) };
-    await expect(trabalhar({}, montador).feito).rejects.toThrow("2 páginas, e eram 3");
+    await expect(trabalhar({}, montador).feito).rejects.toThrow("O PDF novo saiu com defeito");
   });
 });

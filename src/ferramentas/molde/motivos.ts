@@ -49,6 +49,8 @@ const DA_OFICINA: Partial<Record<Motivo, string>> = {
   assinado: "O PDF tem uma assinatura digital, que se perderia.",
   protegido: "Quem fez o PDF não deixa mudar nada nele.",
   "grande-demais": "O PDF é grande demais.",
+  "sem-senha": "O PDF não tem senha.",
+  "senha-nao-serve": "A senha tem um sinal que nem todo leitor aceita.",
   sumiu: "O PDF não está mais na pasta.",
   "sem-espaco": "O disco está cheio. Libere espaço e tente de novo.",
 };

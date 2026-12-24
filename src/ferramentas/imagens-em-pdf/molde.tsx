@@ -6,6 +6,7 @@ import type { Montador } from "../../ponte/imagens-em-pdf.ts";
 import { ErroDaOficina } from "../../ponte/oficina.ts";
 import { semFinal } from "../../ponte/salvar.ts";
 import { Bloco } from "../molde/Bloco.tsx";
+import { conferirPdf } from "../molde/conferir.ts";
 import { Papel } from "../molde/Pagina.tsx";
 import { ErroDaFerramenta, type DasOpcoes, type DoPapel, type Molde, type Preparo } from "../molde/tipos.ts";
 import { folhaDaFoto, type Opcoes } from "./conta.ts";
@@ -49,7 +50,7 @@ export function molde(motor: MotorDeTela, montador: Montador): Molde<Opcoes> {
           .catch((erro: unknown) => {
             throw comONome(erro, semFinal(grupo[Math.min(desta, grupo.length - 1)]!.nome));
           });
-        await conferir(motor, pdf, folhas.length, parar);
+        await conferirPdf(motor, pdf, folhas.length, { parar });
         feitas += grupo.length;
         andar(feitas);
         if (juntas) prontos.push(pdf);
@@ -62,16 +63,6 @@ export function molde(motor: MotorDeTela, montador: Montador): Molde<Opcoes> {
       };
     },
   };
-}
-
-/** O PDF novo tem de abrir no motor da leitura, com uma página por foto. */
-async function conferir(motor: MotorDeTela, pdf: Uint8Array, paginas: number, parar: AbortSignal) {
-  const aberto = await motor.abrir(pdf.buffer as ArrayBuffer, undefined, parar);
-  try {
-    if (aberto.paginas !== paginas) throw new Error(`O PDF saiu com ${aberto.paginas} páginas, e eram ${paginas}`);
-  } finally {
-    await aberto.fechar();
-  }
 }
 
 /** A frase diz qual imagem foi. */
