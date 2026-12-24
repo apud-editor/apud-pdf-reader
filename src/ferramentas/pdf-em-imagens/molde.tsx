@@ -96,9 +96,11 @@ async function desenhar(pdf: PdfAberto, numero: number, tela: HTMLCanvasElement,
     dpi = dpiDaPagina(tamanho, pedido);
     tela.width = Math.round((tamanho.largura * dpi) / 72);
     tela.height = Math.round((tamanho.altura * dpi) / 72);
+    // Branco é o papel, não uma cor da tela: todos os pontos no máximo.
     const pincel = tela.getContext("2d")!;
-    pincel.fillStyle = "white";
-    pincel.fillRect(0, 0, tela.width, tela.height);
+    const folha = pincel.createImageData(tela.width, tela.height);
+    folha.data.fill(255);
+    pincel.putImageData(folha, 0, 0);
     avisar("A página não abre: saiu em branco", numero);
   }
   return dpi;
