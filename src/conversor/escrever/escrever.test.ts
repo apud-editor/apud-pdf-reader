@@ -39,6 +39,16 @@ describe("tabelas", () => {
     expect(linhas[1]).toMatch(/<w:tcBorders><w:top w:val="single"/);
   });
 
+  it("a altura da linha é a do PDF, já com o vão da célula e a borda que o Word soma", async () => {
+    const { ler } = await word([pagina(1, { textos: [escrita("Mês", 78, 116), escrita("Valor", 206, 116), escrita("Maio", 78, 146), escrita("30", 206, 146)], tracos: grade([72, 200, 330], [100, 130, 160]) })]);
+    const doc = ler("document");
+    const vao = (lado: string) => Number(new RegExp(`<w:tblCellMar>.*?<w:${lado} [^>]*w:w="(\\d+)"`, "s").exec(doc)![1]);
+    const borda = Math.max(...[...doc.matchAll(/<w:(?:top|bottom) w:val="single"[^>]*w:sz="(\d+)"/g)].map((m) => (Number(m[1]) / 8) * 20));
+    const alturas = [...doc.matchAll(/<w:trHeight [^>]*w:val="(\d+)"/g)].map((m) => Number(m[1]));
+    expect([vao("top") + vao("bottom") > 0, borda > 0, alturas.length]).toEqual([true, true, 2]);
+    for (const a of alturas) expect(Math.abs(a + vao("top") + vao("bottom") + borda - 600)).toBeLessThanOrEqual(2);
+  });
+
   it("duas tabelas seguidas não viram uma só", async () => {
     const uma = (y: number): Partial<PaginaLida> => ({ textos: [escrita("Mês", 78, y + 14), escrita("Valor", 206, y + 14), escrita("Maio", 78, y + 34), escrita("30", 206, y + 34)], tracos: grade([72, 200, 330], [y, y + 20, y + 40]) });
     const [a, b] = [uma(100), uma(160)];

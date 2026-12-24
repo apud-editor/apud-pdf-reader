@@ -6,7 +6,7 @@ import {
   type FileChild, type IBorderOptions, type ILevelsOptions, type IParagraphOptions, type IRunOptions, type IRunStylePropertiesOptions, type ISectionOptions, type ParagraphChild,
 } from "docx";
 import type { ValeConferir } from "../../contratos/conversor.ts";
-import type { Alinhamento, Bloco, Borda, Documento, Estilo, EstiloDoParagrafo, Figura, FormatoDoNumero, LinhaDaMargem, Margem, NivelDaLista, Paragrafo, PedacoDaMargem, Secao, Tabela } from "../entender/documento.ts";
+import type { Alinhamento, Bloco, Borda, Documento, Estilo, EstiloDoParagrafo, Figura, FormatoDoNumero, LinhaDaMargem, LinhaDaTabela, Margem, NivelDaLista, Paragrafo, PedacoDaMargem, Secao, Tabela } from "../entender/documento.ts";
 import { estiloDe, nomeDaAncora } from "../entender/index.ts";
 import { letraNoWord } from "./letras.ts";
 
@@ -202,6 +202,9 @@ class Escritor {
     const nada: IBorderOptions = { style: BorderStyle.NONE, size: 0, color: "auto" };
     const b = (x: Borda | null) => (x ? bordaDe(x) : nada);
     const lado = tw(t.folga.lado);
+    // O Word soma à altura pedida o vão de cima e o de baixo da célula e a borda. Sem descontar, cada linha cresce, e a
+    // tabela do pé da folha passa para a outra. O texto nunca é cortado: a altura é só a menor que a linha pode ter.
+    const emVolta = (l: LinhaDaTabela) => t.folga.cima + t.folga.baixo + Math.max(0, ...l.celulas.flatMap((c) => [c.bordas.cima, c.bordas.baixo]).map((x) => (x ? oitavos(x) / 8 : 0)));
     return new Table({
       layout: TableLayoutType.FIXED,
       width: { size: tw(t.larguras.reduce((a, c) => a + c, 0)), type: WidthType.DXA },
@@ -213,7 +216,7 @@ class Escritor {
         return new TableRow({
           cantSplit: !t.soLugar && l.altura < 200,
           ...(l.cabecalho ? { tableHeader: true } : {}),
-          height: { value: tw(Math.max(1, l.altura)), rule: HeightRule.ATLEAST },
+          height: { value: tw(Math.max(1, l.altura - emVolta(l))), rule: HeightRule.ATLEAST },
           children: l.celulas.map(
             (c) =>
               new TableCell({
@@ -423,9 +426,11 @@ function existe(todos: Bloco[], e: Estilo): boolean {
   });
 }
 
+/** O Word mede a grossura em oitavos de ponto. */
+const oitavos = (b: Borda) => Math.max(2, Math.min(48, Math.round((b.grossura || 0.5) * 8)));
+
 function bordaDe(b: Borda, vao?: number): IBorderOptions {
-  // O Word mede a grossura em oitavos de ponto.
-  return { style: BorderStyle.SINGLE, size: Math.max(2, Math.min(48, Math.round((b.grossura || 0.5) * 8))), color: b.cor, ...(vao !== undefined ? { space: Math.round(Math.min(31, Math.max(0, vao))) } : {}) };
+  return { style: BorderStyle.SINGLE, size: oitavos(b), color: b.cor, ...(vao !== undefined ? { space: Math.round(Math.min(31, Math.max(0, vao))) } : {}) };
 }
 
 export const MIME_DO_WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";

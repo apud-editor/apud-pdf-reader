@@ -71,6 +71,12 @@ pub fn prever_nomes(pasta: PathBuf, nomes: Vec<String>) -> Vec<String> {
     nomes_livres(&pasta, &nomes)
 }
 
+/// O PDF sumiu: a pasta dele ainda está lá, para se oferecer a cópia nela?
+#[tauri::command(async)]
+pub fn pasta_existe(pasta: PathBuf) -> bool {
+    pasta.is_dir()
+}
+
 /// O número que o Windows dá quando nenhum programa abre aquele tipo (ERROR_NO_ASSOCIATION).
 const SEM_PROGRAMA: i32 = 1155;
 

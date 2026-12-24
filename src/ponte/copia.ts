@@ -6,7 +6,7 @@ import { documentDir } from "@tauri-apps/api/path";
 import type { Anotacao } from "../contratos/anotacoes.ts";
 import { ponte } from "./index.ts";
 import { chamar, comoFalha, ErroDaOficina, oficina, type Motivo, type Mudanca, type PdfLido } from "./oficina.ts";
-import { salvador, type Salvo } from "./salvar.ts";
+import { pastaDe, salvador, type Salvo } from "./salvar.ts";
 
 /** Os ids das que vão, ou uma palavra para todas ou nenhuma. */
 export type Quais = "todas" | "nenhuma" | readonly string[];
@@ -151,8 +151,18 @@ export async function salvarCopia(
   return { ...salvo!, ficaram };
 }
 
-/** A pasta Documentos, para quando a do PDF não está mais lá. */
-export const pastaDosDocumentos = (): Promise<string> => (ponte.noPrograma ? documentDir() : Promise.resolve("/testes/Documentos"));
+/** Uma pasta de rede desligada demora muito para responder: é como se não estivesse lá. */
+const ESPERA_DA_PASTA = 2000;
+const pastaExiste = (pasta: string): Promise<boolean> =>
+  Promise.race([invoke<boolean>("pasta_existe", { pasta }).catch((e) => (console.error(e), false)), new Promise<boolean>((r) => setTimeout(r, ESPERA_DA_PASTA, false))]);
+
+/** Onde oferecer a cópia: na pasta do PDF ou, se ele sumiu junto com ela, em Documentos. */
+export async function pastaDaCopia(caminho: string, sumiu: boolean): Promise<string> {
+  const pasta = pastaDe(caminho);
+  if (!sumiu) return pasta;
+  if (!ponte.noPrograma) return "/testes/Documentos";
+  return (await pastaExiste(pasta)) ? pasta : documentDir();
+}
 
 /** As anotações de um PDF que só existe na memória. Rejeita com ErroDaOficina. */
 export const lerDaMemoria = (pdf: Uint8Array, senha: string): Promise<PdfLido> =>
