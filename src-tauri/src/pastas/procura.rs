@@ -46,7 +46,8 @@ pub fn procurar(de: &Path, tamanho: Option<u64>, escolhidas: &[PathBuf], igual: 
     let mut vistos = HashSet::new();
     let pdfs: Vec<Pdf> = perto
         .chain(escolhidas.iter().map(|p| (p.clone(), LIMITES)))
-        .filter_map(|(pasta, limites)| listar(&pasta, limites).ok())
+        // Escrita de um jeito só, para o mesmo arquivo não aparecer duas vezes.
+        .filter_map(|(pasta, limites)| listar(&pasta.components().collect::<PathBuf>(), limites).ok())
         .flat_map(|l| l.pdfs)
         .filter(|p| vistos.insert(p.caminho.to_lowercase()))
         .collect();
@@ -130,6 +131,8 @@ mod testes {
         assert_eq!(p.procurar("a/b/c/d/e/f/horta.pdf", &["longe"]), (false, vec!["a/b/c/d/horta.pdf".into(), "longe/x/y/z/w/v/horta.pdf".into()]));
         // Uma pasta do Início que é também vizinha não conta duas vezes.
         assert!(p.procurar("a/b/c/d/e/horta.pdf", &["a"]).0);
+        // Nem a mesma pasta escrita de dois jeitos. (No Windows, isso já acontece com as duas barras: "a/b" e "a\\b".)
+        assert!(p.procurar("a/b//c/d/horta velha.pdf", &["a/./b"]).0);
     }
 
     #[test]
