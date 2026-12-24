@@ -2,20 +2,28 @@
 //! cobrir com o arquivo já aberto nele, e a oficina que grava as anotações não espera.
 
 use crate::diminuir::Trabalhos;
-use crate::oficina::{e_um_pdf, em_outra_linha};
+use crate::oficina::em_outra_linha;
 use leitor_oficina::cobrir::Trecho;
-use leitor_oficina::{Falha, Motivo};
+use leitor_oficina::{envelope, Falha, Motivo};
 use std::sync::LazyLock;
-use tauri::ipc::{Channel, Response};
+use tauri::ipc::{Channel, InvokeBody, Request, Response};
 
 static TRABALHOS: LazyLock<Trabalhos> = LazyLock::new(Trabalhos::default);
 
-/// Abre o PDF e devolve quantas páginas tem. Os outros comandos usam o mesmo `id`.
-#[tauri::command]
-pub async fn abrir_para_cobrir(id: String, caminho: String, senha: String) -> Result<usize, Falha> {
-    let caminho = e_um_pdf(caminho)?;
-    let t = TRABALHOS.abrir(&id);
-    em_outra_linha(move || t.oficina.abrir_para_cobrir(&caminho, &senha, &t.parar)).await
+#[derive(serde::Deserialize)]
+struct Abrir {
+    id: String,
+    senha: String,
+}
+
+/// O pedido e o PDF que a pessoa vê vêm num [`envelope`]. Devolve quantas páginas tem. Os outros comandos usam o mesmo `id`.
+#[tauri::command(async)]
+pub fn abrir_para_cobrir(request: Request<'_>) -> Result<usize, Falha> {
+    let errado = || Falha::nova(Motivo::PedidoErrado, "a carta não se entende");
+    let InvokeBody::Raw(corpo) = request.body() else { return Err(errado()) };
+    let (a, pdf): (Abrir, _) = envelope::abrir(corpo).ok_or_else(errado)?;
+    let t = TRABALHOS.abrir(&a.id);
+    t.oficina.abrir_para_cobrir(pdf, &a.senha, &t.parar)
 }
 
 /// A primeira página que faltou (4 bytes) e as letras das que vieram, na forma de `leitor_oficina::cobrir::letras`.

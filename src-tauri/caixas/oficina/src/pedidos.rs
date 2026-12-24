@@ -68,8 +68,9 @@ pub enum Pedido {
     AndarDiminuir,
     EscolherTamanho { limite: usize },
     AcabarDiminuir { limite: usize },
-    /// Cobrir também: começar, ler as letras das páginas, e depois, quantas vezes se quiser, escolher, andar até 1 e acabar.
-    ComecarCobrir { caminho: PathBuf, senha: String },
+    /// Cobrir também, com o PDF do anexo: começar, ler as letras das páginas, e depois, quantas vezes se quiser, escolher,
+    /// andar até 1 e acabar.
+    ComecarCobrir { senha: String },
     LetrasParaCobrir { de: usize },
     Cobrir { trechos: Vec<cobrir::Trecho> },
     AndarCobrir,
@@ -154,7 +155,7 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
             let (resumo, pdf) = diminuir::com_o_aberto(|d| d.acabar(limite))?.unzip();
             Ok((json!(resumo), pdf.unwrap_or_default()))
         }
-        Pedido::ComecarCobrir { caminho, senha } => sem_anexo(cobrir::comecar(abrir(&caminho)?, &senha)?),
+        Pedido::ComecarCobrir { senha } => sem_anexo(cobrir::comecar(anexo, &senha)?),
         Pedido::LetrasParaCobrir { de } => {
             let (ate, letras) = cobrir::letras(de)?;
             Ok((json!(ate), letras))

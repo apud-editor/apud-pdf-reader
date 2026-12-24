@@ -234,8 +234,8 @@ impl Oficina {
     /// Abre o PDF para cobrir dados nele, e devolve quantas páginas tem.
     ///
     /// Use uma oficina só para isto: o PDF fica aberto nela até ela descansar.
-    pub fn abrir_para_cobrir(&self, caminho: &Path, senha: &str, parar: &AtomicBool) -> Result<usize, Falha> {
-        self.sem_pressa(Pedido::ComecarCobrir { caminho: caminho.into(), senha: senha.into() }, parar)
+    pub fn abrir_para_cobrir(&self, pdf: &[u8], senha: &str, parar: &AtomicBool) -> Result<usize, Falha> {
+        self.pedir_ate(Pedido::ComecarCobrir { senha: senha.into() }, pdf, SEM_PRESSA.max(self.tempo), Some(parar)).map(|(paginas, _)| paginas)
     }
 
     /// As letras de algumas páginas a partir de `de`, e a primeira página que faltou. A forma está em
