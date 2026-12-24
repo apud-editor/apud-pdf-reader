@@ -37,7 +37,7 @@ export function CamadaDeTexto({ leitura, pagina, escala }: { leitura: Leitura; p
 
   useLayoutEffect(() => (camada.current && texto ? selecao.registrar(pagina.numero, camada.current) : undefined), [selecao, pagina.numero, texto]);
 
-  const idioma = usarIdioma(leitura.pdf);
+  const idioma = usarIdioma(leitura.pdf, !!texto?.tamanho);
   const { grifados, corta } = usarMarcados(leitura, pagina.numero, texto);
   const prefixo = useId();
   const id = useCallback((desvio: number) => `${prefixo}${desvio}`, [prefixo]);

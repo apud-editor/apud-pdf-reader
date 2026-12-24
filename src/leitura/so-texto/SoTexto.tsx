@@ -31,7 +31,7 @@ export function SoTexto({ leitura, ler, senha, motor }: DoSoTexto & { motor: Mot
   const [leitor, setLeitor] = useState<Comum | null>(null);
   const { letra } = usarAparencia();
   const cheia = usarTelaCheia();
-  const idioma = usarIdioma(pdf);
+  const idioma = usarIdioma(pdf, lidas.size > 0);
   const agora = useRef({ ler, senha });
   useEffect(() => void (agora.current = { ler, senha }));
 
