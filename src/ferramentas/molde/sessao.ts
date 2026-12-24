@@ -195,7 +195,9 @@ export class Sessao<O extends object> {
         return { estado: "pronto", paginas: aberto.paginas, escaneado };
       });
     } catch (erro) {
-      return { estado: problemaDe(erro), senha: undefined };
+      const estado = problemaDe(erro);
+      if (estado === "outro") console.error("abrir na ferramenta:", erro);
+      return { estado, senha: undefined };
     }
   }
 

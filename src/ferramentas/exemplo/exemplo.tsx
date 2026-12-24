@@ -10,7 +10,7 @@ interface Opcoes {
   falhar: boolean;
 }
 
-export const FICHA_DO_EXEMPLO: Ficha = { id: "exemplo", ordem: 5, grupo: "organizar", nome: "Exemplo", noMenu: "Exemplo…" };
+export const FICHA_DO_EXEMPLO: Ficha = { id: "exemplo", ordem: 250, grupo: "proteger", nome: "Exemplo", noMenu: "Exemplo…" };
 
 /** Quanto finge que uma página demora, em milésimos. */
 export const exemplo = (demora: number): Molde<Opcoes> => ({

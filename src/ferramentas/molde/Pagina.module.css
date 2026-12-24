@@ -25,7 +25,7 @@
   inset: 0;
   border-radius: var(--canto-folha);
   background: var(--papel);
-  box-shadow: var(--folha);
+  box-shadow: 0 0 0 1px var(--linha);
 }
 .varias::before {
   transform: rotate(3deg);
