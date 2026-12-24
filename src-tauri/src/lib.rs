@@ -3,6 +3,7 @@
 
 mod abrir;
 mod arquivos;
+mod copia;
 mod imagens;
 mod imprimir;
 mod informacoes;
@@ -29,6 +30,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             abrir::arquivos_para_abrir,
             arquivos::ler_arquivo,
+            copia::cancelar_copia,
+            copia::montar_copia,
             imagens::ler_imagem,
             imprimir::cancelar_impressao,
             imprimir::detalhes_da_impressora,

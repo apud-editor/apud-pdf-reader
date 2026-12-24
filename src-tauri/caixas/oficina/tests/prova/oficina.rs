@@ -9,22 +9,22 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 fn main() {
-    leitor_oficina::servir(|pedido| {
+    leitor_oficina::servir(|pedido, anexo| {
         let caminho = match &pedido {
-            Pedido::Ler { caminho, .. } | Pedido::Anotar { caminho, .. } | Pedido::Remontar { caminho, .. } => caminho,
+            Pedido::Ler { caminho, .. } | Pedido::Anotar { caminho, .. } | Pedido::Remontar { caminho, .. } | Pedido::Copiar { caminho: Some(caminho), .. } => caminho,
             Pedido::ComecarImpressao { trabalho, .. } => {
                 PICO.set(trabalho.arquivo.as_ref().map(|a| a.with_extension("memoria")));
                 DE_MENTIRA.set(IMPRESSORAS.contains(&&trabalho.impressora[..]));
-                return if DE_MENTIRA.get() { de_mentira(pedido) } else { atender(pedido) };
+                return if DE_MENTIRA.get() { de_mentira(pedido) } else { atender(pedido, anexo) };
             }
             Pedido::ImprimirLado { .. } | Pedido::AcabarImpressao | Pedido::LargarImpressao if DE_MENTIRA.get() => return de_mentira(pedido),
             #[cfg(windows)]
             Pedido::AcabarImpressao => {
-                let acabou = atender(pedido);
+                let acabou = atender(pedido, anexo);
                 std::fs::write(PICO.take().unwrap(), pico_da_memoria().to_string()).unwrap();
                 return acabou;
             }
-            _ => return atender(pedido),
+            _ => return atender(pedido, anexo),
         };
         match caminho.file_name().and_then(|n| n.to_str()) {
             Some("derruba.pdf") => std::process::abort(),
@@ -40,7 +40,7 @@ fn main() {
             }
             _ => {}
         }
-        atender(pedido)
+        atender(pedido, anexo)
     })
 }
 

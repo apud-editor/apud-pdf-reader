@@ -520,7 +520,7 @@ fn arrumada(a: &Anotacao) -> Result<Anotacao, Falha> {
 }
 
 /// Sem olhar o id (quem chama já o conferiu) nem o trecho das de fora, que não está escrito nelas.
-fn iguais(a: &Anotacao, b: &Anotacao) -> bool {
+pub fn iguais(a: &Anotacao, b: &Anotacao) -> bool {
     let sem = |a: &Anotacao| {
         let mut a = a.clone();
         match &mut a {
