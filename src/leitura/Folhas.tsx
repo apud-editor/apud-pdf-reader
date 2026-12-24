@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type { Pagina } from "../contratos/pdf.ts";
 import { encaixesDe, type Leitura } from "../encaixes/index.ts";
 import { usarTelaCheia } from "../moldura/tela-cheia.ts";
@@ -11,10 +11,14 @@ import { mesaDe, type Mesa } from "./mesa.ts";
 import { ligarARoda, usarZoomPeloTeclado } from "./teclas.ts";
 import { selecaoDe } from "./texto/selecao.ts";
 import { AbrigoDaCamada } from "./AbrigoDaCamada.tsx";
+import { CAMADAS_DE_LER, SoLer } from "./ao-lado/so-ler.ts";
 import css from "./Folhas.module.css";
 
-/** As páginas do PDF, uma embaixo da outra ou de duas em duas. Ocupa todo o espaço que o pai der. */
-export function Folhas({ leitura }: { leitura: Leitura }) {
+/**
+ * As páginas do PDF, uma embaixo da outra ou de duas em duas. Ocupa todo o espaço que o pai der.
+ * `aoLado`: é um dos lados da comparação. Só se lê, uma folha por linha, e as imagens ficam com metade do limite.
+ */
+export function Folhas({ leitura, aoLado = false }: { leitura: Leitura; aoLado?: boolean }) {
   const mesa = mesaDe(leitura.pdf);
   const janela = useRef<HTMLDivElement>(null);
   const cena = useSyncExternalStore(mesa.ouvirCena, mesa.cena);
@@ -22,12 +26,13 @@ export function Folhas({ leitura }: { leitura: Leitura }) {
   const cheia = usarTelaCheia();
 
   // Antes de ligar: o PDF já abre do jeito que a pessoa vê os outros.
-  useLayoutEffect(() => mesa.arranjar({ margens, juntas, cheia }), [mesa, margens, juntas, cheia]);
+  useLayoutEffect(() => mesa.arranjar({ margens, juntas: aoLado ? 1 : juntas, cheia }), [mesa, margens, juntas, cheia, aoLado]);
   useLayoutEffect(() => {
     const el = janela.current!;
+    mesa.repartir(aoLado ? 2 : 1);
     const desliga = [mesa.ligar(el), ligarARoda(mesa, el), selecaoDe(leitura.pdf).ligar(el), contornoSoPeloTab(el)];
     return () => desliga.forEach((f) => f());
-  }, [mesa, leitura.pdf]);
+  }, [mesa, leitura.pdf, aoLado]);
   // Antes de a tela aparecer: o tamanho novo e a rolagem nova entram juntos, e nada salta.
   useLayoutEffect(() => mesa.aplicaRolagem(), [mesa, cena]);
   usarZoomPeloTeclado(mesa);
@@ -37,13 +42,15 @@ export function Folhas({ leitura }: { leitura: Leitura }) {
   }, [mesa]);
 
   return (
-    <div ref={janela} className={css.mesa} tabIndex={0} data-foco="" data-cheia={cheia || undefined} role="region" aria-label={`Páginas de ${leitura.nome}`}>
-      <div className={css.papel} style={{ width: cena.largura, height: cena.altura }}>
-        {cena.montadas.map(({ pagina, inteira, caixa, presa }) => (
-          <Folha key={pagina.numero} mesa={mesa} leitura={leitura} pagina={pagina} inteira={inteira} caixa={caixa} presa={presa} escala={cena.escala} cor={cor} />
-        ))}
+    <SoLer.Provider value={aoLado}>
+      <div ref={janela} className={css.mesa} tabIndex={0} data-foco="" data-cheia={cheia || undefined} role="region" aria-label={`Páginas de ${leitura.nome}`}>
+        <div className={css.papel} style={{ width: cena.largura, height: cena.altura }}>
+          {cena.montadas.map(({ pagina, inteira, caixa, presa }) => (
+            <Folha key={pagina.numero} mesa={mesa} leitura={leitura} pagina={pagina} inteira={inteira} caixa={caixa} presa={presa} escala={cena.escala} cor={cor} />
+          ))}
+        </div>
       </div>
-    </div>
+    </SoLer.Provider>
   );
 }
 
@@ -68,6 +75,7 @@ const Folha = memo(function Folha({ mesa, leitura, pagina, inteira, caixa, presa
   const falhou = useSyncExternalStore(mesa.ouvir, () => mesa.vista().falhas.includes(numero));
   // O texto e as outras camadas esperam a imagem: rolando depressa, só o desenho disputa o computador. A folha presa
   // longe da vista não tem imagem, e é do texto dela que a seleção precisa.
+  const soLer = useContext(SoLer);
   const comCamadas = useRef(false);
   comCamadas.current ||= presa || !!desenho?.inteira;
 
@@ -83,7 +91,7 @@ const Folha = memo(function Folha({ mesa, leitura, pagina, inteira, caixa, presa
           {desenho?.inteira && <Pintada {...naFolha} tela={desenho.inteira.tela} parte={pagina === inteira ? null : folhaInteira(inteira)} />}
           {desenho?.detalhe && <Pintada {...naFolha} tela={desenho.detalhe.tela} parte={desenho.detalhe.parte} />}
           {comCamadas.current &&
-            encaixesDe("folha").map(({ id, Componente }) => (
+            encaixesDe("folha").filter((c) => !soLer || CAMADAS_DE_LER.includes(c.id)).map(({ id, Componente }) => (
               <AbrigoDaCamada key={id} nome={id}>
                 <Componente leitura={leitura} pagina={pagina} escala={escala} />
               </AbrigoDaCamada>

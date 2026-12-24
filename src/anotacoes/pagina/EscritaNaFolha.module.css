@@ -46,6 +46,11 @@
   pointer-events: none;
 }
 
+/* No lado a lado: o mouse passa direto, para se selecionar o texto de baixo. */
+.soLido {
+  pointer-events: none;
+}
+
 .aberto {
   position: absolute;
   z-index: 3;
