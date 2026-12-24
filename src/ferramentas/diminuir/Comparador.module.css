@@ -1,0 +1,78 @@
+.quadro {
+  position: relative;
+  /* Cabe na janela sem rolar: a altura dela menos a barra das abas e as margens da mesa. */
+  width: min(100%, 760px, calc((100vh - 165px) * 8 / 7));
+  aspect-ratio: 8 / 7;
+  background: var(--papel);
+  box-shadow: var(--folha);
+}
+.quadro:has(.regua:focus-visible) {
+  outline: 2px solid var(--texto);
+  outline-offset: 4px;
+}
+.imagem {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.depois {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 var(--onde));
+}
+.nome {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 5px var(--esp-10);
+  border-radius: var(--canto-pp);
+  /* Fica em cima do papel, que é branco nos dois temas. */
+  background: var(--papel);
+  color: var(--tinta);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.antes {
+  right: auto;
+  left: 14px;
+}
+.fio {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--onde);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--papel);
+  box-shadow: 0 0 0 1px var(--sobre-foto);
+}
+.fio > span {
+  position: absolute;
+  top: 50%;
+  left: -15px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-top: -16px;
+  border-radius: 50%;
+  background: var(--papel);
+  color: var(--tinta);
+  box-shadow: 0 1px 6px var(--sobre-foto);
+}
+.regua {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+.regua::-webkit-slider-thumb {
+  width: 1px;
+  height: 100%;
+  appearance: none;
+}

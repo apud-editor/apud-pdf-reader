@@ -1,0 +1,6 @@
+.senha {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-16);
+  margin-bottom: var(--esp-16);
+}

@@ -14,8 +14,12 @@ path = "tests/prova/oficina.rs"
 test = false
 
 [dependencies]
-# O acaso do computador, para a chave de uma cópia com senha.
+# As fotos do "Diminuir o tamanho" (fotos.rs): lê com a zune-jpeg, reduz com esta e escreve com a jpeg-encoder.
+fast_image_resize = "6.2"
+flate2 = "1.1"
+# O acaso do computador, para a chave de um PDF com senha.
 getrandom = "0.4"
+jpeg-encoder = { version = "0.7", features = ["simd"] }
 leitor-guarda = { path = "../guarda" }
 # Lê a estrutura do arquivo, para acrescentar só o que mudou.
 lopdf = { version = "0.48", default-features = false }
@@ -24,6 +28,9 @@ pdfium-render = { version = "=0.9.8", default-features = false, features = ["pdf
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+# A regra do formato para as letras de uma senha (senha.rs).
+stringprep = "0.1"
+zune-jpeg = "0.5"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

@@ -20,8 +20,10 @@ export const DA_OFICINA: Record<Motivo, string> = {
   sumiu: "Este PDF não está mais na pasta em que estava. Se está num pen drive, conecte e tente de novo.",
   "sem-espaco": CHEIO,
   demorou: "O PDF demorou demais. Tente de novo.",
-  // Estes só acontecem ao imprimir ou são do programa.
+  // Estes só acontecem ao imprimir, ao colocar ou tirar a senha, ou são do programa.
   "ja-existe": DE_NOVO,
+  "sem-senha": DE_NOVO,
+  "senha-nao-serve": DE_NOVO,
   "nao-deixa-imprimir": DE_NOVO,
   cancelou: DE_NOVO,
   "impressora-sumiu": DE_NOVO,

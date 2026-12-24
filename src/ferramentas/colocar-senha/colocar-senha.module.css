@@ -1,0 +1,8 @@
+.repetida {
+  margin: var(--esp-20) 0 var(--esp-16);
+}
+.guarde {
+  margin: var(--esp-12) 0 var(--esp-24);
+  color: var(--texto-2);
+  font-size: 13.5px;
+}

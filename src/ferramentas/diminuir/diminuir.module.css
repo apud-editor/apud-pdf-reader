@@ -1,0 +1,55 @@
+.tamanhos {
+  display: flex;
+  gap: var(--esp-8);
+}
+.tamanho {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-10) var(--esp-4);
+  border: 0;
+  border-radius: var(--canto-m);
+  background: var(--neutro);
+  color: var(--texto);
+  font: var(--letra-painel);
+  cursor: pointer;
+}
+.tamanho:hover:not(:disabled, [aria-pressed="true"]) {
+  background: var(--neutro-sob);
+}
+.tamanho strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+.tamanho small {
+  color: var(--texto-2);
+  font-size: 12.5px;
+}
+.tamanho[aria-pressed="true"] {
+  background: var(--superficie);
+  box-shadow: inset 0 0 0 2px var(--texto);
+}
+.tamanho:disabled {
+  cursor: default;
+}
+.fica {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  margin: 0 0 var(--esp-6);
+}
+.fica span {
+  color: var(--texto-2);
+  font-size: 15px;
+}
+.fica strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+.frase {
+  margin: 0;
+  color: var(--texto-2);
+  font: var(--letra-painel);
+}

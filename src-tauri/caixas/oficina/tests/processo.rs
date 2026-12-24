@@ -200,3 +200,52 @@ fn arquivo_grande_demais() {
     assert_eq!(oficina().ler(&arquivo, "").unwrap_err().motivo, Motivo::GrandeDemais);
     fs::remove_file(&arquivo).unwrap();
 }
+
+fn fotos(pasta: &str) -> PathBuf {
+    let arquivo = horta(pasta, "fotos.pdf");
+    fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pdfs/fotos.pdf"), &arquivo).unwrap();
+    arquivo
+}
+
+#[test]
+fn coloca_e_tira_a_senha_sem_tocar_no_original() {
+    let (oficina, arquivo) = (oficina(), horta("senha", "horta.pdf"));
+    let (antes, parar) = (fs::read(&arquivo).unwrap(), AtomicBool::new(false));
+    let trancado = arquivo.with_file_name("trancado.pdf");
+    fs::write(&trancado, oficina.colocar_senha(&arquivo, "", "Pé de maçã 7", &parar).unwrap()).unwrap();
+    assert_eq!(fs::read(&arquivo).unwrap(), antes);
+    assert_eq!(oficina.ler(&trancado, "").unwrap_err().motivo, Motivo::PedeSenha);
+    assert_eq!(oficina.ler(&trancado, "Pé de maçã 7").unwrap().lido.paginas, 6);
+    let errada = oficina.tirar_senha(&trancado, "segredo-errado", &parar).unwrap_err();
+    assert_eq!(errada.motivo, Motivo::SenhaErrada);
+    assert!(!format!("{errada:?}").contains("segredo-errado"));
+    fs::write(&trancado, oficina.tirar_senha(&trancado, "Pé de maçã 7", &parar).unwrap()).unwrap();
+    assert_eq!(oficina.ler(&trancado, "").unwrap().lido.paginas, 6);
+}
+
+#[test]
+fn mede_uma_vez_e_diminui_para_cada_tamanho() {
+    let (oficina, arquivo) = (oficina(), fotos("diminuir"));
+    let (antes, parar) = (fs::metadata(&arquivo).unwrap().len() as usize, AtomicBool::new(false));
+    let mut foi = Vec::new();
+    oficina.medir_fotos(&arquivo, "", &parar, |x| foi.push(x)).unwrap();
+    assert!(foi.is_sorted() && foi.last() == Some(&1.0), "{foi:?}");
+    let mut anterior = 0;
+    for limite in [1, antes * 6 / 10, antes * 8 / 10] {
+        let (dito, pdf) = oficina.diminuir(limite, &parar, |_| {}).unwrap();
+        assert_eq!((dito.antes, dito.depois), (antes, pdf.len()));
+        assert_eq!(dito.cabe, pdf.len() <= limite);
+        assert!(pdf.len() > anterior && pdf.starts_with(b"%PDF-"));
+        anterior = pdf.len();
+    }
+}
+
+#[test]
+fn cancelar_para_logo_e_a_oficina_serve_de_novo() {
+    let (oficina, arquivo) = (oficina(), fotos("cancelar"));
+    let parar = AtomicBool::new(false);
+    // Para no primeiro sinal de andamento.
+    let erro = oficina.medir_fotos(&arquivo, "", &parar, |_| parar.store(true, Ordering::Relaxed)).unwrap_err();
+    assert_eq!(erro.motivo, Motivo::Cancelou);
+    assert_eq!(oficina.ler(&arquivo, "").unwrap().lido.paginas, 6);
+}

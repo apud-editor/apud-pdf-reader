@@ -1,19 +1,22 @@
 """Faz os PDFs pequenos dos testes da oficina: os jeitos diferentes de um arquivo ser montado, cifrado e assinado.
 Tudo inventado. Os PDFs prontos ficam guardados em `pdfs/`; só rode de novo para mudar algum.
 
-Uso: python3 src-tauri/caixas/oficina/tests/fazer.py  (precisa de reportlab, pikepdf, pyhanko e cryptography)
+Uso: python3 src-tauri/caixas/oficina/tests/fazer.py  (precisa de reportlab, pikepdf, pyhanko, cryptography, numpy e pillow)
 """
 import datetime
 import io
 import os
 import re
+import zlib
 
+import numpy as np
 import pikepdf
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import pkcs12
 from pikepdf import Array, Dictionary, Name, String
+from PIL import Image, ImageDraw, ImageFilter
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign import fields, signers
 from reportlab.pdfgen import canvas
@@ -75,6 +78,97 @@ def de_imprimir():
     anotar(Name.Square, [160, 100, 200, 120], 36, (0, 0, 1))  # azul: só no papel
     anotar(Name.Screen, [220, 100, 260, 120], 0, (0, 1, 0))  # verde: um botão da tela, que não é de imprimir
     guardar("ficha-preenchida.pdf", salvo(d))
+
+
+def paisagem(largura, altura, semente):
+    """Uma foto de mentira: céu, morros e folhas, com o grão que uma câmera deixa."""
+    r = np.random.default_rng(semente)
+    y, x = np.mgrid[0:altura, 0:largura] / altura
+    f = np.stack([120 + 90 * y, 160 + 50 * y, 225 - 40 * y], 2)
+    for k, cor in enumerate(((96, 128, 96), (72, 112, 60), (48, 84, 40))):
+        morro = 0.45 + 0.17 * k + 0.07 * np.sin(x * (5 + 3 * k) + r.uniform(0, 6)) + 0.02 * np.sin(x * 31 + k)
+        f[y > morro] = cor
+    f += r.normal(0, 5, (altura, largura, 1))
+    foto = Image.fromarray(f.clip(0, 255).astype("uint8"))
+    d = ImageDraw.Draw(foto)
+    for _ in range(90):
+        cx, cy, t = r.uniform(0, largura), r.uniform(0.55, 1) * altura, r.uniform(0.01, 0.05) * altura
+        d.ellipse([cx - t, cy - t / 2, cx + t, cy + t / 2], fill=tuple(int(c) for c in r.choice([(214, 92, 60), (240, 190, 60), (110, 160, 80), (236, 230, 214)])))
+    return foto.filter(ImageFilter.GaussianBlur(0.6))
+
+
+def fotos():
+    """Uma foto de cada jeito de guardar, duas por página. As cinco primeiras se refazem; as outras ficam como estão."""
+    b = io.BytesIO()
+    c = canvas.Canvas(b, pagesize=(400, 300), invariant=1)
+    nomes = ["jpeg", "cinza", "crua", "transparente", "dentro de um desenho", "cmyk", "jpeg 2000", "contadas", "preto e branco", "uma cor some", "ao contrario", "repetida"]
+    for i in range(0, len(nomes), 2):
+        c.setFont("Helvetica", 12)
+        c.bookmarkPage(f"p{i}")
+        c.addOutlineEntry(nomes[i], f"p{i}")
+        for k, nome in enumerate(nomes[i : i + 2]):
+            c.drawString(20 + 190 * k, 260, f"A foto {nome}")
+        c.linkURL("https://exemplo.com.br/fotos", (20, 255, 180, 275))
+        if i == 0:
+            c.acroForm.textfield(name="legenda", x=20, y=20, width=200, height=20, value="No quintal")
+        c.showPage()
+    c.save()
+    d = pikepdf.open(io.BytesIO(b.getvalue()))
+
+    def jpeg(foto, **mais):
+        s = io.BytesIO()
+        foto.save(s, "JPEG", quality=92, subsampling=0, **mais)
+        return s.getvalue()
+
+    def figura(dados, foto, espaco, bits=8, **mais):
+        f = pikepdf.Stream(d, dados)
+        f.stream_dict = Dictionary(Type=Name.XObject, Subtype=Name.Image, Width=foto.width, Height=foto.height, ColorSpace=espaco, BitsPerComponent=bits, **mais)
+        return d.make_indirect(f)
+
+    def foto(i, lado=400):
+        return paisagem(lado, lado, 100 + i)
+
+    zip_ = lambda dados: zlib.compress(dados, 6)
+    zlib_ = dict(Filter=Name.FlateDecode)
+    dct = dict(Filter=Name.DCTDecode)
+    a, cinza, crua, vidro, dentro, tinta, dois_mil = foto(0), foto(1).convert("L"), foto(2, 250), foto(3), foto(4), foto(5), foto(6)
+    borda = Image.new("L", (200, 200), 0)
+    ImageDraw.Draw(borda).ellipse([5, 5, 195, 195], fill=255)
+    borda = borda.filter(ImageFilter.GaussianBlur(4))
+    mascara = figura(zip_(borda.tobytes()), borda, Name.DeviceGray, **zlib_)
+    cmyk = tinta.convert("CMYK")
+    s2000 = io.BytesIO()
+    dois_mil.save(s2000, "JPEG2000", quality_mode="rates", quality_layers=[8])
+    contadas = foto(7, 250).quantize(64)
+    paleta = Array([Name.Indexed, Name.DeviceRGB, 63, String(bytes(contadas.getpalette()[: 64 * 3]).ljust(192, b"\0"))])
+    preto = foto(8, 600).convert("L").convert("1")
+    some = foto(9, 160)
+    negativo = foto(10)
+    desenho = d.make_stream(b"q 160 0 0 160 0 0 cm /Dentro Do Q", Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 160, 160], Matrix=[1, 0, 0, 1, 0, 0])
+    desenho.Resources = Dictionary(XObject=Dictionary(Dentro=figura(jpeg(dentro), dentro, Name.DeviceRGB, **dct)))
+    repetida = lambda: figura(jpeg(a), a, Name.DeviceRGB, **dct)
+    postas = [
+        repetida(),
+        figura(jpeg(cinza), cinza, Name.DeviceGray, **dct),
+        figura(zip_(crua.tobytes()), crua, Name.DeviceRGB, **zlib_),
+        figura(jpeg(vidro), vidro, Name.DeviceRGB, SMask=mascara, **dct),
+        d.make_indirect(desenho),
+        figura(jpeg(cmyk), cmyk, Name.DeviceCMYK, Decode=[1, 0, 1, 0, 1, 0, 1, 0], **dct),
+        figura(s2000.getvalue(), dois_mil, Name.DeviceRGB, Filter=Name.JPXDecode),
+        figura(zip_(contadas.tobytes()), contadas, paleta, **zlib_),
+        figura(zip_(preto.tobytes()), preto, Name.DeviceGray, bits=1, **zlib_),
+        figura(zip_(some.tobytes()), some, Name.DeviceRGB, Mask=[200, 255, 180, 255, 0, 80], **zlib_),
+        figura(jpeg(negativo), negativo, Name.DeviceRGB, Decode=[1, 0, 1, 0, 1, 0], **dct),
+        repetida(),
+    ]
+    for i, posta in enumerate(postas):
+        pagina, x = d.pages[i // 2], 20 + 190 * (i % 2)
+        if "/XObject" not in pagina.Resources:
+            pagina.Resources.XObject = Dictionary()
+        pagina.Resources.XObject[f"/F{i}"] = posta
+        cm = b"1 0 0 1 %d 70 cm" % x if i == 4 else b"160 0 0 160 %d 70 cm" % x
+        pagina.contents_add(b"q " + cm + b" /F%d Do Q" % i)
+    guardar("fotos.pdf", salvo(d))
 
 
 def montagens():
@@ -195,5 +289,5 @@ def assinaturas():
     assinar("trancado-ao-assinar.pdf", trava=fields.MDPPerm.NO_CHANGES)
 
 
-for passo in (montagens, cifras, listas, assinaturas, de_imprimir):
+for passo in (montagens, cifras, listas, assinaturas, de_imprimir, fotos):
     passo()

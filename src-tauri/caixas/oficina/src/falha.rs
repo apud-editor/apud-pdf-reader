@@ -20,6 +20,10 @@ pub enum Motivo {
     /// Quem fez o PDF não deixa anotar.
     Protegido,
     GrandeDemais,
+    /// Era para tirar a senha, e ele não tem.
+    SemSenha,
+    /// A senha nova tem um sinal que nem todo leitor entende, ou é comprida demais.
+    SenhaNaoServe,
     // Do disco.
     SoLeitura,
     Trancado,
