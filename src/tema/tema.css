@@ -424,4 +424,19 @@ svg {
     background: Highlight;
     color: HighlightText;
   }
+  /* O que está desligado tem a cor do Windows para isso, em vez de ficar mais claro. */
+  [data-desligado],
+  [data-desligado] :is(div, label, select),
+  label:has(:disabled) {
+    opacity: 1 !important;
+  }
+  [data-desligado],
+  label:has(:disabled) {
+    color: GrayText;
+    --texto: GrayText;
+    --texto-2: GrayText;
+    --borda: GrayText;
+    --andou: GrayText;
+    --contorno: 1px solid GrayText;
+  }
 }

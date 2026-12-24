@@ -89,6 +89,14 @@
     display: none;
   }
 }
+/* No alto contraste, o andado e o que falta podem ter cores parecidas: o que falta é só o contorno. */
+@media (forced-colors: active) {
+  .barra {
+    height: 6px;
+    background: Canvas;
+    outline: 1px solid CanvasText;
+  }
+}
 @keyframes desce {
   to {
     transform: translateY(100%);

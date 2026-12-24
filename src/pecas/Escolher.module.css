@@ -179,6 +179,10 @@
     background: Highlight;
     color: HighlightText;
   }
+  .escolha input:checked:disabled + span {
+    background: GrayText;
+    color: Canvas;
+  }
   .chave:checked {
     background: Highlight;
   }

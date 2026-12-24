@@ -53,6 +53,13 @@
   background: var(--andou);
   animation: corre 1.3s ease-in-out infinite alternate;
 }
+@media (forced-colors: active) {
+  .anda {
+    height: 6px;
+    background: Canvas;
+    outline: 1px solid CanvasText;
+  }
+}
 @keyframes corre {
   to {
     transform: translateX(20px);

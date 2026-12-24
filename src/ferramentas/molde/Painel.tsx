@@ -19,11 +19,11 @@ export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
   const { desligada } = passar;
   const [um] = arquivos;
   /** Parado, o que se escolhe se apaga; o que só se lê (o que vai sair, e onde) continua como estava. */
-  const apagado = desligada ? css.apagado : "";
+  const apagado = desligada ? { className: css.apagado, "data-desligado": "" } : {};
   const paginas = molde.paginas && arquivos.length === 1 && um!.paginas !== 1 && (um!.estado === "pronto" || um!.estado === "lendo");
   return (
     <>
-      <div className={apagado}>
+      <div {...apagado}>
         {paginas && molde.paginas !== "depois" && <BlocoDasPaginas desligada={desligada || um!.estado === "lendo"} />}
         {molde.Opcoes && <molde.Opcoes {...passar} />}
         {paginas && molde.paginas === "depois" && <BlocoDasPaginas desligada={desligada || um!.estado === "lendo"} />}
@@ -50,7 +50,7 @@ export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
       )}
       {molde.Depois && passar.arquivos.length > 0 && <molde.Depois {...passar} />}
       {destino?.nomes.length === 1 && molde.abrirAoTerminar && (
-        <div className={apagado}>
+        <div {...apagado}>
           <CaixaDeMarcar nome={molde.abrirAoTerminar} marcada={abrirNoFim} aoMudar={(v) => sessao.mudarAbrirNoFim(v)} desligada={desligada} />
         </div>
       )}

@@ -12,7 +12,7 @@ const RAIZ = fileURLToPath(new URL("../../../", import.meta.url));
 
 export interface Telas {
   /** Uma janela nova do programa, com os PDFs de mentira. `pedido` é o que vai no endereço: "estante=cheia". */
-  abrir(pedido?: string, jeito?: { largura?: number; altura?: number; altoContraste?: boolean }): Promise<Page>;
+  abrir(pedido?: string, jeito?: { largura?: number; altura?: number; altoContraste?: "claro" | "escuro" }): Promise<Page>;
   fechar(): Promise<void>;
 }
 
@@ -30,8 +30,8 @@ export async function servirTelas(porta: number): Promise<Telas> {
   await servidor.listen();
   const chrome: Browser = await abrirChrome();
   return {
-    async abrir(pedido = "", { largura = 1280, altura = 800, altoContraste = false } = {}) {
-      const contexto = await chrome.newContext({ viewport: { width: largura, height: altura }, reducedMotion: "reduce", forcedColors: altoContraste ? "active" : "none" });
+    async abrir(pedido = "", { largura = 1280, altura = 800, altoContraste } = {}) {
+      const contexto = await chrome.newContext({ viewport: { width: largura, height: altura }, reducedMotion: "reduce", forcedColors: altoContraste ? "active" : "none", colorScheme: altoContraste === "escuro" ? "dark" : "light" });
       const p = await contexto.newPage();
       p.setDefaultTimeout(15_000);
       await p.goto(`${servidor.resolvedUrls!.local[0]}?${pedido}`);

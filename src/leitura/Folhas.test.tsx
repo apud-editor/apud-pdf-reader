@@ -2,7 +2,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PdfAberto } from "../contratos/pdf.ts";
 import type { Leitura } from "../encaixes/index.ts";
-import { apertar, mostrar } from "../pecas/para-testes.tsx";
+import { achar, apertar, clicar, mostrar, procurar } from "../pecas/para-testes.tsx";
 import { comandosDe } from "./comandos.ts";
 import { Folhas } from "./Folhas.tsx";
 
@@ -63,4 +63,19 @@ it("o contorno do foco aparece para quem chega pelo Tab, e não para quem troca 
   const folhas = document.querySelector<HTMLElement>("[role=region]")!;
   const chega = (tecla: string) => (folhas.blur(), apertar(tecla), folhas.focus(), folhas.dataset.peloTab !== undefined);
   expect([chega("Tab"), chega("Ctrl+Tab"), chega("Ctrl+2")]).toEqual([true, false, false]);
+});
+
+it("quem lê com as setas do leitor de tela acha, depois da última folha montada, por onde seguir, e cai no começo da outra", async () => {
+  const l = leitura("um.pdf");
+  l.pdf = { ...l.pdf, paginas: 40 };
+  mostrar(<Folhas leitura={l} />);
+  await assenta();
+  const montadas = [...document.querySelectorAll<HTMLElement>("[data-folha]")].map((f) => Number(f.dataset.folha));
+  const seguinte = `Ir para a página ${montadas.at(-1)! + 1}`;
+  expect(procurar("button", "Ir para a página 0")).toBeUndefined();
+  expect(document.querySelector("[data-folha]:last-of-type ~ button, [data-folha] ~ button")!.textContent).toBe(seguinte);
+  expect(achar("button", seguinte).tabIndex).toBe(-1);
+  clicar(achar("button", seguinte));
+  await assenta();
+  expect((document.activeElement as HTMLElement).dataset.folha).toBe(String(montadas.at(-1)! + 1));
 });

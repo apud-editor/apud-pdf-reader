@@ -156,6 +156,26 @@ it("dentro das abas, as setas andam, e o Delete fecha sem perder o foco", () => 
   expect(abas().pdfs.map((p) => p.nome)).toEqual(["a", "c"]);
 });
 
+it("na lista das abas só há abas: o Fechar é um botão ao lado dela, com o nome do PDF", () => {
+  mostrarPrograma();
+  fazer(() => ["a", "b"].forEach((n) => abrirPdf(`C:\\${n}.pdf`, n)));
+  const lista = document.querySelector("[role=tablist]")!;
+  const dela = lista.getAttribute("aria-owns")!.split(" ").map((id) => document.getElementById(id)!);
+  expect(lista.childElementCount).toBe(0);
+  expect(dela.map((x) => [x.getAttribute("role"), x.textContent])).toEqual([["tab", "Início"], ["tab", "a"], ["tab", "b"]]);
+  clicar(achar("button", "Fechar b"));
+  expect(abas().pdfs.map((p) => p.nome)).toEqual(["a"]);
+});
+
+it("a janela tem o nome do que está na frente: é o que dizem a barra de tarefas e o leitor de tela", () => {
+  mostrarPrograma();
+  expect(document.title).toBe("Apud PDF Reader");
+  fazer(() => abrirPdf("C:\\Receitas.pdf", "Receitas"));
+  expect(document.title).toBe("Receitas - Apud PDF Reader");
+  fazer(() => ativarAba(INICIO));
+  expect(document.title).toBe("Apud PDF Reader");
+});
+
 it("a aba guarda o que estava aberto nela e onde estava o foco", () => {
   mostrarPrograma();
   fazer(() => abrirPdf("C:\\a.pdf", "a"));

@@ -447,6 +447,9 @@
 
 /* A anotação acesa se diz por um cinza muito leve: no alto contraste, por um contorno. */
 @media (forced-colors: active) {
+  .titulo[aria-current]::before {
+    background: HighlightText;
+  }
   .nota[data-acesa] {
     outline: 2px solid Highlight;
     outline-offset: -2px;

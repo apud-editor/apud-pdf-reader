@@ -238,3 +238,9 @@ it("o que se solta na janela vai para a ferramenta só quando ela está na frent
   expect(abas().pdfs.map((p) => p.nome)).toEqual(["Horta.pdf", "Contrato.pdf"]);
   expect(abas().ativa).not.toBe(INICIO);
 });
+
+it("com o botão principal ainda desligado, quem segura o foco é a tela, com o nome da ferramenta", async () => {
+  await entrar(`${CASA}Sumiu.pdf`);
+  expect(desligado(achar("button", "Fazer o exemplo"))).toBe(true);
+  expect([document.activeElement!.tagName, nomeDoFoco()]).toEqual(["MAIN", FICHA_DO_EXEMPLO.nome]);
+});
