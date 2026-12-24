@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PedidoDeWord, ValeConferir, WordPronto } from "../contratos/conversor.ts";
+import { acabadorDaqui } from "./acabar.ts";
 import { criarPdfEmWord } from "./converter.ts";
 import { motorDeTeste } from "./motor-de-teste.ts";
 import { abrirWord } from "./para-testes.ts";
@@ -12,7 +13,7 @@ const lerPdf = (nome: string): ArrayBuffer => {
   const b = readFileSync(join(process.cwd(), "testes/pdfs", nome));
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer;
 };
-const converter = criarPdfEmWord(motorDeTeste);
+const converter = criarPdfEmWord(motorDeTeste, acabadorDaqui);
 
 class Word {
   constructor(
@@ -160,9 +161,25 @@ describe("os outros PDFs de prova", () => {
     expect(w.conferir).toEqual([{ pagina: 1, motivo: "texto-reconhecido" }]);
   });
 
+  it("a folha escaneada de lado sai em pé, com a página do Word virada", async () => {
+    // A imagem tem 2380 × 3368; as linhas sobem por ela, e a primeira está à esquerda.
+    const deLado = (t: string, x: number) => ({ palavras: t.split(" ").map((texto, i) => ({ texto, x1: x, x2: x + 34, y1: 3000 - i * 200 - 180, y2: 3000 - i * 200, certeza: 90 })) });
+    const w = await emWord("escaneado.pdf", { paginas: [1], reconhecido: async () => ({ escala: 4, giro: 90, blocos: [{ linhas: [deLado("Uma horta em casa", 500), deLado("nasce da luz direta", 560)] }] }) });
+    expect(w.paragrafos().map((p) => p.texto).filter(Boolean)).toEqual(["Uma horta em casa nasce da luz direta"]);
+    expect(w.xml()).toContain('w:orient="landscape"');
+  });
+
   it("formulario.pdf: as caixas de marcar continuam lá", async () => {
     const w = await emWord("formulario.pdf");
     expect(w.paragrafos().map((p) => p.texto).join(" ")).toMatch(/☐ ?Li e aceito as regras/);
+  });
+});
+
+describe("nenhuma palavra some", () => {
+  // Os outros não abrem sem senha ou sem conserto, ou são só imagem.
+  const PDFS = ["horta", "colunas", "cores", "giradas", "formulario", "anotado-em-outro", "nao-aceita-mudancas", "sem-indice", "conteudo-estragado", "dia-a-dia/oficio", "dia-a-dia/contrato", "dia-a-dia/apostila", "dia-a-dia/curriculo", "dia-a-dia/folheto", "dia-a-dia/nota-fiscal", "dia-a-dia/misturado"];
+  it.each(PDFS)("%s.pdf", async (nome) => {
+    expect((await sumiram(`${nome}.pdf`, await emWord(`${nome}.pdf`))).filter((p) => !/^(\d{1,2}|[a-z])$/.test(p))).toEqual([]);
   });
 });
 
