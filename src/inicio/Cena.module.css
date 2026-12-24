@@ -1,0 +1,31 @@
+.cena {
+  width: 100%;
+  height: 100%;
+  background: var(--cena);
+  --fundo-da-marca: var(--cena);
+}
+.talos {
+  fill: none;
+  stroke: var(--talo);
+  stroke-linecap: round;
+}
+.folhas {
+  fill: var(--talo);
+}
+.voo {
+  fill: none;
+  stroke: var(--voo);
+  stroke-width: 9.6;
+  stroke-linecap: round;
+  stroke-dasharray: 0 19;
+}
+.abelha {
+  animation: paira 4.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes paira {
+  50% {
+    transform: translate(4px, -9px) rotate(2deg);
+  }
+}

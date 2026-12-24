@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
+import { usarCamada } from "./Camada.tsx";
 import { Icone } from "./icones.tsx";
 import { Janelinha } from "./Janelinha.tsx";
 import css from "./Menu.module.css";
@@ -70,6 +72,37 @@ export function Menu({ nome, itens, botao, alinhar = "inicio", largura = 252 }: 
             fecha();
           }}
         />
+      )}
+    </>
+  );
+}
+
+interface DeContexto {
+  nome: string;
+  itens: ItemDeMenu[];
+  /** O ponto da janela em que a pessoa apertou o botão direito. */
+  onde: { x: number; y: number };
+  /** Quem recebe o foco de volta. */
+  dono: HTMLElement;
+  /** Veio da tecla de menu, e não do mouse. */
+  teclado?: boolean;
+  aoFechar: () => void;
+  largura?: number;
+}
+
+/** O mesmo menu, aberto pelo botão direito do mouse ou pela tecla de menu do teclado (`onContextMenu`). */
+export function MenuDeContexto({ nome, itens, onde, dono, teclado = false, aoFechar, largura = 232 }: DeContexto) {
+  const camada = usarCamada();
+  const [ancora, setAncora] = useState<HTMLElement | null>(null);
+  const fecha = () => {
+    dono.focus({ preventScroll: true });
+    aoFechar();
+  };
+  return (
+    <>
+      {createPortal(<span ref={setAncora} aria-hidden="true" className={css.ponto} style={{ left: onde.x, top: onde.y }} />, camada)}
+      {ancora && (
+        <Nivel key={`${onde.x} ${onde.y}`} nome={nome} itens={itens} ancora={ancora} largura={largura} focarNoPrimeiro={teclado} fecha={fecha} fechaTudo={fecha} />
       )}
     </>
   );
