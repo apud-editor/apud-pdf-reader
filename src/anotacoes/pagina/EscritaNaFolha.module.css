@@ -63,7 +63,7 @@
 }
 .campo,
 .campo:focus-visible {
-  outline: 1px dashed var(--borda);
+  outline: 1px dashed var(--pg-texto);
   outline-offset: -1px;
 }
 /* Em volta do campo: por onde se arrasta. */
