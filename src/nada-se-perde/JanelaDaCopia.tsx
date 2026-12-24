@@ -76,6 +76,8 @@ export function JanelaDaCopia({ leitura, aoFechar, aoContinuar }: Props) {
     setSalvando(parar);
     setFalha(null);
     const soAqui = !!loja?.falta() && loja.estado() !== "gravando";
+    // O que se preencheu num formulário vai sempre. Sem nenhuma anotação para deixar, a cópia tem tudo o que a pessoa vê.
+    const vaiTudo = levar || !leitura.anotacoes.lista().length;
     try {
       const copia = await copiarDaLeitura(leitura, { pasta, nome: comFinal(nome.trim(), FINAL), anotacoes: levar ? "todas" : "nenhuma", parar: parar.signal });
       aoFechar();
@@ -84,7 +86,7 @@ export function JanelaDaCopia({ leitura, aoFechar, aoContinuar }: Props) {
       if (copia.ficaram.length) {
         const n = copia.ficaram.length;
         avisar({ texto: `Salvo: ${copia.nome}. ${n === 1 ? "Uma anotação ficou" : `${n} anotações ficaram`} de fora, porque a página não existe mais.`, naoGravou: true, acoes: [mostrarNaPasta(copia)] });
-      } else if (levar && soAqui) {
+      } else if (vaiTudo && soAqui) {
         aoContinuar(copia);
         avisar({ texto: "Salvo. Agora você está na cópia.", acoes: [mostrarNaPasta(copia)] });
       } else avisar({ texto: `Salvo: ${copia.nome}`, acoes: [{ nome: "Abrir", aoClicar: () => abrirPdf(copia.caminho, copia.nome) }, mostrarNaPasta(copia)] });
