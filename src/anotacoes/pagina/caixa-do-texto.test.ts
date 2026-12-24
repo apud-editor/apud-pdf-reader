@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Pagina } from "../../contratos/pdf.ts";
-import { alargar, caixaDoQuadro, caixaNova, comOTexto, folhaEmPontos, quadroDaCaixa } from "./caixa-do-texto.ts";
+import type { Giro, Pagina } from "../../contratos/pdf.ts";
+import { alargar, caixaDoQuadro, caixaNova, comOTexto, deitadoEm, folhaEmPontos, giroNoCss, paginaDoTexto, passoDoTexto, quadroDaCaixa } from "./caixa-do-texto.ts";
 import { arrumar, LETRA } from "./linhas-do-texto.ts";
 
 const FOLHA = { largura: 600, altura: 800 };
@@ -74,4 +74,34 @@ it("na página girada, a caixa fica em pé para quem lê, e volta igual", () => 
     expect(caixaDoQuadro(pagina, quadro)).toEqual({ left: expect.closeTo(10), top: expect.closeTo(20), width: expect.closeTo(200), height: expect.closeTo(30) });
     expect(folhaEmPontos(pagina)).toEqual(giro % 180 ? { largura: 800, altura: 600 } : FOLHA);
   }
+});
+
+describe("a página girou depois de o texto ser escrito", () => {
+  const GIROS: Giro[] = [0, 90, 180, 270];
+  /** O que o Chrome faz com "translate(…) rotate(…)", com a origem no canto. */
+  const levar = (transform: string | undefined, x: number, y: number) => {
+    const [tx, ty] = /translate\(/.test(transform ?? "") ? transform!.match(/[\d.]+(?=px)/g)!.map(Number) : [Number(/translateX\(([\d.]+)/.exec(transform ?? "")?.[1] ?? 0), Number(/translateY\(([\d.]+)/.exec(transform ?? "")?.[1] ?? 0)];
+    const a = (Number(/rotate\((\d+)/.exec(transform ?? "")?.[1] ?? 0) * Math.PI) / 180;
+    return { x: x * Math.cos(a) - y * Math.sin(a) + tx!, y: x * Math.sin(a) + y * Math.cos(a) + ty! };
+  };
+
+  it.each(GIROS.flatMap((era) => GIROS.map((e) => [era, e] as const)))("escrito com a folha em %i, e ela agora em %i: a caixa cai no lugar certo", (era, e) => {
+    const pagina: Pagina = { numero: 1, largura: 600, altura: 800, giro: e, origem: { x: 10, y: 20 } };
+    const quadro = { x1: 100, y1: 500, x2: 130, y2: 640 };
+    const texto = { giro: era === e ? undefined : era };
+    const emPe = paginaDoTexto(pagina, texto);
+    expect(emPe.giro).toBe(era);
+    const c = caixaDoQuadro(emPe, quadro);
+    const css = giroNoCss(deitadoEm(pagina, texto), folhaEmPontos(emPe));
+    const [a, b] = [levar(css, c.left, c.top), levar(css, c.left + c.width, c.top + c.height)];
+    const certa = caixaDoQuadro(pagina, quadro);
+    expect(Math.min(a.x, b.x)).toBeCloseTo(certa.left);
+    expect(Math.min(a.y, b.y)).toBeCloseTo(certa.top);
+    expect(Math.abs(a.x - b.x)).toBeCloseTo(certa.width);
+
+    // Um passo para a direita, na tela, é para a direita na folha como ela aparece.
+    const p = passoDoTexto(deitadoEm(pagina, texto), { x: 7, y: 3 });
+    const depois = levar(css, c.left + p.x, c.top + p.y);
+    expect([depois.x - a.x, depois.y - a.y]).toEqual([expect.closeTo(7), expect.closeTo(3)]);
+  });
 });
