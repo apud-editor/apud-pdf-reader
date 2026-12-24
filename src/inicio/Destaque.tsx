@@ -39,7 +39,7 @@ export function Destaque({ pdf, capas, favorito, aoFavoritar, aoPedirMenu }: Pro
           type="button"
           className={css.tudo}
           aria-label={`${convite} ${pdf.nome}. ${comeco ?? ondeParou(pdf, undefined, true)}`}
-          onClick={() => abrirPdf(pdf.caminho, pdf.arquivo)}
+          onClick={() => abrirPdf(pdf.caminho, pdf.arquivo, true)}
         />
         {comeco ? (
           estrela(parou ? css.naPagina : "")

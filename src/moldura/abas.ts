@@ -12,6 +12,8 @@ export interface AbaDePdf {
   id: string;
   caminho: string;
   nome: string;
+  /** Vai aonde a pessoa parou, mesmo que ela tenha escolhido começar os PDFs pela primeira página. */
+  continua?: boolean;
 }
 
 export interface Abas {
@@ -54,8 +56,37 @@ let contador = 0;
 export const chave = (caminho: string) => caminho.replaceAll("/", "\\").toLocaleLowerCase();
 const comCaminho = (a: Abas, caminho: string) => a.pdfs.find((p) => chave(p.caminho) === chave(caminho));
 
-/** Abre um PDF numa aba nova. Se ele já está aberto, só vai até a aba dele. */
-export const abrirPdf = (caminho: string, nome: string) => abrirPdfs([{ caminho, nome }]);
+/** Abre um PDF numa aba nova. Se ele já está aberto, só vai até a aba dele. `continua`: aonde a pessoa parou. */
+export function abrirPdf(caminho: string, nome: string, continua = false) {
+  abrirPdfs([{ caminho, nome }]);
+  if (continua) continuarDaqui(caminho);
+}
+
+/** A aba deste PDF passa a ser das que voltam aonde a pessoa parou: ela já andou nele, ou pediu para continuar. */
+export function continuarDaqui(caminho: string) {
+  if (vaiContinuar(caminho)) return;
+  loja.mudar((a) => {
+    const aba = comCaminho(a, caminho);
+    return aba ? { ...a, pdfs: a.pdfs.map((p) => (p === aba ? { ...aba, continua: true } : p)) } : a;
+  });
+}
+export const vaiContinuar = (caminho: string) => !!comCaminho(abas(), caminho)?.continua;
+
+/** As abas da última vez, na ordem, antes das que já houver e sem trazer nenhuma para a frente. Devolve o código de cada uma. */
+export function trazerAbas(arquivos: readonly { caminho: string; nome: string }[]): string[] {
+  const ids: string[] = [];
+  if (arquivos.length)
+    loja.mudar((a) => {
+      const novas: AbaDePdf[] = [];
+      for (const { caminho, nome } of arquivos) {
+        const aberta = comCaminho(a, caminho) ?? comCaminho({ ...a, pdfs: novas }, caminho);
+        if (!aberta) novas.push({ id: `pdf-${++contador}`, caminho, nome, continua: true });
+        ids.push((aberta ?? novas.at(-1)!).id);
+      }
+      return { ...a, pdfs: [...novas, ...a.pdfs] };
+    });
+  return ids;
+}
 
 /**
  * Vários de uma vez, numa mudança só: fica na frente o último. Os outros só são lidos quando a pessoa for até a aba.

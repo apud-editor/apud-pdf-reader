@@ -1,5 +1,6 @@
 // O que se faz com uma anotação a partir do painel. Só pede à loja: quem grava, e avisa quando não consegue, é ela.
 import { irmas, type Anotacao, type Cor, type LojaDeAnotacoes, type Nota } from "../../contratos/anotacoes.ts";
+import { autor } from "../../configuracoes/escolhas.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { avisar } from "../../pecas/Aviso.tsx";
 import { focoDe } from "../foco.ts";
@@ -65,7 +66,7 @@ export function escreverEm(leitura: Leitura, id: string) {
 
 export function anotar(leitura: Leitura, texto: string, pagina: number | null): Nota {
   const quando = agora();
-  const nota: Nota = { tipo: "nota", id: crypto.randomUUID(), autor: "", criadaEm: quando, mudadaEm: quando, deFora: false, pagina, texto };
+  const nota: Nota = { tipo: "nota", id: crypto.randomUUID(), autor: autor(), criadaEm: quando, mudadaEm: quando, deFora: false, pagina, texto };
   leitura.anotacoes.criar(nota);
   semEsconder(leitura, nota.id);
   focoDe(leitura).mudar((f) => ({ ...f, escolhida: nota.id }));
