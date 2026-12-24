@@ -9,6 +9,7 @@ use crate::cliente::Aberto;
 use crate::falha::{Falha, Motivo};
 use crate::impressora;
 use crate::imprimir::{self, Lado, Trabalho};
+use crate::montar;
 use crate::pdfium::{motor, Pdf};
 pub use crate::pdfium::Jeito;
 use crate::recusa::recusa;
@@ -40,6 +41,10 @@ pub enum Pedido {
     ImprimirLado { lado: Lado },
     AcabarImpressao,
     LargarImpressao,
+    /// Um por PDF de que se usam páginas.
+    Montar { passo: montar::Passo },
+    AcabarMontagem { numeros: Vec<montar::Numero> },
+    LargarMontagem,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -77,6 +82,15 @@ pub fn atender(pedido: Pedido) -> Atendido {
         Pedido::AcabarImpressao => sem_anexo(imprimir::acabar()?),
         Pedido::LargarImpressao => {
             imprimir::largar();
+            sem_anexo(())
+        }
+        Pedido::Montar { passo } => sem_anexo(montar::passo(passo, abrir)?),
+        Pedido::AcabarMontagem { numeros } => {
+            let (avisos, pdf) = montar::acabar(&numeros)?;
+            Ok((json!(avisos), pdf))
+        }
+        Pedido::LargarMontagem => {
+            montar::largar();
             sem_anexo(())
         }
     }

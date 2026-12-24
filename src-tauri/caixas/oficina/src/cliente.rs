@@ -4,6 +4,7 @@ use crate::falha::{Falha, Motivo};
 use crate::mensagens::{escrever, receber};
 use crate::impressora::{Impressora, OQueFaz, Situacao};
 use crate::imprimir::{ParaImprimir, Trabalho};
+use crate::montar::{Aviso, Montagem};
 use crate::pedidos::{Jeito, Lido, Pedido, Perdidas};
 use crate::processo::Numerado;
 use crate::Mudanca;
@@ -130,6 +131,20 @@ impl Oficina {
         resultado
     }
 
+    /// Monta um PDF novo, só na memória, e diz o que ele deixou para trás. Chama `ao_andar` com quantos dos PDFs já
+    /// entraram. `parar` desiste no meio.
+    ///
+    /// Use uma oficina só para isto. Montar várias vezes a partir do mesmo PDF não o lê de novo.
+    pub fn montar(&self, montagem: &Montagem, parar: &AtomicBool, mut ao_andar: impl FnMut(usize)) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
+        let passos = montagem.em_passos()?;
+        self.sem_pressa::<()>(Pedido::LargarMontagem, parar)?;
+        for (i, passo) in passos.into_iter().enumerate() {
+            self.sem_pressa::<()>(Pedido::Montar { passo }, parar)?;
+            ao_andar(i + 1);
+        }
+        self.sem_pressa_com_anexo(Pedido::AcabarMontagem { numeros: montagem.numeros.clone() }, parar)
+    }
+
     /// Fecha o outro processo e devolve a memória dele. O próximo pedido sobe outro.
     pub fn descansar(&self) {
         *self.viva.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -144,10 +159,14 @@ impl Oficina {
     }
 
     fn sem_pressa<T: DeserializeOwned>(&self, pedido: Pedido, parar: &AtomicBool) -> Result<T, Falha> {
+        self.sem_pressa_com_anexo(pedido, parar).map(|(carta, _)| carta)
+    }
+
+    fn sem_pressa_com_anexo<T: DeserializeOwned>(&self, pedido: Pedido, parar: &AtomicBool) -> Result<(T, Vec<u8>), Falha> {
         if parar.load(Ordering::Relaxed) {
             return Err(Falha::nova(Motivo::Cancelou, "a pessoa parou"));
         }
-        self.pedir_ate(pedido, SEM_PRESSA.max(self.tempo), Some(parar)).map(|(carta, _)| carta)
+        self.pedir_ate(pedido, SEM_PRESSA.max(self.tempo), Some(parar))
     }
 
     fn pedir<T: DeserializeOwned>(&self, pedido: Pedido) -> Result<(T, Vec<u8>), Falha> {

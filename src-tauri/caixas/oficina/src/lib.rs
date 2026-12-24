@@ -21,6 +21,7 @@ mod impressora;
 mod imprimir;
 mod ler;
 mod mensagens;
+mod montar;
 pub mod pedidos;
 mod pdfium;
 mod processo;
@@ -32,6 +33,7 @@ pub use cliente::{Aberto, Oficina, Remontado};
 pub use falha::{Falha, Motivo};
 pub use impressora::{Impressora, OQueFaz, Papel, Situacao, Util};
 pub use imprimir::{Lado, NoPapel, ParaImprimir, Trabalho};
+pub use montar::{Aviso, Fonte, Montagem, Numero, Pagina};
 pub use processo::servir;
 use serde::{Deserialize, Serialize};
 

@@ -1,12 +1,14 @@
 """Faz os PDFs pequenos dos testes da oficina: os jeitos diferentes de um arquivo ser montado, cifrado e assinado.
 Tudo inventado. Os PDFs prontos ficam guardados em `pdfs/`; só rode de novo para mudar algum.
 
-Uso: python3 src-tauri/caixas/oficina/tests/fazer.py  (precisa de reportlab, pikepdf, pyhanko e cryptography)
+Uso: python3 src-tauri/caixas/oficina/tests/fazer.py [montagens cifras listas assinaturas de_imprimir inteiros]
+(precisa de reportlab, pikepdf, pyhanko e cryptography; sem dizer quais, faz todos)
 """
 import datetime
 import io
 import os
 import re
+import sys
 
 import pikepdf
 from cryptography import x509
@@ -195,5 +197,163 @@ def assinaturas():
     assinar("trancado-ao-assinar.pdf", trava=fields.MDPPerm.NO_CHANGES)
 
 
-for passo in (montagens, cifras, listas, assinaturas, de_imprimir):
-    passo()
+def inteiros():
+    """Dois PDFs com tudo o que um PDF pode ter além do desenho, e com os mesmos nomes para coisas diferentes: quem monta
+    um PDF novo não pode perder nada nem confundir um com o outro."""
+    um_inteiro("inteiro.pdf", "Caderno da horta", "Titulo", Name.H1, "Helvetica", b"SEGREDO-DA-FOLHA-CINCO-DA-HORTA", "pt-BR")
+    um_inteiro("outro-inteiro.pdf", "Caderno do pomar", "Titulo", Name.H2, "Courier", b"SEGREDO-DA-FOLHA-CINCO-DO-POMAR", "en-US")
+
+
+def um_inteiro(arquivo, titulo, papel, vale, letra_dos_campos, segredo, lingua):
+    d = pikepdf.new()
+    ind = d.make_indirect
+    texto = lambda t: String(t)
+    letra = ind(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica, Encoding=Name.WinAnsiEncoding))
+    imagem = lambda bytes: d.make_stream(bytes.ljust(1200, b"\x80"), Type=Name.XObject, Subtype=Name.Image, Width=20, Height=20, ColorSpace=Name.DeviceRGB, BitsPerComponent=8)
+    acesa, apagada = (ind(Dictionary(Type=Name.OCG, Name=texto(n))) for n in ("Mapa", "Rascunho"))
+    # Um desenho dentro do desenho, sem a sua própria lista: usa a da página.
+    moldura = d.make_stream(b"/ImDaFicha Do", Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 1, 1])
+    # A lista de todas as páginas é uma só, como muitos programas fazem.
+    recursos = ind(Dictionary(
+        Font=Dictionary(F1=letra),
+        XObject=Dictionary(ImDaCapa=imagem(b"\x20" * 1200), ImDaCinco=imagem(segredo), ImDaFicha=imagem(b"\xc0" * 1200), Moldura=moldura),
+        Properties=Dictionary(MC0=acesa, MC1=apagada),
+    ))
+    def pagina(i):
+        partes = [
+            b"/Titulo <</MCID 0>> BDC BT /F1 18 Tf 40 340 Td (%s, folha %d) Tj ET EMC" % (titulo.encode(), i + 1),
+            b"/P <</MCID 1>> BDC BT /F1 11 Tf 40 310 Td (Terra, adubo e tres vasos de barro.) Tj ET EMC",
+        ]
+        if i == 0:
+            partes.append(b"q 40 0 0 40 300 330 cm /ImDaCapa Do Q /OC /MC0 BDC 0.8 g 40 60 60 30 re f EMC /OC /MC1 BDC 1 0 0 rg 120 60 60 30 re f EMC")
+        if i == 2:
+            partes.append(b"/Span <</MCID 2>> BDC BT /F1 11 Tf 40 250 Td (Planta) Tj ET EMC /Span <</MCID 3>> BDC BT /F1 11 Tf 40 230 Td (Alecrim) Tj ET EMC")
+        if i == 3:
+            partes.append(b"/Figure <</MCID 2>> BDC q 60 0 0 60 40 200 cm /Moldura Do Q EMC")
+        if i == 4:
+            partes.append(b"q 60 0 0 60 40 200 cm /ImDaCinco Do Q")
+        if i == 5:
+            partes.append(b"q 0.5 0 0 0.5 0 0 cm")  # que ninguém devolve
+        return ind(Dictionary(Type=Name.Page, StructParents=i, Contents=d.make_stream(b"\n".join(partes)), Annots=Array()))
+
+    paginas = [pagina(i) for i in range(6)]
+    raiz = ind(Dictionary(Type=Name.Pages, Count=6, Kids=Array(paginas), Resources=recursos, MediaBox=[0, 0, 400, 380]))
+    for i, p in enumerate(paginas):
+        p.Parent = raiz
+    paginas[1].Rotate = 90
+    paginas[2].MediaBox = Array([0, 0, 500, 400])
+    paginas[2].CropBox = Array([20, 20, 480, 390])
+    r = d.Root
+    r.Pages = raiz
+    r.Lang = texto(lingua)
+    r.ViewerPreferences = Dictionary(DisplayDocTitle=True)
+    r.PageMode = Name.UseOutlines
+    d.docinfo["/Title"] = titulo
+    with d.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as xmp:
+        xmp["dc:title"] = titulo
+
+    # Destinos com nome, dos dois jeitos, e links de todos os jeitos.
+    ate = lambda i, *resto: Array([paginas[i], *(resto or (Name.XYZ, 0, 300, 0))])
+    r.Names = Dictionary(
+        Dests=Dictionary(Names=Array([texto("cap2"), ate(3), texto("fim"), Dictionary(D=ate(5, Name.Fit))])),
+        EmbeddedFiles=Dictionary(Names=Array([texto("lista.txt"), ind(Dictionary(Type=Name.Filespec, F=texto("lista.txt"), EF=Dictionary(F=d.make_stream(titulo.encode(), Type=Name.EmbeddedFile))))])),
+        JavaScript=Dictionary(Names=Array([texto("contas"), Dictionary(S=Name.JavaScript, JS=texto("var x = 1;"))])),
+    )
+    r.Dests = Dictionary(velho=ate(1))
+    ir = lambda destino: Dictionary(S=Name.GoTo, D=destino)
+    links = [dict(Dest=ate(2)), dict(A=ir(texto("cap2"))), dict(A=ir(ate(5))), dict(Dest=Name.velho), dict(A=Dictionary(S=Name.URI, URI=texto("https://exemplo.com.br/horta")))]
+    links = [ind(Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=[40, 280 - 20 * i, 200, 296 - 20 * i], Border=[0, 0, 0], **l)) for i, l in enumerate(links)]
+    paginas[0].Annots.extend(links)
+
+    # Sumário: um capítulo aberto, um fechado, um link e um grupo que não leva a lugar nenhum.
+    def itens(mae, lista):
+        nos = [ind(Dictionary(Title=texto(t), Parent=mae, **mais)) for t, mais, _, _ in lista]
+        for a, b in zip(nos, nos[1:]):
+            a.Next, b.Prev = b, a
+        quantos = len(nos)
+        for no, (_, _, filhos, aberto) in zip(nos, lista):
+            if filhos:
+                dentro = itens(no, filhos)
+                no.Count = dentro if aberto else -dentro
+                quantos += dentro if aberto else 0
+        mae.First, mae.Last = nos[0], nos[-1]
+        return quantos
+    r.Outlines = ind(Dictionary(Type=Name.Outlines))
+    r.Outlines.Count = itens(r.Outlines, [
+        ("Capítulo um", dict(Dest=ate(0)), [("Parte A", dict(A=ir(ate(1))), [("Detalhe", dict(Dest=ate(2)), [], False)], True)], True),
+        ("Capítulo dois", dict(Dest=texto("cap2")), [("Parte B", dict(Dest=ate(4), C=[1, 0, 0], F=2), [], False)], False),
+        ("Na internet", dict(A=Dictionary(S=Name.URI, URI=texto("https://exemplo.com.br/"))), [], False),
+        ("Anexos", dict(), [("Fim", dict(Dest=texto("fim")), [], False)], False),
+    ])
+    r.PageLabels = Dictionary(Nums=Array([0, Dictionary(S=Name.r), 2, Dictionary(S=Name.D), 5, Dictionary(S=Name.D, P=texto("A-"), St=7)]))
+    r.OCProperties = Dictionary(OCGs=Array([acesa, apagada]), D=Dictionary(Order=Array([acesa, apagada]), OFF=Array([apagada])))
+
+    # Formulário: um campo em duas páginas, uma família de campos, uma escolha e uma conta.
+    letras = Dictionary(Helv=ind(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name("/" + letra_dos_campos), Encoding=Name.WinAnsiEncoding)))
+    desenho = lambda t: d.make_stream(b"/Tx BMC q 0.9 g 0 0 120 20 re f BT 0 g /Helv 11 Tf 2 6 Td (%s) Tj ET Q EMC" % t.encode("latin-1"), Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 120, 20], Resources=Dictionary(Font=letras))
+    def quadro(i, x, y, t, **mais):
+        w = ind(Dictionary(Type=Name.Annot, Subtype=Name.Widget, Rect=[x, y, x + 120, y + 20], F=4, P=paginas[i], AP=Dictionary(N=desenho(t)), **mais))
+        paginas[i].Annots.append(w)
+        return w
+    nome = ind(Dictionary(FT=Name.Tx, T=texto("nome"), V=texto("Jo Horta"), DA=texto("/Helv 11 Tf 0 g")))
+    nome.Kids = Array([quadro(0, 220, 100, "Jo Horta", Parent=nome), quadro(3, 220, 100, "Jo Horta", Parent=nome)])
+    pessoa = ind(Dictionary(T=texto("pessoa")))
+    pessoa.Kids = Array([quadro(1, 220, 100, "41", Parent=pessoa, FT=Name.Tx, T=texto("idade"), V=texto("41")), quadro(4, 220, 100, "Lages", Parent=pessoa, FT=Name.Tx, T=texto("cidade"), V=texto("Lages"))])
+    conta = Dictionary(C=Dictionary(S=Name.JavaScript, JS=texto('AFSimple_Calculate("SUM", ["nome", "pessoa.idade"]);')))
+    total = quadro(0, 220, 60, "41", FT=Name.Tx, T=texto("total"), V=texto("41"), AA=conta, DA=texto("/Helv 11 Tf 0 g"))
+    limpar = quadro(0, 220, 20, "Limpar", FT=Name.Btn, Ff=65536, T=texto("limpar"), A=Dictionary(S=Name.ResetForm, Fields=Array([texto("nome"), texto("pessoa.idade")])))
+    sem_quadro = ind(Dictionary(FT=Name.Tx, T=texto("sem quadro"), V=texto("so no arquivo")))
+    r.AcroForm = Dictionary(Fields=Array([nome, pessoa, total, limpar, sem_quadro]), DR=Dictionary(Font=letras), DA=texto("/Helv 0 Tf 0 g"), CO=Array([total]))
+
+    # A estrutura: um parágrafo que passa de uma página para a outra, uma tabela com título, uma figura e um link.
+    arvore = ind(Dictionary(Type=Name.StructTreeRoot))
+    no = lambda s, mae, **mais: ind(Dictionary(Type=Name.StructElem, S=Name("/" + s), P=mae, **mais))
+    documento = no("Document", arvore)
+    ramos, das_paginas = [], [[None] * 4 for _ in paginas]
+    for i, p in enumerate(paginas):
+        t = no(papel, documento, Pg=p, K=0)
+        das_paginas[i][0] = t
+        ramos.append(t)
+        if i == 1:
+            continue  # o parágrafo desta folha é o fim do da folha anterior
+        par = no("P", documento, Pg=p, K=1)
+        das_paginas[i][1] = par
+        if i == 0:
+            par.K = Array([1, Dictionary(Type=Name.MCR, Pg=paginas[1], MCID=1)])
+            par.ActualText = texto("Terra, adubo e tres vasos de barro, duas vezes")
+            das_paginas[1][1] = par
+        ramos.append(par)
+        if i == 0:
+            elo = no("Link", documento, Pg=p, K=Dictionary(Type=Name.OBJR, Pg=p, Obj=links[0]))
+            links[0].StructParent = 6
+            ramos.append(elo)
+        if i == 2:
+            tabela = no("Table", documento)
+            linhas = [no("TR", tabela), no("TR", tabela)]
+            th = no("TH", linhas[0], Pg=p, K=2, ID=texto("planta"), C=Name.Cabeca)
+            td = no("TD", linhas[1], Pg=p, K=3, A=Dictionary(O=Name.Table, Headers=Array([texto("planta")])))
+            linhas[0].K, linhas[1].K = th, Array([td, no("TD", linhas[1])])
+            tabela.K = Array(linhas)
+            das_paginas[i][2:4] = [th, td]
+            ramos.append(tabela)
+        if i == 3:
+            figura = no("Figure", documento, Pg=p, K=2, Alt=texto("Um quadrado cinza"))
+            das_paginas[i][2] = figura
+            ramos.append(figura)
+    documento.K = Array(ramos)
+    arvore.K = documento
+    nums = [x for i, v in enumerate(das_paginas) for x in (i, Array(v))] + [6, elo]
+    arvore.ParentTree = ind(Dictionary(Nums=Array(nums)))
+    arvore.ParentTreeNextKey = 7
+    arvore.RoleMap = Dictionary({"/" + papel: vale})
+    arvore.ClassMap = Dictionary(Cabeca=Dictionary(O=Name.Table, Scope=Name.Column if vale == Name.H1 else Name.Row))
+    arvore.IDTree = Dictionary(Names=Array([texto("planta"), th]))
+    r.StructTreeRoot = arvore
+    r.MarkInfo = Dictionary(Marked=True)
+    guardar(arquivo, salvo(d, compress_streams=False, object_stream_mode=pikepdf.ObjectStreamMode.disable))
+
+
+TODOS = (montagens, cifras, listas, assinaturas, de_imprimir, inteiros)
+for passo in TODOS:
+    if len(sys.argv) < 2 or passo.__name__ in sys.argv[1:]:
+        passo()

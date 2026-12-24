@@ -145,7 +145,11 @@ pub fn entender(doc: &Documento, d: &Dictionary, pagina: u32, id: String) -> Opt
 }
 
 pub fn texto(doc: &Documento, d: &Dictionary, chave: &str) -> String {
-    let Some(o @ Object::String(bytes, _)) = doc.campo(d, chave) else { return String::new() };
+    d.get(chave.as_bytes()).map(|o| texto_de(doc, o)).unwrap_or_default()
+}
+
+pub fn texto_de(doc: &Documento, o: &Object) -> String {
+    let Some(o @ Object::String(bytes, _)) = doc.seguir(o) else { return String::new() };
     let t = decode_text_string(o).unwrap_or_else(|_| bytes.iter().map(|b| *b as char).collect());
     arrumar(&t)
 }
