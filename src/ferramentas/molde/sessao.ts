@@ -9,6 +9,8 @@ import { comFinal, finalDe, pastaDe, semFinal, type ParaSalvar, type Salvador, t
 import type { MotorDeTela } from "../../contratos/pdf.ts";
 import { eEscaneado } from "../../leitura/abrir.ts";
 import { tamanhoNaTela } from "../../leitura/medidas.ts";
+import { acharImagens } from "./imagens.ts";
+import { Inteiros, type ParaInteirar } from "./inteiro.ts";
 import { fraseDe, mudarResolve, problemaDe } from "./motivos.ts";
 import { escreverPaginas, lerPaginas, todasAsPaginas } from "./paginas.ts";
 import { abrirCom, Prateleira, type Aberto } from "./prateleira.ts";
@@ -31,6 +33,8 @@ export interface Estado<O> {
   andamento: { prontas: number; total: number; contando: boolean };
   feito: ArquivoPronto | null;
   falha: { frase: string; mudarResolve: boolean } | null;
+  /** O arquivo pronto não se abriu sozinho no fim, e a pessoa ainda não ficou sabendo. */
+  naoAbriu: { erro: unknown } | null;
 }
 
 export interface ArquivoPronto {
@@ -59,6 +63,8 @@ export interface Apoio {
   motor: MotorDeTela;
   ler(tipo: TipoDeArquivo, caminho: string): Promise<ArrayBuffer>;
   salvador: Salvador;
+  /** Só para as ferramentas que pedem o PDF `inteiro`. */
+  oficina?: ParaInteirar;
   abrirPdf(caminho: string, nome: string): void;
   mostrarNaPasta(caminho: string): Promise<void>;
   /** Em milésimos: uma espera mais curta que isto é só um susto. */
@@ -81,6 +87,10 @@ let contador = 0;
 export class Sessao<O extends object> {
   readonly loja: Loja<Estado<O>>;
   #prateleira: Prateleira;
+  #inteiros: Inteiros | null;
+  /** Um arquivo de cada vez, para não abrir todos ao mesmo tempo. */
+  #procurando: Promise<void> = Promise.resolve();
+  #pararDeProcurar = new Map<string, AbortController>();
   #capas = new Map<string, HTMLCanvasElement>();
   #fila: string[] = [];
   #lendo = 0;
@@ -97,7 +107,11 @@ export class Sessao<O extends object> {
     readonly molde: Molde<O>,
     private readonly apoio: Apoio,
   ) {
-    this.#prateleira = new Prateleira(abrirCom(molde.aceita.tipo, apoio.motor, (caminho) => apoio.ler(molde.aceita.tipo, caminho)));
+    const { tipo } = molde.aceita;
+    const doDisco = (caminho: string) => apoio.ler(tipo, caminho);
+    const inteiros = molde.inteiro && apoio.oficina ? new Inteiros(apoio.motor, doDisco, apoio.oficina) : null;
+    this.#inteiros = inteiros;
+    this.#prateleira = new Prateleira(inteiros ? (caminho, senha) => inteiros.abrir(caminho, senha) : abrirCom(tipo, apoio.motor, doDisco));
     this.loja = criarLoja<Estado<O>>({
       fase: "escolher",
       arquivos: [],
@@ -109,6 +123,7 @@ export class Sessao<O extends object> {
       andamento: NADA,
       feito: null,
       falha: null,
+      naoAbriu: null,
     });
   }
 
@@ -166,6 +181,7 @@ export class Sessao<O extends object> {
     this.#paraSalvar = null;
     this.#mudar({ ...junto, arquivos, ...((outro || arquivos.length !== 1) && { quais: "todas", escritas: "" }) });
     for (const id of this.#capas.keys()) if (!arquivos.some((a) => a.id === id)) this.#capas.delete(id);
+    for (const [id, parar] of this.#pararDeProcurar) if (!arquivos.some((a) => a.id === id)) parar.abort();
     this.#fila = arquivos.filter((a) => a.estado === "lendo" && !this.#lendoAgora.has(a.id)).map((a) => a.id);
     this.#lerOsProximos();
     void this.#prever();
@@ -186,11 +202,34 @@ export class Sessao<O extends object> {
         // A pessoa pode ter tirado o arquivo, ou dado uma senha, enquanto ele era lido.
         const agora = this.estado.arquivos.find((a) => a.id === arquivo.id);
         if (agora && agora.senha !== arquivo.senha) this.#fila.push(agora.id);
-        else if (agora) this.#mudar({ arquivos: this.estado.arquivos.map((a) => (a.id === arquivo.id ? { ...a, ...parte } : a)) });
+        else if (agora) {
+          this.#completar(arquivo.id, parte);
+          if (parte.estado === "pronto" && this.molde.acharImagens) this.#procurarImagens({ ...agora, ...parte });
+        }
         this.#lerOsProximos();
         void this.#prever();
       });
     }
+  }
+
+  #completar(id: string, parte: Partial<ArquivoDaLista>) {
+    this.#mudar({ arquivos: this.estado.arquivos.map((a) => (a.id === id ? { ...a, ...parte } : a)) });
+  }
+
+  #procurarImagens({ id, caminho, senha }: ArquivoDaLista) {
+    const parar = new AbortController();
+    this.#pararDeProcurar.set(id, parar);
+    this.#procurando = this.#procurando.then(async () => {
+      try {
+        parar.signal.throwIfAborted();
+        this.#completar(id, { imagens: await this.#prateleira.com(caminho, senha, (aberto) => acharImagens(aberto, parar.signal)) });
+      } catch (erro) {
+        // Sem saber quais são, a ferramenta trabalha do mesmo jeito.
+        if (!parar.signal.aborted) console.error("achar as imagens:", erro);
+      } finally {
+        this.#pararDeProcurar.delete(id);
+      }
+    });
   }
 
   async #conhecer({ id, caminho, nome, senha }: ArquivoDaLista): Promise<Partial<ArquivoDaLista>> {
@@ -316,6 +355,7 @@ export class Sessao<O extends object> {
     const { signal } = parar;
     const { arquivos, paginas, opcoes } = this.preparo();
     const { nomes, pasta, resumo } = this.#nomes();
+    const { loja } = this;
     const doTrabalho = arquivos.map((a) => ({
       nome: a.nome,
       caminho: a.caminho,
@@ -323,10 +363,15 @@ export class Sessao<O extends object> {
       senha: a.senha,
       foto: a.foto,
       paginas: paginas ?? todasAsPaginas(a.paginas),
-      ler: () => this.apoio.ler(this.molde.aceita.tipo, a.caminho),
+      // A procura pode terminar no meio do trabalho.
+      get imagens() {
+        return loja.ler().arquivos.find((agora) => agora.id === a.id)?.imagens;
+      },
+      perdidas: this.#inteiros?.perdidas(a.caminho, a.senha) ?? [],
+      ler: () => (this.#inteiros ? this.#inteiros.ler(a.caminho, a.senha) : this.apoio.ler(this.molde.aceita.tipo, a.caminho)),
     }));
     const total = doTrabalho.reduce((soma, a) => soma + a.paginas.length, 0);
-    this.#mudar({ fase: "esperar", falha: null, feito: null, andamento: { ...NADA, total } });
+    this.#mudar({ fase: "esperar", falha: null, feito: null, naoAbriu: null, andamento: { ...NADA, total } });
     const leque = typeof this.molde.leque === "function" ? this.molde.leque(this.preparo()) : this.molde.leque;
     const capasDosProntos = leque === "prontos" ? NO_LEQUE_DOS_PRONTOS : nomes.length > CAPAS_LADO_A_LADO ? 1 : nomes.length;
     const aosPoucos = typeof this.molde.aosPoucos === "function" ? this.molde.aosPoucos(this.preparo()) : this.molde.aosPoucos;
@@ -381,7 +426,7 @@ export class Sessao<O extends object> {
           legenda: legenda?.(escrita) ?? `${imagens ? "Salva" : "Salvo"}${um ? "" : "s"} em ${escrita}`,
         },
       });
-      if (um && this.molde.abrirAoTerminar && this.estado.abrirNoFim) void this.abrir().catch(console.error);
+      if (um && this.molde.abrirAoTerminar && this.estado.abrirNoFim) void this.abrir().catch((erro: unknown) => this.#mudar({ naoAbriu: { erro } }));
     } catch (erro) {
       // Quem cancelou já voltou para a tela das escolhas.
       if (signal.aborted) return;
@@ -427,6 +472,11 @@ export class Sessao<O extends object> {
     else await this.apoio.salvador.abrir(salvo.caminho);
   }
 
+  /** A tela já contou à pessoa que o arquivo não se abriu. */
+  jaSabe() {
+    if (this.estado.naoAbriu) this.#mudar({ naoAbriu: null });
+  }
+
   async mostrarNaPasta() {
     const [salvo] = this.estado.feito?.salvos ?? [];
     if (salvo) await this.apoio.mostrarNaPasta(salvo.caminho);
@@ -451,6 +501,7 @@ export class Sessao<O extends object> {
   /** Ninguém volta mais para cá. */
   fechar() {
     this.#parar?.abort();
+    for (const parar of this.#pararDeProcurar.values()) parar.abort();
     this.#fila = [];
     this.#capas.clear();
     this.#prateleira.fechar();

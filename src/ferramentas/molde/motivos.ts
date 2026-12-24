@@ -3,7 +3,7 @@ import { ErroAoAbrir, ErroDaPagina } from "../../contratos/pdf.ts";
 import type { TipoDeArquivo } from "../../ponte/escolher.ts";
 import { ErroDeFoto } from "./foto.ts";
 import { ErroDaOficina, type Motivo } from "../../ponte/oficina.ts";
-import { ErroAoSalvar, type MotivoDeSalvar } from "../../ponte/salvar.ts";
+import { ErroAoSalvar } from "../../ponte/salvar.ts";
 import { ErroDaFerramenta, type Problema } from "./tipos.ts";
 
 /** Embaixo do arquivo, na lista. */
@@ -22,7 +22,7 @@ export const noCartao = (problema: Problema, tipo: TipoDeArquivo) =>
 
 const GERAL = "Nada foi salvo, e o original continua como estava.";
 
-function aoSalvar(motivo: MotivoDeSalvar, nome: string, pasta: string): string {
+function aoSalvar(motivo: ErroAoSalvar["motivo"], nome: string, pasta: string): string {
   switch (motivo) {
     case "so-leitura":
       return `A pasta ${pasta} não deixa gravar. Escolha outra em “Mudar…”.`;
@@ -57,6 +57,7 @@ const DA_OFICINA: Partial<Record<Motivo, string>> = {
 export function fraseDe(erro: unknown, pasta: string): string {
   if (erro instanceof ErroDaFerramenta) return erro.frase;
   if (erro instanceof ErroAoSalvar) return aoSalvar(erro.motivo, erro.nome, pasta);
+  if (erro === "sumiu") return DA_OFICINA.sumiu!;
   if (erro instanceof ErroDaPagina) return `A página ${erro.numero} está estragada.`;
   if (erro instanceof ErroDaOficina) return DA_OFICINA[erro.motivo] ?? GERAL;
   if (erro instanceof ErroAoAbrir && erro.motivo !== "outro") return DA_OFICINA[erro.motivo] ?? GERAL;

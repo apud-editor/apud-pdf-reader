@@ -5,7 +5,7 @@ import type { TipoDeArquivo } from "../../ponte/escolher.ts";
 import { ErroDeFoto, lerCabecalho, type Foto } from "./foto.ts";
 
 /** O que a tela precisa de um arquivo aberto. Uma imagem é um arquivo de uma página. */
-export type Aberto = Pick<PdfAberto, "paginas" | "pagina" | "desenhar" | "texto" | "fechar"> & {
+export type Aberto = Pick<PdfAberto, "paginas" | "pagina" | "desenhar" | "texto" | "fotos" | "fechar"> & {
   /** Só numa imagem. */
   foto?: Foto;
 };

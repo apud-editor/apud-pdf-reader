@@ -6,7 +6,7 @@ import type { Dito } from "./estrutura.ts";
 import { acharGradesSemTraco, type Grade } from "./grades.ts";
 import { emLinhas, linhasNaOrdem, segmentar } from "./linhas.ts";
 import { type Contexto, tabelaDaEstrutura, tabelaDaGrade } from "./montar.ts";
-import { ordenar, type Item, type Regiao } from "./ordem.ts";
+import { ordenar, ordenarComPaineis, type Item, type Lado, type Regiao } from "./ordem.ts";
 import { emParagrafos, medir, textoDaLinha, type Limites, type ParagrafoCru } from "./paragrafos.ts";
 import { ehLegenda, type FiguraPedida, type PaginaSeparada, type Quadro } from "./separar.ts";
 
@@ -15,6 +15,7 @@ export interface Lugar extends Limites {
   indice: number;
   vao: number;
   iguais: boolean;
+  lado?: Lado;
 }
 
 interface NoLugar {
@@ -90,7 +91,8 @@ export function blocosDaPagina(pg: PaginaSeparada, ditos: Dito[] | null, limites
   // Tabela sem traço nenhum: só quando a estrutura não diz outra coisa.
   if (!ditos) {
     // Numa página em colunas, cada coluna se olha sozinha.
-    const colunas = ordenar(segmentar(livres).map((s) => ({ ...s, texto: textoDaLinha(s) })), pg.largura).regioes.map((r) => r.itens.flatMap((s) => s.pedacos));
+    const soltos = segmentar(livres).map((s) => ({ ...s, texto: textoDaLinha(s) }));
+    const colunas = (pg.paineis.length ? ordenarComPaineis(soltos, pg.largura, pg.paineis) : ordenar(soltos, pg.largura)).regioes.map((r) => r.itens.flatMap((s) => s.pedacos));
     for (const g of colunas.flatMap((ps) => acharGradesSemTraco(ps, { x1: 0, x2: pg.largura }))) {
       const ps = naCaixa(g, livres);
       if (pg.figuras.some((f) => !f.solta && area(intersecao(f, g)) > 0)) continue;
@@ -106,8 +108,8 @@ export function blocosDaPagina(pg: PaginaSeparada, ditos: Dito[] | null, limites
   for (const [q, ps] of doQuadro) if (ps.length) itens.push({ x1: q.x1, y1: q.y1, x2: q.x2, y2: q.y2, texto: null, tamanho: 0, atomo: { quadro: q } });
   for (const f of noTexto) itens.push({ x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2, texto: null, tamanho: 0, atomo: { figura: f } });
   for (const r of pg.reguas) itens.push({ x1: r.x1, y1: r.y1 - 0.5, x2: r.x2, y2: r.y1 + 0.5, texto: null, tamanho: 0, atomo: { regua: r } });
-  const ordem = ordenar(itens, pg.largura);
-  const lugarDa = (r: Regiao<ItemDaPagina>): Lugar => (r.colunas > 1 ? { x1: r.x1, x2: r.x2, colunas: r.colunas, indice: r.indice, vao: r.vao, iguais: r.iguais } : { ...limites, colunas: 1, indice: 0, vao: 0, iguais: true });
+  const ordem = pg.paineis.length ? ordenarComPaineis(itens, pg.largura, pg.paineis) : ordenar(itens, pg.largura);
+  const lugarDa = (r: Regiao<ItemDaPagina>): Lugar => (r.colunas > 1 ? { x1: r.x1, x2: r.x2, colunas: r.colunas, indice: r.indice, vao: r.vao, iguais: r.iguais, ...(r.lado ? { lado: r.lado } : {}) } : { ...limites, colunas: 1, indice: 0, vao: 0, iguais: true });
 
   const texto = (cru: ParagrafoCru, lugar: Lugar, quadro: Quadro | null): TextoColocado => ({ tipo: "texto", caixa: juntarTodas(cru.linhas), lugar, pagina: pg.numero, cru, papel: ehLegenda(textoDaLinha(cru.linhas[0]!)) && cru.linhas.length <= 3 ? "legenda" : "texto", nivel: 0, dito: false, rotulo: null, xRotulo: null, quadro });
 
@@ -119,7 +121,7 @@ export function blocosDaPagina(pg: PaginaSeparada, ditos: Dito[] | null, limites
   };
 
   const atomo = (a: NonNullable<ItemDaPagina["atomo"]>, lugar: Lugar): Colocado[] => {
-    if ("grade" in a) return [{ tipo: "tabela", caixa: a.grade, lugar, pagina: pg.numero, tabela: tabelaDaGrade(a.grade, daGrade.get(a.grade)!, lugar, cx) }];
+    if ("grade" in a) return [{ tipo: "tabela", caixa: a.grade, lugar, pagina: pg.numero, tabela: tabelaDaGrade(a.grade, daGrade.get(a.grade)!, lugar, cx, undefined, pg.figurasDaGrade) }];
     if ("quadro" in a) return deQuadro(a.quadro, doQuadro.get(a.quadro)!, lugar);
     if ("figura" in a) return [{ tipo: "figura", caixa: a.figura, lugar, pagina: pg.numero, figura: a.figura }];
     return [{ tipo: "regua", caixa: { x1: a.regua.x1, x2: a.regua.x2, y1: a.regua.y1, y2: a.regua.y1 }, lugar, pagina: pg.numero, regua: a.regua }];
@@ -165,7 +167,7 @@ export function blocosDaPagina(pg: PaginaSeparada, ditos: Dito[] | null, limites
           postas.add(g);
           const cabecalhos = d.linhas.findIndex((l) => !l.every((k) => k.titulo));
           const lugar = lugarPara(g);
-          saida.colocados.push({ tipo: "tabela", caixa: g, lugar, pagina: pg.numero, tabela: tabelaDaGrade(g, daGrade.get(g)!, lugar, cx, cabecalhos > 0 ? cabecalhos : undefined) });
+          saida.colocados.push({ tipo: "tabela", caixa: g, lugar, pagina: pg.numero, tabela: tabelaDaGrade(g, daGrade.get(g)!, lugar, cx, cabecalhos > 0 ? cabecalhos : undefined, pg.figurasDaGrade) });
           for (const p of daGrade.get(g)!) usados.add(p);
         } else {
           const lugar = lugarPara(c);

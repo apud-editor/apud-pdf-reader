@@ -23,6 +23,8 @@ export interface ParagrafoCru {
   cheio: boolean;
   /** A primeira linha começa mais para dentro que as outras. */
   recuado: boolean;
+  /** Depois destas linhas, quem escreveu quis quebrar, sem abrir outro parágrafo. */
+  quebras?: number[];
 }
 
 export const SINAIS = "•●○◦▪■□◻❍❖◆◇⬧⬥➢➤►▶▸‣⁃✓✔✗✘➔→⇨∙·○❑❒❐";
@@ -52,6 +54,8 @@ export function marcadorDa(l: Linha): Marcador | null {
   if (o) return { tipo: "sinal", escrito: "o", letras: o[0].length };
   const d = t.match(TRACO);
   if (d) return { tipo: "sinal", escrito: d[1]!, letras: d[0].length };
+  // "(00) 5555-0102" é um telefone, e "001." não é número que uma lista do Word saiba escrever.
+  if (/^\(?0(?:0|\d\d)|^\(\d{2,3}\)\s*9?\s?\d{4}/.test(t)) return null;
   const n = t.match(NUMERO);
   if (n && /[.)–-]$/.test(n[1]!.trim()) && t.length > n[0].length && (/\s$/.test(n[0]) || /[)]$/.test(n[1]!)) && !/^[A-Z]\.\s*[A-Z]\./.test(t)) return { tipo: "numero", escrito: n[1]!.trim(), letras: n[0].length };
   return null;
@@ -89,6 +93,13 @@ const negrito = (l: Linha) => {
 };
 /** "Introdução ........ 5": cada linha de um sumário é um parágrafo. */
 const DE_SUMARIO = /(?:[.·…_]\s?){4,}\s*[\dIVXLCivxlc]{1,6}$/;
+/** Uma linha que é só para assinar, ou só um endereço de e-mail ou um telefone, é um parágrafo. */
+const SOZINHA = /^(?:[_\s]{6,}|\S+@\S+\.\S+|\(?\d{2,3}\)?\s?\d{4,5}[-\s]\d{4})$/;
+/** Há um vão largo no meio dela: o que está de cada lado foi posto em colunas, com tabulação. */
+const temVao = (l: Linha) => l.pedacos.some((p, i) => {
+  const a = l.pedacos[i - 1];
+  return !!a && p.xs[0]! - a.xs[a.xs.length - 1]! > Math.max(l.tamanho * 2.2, 18) && !/^\(?[\da-zA-Z]{1,3}[.)]?\s*$/.test(textoDaLinha({ ...l, pedacos: l.pedacos.slice(0, i) }));
+});
 const FIM_DE_FRASE = /[.!?:;…][)"”»’]?$/u;
 
 /** A distância normal entre duas linhas seguidas da mesma letra. */
@@ -147,6 +158,19 @@ function partirBloco(bloco: Linha[], limites: Limites, corpo: number): Paragrafo
   const centrado = bloco.length > 1 && bloco.some((l) => l.x1 - esq > em) && bloco.every((l) => Math.abs((l.x1 + l.x2) / 2 - (bloco[0]!.x1 + bloco[0]!.x2) / 2) < 2.5);
   const titulo = em > corpo * 1.15 || (bloco.length <= 3 && bloco.every(negrito));
   const soltas = !titulo && !centrado && saoLinhasSoltas(bloco);
+  const quebradas = new Set<Linha>();
+  /** Havia muito espaço para a palavra seguinte, e ela desceu: quem escreveu quis outra linha. */
+  const forcada = (a: Linha, b: Linha) => {
+    const total = limites.x2 - limites.x1;
+    const sobra = centrado ? total - (a.x2 - a.x1) : limites.x2 - a.x2;
+    // Duas ou três linhas curtas, cada uma com uma coisa: um curso e o ano, a cidade.
+    if (bloco.length <= 3 && sobra > larguraDaPrimeira(b) + em && /\d$/.test(textoDaLinha(a)) && /^\p{Lu}/u.test(textoDaLinha(b))) return true;
+    if (sobra < larguraDaPrimeira(b) + em * 3) return false;
+    if (centrado) return bloco.every((l) => /^["“(]?[\p{Lu}\d]/u.test(textoDaLinha(l)));
+    // Num bloco comprido, as outras linhas já dizem onde é a margem; menos quando esta é a única que passa delas.
+    const semProva = bloco.length <= 3 || direitas.filter((x) => x > a.x2 - em * 3).length === 1;
+    return semProva && sobra > (FIM_DE_FRASE.test(textoDaLinha(a)) && !/^\p{Ll}/u.test(textoDaLinha(b)) ? em * 5 : Math.max(em * 6, total * 0.35));
+  };
   const saida: Linha[][] = [[bloco[0]!]];
   let itemAberto = marcadores[0];
   for (let i = 1; i < bloco.length; i++) {
@@ -154,7 +178,7 @@ function partirBloco(bloco: Linha[], limites: Limites, corpo: number): Paragrafo
     const m = marcadores[i];
     const cabe = dir - a.x2 > larguraDaPrimeira(b) + em * 0.35;
     const cortada = /[\p{L}][-\u2010\u00ad]$/u.test(textoDaLinha(a));
-    let abre = (abreNota(b) && !cortada) || DE_SUMARIO.test(textoDaLinha(a));
+    let abre = (abreNota(b) && !cortada) || DE_SUMARIO.test(textoDaLinha(a)) || (!cortada && (SOZINHA.test(textoDaLinha(a)) || SOZINHA.test(textoDaLinha(b)) || (temVao(a) && temVao(b))));
     if (!abre && m && !cortada) {
       const seguinte = bloco[i + 1];
       const pendura = !!seguinte && seguinte.x1 > b.x1 + em * 0.6;
@@ -162,6 +186,10 @@ function partirBloco(bloco: Linha[], limites: Limites, corpo: number): Paragrafo
       if (/[-–]/.test(m.escrito) && !itemAberto && !cabe && !FIM_DE_FRASE.test(textoDaLinha(a))) abre = false;
     }
     if (soltas) abre = true;
+    if (!abre && !cortada && forcada(a, b)) {
+      if (titulo) quebradas.add(a);
+      else abre = true;
+    }
     if (!abre && !cortada && !centrado) {
       if (pendente) abre = b.x1 - esq < em * 0.6 && a.x1 - esq >= em * 0.6;
       else if (!itemAberto && b.x1 - esq > em * 0.7 && naEsquerda > 0 && (a.x1 - esq < em * 0.6 || Math.abs(a.x1 - b.x1) < 1.5)) abre = true;
@@ -173,7 +201,18 @@ function partirBloco(bloco: Linha[], limites: Limites, corpo: number): Paragrafo
       itemAberto = m;
     } else saida[saida.length - 1]!.push(b);
   }
-  return saida.map((ls) => medir(ls, limites, dir));
+  return saida.map((ls) => {
+    const cru = medir(ls, limites, dir);
+    const quebras = ls.flatMap((l, i) => (quebradas.has(l) && i < ls.length - 1 ? [i] : []));
+    return quebras.length ? { ...cru, quebras } : cru;
+  });
+}
+
+/** Com poucas linhas, duas do mesmo tamanho podem ser acaso: no texto justificado, o espaço entre as palavras muda de uma para outra. */
+function espacosEsticados(a: Linha, b: Linha): boolean {
+  const espaco = (l: Linha) => mediana(l.pedacos.flatMap((p) => [...p.texto].flatMap((c, i) => (c === " " ? [(p.xs[i + 1]! - p.xs[i]!) / p.tamanho] : []))));
+  const [x, y] = [espaco(a), espaco(b)];
+  return !x || !y || Math.abs(x - y) > Math.max(x, y) * 0.03;
 }
 
 /** O alinhamento e os recuos de um parágrafo já formado. */
@@ -200,7 +239,7 @@ export function medir(linhas: Linha[], limites: Limites, dirDoBloco = limites.x2
   } else if (!junto(lefts.slice(1), 1.5) && junto(meios, 2.5) && !junto(rights, 2.5)) alinhamento = "centro";
   else if (linhas.length === 2 && Math.abs(lefts[0]! - lefts[1]!) > em && junto(meios, 2) && noMeio) alinhamento = "centro";
   else if (!junto(lefts, em) && junto(rights, 1.5) && linhas.length > 2 && !junto(lefts.slice(1), 2)) alinhamento = "direita";
-  else if (linhas.length >= 3 && junto(rights.slice(0, -1), 1.6) && rights[rights.length - 1]! <= rights[0]! + 1.6) alinhamento = "justificado";
+  else if (linhas.length >= 3 && junto(rights.slice(0, -1), 1.6) && rights[rights.length - 1]! <= rights[0]! + 1.6 && (linhas.length > 3 || espacosEsticados(linhas[0]!, linhas[1]!))) alinhamento = "justificado";
   else if (linhas.length === 2 && Math.abs(rights[0]! - limites.x2) < 1.2) alinhamento = null;
   else if (linhas.length >= 3) alinhamento = "esquerda";
 

@@ -35,7 +35,7 @@ async function converter(arquivos: Arquivo[], opcoes: Partial<Opcoes> = {}, tela
   const saiu: Blob[] = [];
   const andou: number[] = [];
   const trabalho: Trabalho<Opcoes> = {
-    arquivos: arquivos.map((a) => ({ nome: a.nome, caminho: a.nome, total: a.paginas, paginas: a.escolhidas ?? Array.from({ length: a.paginas }, (_, i) => i + 1), ler: async () => a.dados })),
+    arquivos: arquivos.map((a) => ({ nome: a.nome, caminho: a.nome, total: a.paginas, paginas: a.escolhidas ?? Array.from({ length: a.paginas }, (_, i) => i + 1), perdidas: [], ler: async () => a.dados })),
     opcoes: { formato: "jpg", qualidade: "boa", ...opcoes },
     andar: (n) => andou.push(n),
     parar: new AbortController().signal,
@@ -134,6 +134,13 @@ describe("PDF em imagens", () => {
     expect(quarta.pontos.every((c) => c === 255)).toBe(true);
   });
 
+  it("a página que a oficina não salvou, no PDF remontado, também é dita", async () => {
+    const m = molde(motor, codificar, () => createCanvas(1, 1) as unknown as HTMLCanvasElement);
+    expect(m.inteiro).toBe(true);
+    const { conferir } = await m.trabalho({ arquivos: [{ nome: "h.pdf", caminho: "h", total: 6, paginas: [1, 2], perdidas: [2, 5], ler: async () => pdfDeProva("horta.pdf") }], opcoes: { formato: "jpg", qualidade: "boa" }, andar: () => {}, parar: new AbortController().signal, entregar: async () => {} });
+    expect(conferir).toEqual([{ texto: "A página não abre: saiu em branco", pagina: 2 }]);
+  });
+
   it("solta o desenho de cada página antes de fazer o seguinte", async () => {
     const telas: { width: number }[] = [];
     await converter([horta()], {}, telas);
@@ -144,7 +151,7 @@ describe("PDF em imagens", () => {
     const parar = new AbortController();
     const entregar = vi.fn(async () => parar.abort());
     const m = molde(motor, codificar, () => createCanvas(1, 1) as unknown as HTMLCanvasElement);
-    const trabalho = m.trabalho({ arquivos: [{ nome: "h.pdf", caminho: "h", total: 6, paginas: [1, 2, 3], ler: async () => pdfDeProva("horta.pdf") }], opcoes: { formato: "jpg", qualidade: "boa" }, andar: () => {}, parar: parar.signal, entregar });
+    const trabalho = m.trabalho({ arquivos: [{ nome: "h.pdf", caminho: "h", total: 6, paginas: [1, 2, 3], perdidas: [], ler: async () => pdfDeProva("horta.pdf") }], opcoes: { formato: "jpg", qualidade: "boa" }, andar: () => {}, parar: parar.signal, entregar });
     await expect(trabalho).rejects.toMatchObject({ name: "AbortError" });
     expect(entregar).toHaveBeenCalledOnce();
   });

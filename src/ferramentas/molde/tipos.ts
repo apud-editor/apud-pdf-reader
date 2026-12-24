@@ -16,6 +16,8 @@ export interface ArquivoDaLista {
   /** Zero enquanto está lendo. Uma imagem tem uma. */
   paginas: number;
   escaneado: boolean;
+  /** As que são imagem, sem texto que se leia. Só com `acharImagens`, e só depois de procurar em todas. */
+  imagens?: readonly number[];
   /** Pediu senha para abrir. Continua assim depois que a pessoa a deu. */
   temSenha?: boolean;
   /** A que a pessoa escreveu, depois de conferida (`darSenha`). */
@@ -43,6 +45,10 @@ export interface ArquivoDoTrabalho {
   senha?: string;
   /** Só numa imagem. */
   foto?: Foto;
+  /** As que são imagem (`acharImagens`). Pode chegar no meio do trabalho. */
+  imagens?: readonly number[];
+  /** As que se perderam num PDF estragado (`inteiro`). Estão em branco no que `ler` traz. */
+  perdidas: readonly number[];
   /** Lê do disco na hora. Peça um arquivo de cada vez, para não ter todos na memória. */
   ler(): Promise<ArrayBuffer>;
 }
@@ -64,6 +70,10 @@ export interface Trabalho<O> {
 export interface Conferir {
   texto: string;
   pagina?: number;
+  /** Quando o mesmo vale para várias: "p. 1 e 2". No lugar de `pagina`. */
+  paginas?: readonly number[];
+  /** De qual arquivo é, quando são vários. Os do mesmo ficam juntos, com o nome dele em cima. */
+  arquivo?: string;
 }
 
 export interface Feito {
@@ -112,6 +122,10 @@ export interface Molde<O extends object> {
   };
   /** Mostra "Páginas: Todas ou Só algumas" quando há um PDF só. "depois": embaixo das opções da ferramenta. */
   paginas?: boolean | "depois";
+  /** O PDF que o PDF.js lê pela metade é remontado pela oficina, e a ferramenta recebe todas as páginas dele. */
+  inteiro?: boolean;
+  /** Procura, sem fazer ninguém esperar, as páginas que são imagem (`imagens` de cada arquivo). */
+  acharImagens?: boolean;
   /** Como as opções começam. */
   opcoes: O;
   /** As opções da ferramenta, no painel. Use as peças de src/pecas dentro de `<Bloco nome="…">`. */

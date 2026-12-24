@@ -81,7 +81,7 @@ export function segmentar(textos: Pedaco[], vao = 1.5): Segmento[] {
 export function emLinhas(segmentos: Segmento[]): Linha[] {
   const linhas: Segmento[][] = [];
   for (const s of [...segmentos].sort((a, b) => a.base - b.base || a.x1 - b.x1)) {
-    const l = linhas.find((g) => g.every((o) => o.x2 <= s.x1 + 1 || s.x2 <= o.x1 + 1) && g.some((o) => Math.abs(o.base - s.base) <= Math.max(1, Math.min(o.tamanho, s.tamanho) * 0.3)));
+    const l = linhas.find((g) => g.every((o) => o.x2 <= s.x1 + 1 || s.x2 <= o.x1 + 1) && g.some((o) => Math.abs(o.base - s.base) <= Math.max(1, Math.min(o.tamanho, s.tamanho) * 0.45)));
     if (l) l.push(s);
     else linhas.push([s]);
   }

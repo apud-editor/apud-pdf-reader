@@ -11,6 +11,6 @@ export interface Aviso {
 
 export const eAviso = (m: unknown): m is Aviso => (m as Aviso | null)?.targetName === PARA_OS_AVISOS;
 
-/** O resmungo fala de algo que não se leu (e não de um recurso que o PDF.js só não conhece). */
+/** O resmungo fala de algo que não se leu (e não de um recurso que o PDF.js só não conhece, nem de uma folha em branco). */
 export const falaDeEstrago = (texto: string) =>
-  /\b(flate|lzw|stream|compress\w*|block (header|length)|bad encoding|corrupt\w*|decod\w*|getOperatorList|unexpected|invalid|FormatError|XRefEntryException|missing data)\b/i.test(texto);
+  !/\bEmpty "\w+" stream/.test(texto) && /\b(flate|lzw|stream|compress\w*|block (header|length)|bad encoding|corrupt\w*|decod\w*|getOperatorList|unexpected|invalid|FormatError|XRefEntryException|missing data)\b/i.test(texto);

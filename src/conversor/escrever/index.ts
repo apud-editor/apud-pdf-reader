@@ -16,8 +16,8 @@ const meios = (pt: number) => Math.max(2, Math.round(pt * 2));
 
 const ALINHAR: Record<Alinhamento, (typeof AlignmentType)[keyof typeof AlignmentType]> = { esquerda: AlignmentType.LEFT, direita: AlignmentType.RIGHT, centro: AlignmentType.CENTER, justificado: AlignmentType.JUSTIFIED };
 const TITULOS = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4, HeadingLevel.HEADING_5, HeadingLevel.HEADING_6] as const;
-const NUMEROS: Record<FormatoDoNumero, (typeof LevelFormat)[keyof typeof LevelFormat]> = { decimal: LevelFormat.DECIMAL, letra: LevelFormat.LOWER_LETTER, LETRA: LevelFormat.UPPER_LETTER, romano: LevelFormat.LOWER_ROMAN, ROMANO: LevelFormat.UPPER_ROMAN };
-const PAGINAS: Record<FormatoDoNumero, (typeof NumberFormat)[keyof typeof NumberFormat]> = { decimal: NumberFormat.DECIMAL, letra: NumberFormat.LOWER_LETTER, LETRA: NumberFormat.UPPER_LETTER, romano: NumberFormat.LOWER_ROMAN, ROMANO: NumberFormat.UPPER_ROMAN };
+const NUMEROS: Record<FormatoDoNumero, (typeof LevelFormat)[keyof typeof LevelFormat]> = { decimal: LevelFormat.DECIMAL, decimal0: LevelFormat.DECIMAL_ZERO, letra: LevelFormat.LOWER_LETTER, LETRA: LevelFormat.UPPER_LETTER, romano: LevelFormat.LOWER_ROMAN, ROMANO: LevelFormat.UPPER_ROMAN };
+const PAGINAS: Record<FormatoDoNumero, (typeof NumberFormat)[keyof typeof NumberFormat]> = { decimal: NumberFormat.DECIMAL, decimal0: NumberFormat.DECIMAL_ZERO, letra: NumberFormat.LOWER_LETTER, LETRA: NumberFormat.UPPER_LETTER, romano: NumberFormat.LOWER_ROMAN, ROMANO: NumberFormat.UPPER_ROMAN };
 
 /** O marca-texto do Word só tem estas cores claras. A mais parecida, pelo tom. */
 export function grifoDoWord(cor: string): (typeof HighlightColor)[keyof typeof HighlightColor] {
@@ -61,7 +61,7 @@ class Escritor {
     if (!base || letra !== this.#letra(base)) o.font = letra;
     if (!base || meios(e.tamanho) !== meios(base.tamanho)) o.size = meios(e.tamanho);
     // Letra clara sem o fundo escuro que a acompanhava sumiria no papel branco.
-    const cor = claro(e.cor) && !e.fundo && !sobreCor ? "auto" : e.cor;
+    const cor = claro(e.cor) && !e.fundo && !e.sobreFaixa && !sobreCor ? "auto" : e.cor;
     if (base ? cor !== base.cor && !(cor === "auto" && base.cor === "000000") : cor !== "000000") o.color = cor;
     if (e.letra.negrito !== (base?.letra.negrito ?? false)) o.bold = e.letra.negrito;
     if (e.letra.italico !== (base?.letra.italico ?? false)) o.italics = e.letra.italico;
@@ -159,7 +159,7 @@ class Escritor {
       ...(recuo && p.papel !== "lista" ? { indent: recuo } : {}),
       ...(p.novaPagina ? { pageBreakBefore: true } : {}),
       ...(p.fundo ? { shading: { type: ShadingType.CLEAR, fill: p.fundo, color: "auto" } } : {}),
-      ...(emVolta ? { border: { top: bordaDe(emVolta, q?.cima ?? 1), bottom: bordaDe(emVolta, q?.baixo ?? 1), left: bordaDe(emVolta, q?.lado ?? 4), right: bordaDe(emVolta, q?.lado ?? 4) } } : p.tracoAbaixo ? { border: { bottom: bordaDe(p.tracoAbaixo, 1) } } : {}),
+      ...(emVolta ? { border: { top: bordaDe(emVolta, q?.cima ?? 1), bottom: bordaDe(emVolta, q?.baixo ?? 1), left: bordaDe(emVolta, q?.lado ?? 4), right: bordaDe(emVolta, q?.lado ?? 4) } } : p.tracoAbaixo ? { border: { bottom: bordaDe(p.tracoAbaixo, p.tracoAbaixo.vao) } } : {}),
       ...(p.paradas?.length ? { tabStops: p.paradas.map((t) => (t.pontilhada ? { type: TabStopType.RIGHT, position: tw(t.x), leader: LeaderType.DOT } : { type: TabStopType.LEFT, position: tw(t.x) })) } : {}),
       children: [...colunaNova(p), ...this.#comAncoras(p.ancoras, this.#filhos(p, estilo.estilo))],
     };
@@ -188,6 +188,8 @@ class Escritor {
     return new Paragraph({
       children: [...colunaNova(f), ...this.#comAncoras(f.ancoras, [...ns.map((n) => new CommentRangeStart(n)), imagem, ...ns.flatMap((n) => [new CommentRangeEnd(n), new TextRun({ children: [new CommentReference(n)] })])])],
       alignment: ALINHAR[f.alinhamento],
+      // A marca do parágrafo, no tamanho do texto, deixaria um branco debaixo da figura.
+      run: { size: 2 },
       ...(f.novaPagina ? { pageBreakBefore: true } : {}),
       ...(f.recuo ? { indent: { left: tw(f.recuo) } } : {}),
       // Sozinha, a figura solta não pode empurrar o texto: a linha dela tem quase altura nenhuma.
@@ -209,7 +211,7 @@ class Escritor {
       margins: { marginUnitType: WidthType.DXA, top: tw(t.folga.cima), bottom: tw(t.folga.baixo), left: lado, right: lado },
       rows: t.linhas.map((l) => {
         return new TableRow({
-          cantSplit: l.altura < 200,
+          cantSplit: !t.soLugar && l.altura < 200,
           ...(l.cabecalho ? { tableHeader: true } : {}),
           height: { value: tw(Math.max(1, l.altura)), rule: HeightRule.ATLEAST },
           children: l.celulas.map(
@@ -219,8 +221,9 @@ class Escritor {
                 rowSpan: c.linhas,
                 ...(c.fundo ? { shading: { type: ShadingType.CLEAR, fill: c.fundo, color: "auto" } } : {}),
                 ...(c.meio ? { verticalAlign: VerticalAlignTable.CENTER } : {}),
+                ...(c.folga ? { margins: { marginUnitType: WidthType.DXA, top: tw(t.folga.cima), bottom: tw(t.folga.baixo), left: tw(c.folga.esquerda), right: tw(c.folga.direita) } } : {}),
                 borders: { top: b(c.bordas.cima), bottom: b(c.bordas.baixo), left: b(c.bordas.esquerda), right: b(c.bordas.direita) },
-                children: this.#naCelula(c.blocos, !!c.fundo),
+                children: t.soLugar ? this.#lado(c.blocos, !!c.fundo) : this.#naCelula(c.blocos, !!c.fundo),
               }),
           ),
         });
@@ -237,11 +240,24 @@ class Escritor {
     return saida;
   }
 
+  /** Um dos lados da página: escreve-se como o texto dela, e não como célula de tabela. */
+  #lado(blocos: Bloco[], comFundo: boolean): (Paragraph | Table)[] {
+    const antes = this.#escuro;
+    this.#escuro ||= comFundo;
+    const saida = this.#fila(blocos, Infinity) as (Paragraph | Table)[];
+    this.#escuro = antes;
+    return saida;
+  }
+
   #blocos(s: Secao): FileChild[] {
-    const saida: FileChild[] = [];
     this.#escuro = false;
-    s.blocos.forEach((b, i) => {
-      const anterior = s.blocos[i - 1];
+    return this.#fila(s.blocos, s.largura);
+  }
+
+  #fila(blocos: Bloco[], larguraDaFolha: number): FileChild[] {
+    const saida: FileChild[] = [];
+    blocos.forEach((b, i) => {
+      const anterior = blocos[i - 1];
       if (b.tipo === "tabela") {
         // Duas tabelas seguidas virariam uma só; e é um parágrafo que leva a quebra de página e o espaço de cima.
         const espaco = b.antes ?? 0;
@@ -250,14 +266,14 @@ class Escritor {
         }
         saida.push(this.#tabela(b));
       } else if (b.tipo === "figura") {
-        if (b.solta?.atras && b.largura > s.largura * 0.8) this.#escuro = true;
+        if (b.solta?.atras && b.largura > larguraDaFolha * 0.8 && b.altura > b.largura * 0.5) this.#escuro = true;
         saida.push(this.#figura(b));
       } else {
         if (b.novaPagina) this.#escuro = false;
         saida.push(this.paragrafo(b));
       }
     });
-    if (s.blocos[s.blocos.length - 1]?.tipo === "tabela") saida.push(new Paragraph({ spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT } }));
+    if (blocos[blocos.length - 1]?.tipo === "tabela") saida.push(new Paragraph({ spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT } }));
     return saida;
   }
 
@@ -341,6 +357,7 @@ class Escritor {
     for (const b of todos) {
       for (const a of b.tipo === "figura" || b.tipo === "tabela" || b.tipo === "paragrafo" ? (b.ancoras ?? []) : []) this.#ancoras.add(a);
       cada(b, (p) => {
+        for (const a of p.ancoras ?? []) this.#ancoras.add(a);
         for (const t of p.trechos) if (t.tipo === "texto") for (const n of t.estilo.comentarios ?? []) {
           // O estilo é a chave: cada trecho tem de ter o seu.
           t.estilo = { ...t.estilo };

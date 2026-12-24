@@ -65,7 +65,7 @@ function trabalhar(opcoes: Partial<Opcoes>, montador: Montador) {
   const andou: number[] = [];
   const preparo = { arquivos, opcoes: o, paginas: null };
   const trabalho: Trabalho<Opcoes> = {
-    arquivos: arquivos.map((a) => ({ nome: a.nome, caminho: a.caminho, total: 1, paginas: [1], foto: a.foto, ler: async () => new ArrayBuffer(0) })),
+    arquivos: arquivos.map((a) => ({ nome: a.nome, caminho: a.caminho, total: 1, paginas: [1], perdidas: [], foto: a.foto, ler: async () => new ArrayBuffer(0) })),
     opcoes: o,
     andar: (n) => andou.push(n),
     parar: new AbortController().signal,

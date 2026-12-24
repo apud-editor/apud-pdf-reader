@@ -277,3 +277,29 @@ it("não deixa PDF aberto depois que acaba, nem muitos ao mesmo tempo", async ()
   s.fechar();
   await vi.waitFor(() => expect(motorDeMentira.abertos).toBe(antes));
 });
+
+it("se o arquivo não se abre sozinho no fim, fica anotado até a tela contar", async () => {
+  const s = nova({ abrirAoTerminar: "Abrir no Word ao terminar" });
+  await por(s, "Horta.pdf");
+  vi.spyOn(apoio.salvador, "abrir").mockRejectedValueOnce(new ErroAoSalvar("sem-programa", "Horta.docx"));
+  await s.comecar();
+  await vi.waitFor(() => expect(s.estado.naoAbriu?.erro).toMatchObject({ motivo: "sem-programa" }));
+  expect(s.estado.fase).toBe("pronto");
+  s.jaSabe();
+  expect(s.estado.naoAbriu).toBeNull();
+});
+
+it("o PDF inteiro: conta as páginas da oficina, e o trabalho recebe o remontado e o que se perdeu", async () => {
+  apoio.oficina = { ler: async () => ({ paginas: 8 }) as never, remontar: async () => ({ pdf: bytes("8"), perdidas: [3] }) };
+  const trabalho = vi.fn(async ({ arquivos }: DaPalavra) => ({ arquivos: [new Uint8Array(await arquivos[0]!.ler())] }));
+  const s = nova({ inteiro: true, trabalho });
+  await por(s, "Horta.pdf");
+  expect(s.estado.arquivos[0]!.paginas).toBe(8);
+  await s.comecar();
+  expect(trabalho.mock.calls[0]![0].arquivos[0]).toMatchObject({ total: 8, perdidas: [3] });
+  expect(await apoio.salvador.arquivos.get("Horta.docx")!.text()).toBe("8");
+  // As outras ferramentas nem perguntam à oficina.
+  const outra = nova();
+  await por(outra, "Horta.pdf");
+  expect(outra.estado.arquivos[0]!.paginas).toBe(6);
+});

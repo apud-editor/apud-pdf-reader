@@ -9,12 +9,15 @@ export interface MotorDoPdf {
   pdfjs: ModuloPdfJs;
   /** O que o PDF.js precisa para achar as peças dele (letras, tabelas, decodificadores) dentro do programa. */
   opcoes: () => Record<string, unknown>;
+  /** Quantas vezes o PDF.js já resmungou, neste PDF, de algo que não conseguiu ler: é o que separa a página estragada da que está em branco. */
+  estragos: (opcoes: Record<string, unknown>) => number;
   /** Depois de cada PDF, fecha o que `opcoes` abriu. */
   fechar?: (opcoes: Record<string, unknown>) => void;
 }
 
 export interface PdfAbertoParaLer {
   doc: DocumentoPdf;
+  estragos: () => number;
   fechar: () => Promise<void>;
 }
 
@@ -28,7 +31,7 @@ export async function abrir(motor: MotorDoPdf, pdf: ArrayBuffer, senha?: string)
     enableXfa: false,
     stopAtErrors: false,
     disableWorkerRendering: true,
-    verbosity: 0,
+    verbosity: 5,
     ...opcoes,
   } as Parameters<ModuloPdfJs["getDocument"]>[0]);
   const fechar = async () => {
@@ -36,7 +39,7 @@ export async function abrir(motor: MotorDoPdf, pdf: ArrayBuffer, senha?: string)
     motor.fechar?.(opcoes);
   };
   try {
-    return { doc: await tarefa.promise, fechar };
+    return { doc: await tarefa.promise, estragos: () => motor.estragos(opcoes), fechar };
   } catch (e) {
     await fechar();
     throw e;

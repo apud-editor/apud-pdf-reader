@@ -98,6 +98,9 @@ pub fn prever_nomes(pasta: PathBuf, nomes: Vec<String>) -> Vec<String> {
     nomes_livres(&pasta, &nomes)
 }
 
+/// O número que o Windows dá quando nenhum programa abre aquele tipo (ERROR_NO_ASSOCIATION).
+const SEM_PROGRAMA: i32 = 1155;
+
 /// Abre no programa que o Windows escolheu para aquele tipo.
 #[tauri::command(async)]
 pub fn abrir_criado(app: AppHandle, caminho: PathBuf, criados: State<'_, Criados>) -> Result<(), &'static str> {
@@ -107,5 +110,11 @@ pub fn abrir_criado(app: AppHandle, caminho: PathBuf, criados: State<'_, Criados
     if !Path::new(&caminho).is_file() {
         return Err("sumiu");
     }
-    app.opener().open_path(caminho.to_string_lossy(), None::<&str>).map_err(|_| "outro")
+    app.opener().open_path(caminho.to_string_lossy(), None::<&str>).map_err(|e| {
+        eprintln!("abrir: {e}");
+        match e {
+            tauri_plugin_opener::Error::Io(e) if e.raw_os_error() == Some(SEM_PROGRAMA) => "sem-programa",
+            _ => "outro",
+        }
+    })
 }

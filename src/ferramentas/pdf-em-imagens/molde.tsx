@@ -25,6 +25,8 @@ export const codificarNoNavegador: Codificar = (tela, formato, qualidade) =>
 /** Uma folha A4 em pontos: o tamanho da página em branco que entra no lugar de uma que não abre. */
 const A4 = { largura: 595, altura: 842 };
 
+const EM_BRANCO = "A página não abre: saiu em branco";
+
 /** Cada imagem que vai sair: de que arquivo, que página. */
 function imagens({ arquivos, paginas }: Preparo<Opcoes>) {
   return arquivos.flatMap((arquivo) => (paginas ?? Array.from({ length: arquivo.paginas }, (_, i) => i + 1)).map((pagina) => ({ arquivo, pagina })));
@@ -39,6 +41,8 @@ export function molde(motor: MotorDeTela, codificar: Codificar = codificarNoNave
     opcoes: { formato: "jpg", qualidade: "boa" },
     Opcoes: DeImagens,
     aosPoucos: true,
+    // De um PDF estragado saem todas as páginas que se conseguem salvar.
+    inteiro: true,
     leque: "prontos",
     selo: "imagem",
     frases: {
@@ -66,6 +70,8 @@ export function molde(motor: MotorDeTela, codificar: Codificar = codificarNoNave
             parar.throwIfAborted();
             const tela = novaTela();
             const dpi = await desenhar(pdf, numero, tela, DPI[opcoes.qualidade], parar, avisar);
+            // As que nem a oficina salvou estão em branco no PDF remontado.
+            if (arquivo.perdidas.includes(numero)) avisar(EM_BRANCO, numero);
             parar.throwIfAborted();
             const imagem = await codificar(tela, opcoes.formato, DO_JPG[opcoes.qualidade]);
             // Solta a memória do desenho já, sem esperar o navegador.
@@ -101,7 +107,7 @@ async function desenhar(pdf: PdfAberto, numero: number, tela: HTMLCanvasElement,
     const folha = pincel.createImageData(tela.width, tela.height);
     folha.data.fill(255);
     pincel.putImageData(folha, 0, 0);
-    avisar("A página não abre: saiu em branco", numero);
+    avisar(EM_BRANCO, numero);
   }
   return dpi;
 }
