@@ -112,17 +112,17 @@ const Assunto = ({ nome, children }: { nome: string; children: ReactNode }) => (
 
 export function VoltarAPagina({ leitura }: NaBarra) {
   if (!useSoTexto(leitura)) return null;
-  return <BotaoDeBarra nome="Voltar à página" icone="seta-esquerda" forte importante className={css.voltar} onClick={() => void comandosDe(leitura).voltarAPagina()} />;
+  return <BotaoDeBarra nome="Voltar à página" icone="seta-esquerda" forte className={css.voltar} onClick={() => void comandosDe(leitura).voltarAPagina()} />;
 }
 
 /** Em tela cheia, a barra só aparece quando a pessoa a chama, e o que ela veio fazer ali quase sempre é sair. */
-export function TelaCheia() {
+export function TelaCheia({ leitura }: NaBarra) {
   const cheia = usarTelaCheia();
+  const soTexto = useSoTexto(leitura);
   const troca = () => telaCheia(!cheia);
   usarAtalhos({ F11: troca });
-  return cheia ? (
-    <BotaoDeBarra nome="Sair da tela cheia" atalho="Esc" icone="fechar" forte importante onClick={troca} />
-  ) : (
-    <BotaoDeIcone nome="Tela cheia" atalho="F11" icone="tela-cheia" onClick={troca} />
-  );
+  if (!cheia) return <BotaoDeIcone nome="Tela cheia" atalho="F11" icone="tela-cheia" onClick={troca} />;
+  // No "Só o texto" a barra já tem o "Voltar à página" por extenso: os dois juntos não cabem numa tela pequena.
+  if (soTexto) return <BotaoDeIcone nome="Sair da tela cheia" atalho="Esc" icone="fechar" onClick={troca} />;
+  return <BotaoDeBarra nome="Sair da tela cheia" atalho="Esc" icone="fechar" forte onClick={troca} />;
 }

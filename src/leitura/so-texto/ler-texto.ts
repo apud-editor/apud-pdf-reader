@@ -86,7 +86,11 @@ export class LeitorDeTexto {
 
   async #entende(de: number, ate: number): Promise<PaginaEmTexto[]> {
     this.#pdf ??= this.dados().then((dados) => abrir(this.motor, dados, this.senha));
-    const { doc } = await this.#pdf;
+    const { doc } = await this.#pdf.catch((erro: unknown) => {
+      // O arquivo pode voltar (um pen drive, uma pasta da rede): o próximo pedido tenta de novo.
+      this.#pdf = null;
+      throw erro;
+    });
     this.#leitor ??= new LeitorDoPdf(this.motor.pdfjs, doc);
     const [primeira, ultima] = [Math.max(1, de - VIZINHAS), Math.min(this.paginas, ate + VIZINHAS)];
     const lidas: PaginaSeparada[] = [];

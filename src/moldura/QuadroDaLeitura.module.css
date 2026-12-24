@@ -22,10 +22,11 @@
   content: "";
   position: absolute;
   inset: 100% 0 auto;
-  height: 12px;
+  height: 20px;
 }
 [data-cheia] > .alto:not(:hover, :has([aria-expanded="true"]), :has(:focus-visible)) {
-  transform: translateY(-100%);
+  /* A bolinha do fio passa dele. */
+  transform: translateY(calc(-100% - 8px));
   box-shadow: none;
 }
 /* O que se abre da barra mede onde ela está: ela já tem de estar lá. */

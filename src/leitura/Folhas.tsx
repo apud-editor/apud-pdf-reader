@@ -119,6 +119,9 @@ function Tela({ imagem, parte, pagina, escala, fotos, cor }: PropsDaTela) {
   );
 }
 
+/** Quantos pontos em volta da foto podem ter um resto dela, conforme a imagem se arredonda. */
+const BEIRADA = 4;
+
 /** Na página escura, as fotos por cima dela, com as cores que têm. */
 function ComoSao({ imagem, parte, pagina, quadros }: { imagem: Imagem; parte: Quadro; pagina: Pagina; quadros: readonly Quadro[] }) {
   const tela = useRef<HTMLCanvasElement>(null);
@@ -129,9 +132,11 @@ function ComoSao({ imagem, parte, pagina, quadros }: { imagem: Imagem; parte: Qu
     const vezes = largura / tamanhoNaTela(vista, 1).largura;
     const caixas = quadros
       .map((q) => quadroNaTela(vista, vezes, q))
-      .map((c) => ({ x1: Math.max(0, Math.ceil(c.left)), y1: Math.max(0, Math.ceil(c.top)), x2: Math.min(largura, Math.floor(c.left + c.width)), y2: Math.min(altura, Math.floor(c.top + c.height)) }))
-      // O ponto da beirada, meio foto e meio papel, fica de fora: sairia como um fio branco.
-      .filter((c) => c.x2 > c.x1 && c.y2 > c.y1);
+      .map((c) => ({ x1: Math.max(0, Math.ceil(c.left) + 1), y1: Math.max(0, Math.ceil(c.top) + 1), x2: Math.min(largura, Math.floor(c.left + c.width) - 1), y2: Math.min(altura, Math.floor(c.top + c.height) - 1) }))
+      .filter((c) => c.x2 > c.x1 && c.y2 > c.y1)
+      // Os pontos da beirada são meio foto e meio papel. Eles somem debaixo do vizinho de dentro, repetido para fora:
+      // senão sairiam como um fio claro em volta da foto.
+      .map((c) => ({ dentro: c, x1: Math.max(0, c.x1 - BEIRADA), y1: Math.max(0, c.y1 - BEIRADA), x2: Math.min(largura, c.x2 + BEIRADA), y2: Math.min(altura, c.y2 + BEIRADA) }));
     if (!caixas.length) return null;
     const [x, y] = [Math.min(...caixas.map((c) => c.x1)), Math.min(...caixas.map((c) => c.y1))];
     return { x, y, l: Math.max(...caixas.map((c) => c.x2)) - x, a: Math.max(...caixas.map((c) => c.y2)) - y, largura, altura, caixas };
@@ -143,7 +148,16 @@ function ComoSao({ imagem, parte, pagina, quadros }: { imagem: Imagem; parte: Qu
     t.width = lugar.l;
     t.height = lugar.a;
     const c = t.getContext("2d")!;
-    for (const { x1, y1, x2, y2 } of lugar.caixas) c.drawImage(imagem.tela, x1, y1, x2 - x1, y2 - y1, x1 - lugar.x, y1 - lugar.y, x2 - x1, y2 - y1);
+    c.translate(-lugar.x, -lugar.y);
+    for (const { dentro: d, ...f } of lugar.caixas) {
+      const [l, a] = [d.x2 - d.x1, d.y2 - d.y1];
+      const pedaco = (x: number, y: number, l: number, a: number, px: number, py: number, pl: number, pa: number) => pl && pa && c.drawImage(imagem.tela, x, y, l, a, px, py, pl, pa);
+      pedaco(d.x1, d.y1, l, 1, f.x1, f.y1, f.x2 - f.x1, d.y1 - f.y1);
+      pedaco(d.x1, d.y2 - 1, l, 1, f.x1, d.y2, f.x2 - f.x1, f.y2 - d.y2);
+      pedaco(d.x1, d.y1, 1, a, f.x1, d.y1, d.x1 - f.x1, a);
+      pedaco(d.x2 - 1, d.y1, 1, a, d.x2, d.y1, f.x2 - d.x2, a);
+      pedaco(d.x1, d.y1, l, a, d.x1, d.y1, l, a);
+    }
     // Devolve a memória na hora, sem esperar a faxina do navegador.
     return () => void (t.width = t.height = 0);
   }, [imagem, lugar]);

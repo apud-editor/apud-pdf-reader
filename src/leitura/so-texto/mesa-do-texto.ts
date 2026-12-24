@@ -133,8 +133,11 @@ export class MesaDoTexto {
       const preso = this.#preso ?? { pagina: this.#chegada?.pagina ?? 1, letra: 0, parte: 0, alto: 0 };
       const t = this.#troca;
       const parado = t && (!t.noTexto || Math.abs(this.#alturaDe(t.noTexto) - t.noTexto.alto) < 2);
-      const alvo = parado ? { lugar: t.naPagina, alto: 0 } : await this.#doTextoParaAPagina(preso);
-      this.#mesa.irPara(alvo.lugar, { folga: alvo.alto });
+      // Quem não saiu do lugar o encontra como deixou: as folhas não se mexeram.
+      if (!parado) {
+        const alvo = await this.#doTextoParaAPagina(preso);
+        this.#mesa.irPara(alvo.lugar, { folga: alvo.alto });
+      }
       this.aberto.mudar(() => false);
       this.#troca = { naPagina: this.#mesa.vista().lugar, noTexto: preso };
     } finally {
@@ -390,7 +393,7 @@ export class MesaDoTexto {
   #publica() {
     if (!this.#el) return;
     const el = this.#el;
-    const secao = this.#secaoEm(this.#noFim() ? el.clientHeight : el.clientHeight * ONDE_SE_LE);
+    const secao = this.#secaoEm(this.#noFim() ? el.clientHeight : LINHA_QUE_LIA);
     const p = this.#preso;
     const lugar: LugarNoTexto = { pagina: p?.pagina ?? 1, ...(p?.letra ? { letra: p.letra } : {}) };
     const nova = this.#nova(this.#chegada?.pagina ?? Number(secao?.dataset.paginaDoTexto ?? 1), lugar);
