@@ -15,9 +15,9 @@ export type Pedido = Parameters<PdfEmWord>[0];
 export async function lerEEntender(motor: MotorDoPdf, pedido: Pedido): Promise<Documento> {
   const { parar } = pedido;
   parar?.throwIfAborted();
-  const { doc, fechar } = await abrir(motor, pedido.pdf, pedido.senha);
+  const { doc, estragos, fechar } = await abrir(motor, pedido.pdf, pedido.senha);
   try {
-    const leitor = new LeitorDoPdf(motor.pdfjs, doc);
+    const leitor = new LeitorDoPdf(motor.pdfjs, doc, estragos);
     const escolhidas = pedido.paginas ? [...new Set(pedido.paginas)].filter((n) => Number.isInteger(n) && n >= 1 && n <= doc.numPages).sort((a, b) => a - b) : Array.from({ length: doc.numPages }, (_, i) => i + 1);
     const paginas: PaginaSeparada[] = [];
     const comentarios: Comentario[] = [];
@@ -59,7 +59,7 @@ async function prepararPagina(folha: FolhaLida, pedido: Pedido, conferir: ValeCo
     conferir.push({ pagina: numero, motivo: "pagina-virou-imagem" });
   }
   const comFundo = pagina.figuras.some((f) => f.solta === "atras");
-  for (const f of pagina.figuras) {
+  for (const f of [...pagina.figuras, ...pagina.figurasDaGrade]) {
     pedido.parar?.throwIfAborted();
     try {
       f.imagem = await folha.desenhar(f, f.oQue, { densidade: f.densidade, temFoto: f.temFoto, transparente: f.oQue !== "tudo" && (f.solta !== null || (comFundo && !f.temFoto)) });
@@ -72,7 +72,7 @@ async function prepararPagina(folha: FolhaLida, pedido: Pedido, conferir: ValeCo
 }
 
 function emBranco(numero: number, modelo: PaginaSeparada | undefined): PaginaSeparada {
-  return { numero, largura: modelo?.largura ?? 595.3, altura: modelo?.altura ?? 841.9, textos: [], grades: [], quadros: [], reguas: [], figuras: [], estrutura: null, tracosDaPagina: [], fundosDaPagina: [], ehImagem: false, reconhecida: false };
+  return { numero, largura: modelo?.largura ?? 595.3, altura: modelo?.altura ?? 841.9, textos: [], grades: [], quadros: [], paineis: [], reguas: [], figuras: [], figurasDaGrade: [], estrutura: null, tracosDaPagina: [], fundosDaPagina: [], ehImagem: false, reconhecida: false };
 }
 
 export function criarPdfEmWord(motor: MotorDoPdf): PdfEmWord {

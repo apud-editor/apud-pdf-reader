@@ -193,3 +193,61 @@ describe("o pedido", () => {
     expect(pdf.byteLength).toBe(antes);
   });
 });
+
+describe("os PDFs do dia a dia", () => {
+  const letrasDe = (w: Word) => w.paragrafos().map((p) => p.texto);
+
+  it("oficio.pdf: o telefone no começo da linha continua telefone, e quem está à esquerda não vai para o meio", async () => {
+    const w = await emWord("dia-a-dia/oficio.pdf");
+    expect(letrasDe(w).find((t) => t.includes("Qualquer dúvida"))).toMatch(/^4\. Qualquer dúvida .* no telefone \(00\) 5555-0102, das 8h às 17h\.$/);
+    expect(w.paragrafos().find((p) => p.texto === "MARINA TEIXEIRA")!.xml).not.toContain('<w:jc w:val="center"/>');
+    expect(await sumiram("dia-a-dia/oficio.pdf", w)).toEqual(["b", "c", "a"]); // Os itens da lista.
+  });
+
+  it("contrato.pdf: as duas assinaturas ficam uma ao lado da outra, cada nome debaixo da sua linha", async () => {
+    const w = await emWord("dia-a-dia/contrato.pdf");
+    expect(letrasDe(w)).toEqual(expect.arrayContaining(["Rui Campos Leal Joana Dias Melo", "LOCADOR LOCATÁRIO", "1ª testemunha 2ª testemunha"]));
+    expect((await sumiram("dia-a-dia/contrato.pdf", w)).sort()).toEqual(["1", "2", "2", "2", "a", "b", "c"]); // Os itens da lista e a "Página 1 de 2".
+  });
+
+  it("apostila.pdf: a tabela inteira, e a resposta separada da pergunta", async () => {
+    const w = await emWord("dia-a-dia/apostila.pdf");
+    expect(w.tabelas()[0]!.at(-1)).toEqual(["Siltosa", "Forma uma bolinha que se desmancha", "Composto", "Cobertura de palha"]);
+    expect(letrasDe(w).some((t) => /^Resposta:/.test(t))).toBe(true);
+    expect(w.conferir).toEqual([]);
+    // Os números e as letras das listas, e o da página, quem escreve é o Word.
+    expect((await sumiram("dia-a-dia/apostila.pdf", w)).sort()).toEqual(["1", "2", "2", "3", "a", "a", "b", "b", "c", "c", "d", "d"]);
+  });
+
+  it("curriculo.pdf: a lateral colorida e o texto ficam lado a lado, e tudo se edita", async () => {
+    const w = await emWord("dia-a-dia/curriculo.pdf");
+    expect(letrasDe(w)).toEqual(expect.arrayContaining(["(00) 5555-0199", "bia.nunes@exemplo.example", "Organização de estoque", "Escala, treinamento e avaliação de oito pessoas."]));
+    // Uma tabela sem bordas, com a cor da lateral na primeira célula.
+    expect(w.xml().match(/<w:tc>/g)).toHaveLength(2);
+    expect(w.xml()).toMatch(/<w:tc><w:tcPr>(?:(?!<\/w:tcPr>).)*w:fill="23395b"/);
+    // Nenhuma palavra dentro de figura: só o retrato e as barrinhas são desenho.
+    expect([...w.xml().matchAll(/ descr="([^"]*)"/g)].map((m) => m[1]).join("")).toBe("");
+    expect(w.conferir).toEqual([]);
+    expect(await sumiram("dia-a-dia/curriculo.pdf", w)).toEqual([]);
+  });
+
+  it("folheto.pdf: os três lados de cada folha, e o mapa com as palavras inteiras", async () => {
+    const w = await emWord("dia-a-dia/folheto.pdf");
+    expect(letrasDe(w)).toEqual(expect.arrayContaining(["Feira de mudas", "Sábado, 9 de maio das 8h às 14h", "A feira muda para o ginásio da escola, no mesmo horário."]));
+    expect([...w.xml().matchAll(/ descr="([^"]*)"/g)].map((m) => m[1]).filter(Boolean)).toEqual(["Praça Rodoviária"]);
+    expect(await sumiram("dia-a-dia/folheto.pdf", w)).toEqual([]);
+  });
+
+  it("nota-fiscal.pdf: um produto por linha, os números inteiros e o código de barras", async () => {
+    const w = await emWord("dia-a-dia/nota-fiscal.pdf");
+    const linhas = w.tabelas().flat();
+    expect(linhas).toContainEqual(["0230", "Grama em placa, tapete com rolo de 0,40 x 1,25 m, entregue no local", "06029090", "5102", "M2", "45,00", "8,50", "382,50", "0,00"]);
+    expect(w.xml().match(/<w:drawing>/g)).toHaveLength(1);
+    expect(await sumiram("dia-a-dia/nota-fiscal.pdf", w)).toEqual([]);
+  });
+
+  it("misturado.pdf: só a página escaneada avisa; a que está em branco de propósito, não", async () => {
+    const w = await emWord("dia-a-dia/misturado.pdf");
+    expect(w.conferir).toEqual([{ pagina: 2, motivo: "pagina-virou-imagem" }]);
+  });
+});
