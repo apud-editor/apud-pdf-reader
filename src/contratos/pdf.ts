@@ -87,6 +87,10 @@ export interface PdfAberto {
   links(numero: number): Promise<Link[]>;
   sumario(): Promise<ItemDoSumario[]>;
   informacoes(): Promise<Informacoes>;
+  /** Onde estão as fotos de uma página que já se desenhou inteira. Nula antes disso, ou quando o motor não sabe dizer. */
+  fotos?(numero: number): readonly Quadro[] | null;
+  /** Com duas páginas lado a lado, o PDF pede que a primeira fique sozinha, como uma capa. */
+  primeiraSozinha?(): Promise<boolean>;
   fechar(): Promise<void>;
 }
 

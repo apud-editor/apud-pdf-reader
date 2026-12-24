@@ -19,6 +19,14 @@
   outline-offset: -2px;
 }
 
+/* Em tela cheia só há a folha: a mesa fica da cor dela, e a beirada some. */
+.mesa[data-cheia] {
+  background: var(--pg);
+}
+.mesa[data-cheia] .folha {
+  box-shadow: none;
+}
+
 .papel {
   position: relative;
   contain: layout style;
@@ -34,15 +42,9 @@
   box-shadow: var(--folha);
 }
 
-.imagem {
-  position: absolute;
-  overflow: hidden;
-  pointer-events: none;
-}
-.imagem canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
+/* A foto que é a página inteira fica como é. */
+.folha[data-foto] {
+  --mistura: difference;
 }
 
 .naoAbriu {

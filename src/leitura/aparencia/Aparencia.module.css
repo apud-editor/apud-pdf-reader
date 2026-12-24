@@ -1,0 +1,25 @@
+/* As medidas são as do protótipo (Main.dc.html). */
+.aa {
+  font: 500 17px/1 var(--letra-titulo);
+  letter-spacing: -0.01em;
+  transform: translateY(-1px);
+}
+.janela {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  width: 264px;
+  padding: var(--esp-12);
+}
+.assunto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+}
+.assunto > span {
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+}
+.voltar {
+  margin-right: var(--esp-6);
+}

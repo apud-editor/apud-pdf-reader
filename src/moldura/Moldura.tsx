@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { encaixesDe } from "../encaixes/index.ts";
 import { Avisos } from "../pecas/Aviso.tsx";
 import { Camada } from "../pecas/Camada.tsx";
@@ -18,6 +18,7 @@ import {
 import { escolherEAbrir } from "./abrir.ts";
 import { Lateral, telas, usarLateralEscondida } from "./Lateral.tsx";
 import { usarLateralFina } from "./lateral-aberta.ts";
+import { telaCheia, usarTelaCheia } from "./tela-cheia.ts";
 import { idDaAba, idDoPainel, Tira } from "./Tira.tsx";
 import css from "./Moldura.module.css";
 
@@ -45,6 +46,12 @@ const ATALHOS = {
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`Ctrl+${n}`, () => ativarNumero(n)])),
 };
 
+/** O Esc é antes de quem mais o quiser (um grifo ligado, uma seleção): só no fim, se sobrou, é que ele sai da tela cheia. */
+function sairDaTelaCheia(e: KeyboardEvent) {
+  setTimeout(() => e.defaultPrevented || telaCheia(false));
+  return false as const;
+}
+
 /** O programa inteiro: a tira das abas, a barra lateral e a área de trabalho. `pdf` diz o que a aba de um PDF mostra. */
 export function Moldura({ pdf }: { pdf: (aba: AbaDePdf) => ReactNode }) {
   const { inicio, pdfs, ativa } = usarAbas();
@@ -52,9 +59,16 @@ export function Moldura({ pdf }: { pdf: (aba: AbaDePdf) => ReactNode }) {
   const semLateral = usarLateralEscondida() || "ferramenta" in inicio;
   usarAtalhos(ATALHOS);
 
+  // Só um PDF fica em tela cheia: quem vai ao Início, ou fecha o último, sai dela.
+  const cheia = usarTelaCheia() && ativa !== INICIO;
+  useEffect(() => {
+    if (ativa === INICIO) telaCheia(false);
+  }, [ativa]);
+  usarAtalhos({ Esc: sairDaTelaCheia }, cheia);
+
   return (
-    <div className={css.moldura}>
-      <Tira lateral={ativa !== INICIO || semLateral ? null : fina ? "fina" : "aberta"} />
+    <div className={css.moldura} data-cheia={cheia || undefined}>
+      {!cheia && <Tira lateral={ativa !== INICIO || semLateral ? null : fina ? "fina" : "aberta"} />}
       <div className={css.corpo}>
         <Painel id={INICIO} naFrente={ativa === INICIO}>
           {!semLateral && <Lateral fina={fina} />}

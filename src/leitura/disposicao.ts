@@ -1,4 +1,4 @@
-// Onde fica cada folha: uma embaixo da outra, no meio. As medidas do espaço entre elas são as do protótipo.
+// Onde fica cada folha: uma embaixo da outra, ou de duas em duas, no meio. As medidas do espaço entre elas são as do protótipo.
 import type { Pagina } from "../contratos/pdf.ts";
 import { PIXELS_POR_PONTO, tamanhoNaTela, type Caixa } from "./medidas.ts";
 
@@ -8,43 +8,99 @@ export const EMBAIXO = 90;
 /** Os dois lados somados. */
 export const DOS_LADOS = 72;
 
+/** Uma folha embaixo da outra, ou de duas em duas. */
+export interface Jeito {
+  juntas: 1 | 2;
+  /** Com duas: a primeira fica sozinha, à direita, como a capa de um livro. */
+  primeiraSozinha: boolean;
+}
+export const UMA_A_UMA: Jeito = { juntas: 1, primeiraSozinha: false };
+
+/** As folhas que ficam lado a lado, da primeira à última (a mesma, quando é uma só). */
+export interface Linha {
+  de: number;
+  ate: number;
+  top: number;
+  altura: number;
+}
+
 export interface Disposicao {
   largura: number;
   altura: number;
   folhas: Caixa[];
+  linhas: Linha[];
+}
+
+/** De qual folha até qual vai a linha em que está a folha `i`. */
+export function linhaDaFolha(i: number, quantas: number, { juntas, primeiraSozinha }: Jeito): [number, number] {
+  if (juntas === 1) return [i, i];
+  const sobra = primeiraSozinha ? 1 : 0;
+  if (i < sobra) return [i, i];
+  const de = i - ((i - sobra) % 2);
+  return [de, Math.min(de + 1, quantas - 1)];
 }
 
 /** `nitidez` é quantos pontos de luz a tela tem por pixel: cada folha começa e acaba num deles, para não borrar. */
-export function dispor(paginas: readonly Pagina[], escala: number, larguraDaJanela: number, nitidez = 1): Disposicao {
+export function dispor(paginas: readonly Pagina[], escala: number, larguraDaJanela: number, nitidez = 1, jeito = UMA_A_UMA): Disposicao {
   const certo = (v: number) => Math.round(v * nitidez) / nitidez;
   const tamanhos = paginas.map((p) => tamanhoNaTela(p, escala));
-  const maior = tamanhos.reduce((m, t) => Math.max(m, t.largura), 0);
+  const linhas: { de: number; ate: number; largura: number; recuo: number }[] = [];
+  for (let i = 0; i < paginas.length; ) {
+    const [de, ate] = linhaDaFolha(i, paginas.length, jeito);
+    const uma = tamanhos[de]!.largura;
+    if (de < ate) linhas.push({ de, ate, largura: uma + ENTRE + tamanhos[ate]!.largura, recuo: 0 });
+    // Sozinha entre pares, guarda o lugar da que falta: a primeira fica à direita, e a última, à esquerda.
+    else if (jeito.juntas === 2) linhas.push({ de, ate, largura: 2 * uma + ENTRE, recuo: jeito.primeiraSozinha && i === 0 ? uma + ENTRE : 0 });
+    else linhas.push({ de, ate, largura: uma, recuo: 0 });
+    i = ate + 1;
+  }
+  const maior = linhas.reduce((m, l) => Math.max(m, l.largura), 0);
   const largura = Math.max(larguraDaJanela, Math.ceil(maior) + DOS_LADOS);
+  const folhas: Caixa[] = [];
   let y = EM_CIMA;
-  const folhas = tamanhos.map((t) => {
-    const caixa = { left: certo((largura - t.largura) / 2), top: certo(y), width: certo(t.largura), height: certo(t.altura) };
-    y = caixa.top + caixa.height + ENTRE;
-    return caixa;
+  const prontas = linhas.map((l): Linha => {
+    const top = certo(y);
+    let x = (largura - l.largura) / 2 + l.recuo;
+    let altura = 0;
+    for (let i = l.de; i <= l.ate; i++) {
+      const t = tamanhos[i]!;
+      folhas.push({ left: certo(x), top, width: certo(t.largura), height: certo(t.altura) });
+      altura = Math.max(altura, certo(t.altura));
+      x += t.largura + ENTRE;
+    }
+    y = top + altura + ENTRE;
+    return { de: l.de, ate: l.ate, top, altura };
   });
-  return { largura, altura: Math.ceil(y - ENTRE + EMBAIXO), folhas };
+  return { largura, altura: Math.ceil(y - ENTRE + EMBAIXO), folhas, linhas: prontas };
 }
 
-/** A última folha que começa em cima deste ponto (ou a primeira). */
-export function folhaEm(d: Disposicao, y: number): number {
-  let [de, ate] = [0, d.folhas.length - 1];
+/** A última linha que começa em cima deste ponto (ou a primeira). */
+export function linhaEm(d: Disposicao, y: number): number {
+  let [de, ate] = [0, d.linhas.length - 1];
   while (de < ate) {
     const meio = (de + ate + 1) >> 1;
-    if (d.folhas[meio]!.top <= y) de = meio;
+    if (d.linhas[meio]!.top <= y) de = meio;
     else ate = meio - 1;
   }
   return de;
 }
 
-/** O zoom em que a folha ocupa a largura da janela, e o em que ela cabe inteira. */
-export function quantoCabe(p: Pagina, janela: { largura: number; altura: number }) {
-  const t = tamanhoNaTela(p, PIXELS_POR_PONTO);
-  const largura = (janela.largura - DOS_LADOS) / t.largura;
-  return { largura, inteira: Math.min(largura, (janela.altura - 2 * EM_CIMA) / t.altura) };
+/** A folha da linha que está mais perto de `x`. Sem ele (ou bem no meio das duas), a primeira. */
+export function folhaDaLinha(d: Disposicao, linha: number, x?: number): number {
+  const { de, ate } = d.linhas[linha]!;
+  if (x === undefined || de === ate) return de;
+  const [a, b] = [d.folhas[de]!, d.folhas[ate]!];
+  return x - (a.left + a.width) > b.left - x + 1 ? ate : de;
+}
+
+export const folhaEm = (d: Disposicao, y: number, x?: number): number => folhaDaLinha(d, linhaEm(d, y), x);
+
+/** O zoom em que as folhas de uma linha ocupam a largura da janela, e o em que elas cabem inteiras. */
+export function quantoCabe(linha: readonly Pagina[], janela: { largura: number; altura: number }, juntas: 1 | 2 = 1) {
+  const tamanhos = linha.map((p) => tamanhoNaTela(p, PIXELS_POR_PONTO));
+  const soma = tamanhos.reduce((s, t) => s + t.largura, 0) * (juntas / linha.length);
+  const largura = (janela.largura - DOS_LADOS - ENTRE * (juntas - 1)) / soma;
+  return { largura, inteira: Math.min(largura, (janela.altura - 2 * EM_CIMA) / Math.max(...tamanhos.map((t) => t.altura))) };
 }
 
 /**
@@ -59,7 +115,7 @@ export interface Preso {
 }
 
 export function prender(d: Disposicao, x: number, y: number): Preso {
-  const folha = folhaEm(d, y);
+  const folha = folhaEm(d, y, x);
   const c = d.folhas[folha]!;
   const dentro = Math.min(Math.max(y - c.top, 0), c.height);
   return { folha, x: (x - (c.left + c.width / 2)) / c.width, y: dentro / c.height, sobra: y - c.top - dentro };

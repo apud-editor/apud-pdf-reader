@@ -30,6 +30,11 @@ export function tamanhoNaTela(p: Folha, escala: number): { largura: number; altu
   return deitada(p) ? { largura: p.altura * e, altura: p.largura * e } : { largura: p.largura * e, altura: p.altura * e };
 }
 
+/** A folha toda, nas medidas do PDF. */
+export function folhaInteira({ origem: { x, y } = { x: 0, y: 0 }, largura, altura }: Folha): Quadro {
+  return { x1: x, y1: y, x2: x + largura, y2: y + altura };
+}
+
 /**
  * A conta inteira, no formato do `matrix(a, b, c, d, e, f)` do CSS e do canvas: x' = a·x + c·y + e, y' = b·x + d·y + f.
  * Serve para pôr de uma vez uma camada inteira escrita nas medidas da página.

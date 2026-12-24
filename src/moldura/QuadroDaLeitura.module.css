@@ -1,7 +1,37 @@
 .quadro {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+.alto {
+  position: relative;
+  z-index: 1;
+  flex: none;
+}
+/* Em tela cheia, a barra fica fora da vista, por cima da folha, que não se mexe. Desce quando o mouse chega ao alto da tela
+   ou o Tab entra nela, e fica enquanto houver algo aberto a partir dela. */
+[data-cheia] > .alto {
+  position: absolute;
+  inset: 0 0 auto;
+  background: var(--superficie);
+  box-shadow: var(--flutua);
+  transition: transform 0.16s ease-out;
+}
+[data-cheia] > .alto::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 20px;
+}
+[data-cheia] > .alto:not(:hover, :has([aria-expanded="true"]), :has(:focus-visible)) {
+  /* A bolinha do fio passa dele. */
+  transform: translateY(calc(-100% - 8px));
+  box-shadow: none;
+}
+/* O que se abre da barra mede onde ela está: ela já tem de estar lá. */
+[data-cheia] > .alto:has([aria-expanded="true"]) {
+  transition: none;
 }
 .barra {
   container: barra / inline-size;

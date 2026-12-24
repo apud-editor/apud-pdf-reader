@@ -30,6 +30,10 @@
   background: var(--superficie);
   overflow: hidden;
 }
+[data-cheia] .area {
+  margin: 0;
+  border-radius: 0;
+}
 .comLateral {
   margin-left: 0;
 }

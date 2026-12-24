@@ -1,21 +1,28 @@
 import { memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type { Pagina } from "../contratos/pdf.ts";
 import { encaixesDe, type Leitura } from "../encaixes/index.ts";
+import { usarTelaCheia } from "../moldura/tela-cheia.ts";
+import { usarAparencia, type CorDaPagina } from "../tema/tema.ts";
+import { fotosDe, type Fotos } from "./aparencia/fotos.ts";
+import { Pintada } from "./aparencia/Pintada.tsx";
 import { contornoSoPeloTab } from "./foco.ts";
-import { quadroNaTela, type Caixa } from "./medidas.ts";
+import { folhaInteira, type Caixa } from "./medidas.ts";
 import { mesaDe, type Mesa } from "./mesa.ts";
 import { ligarARoda, usarZoomPeloTeclado } from "./teclas.ts";
 import { selecaoDe } from "./texto/selecao.ts";
 import { AbrigoDaCamada } from "./AbrigoDaCamada.tsx";
-import type { Imagem } from "./desenhista.ts";
 import css from "./Folhas.module.css";
 
-/** As páginas do PDF, uma embaixo da outra. Ocupa todo o espaço que o pai der. */
+/** As páginas do PDF, uma embaixo da outra ou de duas em duas. Ocupa todo o espaço que o pai der. */
 export function Folhas({ leitura }: { leitura: Leitura }) {
   const mesa = mesaDe(leitura.pdf);
   const janela = useRef<HTMLDivElement>(null);
   const cena = useSyncExternalStore(mesa.ouvirCena, mesa.cena);
+  const { pagina: cor, margens, juntas } = usarAparencia();
+  const cheia = usarTelaCheia();
 
+  // Antes de ligar: o PDF já abre do jeito que a pessoa vê os outros.
+  useLayoutEffect(() => mesa.arranjar({ margens, juntas, cheia }), [mesa, margens, juntas, cheia]);
   useLayoutEffect(() => {
     const el = janela.current!;
     const desliga = [mesa.ligar(el), ligarARoda(mesa, el), selecaoDe(leitura.pdf).ligar(el), contornoSoPeloTab(el)];
@@ -30,10 +37,10 @@ export function Folhas({ leitura }: { leitura: Leitura }) {
   }, [mesa]);
 
   return (
-    <div ref={janela} className={css.mesa} tabIndex={0} data-foco="" role="region" aria-label={`Páginas de ${leitura.nome}`}>
+    <div ref={janela} className={css.mesa} tabIndex={0} data-foco="" data-cheia={cheia || undefined} role="region" aria-label={`Páginas de ${leitura.nome}`}>
       <div className={css.papel} style={{ width: cena.largura, height: cena.altura }}>
-        {cena.montadas.map(({ pagina, caixa, presa }) => (
-          <Folha key={pagina.numero} mesa={mesa} leitura={leitura} pagina={pagina} caixa={caixa} presa={presa} escala={cena.escala} />
+        {cena.montadas.map(({ pagina, inteira, caixa, presa }) => (
+          <Folha key={pagina.numero} mesa={mesa} leitura={leitura} pagina={pagina} inteira={inteira} caixa={caixa} presa={presa} escala={cena.escala} cor={cor} />
         ))}
       </div>
     </div>
@@ -43,13 +50,16 @@ export function Folhas({ leitura }: { leitura: Leitura }) {
 interface PropsDaFolha {
   mesa: Mesa;
   leitura: Leitura;
+  /** Como se vê: sem as margens, se a pessoa as cortou. */
   pagina: Pagina;
+  inteira: Pagina;
   caixa: Caixa;
   presa: boolean;
   escala: number;
+  cor: CorDaPagina;
 }
 
-const Folha = memo(function Folha({ mesa, leitura, pagina, caixa, presa, escala }: PropsDaFolha) {
+const Folha = memo(function Folha({ mesa, leitura, pagina, inteira, caixa, presa, escala, cor }: PropsDaFolha) {
   const { numero } = pagina;
   const desenho = useSyncExternalStore(
     (aviso) => mesa.ouvirFolha(numero, aviso),
@@ -61,14 +71,17 @@ const Folha = memo(function Folha({ mesa, leitura, pagina, caixa, presa, escala 
   const comCamadas = useRef(false);
   comCamadas.current ||= presa || !!desenho?.inteira;
 
+  const fotos: Fotos = cor === "branca" || !desenho?.inteira ? { tipo: "nenhuma" } : fotosDe(desenho.inteira.tela, folhaInteira(inteira), leitura.pdf.fotos?.(numero) ?? null);
+  const naFolha = { pagina, escala, fotos, cor };
+
   return (
-    <section className={css.folha} style={caixa} aria-label={`Página ${numero}`} data-folha={numero}>
+    <section className={css.folha} style={caixa} aria-label={`Página ${numero}`} data-folha={numero} data-foto={(cor === "escura" && fotos.tipo === "pagina-toda") || undefined}>
       {falhou ? (
         <NaoAbriu />
       ) : (
         <>
-          {desenho?.inteira && <Tela imagem={desenho.inteira} style={{ left: 0, top: 0, width: caixa.width, height: caixa.height }} />}
-          {desenho?.detalhe && <Tela imagem={desenho.detalhe} style={quadroNaTela(pagina, escala, desenho.detalhe.parte!)} />}
+          {desenho?.inteira && <Pintada {...naFolha} tela={desenho.inteira.tela} parte={pagina === inteira ? null : folhaInteira(inteira)} />}
+          {desenho?.detalhe && <Pintada {...naFolha} tela={desenho.detalhe.tela} parte={desenho.detalhe.parte} />}
           {comCamadas.current &&
             encaixesDe("folha").map(({ id, Componente }) => (
               <AbrigoDaCamada key={id} nome={id}>
@@ -80,13 +93,6 @@ const Folha = memo(function Folha({ mesa, leitura, pagina, caixa, presa, escala 
     </section>
   );
 });
-
-/** Põe na folha a imagem já pronta. Trocar uma pela outra não deixa a folha vazia nem por um instante. */
-function Tela({ imagem, style }: { imagem: Imagem; style: Caixa }) {
-  const lugar = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => lugar.current!.replaceChildren(imagem.tela), [imagem]);
-  return <div ref={lugar} className={css.imagem} style={style} aria-hidden="true" />;
-}
 
 function NaoAbriu() {
   return (

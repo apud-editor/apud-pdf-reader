@@ -12,6 +12,7 @@ import pypdfium2 as pdfium
 from pikepdf import Array, Dictionary, Name, String
 from playwright.sync_api import sync_playwright
 from reportlab.lib.colors import HexColor
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -124,6 +125,91 @@ def formulario():
     c.save()
 
 
+def cores():
+    """Foto, tabela de fundo colorido, nota na margem, foto de página inteira e folha deitada. Pede a primeira sozinha."""
+    from PIL import Image, ImageDraw, ImageFilter
+
+    def foto(l, a):
+        """Um morro ao pôr do sol, inventado."""
+        im = Image.new("RGB", (l, a))
+        d = ImageDraw.Draw(im)
+        for y in range(a):
+            t = y / a
+            d.line((0, y, l, y), fill=(int(70 + 180 * t), int(110 + 60 * t), int(190 - 110 * t)))
+        d.ellipse((l * 0.6, a * 0.3, l * 0.6 + a * 0.22, a * 0.52), fill=(255, 226, 150))
+        d.polygon([(0, a * 0.7), (l * 0.3, a * 0.42), (l * 0.62, a * 0.74), (l, a * 0.55), (l, a), (0, a)], fill=(52, 74, 60))
+        d.polygon([(0, a * 0.86), (l * 0.5, a * 0.7), (l, a * 0.9), (l, a), (0, a)], fill=(30, 44, 38))
+        b = io.BytesIO()
+        im.filter(ImageFilter.GaussianBlur(1.2)).save(b, "JPEG", quality=80)
+        b.seek(0)
+        return ImageReader(b)
+
+    c = canvas.Canvas(em("cores.pdf"), pagesize=(595.28, 841.89), invariant=1)
+    c.setTitle("Passeio no morro")
+    c._doc._catalog.setPageLayout("TwoColumnRight")
+    texto = "A trilha começa atrás da igreja e sobe devagar pela mata. Leve água, chapéu e um agasalho leve.".split()
+
+    def linhas(y, quantas, x=90, cor="#000000"):
+        c.setFont("Times-Roman", 12)
+        c.setFillColor(HexColor(cor))
+        for i in range(quantas):
+            c.drawString(x, y - i * 18, " ".join((texto * 2)[i % 9 : i % 9 + 11]))
+
+    def titulo(t, n):
+        c.setFont("Helvetica-Bold", 20)
+        c.setFillColor(HexColor("#262626"))
+        c.drawString(90, 730, t)
+        c.setFont("Helvetica", 9)
+        c.drawCentredString(297, 60, str(n))
+
+    titulo("O morro", 1)
+    linhas(690, 6)
+    c.drawImage(foto(900, 560), 90, 300, 415, 258)
+    c.setFont("Helvetica", 9)
+    c.setFillColor(HexColor("#5c5c5c"))
+    c.drawString(90, 284, "Foto 1. O morro no fim da tarde")
+    linhas(250, 6)
+    c.showPage()
+
+    titulo("Os horários", 2)
+    linhas(690, 3)
+    for i, (dia, hora, preco) in enumerate((("Dia", "Saída", "Preço"), ("Sábado", "7 h", "R$ 20"), ("Domingo", "6 h", "R$ 25"), ("Feriado", "8 h", "R$ 30"), ("Outros dias", "Não há", "—"))):
+        y = 590 - i * 28
+        c.setFillColor(HexColor("#2f6b3a" if i == 0 else "#e3f0dc" if i % 2 else "#fff3c4"))
+        c.rect(90, y, 415, 28, stroke=0, fill=1)
+        c.setFillColor(HexColor("#ffffff" if i == 0 else "#262626"))
+        c.setFont("Helvetica-Bold" if i == 0 else "Helvetica", 11)
+        for x, t in ((100, dia), (260, hora), (400, preco)):
+            c.drawString(x, y + 10, t)
+    linhas(430, 4, cor="#a01818")
+    linhas(340, 4, cor="#1a4fa0")
+    linhas(250, 4, cor="#6a6a6a")
+    c.showPage()
+
+    titulo("Uma nota na margem", 3)
+    linhas(690, 12)
+    c.setFont("Helvetica", 8)
+    c.drawString(24, 640, "Ver o mapa")
+    c.line(90, 118, 200, 118)
+    c.drawString(90, 104, "1. A trilha fecha quando chove.")
+    c.showPage()
+
+    c.drawImage(foto(900, 1273), 0, 0, 595.28, 841.89)
+    c.showPage()
+
+    c.setPageSize((841.89, 595.28))
+    c.setFont("Helvetica-Bold", 20)
+    c.setFillColor(HexColor("#262626"))
+    c.drawString(90, 500, "O mapa")
+    c.setStrokeColor(HexColor("#4f7d46"))
+    c.setLineWidth(3)
+    c.bezier(120, 200, 300, 420, 480, 120, 720, 380)
+    c.setFont("Helvetica", 9)
+    c.drawCentredString(421, 60, "5")
+    c.showPage()
+    c.save()
+
+
 def giradas():
     with pikepdf.open(em("horta.pdf")) as d:
         for n, g in ((1, 90), (2, 180), (3, 270)):
@@ -131,7 +217,7 @@ def giradas():
         d.save(em("giradas.pdf"))
 
 
-for passo in (do_chrome, escaneado, com_senha, anotado_por_outro, estragados, formulario, giradas):
+for passo in (do_chrome, escaneado, com_senha, anotado_por_outro, estragados, formulario, cores, giradas):
     passo()
 for n in sorted(os.listdir(SAIDA)):
     print(f"{os.path.getsize(em(n)) / 1000:8.0f} KB  {n}")

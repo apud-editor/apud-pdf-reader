@@ -42,7 +42,8 @@ export function Chave({ nome, marcada, aoMudar, desligada }: SimOuNao) {
 interface DasOpcoes<V extends string> {
   /** O assunto, para o leitor de tela. */
   nome: string;
-  opcoes: readonly { valor: V; nome: ReactNode }[];
+  /** `desligada`: a opção existe, mas não serve agora. */
+  opcoes: readonly { valor: V; nome: ReactNode; desligada?: boolean }[];
   valor: V;
   aoMudar: (valor: V) => void;
   desligada?: boolean;
@@ -64,7 +65,7 @@ function Grupo<V extends string>({ nome, opcoes, valor, aoMudar, desligada, clas
     <div role="radiogroup" aria-label={nome} className={className}>
       {opcoes.map((o) => (
         <label key={o.valor}>
-          <input type="radio" name={grupo} value={o.valor} checked={o.valor === valor} disabled={desligada} onChange={() => aoMudar(o.valor)} />
+          <input type="radio" name={grupo} value={o.valor} checked={o.valor === valor} disabled={desligada || o.desligada} onChange={() => aoMudar(o.valor)} />
           <span>{o.nome}</span>
         </label>
       ))}

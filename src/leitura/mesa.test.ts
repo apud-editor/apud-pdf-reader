@@ -178,3 +178,144 @@ describe("a mesa", () => {
     expect(mesa.cena().montadas.some((m) => m.pagina.numero === 500)).toBe(false);
   });
 });
+
+/** Cada página tem 90 pontos de margem em volta, menos o número, a 40 do pé. */
+function comMargens(pdf: PdfAberto) {
+  pdf.desenhar = async (_n, t) => void ([t.width, t.height] = [345, 460]);
+  const vezes = 460 / 800;
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    getImageData: (_x: number, _y: number, width: number, height: number) => {
+      const data = new Uint8ClampedArray(width * height * 4).fill(255);
+      const pinta = (x: number, y: number) => data.fill(0, (Math.round(y * vezes) * width + Math.round(x * vezes)) * 4, (Math.round(y * vezes) * width + Math.round(x * vezes)) * 4 + 3);
+      pinta(90, 90), pinta(510, 700), pinta(300, 760);
+      return { data, width, height };
+    },
+  } as never);
+  return pdf;
+}
+const espera = () => new Promise((r) => setTimeout(r, 30));
+
+describe("mudar o jeito de ver não tira a pessoa da linha", () => {
+  afterEach(() => void vi.restoreAllMocks());
+  /** O ponto do PDF que está na linha que a pessoa lia. */
+  const linha = (mesa: Mesa, x = 700) => {
+    const f = mesa.folhaNoPonto({ x, y: 60 })!;
+    const y = (f.pagina.origem?.y ?? 0) + f.pagina.altura - f.dentro.y / f.escala;
+    return { pagina: f.pagina.numero, y };
+  };
+  const mesma = (a: ReturnType<typeof linha>, b: ReturnType<typeof linha>) => {
+    expect(a.pagina).toBe(b.pagina);
+    expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+  };
+
+  it("cortar as margens e voltar", async () => {
+    const { mesa } = await posta(comMargens(pdfDeMentira(60)));
+    mesa.irPara({ pagina: 23, y: 431 });
+    const [antes, zoom] = [linha(mesa), mesa.vista().zoom];
+    mesa.arranjar({ margens: "cortadas" });
+    await espera();
+    const { pagina } = mesa.cena().montadas[0]!;
+    expect(pagina.largura).toBeLessThan(480);
+    // A folha fica da largura que tinha: é a letra que cresce.
+    expect(mesa.vista().zoom).toBeCloseTo((zoom * 600) / pagina.largura);
+    mesma(linha(mesa), antes);
+    mesa.arranjar({ margens: "inteiras" });
+    expect(mesa.vista().zoom).toBeCloseTo(zoom);
+    mesma(linha(mesa), antes);
+  });
+
+  it("quem estava no branco do alto da página volta para ele", async () => {
+    const { mesa } = await posta(comMargens(pdfDeMentira(60)));
+    mesa.irPara({ pagina: 23 });
+    const antes = mesa.vista();
+    mesa.arranjar({ margens: "cortadas" });
+    await espera();
+    expect(mesa.vista().pagina).toBe(23);
+    mesa.arranjar({ margens: "inteiras" });
+    expect(mesa.vista().lugar.y).toBeCloseTo(antes.lugar.y!, 0);
+  });
+
+  it("um PDF que abre já com as margens cortadas não salta nem encolhe", async () => {
+    const mesa = new Mesa(comMargens(pdfDeMentira(60)));
+    mesa.arranjar({ margens: "cortadas" });
+    mesa.irPara({ pagina: 12, y: 500 });
+    mesa.ligar(janela(1400, 900).el);
+    await vi.waitFor(() => expect(mesa.vista().pagina).toBe(12));
+    const antes = linha(mesa);
+    await espera();
+    expect(mesa.cena().montadas[0]!.pagina.largura).toBeLessThan(480);
+    mesma(linha(mesa), antes);
+  });
+
+  it("duas páginas e de volta a uma", async () => {
+    const { mesa } = await posta(pdfDeMentira(60));
+    for (const pagina of [23, 24]) {
+      mesa.irPara({ pagina, y: 431 });
+      const antes = linha(mesa);
+      mesa.arranjar({ juntas: 2 });
+      await espera();
+      expect(mesa.vista()).toMatchObject({ pagina: 23, ate: 24 });
+      expect(mesa.vista().zoom).toBeCloseTo((1400 - 72 - 24) / 1600);
+      mesma(linha(mesa, pagina === 23 ? 400 : 1000), antes);
+      mesa.arranjar({ juntas: 1 });
+      mesma(linha(mesa), antes);
+      expect(mesa.vista()).toMatchObject({ pagina, ate: pagina, zoom: 1 });
+    }
+  });
+
+  it("entrar na tela cheia e sair", async () => {
+    const { mesa, muda } = await posta(pdfDeMentira(60));
+    mesa.irPara({ pagina: 23, y: 431 });
+    const antes = linha(mesa);
+    mesa.arranjar({ cheia: true });
+    muda(1920, 1080);
+    expect(mesa.vista().zoom).toBe(1.2);
+    mesma(linha(mesa), antes);
+    mesa.arranjar({ cheia: false });
+    muda(1400, 900);
+    expect(mesa.vista().zoom).toBe(1);
+    mesma(linha(mesa), antes);
+  });
+
+  it("o zoom que ela mudou na tela cheia fica", async () => {
+    const { mesa } = await posta(pdfDeMentira(60));
+    mesa.arranjar({ cheia: true });
+    mesa.mudarZoom(1.6);
+    mesa.arranjar({ cheia: false });
+    expect(mesa.vista().zoom).toBe(1.6);
+  });
+});
+
+describe("duas páginas", () => {
+  it("virar anda de duas em duas, e de uma em uma quando é uma só", async () => {
+    const { mesa } = await posta(pdfDeMentira(7));
+    const anda = (...passos: (1 | -1)[]) => passos.map((p) => (mesa.virar(p), mesa.vista().pagina));
+    expect(anda(1, 1, -1)).toEqual([2, 3, 2]);
+    mesa.irPara({ pagina: 1 });
+    mesa.arranjar({ juntas: 2 });
+    await espera();
+    expect(anda(-1, 1, 1, 1, 1, -1)).toEqual([1, 3, 5, 7, 7, 5]);
+  });
+
+  it("a capa sozinha, quando o PDF pede", async () => {
+    const pdf = Object.assign(pdfDeMentira(7), { primeiraSozinha: async () => true });
+    const { mesa } = await posta(pdf);
+    mesa.arranjar({ juntas: 2 });
+    await espera();
+    expect(mesa.vista()).toMatchObject({ pagina: 1, ate: 1 });
+    mesa.virar(1);
+    expect(mesa.vista()).toMatchObject({ pagina: 2, ate: 3 });
+  });
+
+  it("quem vai até uma folha deitada ao lado de outra vê as duas inteiras", async () => {
+    const { mesa } = await posta(pdfDeMentira(8, (n) => (n === 6 ? { giro: 90 } : {})));
+    mesa.arranjar({ juntas: 2 });
+    await espera();
+    const zoom = mesa.vista().zoom;
+    mesa.irPara({ pagina: 5 });
+    expect(mesa.cena().largura).toBeLessThanOrEqual(1401);
+    expect(mesa.vista().zoom).toBeLessThan(zoom);
+    mesa.irPara({ pagina: 1 });
+    expect(mesa.vista().zoom).toBeCloseTo(zoom);
+  });
+});
