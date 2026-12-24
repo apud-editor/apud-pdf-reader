@@ -4,7 +4,8 @@
 //  - uma foto que é a página toda fica como é, e a folha não escurece;
 //  - uma página escaneada também é uma foto, mas de papel com letras: essa se inverte. O papel nunca sai bem
 //    branco do escâner, nem a tinta bem preta: antes, os dois são acertados, e o fundo e a letra ficam como nas outras.
-import type { Quadro } from "../../contratos/pdf.ts";
+import type { PdfAberto, Quadro } from "../../contratos/pdf.ts";
+import { folhaInteira, tamanhoNaTela } from "../medidas.ts";
 import type { Pixels } from "./margens.ts";
 
 export type Fotos =
@@ -61,6 +62,20 @@ export function fotosDe(tela: HTMLCanvasElement, folha: Quadro, quadros: readonl
   let achadas = vistas.get(tela);
   if (!achadas) vistas.set(tela, (achadas = cobertas(folha, quadros) < QUASE_TODA ? { tipo: "no-meio", quadros } : olha(tela)));
   return achadas;
+}
+
+/** O mesmo, para quem só vai desenhar um pedaço da página: se ela ainda não se desenhou inteira, desenha-a pequena. */
+export async function fotosDaPagina(pdf: PdfAberto, numero: number): Promise<Fotos> {
+  if (!pdf.fotos) return NENHUMA;
+  const folha = await pdf.pagina(numero);
+  const { largura, altura } = tamanhoNaTela(folha, 1);
+  const tela = document.createElement("canvas");
+  try {
+    if (!pdf.fotos(numero) || cobertas(folhaInteira(folha), pdf.fotos(numero)!) >= QUASE_TODA) await pdf.desenhar(numero, tela, (2 * LADO) / Math.max(largura, altura));
+    return fotosDe(tela, folhaInteira(folha), pdf.fotos(numero));
+  } finally {
+    tela.width = tela.height = 0;
+  }
 }
 
 function olha(tela: HTMLCanvasElement): Fotos {

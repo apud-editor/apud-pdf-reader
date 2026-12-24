@@ -157,6 +157,20 @@ describe.concurrent("da página ao texto e de volta", () => {
     }
     await pagina.context().close();
   }, 60_000);
+
+  it("quem saltou dentro do texto volta à página no lugar do salto, e o lugar que se guarda é o do papel", async () => {
+    const pagina = await abrir("horta.pdf");
+    await rolar(pagina, 1150);
+    await comando(pagina, "verSoTexto");
+    await pagina.evaluate(() => window.prova!.comandos.irPara({ pagina: 5, y: 500 }));
+    await parada(pagina);
+    const noTexto = await pagina.evaluate(() => window.prova!.comandos.vista().lugar);
+    await comando(pagina, "voltarAPagina");
+    const naPagina = await pagina.evaluate(() => window.prova!.comandos.vista().lugar);
+    expect([noTexto.pagina, naPagina.pagina]).toEqual([5, 5]);
+    expect(Math.abs(noTexto.y! - naPagina.y!)).toBeLessThan(3);
+    await pagina.context().close();
+  }, 60_000);
 });
 
 /** Os pontos de tinta da janela, e quantos deles estão debaixo da camada de texto. */
