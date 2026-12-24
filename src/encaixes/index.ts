@@ -39,8 +39,18 @@ export type Encaixe =
   | (Comum & { onde: "folha"; Componente: ComponentType<{ leitura: Leitura; pagina: Pagina; escala: number }> })
   /** Um painel ao lado das folhas. */
   | (Comum & { onde: "painel"; lado: "esquerda" | "direita"; Componente: ComponentType<{ leitura: Leitura; fechar: () => void }> })
-  /** Um item do menu "Mais". `aparece` esconde o que não serve para o PDF aberto. */
-  | (Comum & { onde: "mais"; rotulo: string; atalho?: string; aparece?: (l: Leitura) => boolean; aoClicar: (l: Leitura) => void })
+  /**
+   * Um item do menu "Mais". `aparece` esconde o que não serve para o PDF aberto. Se a resposta dele muda sozinha
+   * (uma leitura em voz alta que começa e acaba), `quandoMudar` avisa, e o menu se refaz.
+   */
+  | (Comum & {
+      onde: "mais";
+      rotulo: string;
+      atalho?: string;
+      aparece?: (l: Leitura) => boolean;
+      aoClicar: (l: Leitura) => void;
+      quandoMudar?: (aviso: () => void) => () => void;
+    })
   /** Uma ferramenta: entra na página Ferramentas e no menu "Mais › Ferramentas". */
   | (Comum & {
       onde: "ferramenta";
