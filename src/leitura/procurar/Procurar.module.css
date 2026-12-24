@@ -1,0 +1,70 @@
+/* A janelinha, com as medidas do protótipo (Ler 1). */
+.janela {
+  width: 340px;
+  margin-left: 40px;
+  border-radius: var(--canto-m);
+}
+.linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.campo {
+  flex: 1;
+  min-width: 0;
+  height: var(--altura-32);
+  padding: 0 var(--esp-10);
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--texto);
+}
+/* Como no protótipo, o campo não tem contorno: a janelinha é a moldura dele, e o cursor diz onde se escreve. */
+.campo:focus-visible {
+  outline: none;
+}
+.campo::placeholder {
+  color: var(--texto-2);
+  opacity: 1;
+}
+.conta {
+  padding: 0 var(--esp-6);
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+  white-space: nowrap;
+}
+.falado {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Na folha. */
+.achados {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+.achados i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  background: var(--achado);
+}
+.achados i[data-atual] {
+  background: var(--achado-atual);
+  box-shadow: inset 0 0 0 var(--fio-do-achado) var(--pg-texto);
+}
+/* Na página escura, multiplicar apagaria as letras. */
+:global([data-pagina="escura"]) .achados {
+  mix-blend-mode: screen;
+}
