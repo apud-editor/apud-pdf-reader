@@ -95,6 +95,8 @@ export interface PdfAberto {
   fotos?(numero: number): readonly Quadro[] | null;
   /** Com duas páginas lado a lado, o PDF pede que a primeira fique sozinha, como uma capa. */
   primeiraSozinha?(): Promise<boolean>;
+  /** O arquivo como ele era ao abrir, byte por byte. Serve à cópia de um PDF que não está mais no disco. Pode faltar. */
+  bytes?(): Promise<Uint8Array>;
   fechar(): Promise<void>;
 }
 

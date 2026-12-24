@@ -26,6 +26,9 @@ export class LojaNoPdf extends LojaNaMemoria {
   readonly noPdfJs: Readonly<Record<string, string>>;
   /** As anotações como estavam no arquivo ao abrir: são as que a imagem das páginas traz. */
   readonly lidas: readonly Anotacao[];
+  /** Quantas páginas o PDF tem, na conta da oficina. */
+  readonly paginas: number;
+  readonly assinado: boolean;
 
   readonly #oficina: Oficina;
   readonly #caminho: string;
@@ -35,6 +38,7 @@ export class LojaNoPdf extends LojaNaMemoria {
   #noArquivo: Map<string, Anotacao>;
   #vista: readonly Anotacao[];
   #motivo: Motivo | null = null;
+  #perdeuPaginas = false;
 
   #relogio: ReturnType<typeof setTimeout> | undefined;
   /** Desde quando há algo por gravar. */
@@ -53,6 +57,8 @@ export class LojaNoPdf extends LojaNaMemoria {
     this.recusa = lido.recusa;
     this.noPdfJs = lido.noPdfJs;
     this.lidas = lido.anotacoes;
+    this.paginas = lido.paginas;
+    this.assinado = !!lido.assinado;
     this.#vista = lido.anotacoes;
     this.#noArquivo = new Map(lido.anotacoes.map((a) => [a.id, a]));
     this.ouvir(() => this.#mudou());
@@ -60,6 +66,17 @@ export class LojaNoPdf extends LojaNaMemoria {
 
   /** Por que as últimas mudanças não estão no arquivo; nulo quando estão, ou quando ainda não se tentou. */
   motivo = () => (this.estado() === "nao-aceita" ? (this.recusa ?? this.#motivo) : this.#motivo);
+
+  /** O que identifica o arquivo do disco, como ele ficou na última gravação. */
+  marca = () => this.#marca;
+
+  /** Outro programa tirou páginas do PDF: as anotações cairiam na página errada, ou em nenhuma. */
+  perdeuPaginas = () => this.#perdeuPaginas;
+
+  /** O que falta ao arquivo do disco para ele ser o que a pessoa vê. */
+  falta = () => this.#falta();
+  /** O mesmo, para o PDF como ele era ao abrir, que é o que o leitor tem na memória. */
+  faltaAoAbrir = () => diferenca(this.lidas, this.lista());
 
   override mudar(a: Anotacao) {
     if (this.lista().some((x) => x.id === a.id && x.deFora)) throw new Error("Uma anotação de outro programa se apaga, mas não se muda");
@@ -78,7 +95,7 @@ export class LojaNoPdf extends LojaNaMemoria {
   /**
    * Para quando outro programa mudou o arquivo: lê de novo e põe, em cima do que está lá agora, só o que falta gravar.
    * O que o outro programa fez fica. Devolve se gravou; aí as páginas na tela são as antigas, e quem chama abre o PDF de
-   * novo.
+   * novo. Se a versão nova tem menos páginas, não grava nada (`perdeuPaginas`): não há como saber quais saíram.
    */
   gravarNaVersaoNova(): Promise<boolean> {
     const vez = this.#fila.then(async () => {
@@ -89,6 +106,8 @@ export class LojaNoPdf extends LojaNaMemoria {
         return false;
       }
       const faltam = this.#falta();
+      this.#perdeuPaginas = lido.paginas < this.paginas && faltam.some((m) => m.fazer === "por");
+      if (this.#perdeuPaginas) return false;
       const lista = new Map(lido.anotacoes.map((a) => [a.id, a]));
       this.#noArquivo = new Map(lista);
       this.#marca = lido.marca;
@@ -117,15 +136,7 @@ export class LojaNoPdf extends LojaNaMemoria {
     if (abertas.get(chave(this.#caminho)) === this) abertas.delete(chave(this.#caminho));
   }
 
-  #falta(): Mudanca[] {
-    const agora = new Set(this.lista().map((a) => a.id));
-    return [
-      ...[...this.#noArquivo.keys()].filter((id) => !agora.has(id)).map((id) => ({ fazer: "apagar", id }) as const),
-      ...this.lista()
-        .filter((a) => this.#noArquivo.get(a.id) !== a)
-        .map((anotacao) => ({ fazer: "por", anotacao }) as const),
-    ];
-  }
+  #falta = (): Mudanca[] => diferenca([...this.#noArquivo.values()], this.lista());
 
   #mudou() {
     if (this.#vista === this.lista()) return;
@@ -195,6 +206,16 @@ export class LojaNoPdf extends LojaNaMemoria {
       else this.#noArquivo.delete(m.id);
     }
   }
+}
+
+/** As mudanças que levam de uma lista à outra. */
+function diferenca(de: readonly Anotacao[], para: readonly Anotacao[]): Mudanca[] {
+  const antes = new Map(de.map((a) => [a.id, a]));
+  const depois = new Set(para.map((a) => a.id));
+  return [
+    ...de.filter((a) => !depois.has(a.id)).map(({ id }) => ({ fazer: "apagar", id }) as const),
+    ...para.filter((a) => antes.get(a.id) !== a).map((anotacao) => ({ fazer: "por", anotacao }) as const),
+  ];
 }
 
 /** No Windows, maiúscula e minúscula são o mesmo arquivo, e as duas barras também. */

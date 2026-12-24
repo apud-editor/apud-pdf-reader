@@ -269,6 +269,8 @@ class PdfDoPdfjs implements PdfAberto {
     return { titulo: texto(info.Title), autor: texto(info.Author), criado: data(info.CreationDate), mudado: data(info.ModDate), idioma: texto(info.Language) };
   }
 
+  bytes = (): Promise<Uint8Array> => this.doc.getData();
+
   async fechar(): Promise<void> {
     await this.doc.loadingTask.destroy();
     this.trabalhador.fechar();

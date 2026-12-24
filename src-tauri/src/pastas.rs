@@ -3,7 +3,7 @@
 //! A interface não diz ao programa que pasta juntar: ela pede a janela do Windows, e só o que a pessoa escolhe ali entra
 //! na lista. Pedir para listar qualquer outra é recusado.
 
-mod disco;
+pub(crate) mod disco;
 
 use disco::{Escolhidas, Pdf, Recusa, LIMITES};
 use std::path::Path;

@@ -32,6 +32,8 @@ pub enum Pedido {
     Ler { caminho: PathBuf, senha: String },
     Anotar { caminho: PathBuf, senha: String, marca: String, mudancas: Vec<Mudanca> },
     Remontar { caminho: PathBuf, senha: String },
+    /// O PDF vem no anexo do pedido.
+    LerDaMemoria { senha: String },
     /// O PDF é o do disco, se ainda for o da `marca`, ou, sem caminho, o do anexo do pedido.
     Copiar { caminho: Option<PathBuf>, senha: String, marca: Option<String>, levar: Levar, faltam: Vec<Mudanca> },
     ParaImprimir { caminho: PathBuf, senha: String },
@@ -58,7 +60,7 @@ pub struct Copiado {
     pub ficaram: Vec<String>,
 }
 
-/// `anexo`: os bytes que vieram junto do pedido. Só "Copiar" os usa.
+/// `anexo`: os bytes que vieram junto do pedido. Só "LerDaMemoria" e "Copiar" os usam.
 pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
     match pedido {
         Pedido::Ler { caminho, senha } => {
@@ -74,6 +76,7 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
             let remontar::Remontado { pdf, perdidas } = remontar(&abrir(&caminho)?, &senha)?;
             Ok((json!(Perdidas { perdidas }), pdf))
         }
+        Pedido::LerDaMemoria { senha } => sem_anexo(Aberto { marca: String::new(), lido: ler(&anexo, &senha)? }),
         Pedido::Copiar { caminho, senha, marca, levar, faltam } => {
             let bytes = match (caminho, marca) {
                 (None, _) => anexo,

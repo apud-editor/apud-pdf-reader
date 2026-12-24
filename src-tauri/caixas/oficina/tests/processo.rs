@@ -142,7 +142,8 @@ fn a_copia_sai_do_disco_ou_da_memoria() {
     let falha = oficina.copiar(do_disco(None), "", Levar::Todas, por("a"), &NAO_PARE).unwrap_err();
     assert_eq!(falha.motivo, Motivo::Sumiu);
     let (_, copia) = oficina.copiar(Fonte::Memoria(&original), "", Levar::Todas, por("a"), &NAO_PARE).unwrap();
-    assert_eq!(leitor_oficina::pedidos::ler(&copia, "").unwrap().anotacoes, [nota("a")]);
+    let da_memoria = oficina.ler_da_memoria(&copia, "").unwrap();
+    assert_eq!((da_memoria.marca, da_memoria.lido.anotacoes), (String::new(), vec![nota("a")]));
     assert!(!arquivo.exists());
 }
 

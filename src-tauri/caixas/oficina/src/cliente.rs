@@ -99,6 +99,11 @@ impl Oficina {
         Ok(Remontado { pdf, perdidas })
     }
 
+    /// O mesmo que [`Self::ler`], de um PDF remontado, que só existe na memória. Ele não tem marca.
+    pub fn ler_da_memoria(&self, pdf: &[u8], senha: &str) -> Result<Aberto, Falha> {
+        self.pedir_ate(Pedido::LerDaMemoria { senha: senha.into() }, pdf, self.tempo, None).map(|(aberto, _)| aberto)
+    }
+
     /// O PDF novo de "Salvar uma cópia…", já conferido, na memória. O arquivo da pessoa só é lido. `parar` desiste.
     ///
     /// Use uma oficina só para isto: um PDF grande demora, e esta fica ocupada até o fim.

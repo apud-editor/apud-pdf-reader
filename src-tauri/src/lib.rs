@@ -7,6 +7,7 @@ mod copia;
 mod imagens;
 mod imprimir;
 mod informacoes;
+mod mudou_de_pasta;
 mod oficina;
 mod pastas;
 mod salvar;
@@ -31,6 +32,7 @@ pub fn run() {
             abrir::arquivos_para_abrir,
             arquivos::ler_arquivo,
             copia::cancelar_copia,
+            copia::ler_da_memoria,
             copia::montar_copia,
             imagens::ler_imagem,
             imprimir::cancelar_impressao,
@@ -41,6 +43,7 @@ pub fn run() {
             imprimir::pdf_para_imprimir,
             imprimir::previa_da_pagina,
             informacoes::dados_do_arquivo,
+            mudou_de_pasta::procurar_pdf,
             oficina::gravar_anotacoes,
             oficina::ler_anotacoes,
             oficina::remontar_pdf,
