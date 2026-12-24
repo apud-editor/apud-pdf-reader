@@ -71,7 +71,7 @@ pub fn prever_nomes(pasta: PathBuf, nomes: Vec<String>) -> Vec<String> {
     nomes_livres(&pasta, &nomes)
 }
 
-/// O PDF sumiu: a pasta dele ainda está lá, para se oferecer a cópia nela?
+/// A pasta do PDF ainda está lá, para se oferecer a cópia nela? Ela pode ter sumido com ele aberto.
 #[tauri::command(async)]
 pub fn pasta_existe(pasta: PathBuf) -> bool {
     pasta.is_dir()

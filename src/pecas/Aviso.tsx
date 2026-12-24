@@ -32,7 +32,7 @@ export function avisar(aviso: Aviso): () => void {
 
 export const tirarAviso = (id: string) => loja.mudar((agora) => (agora.some((a) => a.id === id) ? agora.filter((a) => a.id !== id) : agora));
 
-/** A pessoa foi a outro lugar: quem só contava o que deu certo no anterior sai. A moldura é que chama. */
+/** A pessoa foi a outro lugar: quem só contava o que deu certo no anterior sai. A moldura chama, e a tela que abre por cima da leitura. */
 export const mudouDeLugar = () => loja.mudar((agora) => (agora.some((a) => a.passa) ? agora.filter((a) => !a.passa) : agora));
 
 /** O aviso ainda está na tela, ou espera a vez de voltar a ela. */
@@ -41,7 +41,7 @@ export const estaAvisando = (id: string) => loja.ler().some((a) => a.id === id);
 /** Quem oferece uma escolha, ou diz que algo não foi gravado, espera a pessoa. O resto some sozinho. */
 export const someSozinho = (a: Aviso) => !a.naoGravou && !a.acoes?.length;
 
-/** Se há um aviso agora. Para o que mora no mesmo canto da tela e precisa dar lugar a ele. */
+/** Se há um aviso agora. Quem mora no mesmo canto da tela, e dá lugar a ele, se refaz a cada aviso. */
 export const usarAvisoNaTela = () => usarLoja(loja).length > 0;
 
 const TEMPO = 4500;
@@ -79,6 +79,7 @@ function Peca({ aviso }: { aviso: NaTela }) {
   return (
     <div
       className={css.aviso}
+      data-aviso=""
       onPointerEnter={() => setParado(true)}
       onPointerLeave={() => setParado(false)}
       onFocus={(e) => {

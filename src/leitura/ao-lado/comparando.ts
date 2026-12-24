@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from "react";
 import { abas, abrirAoFundo, chave, ouvirAbas, type AbaDePdf } from "../../moldura/abas.ts";
 import { telaCheia } from "../../moldura/tela-cheia.ts";
+import { mudouDeLugar } from "../../pecas/Aviso.tsx";
 import { criarLoja, usarLoja } from "../../pecas/loja.ts";
 import { ponte } from "../../ponte/index.ts";
 import { Juntos, type Qual } from "./juntos.ts";
@@ -28,6 +29,7 @@ export const comparar = (aba: string, outra: string) => {
   const abertas = new Set(abas().pdfs.map((p) => p.id));
   if (aba === outra || !abertas.has(aba) || !abertas.has(outra)) return;
   telaCheia(false);
+  mudouDeLugar();
   escolhendo.mudar(() => null);
   comparacoes.mudar((cs) => [...cs.filter((c) => c.aba !== aba), { aba, outra, juntos: new Juntos(), divisor: criarLoja(0.5), emUso: criarLoja<Qual>(0) }]);
 };

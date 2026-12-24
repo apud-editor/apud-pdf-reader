@@ -7,11 +7,9 @@
   display: flex;
   justify-content: center;
   pointer-events: none;
+  /* Os avisos e os recados aparecem no mesmo pé: a volta sobe e continua à mão (canto.ts). */
+  transform: translateY(calc(-1 * var(--sobe, 0px)));
   transition: transform 0.13s ease-out;
-}
-/* Os avisos do programa aparecem no mesmo canto: a volta sobe e continua à mão. */
-.lugar[data-com-aviso] {
-  transform: translateY(-50px);
 }
 .volta {
   display: flex;

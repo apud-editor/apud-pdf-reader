@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { Leitura } from "../../encaixes/index.ts";
-import { usarAvisoNaTela } from "../../pecas/Aviso.tsx";
 import { BotaoDeBarra, BotaoDeIcone } from "../../pecas/Botao.tsx";
 import { usarCamada } from "../../pecas/Camada.tsx";
 import { usarLoja } from "../../pecas/loja.ts";
 import { usarAtalhos } from "../../pecas/teclado.ts";
+import { usarPeDaLeitura } from "../canto.ts";
 import { comandosDe, useVista } from "../comandos.ts";
 import { voltaDe } from "../saltar.ts";
 import { focarAsFolhas } from "./folhas.ts";
@@ -16,8 +16,8 @@ export function Voltar({ leitura }: { leitura: Leitura }) {
   const loja = voltaDe(leitura);
   const volta = usarLoja(loja);
   const pagina = useVista(leitura, (v) => v.pagina);
-  const comAviso = usarAvisoNaTela();
   const camada = usarCamada();
+  usarPeDaLeitura();
 
   // Só vale depois de sair da página: no começo do salto a pessoa ainda está nela. E, se ela voltou sozinha, acabou.
   const saiu = useRef<typeof volta>(null);
@@ -36,9 +36,9 @@ export function Voltar({ leitura }: { leitura: Leitura }) {
   usarAtalhos({ "Alt+←": volte });
 
   return createPortal(
-    <div role="status" className={css.lugar} data-com-aviso={comAviso || undefined}>
+    <div role="status" className={css.lugar}>
       {aparece && (
-        <div className={css.volta}>
+        <div className={css.volta} data-volta="">
           <BotaoDeBarra
             nome={`Voltar para a p. ${volta.pagina}`}
             atalho="Alt+←"

@@ -4,8 +4,8 @@
 import { useEffect, useReducer } from "react";
 import type { Leitura } from "../encaixes/index.ts";
 import { usarTelaCheia } from "../moldura/tela-cheia.ts";
-import { usarAvisoNaTela } from "../pecas/Aviso.tsx";
 import { BotaoDeBarra } from "../pecas/Botao.tsx";
+import { usarPeDaLeitura } from "./canto.ts";
 import css from "./Recados.module.css";
 
 export interface Recado {
@@ -31,7 +31,7 @@ const doPrograma = () => Object.values(achadas).map((m) => m.default);
 
 export function Recados({ leitura, fontes }: { leitura: Leitura; /** Só para os testes. */ fontes?: readonly FonteDeRecado[] }) {
   const cheia = usarTelaCheia();
-  const comAviso = usarAvisoNaTela();
+  usarPeDaLeitura();
   const [, refazer] = useReducer((n: number) => n + 1, 0);
   const todas = fontes ?? doPrograma();
   useEffect(() => {
@@ -44,7 +44,7 @@ export function Recados({ leitura, fontes }: { leitura: Leitura; /** Só para os
     return recado ? [{ id: f.id, ...recado }] : [];
   });
   return (
-    <div role="status" className={css.lugar} hidden={cheia} data-com-aviso={comAviso || undefined}>
+    <div role="status" className={css.lugar} hidden={cheia} data-recados="">
       {recados.map(({ id, texto, acao, andando }) => (
         <div key={id} className={css.recado}>
           {andando && <span className={css.anda} aria-hidden="true" />}

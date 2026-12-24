@@ -151,17 +151,19 @@ export async function salvarCopia(
   return { ...salvo!, ficaram };
 }
 
-/** Uma pasta de rede desligada demora muito para responder: é como se não estivesse lá. */
+/** Uma pasta de rede desligada demora muito para responder. */
 const ESPERA_DA_PASTA = 2000;
-const pastaExiste = (pasta: string): Promise<boolean> =>
-  Promise.race([invoke<boolean>("pasta_existe", { pasta }).catch((e) => (console.error(e), false)), new Promise<boolean>((r) => setTimeout(r, ESPERA_DA_PASTA, false))]);
 
-/** Onde oferecer a cópia: na pasta do PDF ou, se ele sumiu junto com ela, em Documentos. */
+/**
+ * Onde oferecer a cópia: na pasta do PDF ou, se ela não existe mais, em Documentos. `sumiu`: já se sabe que ele não está
+ * lá. Só faz diferença se a pasta não responde a tempo: a de um PDF que estava no lugar pode ser só vagarosa.
+ */
 export async function pastaDaCopia(caminho: string, sumiu: boolean): Promise<string> {
   const pasta = pastaDe(caminho);
-  if (!sumiu) return pasta;
-  if (!ponte.noPrograma) return "/testes/Documentos";
-  return (await pastaExiste(pasta)) ? pasta : documentDir();
+  if (!ponte.noPrograma) return sumiu ? "/testes/Documentos" : pasta;
+  const naoDisse = new Promise<boolean>((r) => setTimeout(r, ESPERA_DA_PASTA, !sumiu));
+  const existe = invoke<boolean>("pasta_existe", { pasta }).catch((e) => (console.error(e), !sumiu));
+  return (await Promise.race([existe, naoDisse])) ? pasta : documentDir();
 }
 
 /** As anotações de um PDF que só existe na memória. Rejeita com ErroDaOficina. */
