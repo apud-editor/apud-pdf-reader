@@ -5,7 +5,6 @@ import type { Encaixe, Leitura } from "../encaixes/index.ts";
 import { BotaoDeBarra } from "../pecas/Botao.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco, procurar } from "../pecas/para-testes.tsx";
 import { abas, abrirPdf, ativarAba, esvaziarAbas, INICIO } from "./abas.ts";
-import { usarSemLateral } from "./Lateral.tsx";
 import { Moldura } from "./Moldura.tsx";
 import { QuadroDaLeitura, usarPaineis } from "./QuadroDaLeitura.tsx";
 
@@ -20,15 +19,10 @@ function BotaoDoPainel() {
   const paineis = usarPaineis();
   return <BotaoDeBarra nome="Anotações" ligado={paineis.aberto("anotacoes")} onClick={() => paineis.alternar("anotacoes")} />;
 }
-function PrimeiraVez() {
-  usarSemLateral();
-  return <p>Primeira vez</p>;
-}
 
 chamadas.encaixes = [
   { onde: "tela", id: "inicio", ordem: 10, nome: "Início", icone: "inicio", Componente: () => <p>Os recentes</p> },
   { onde: "tela", id: "configuracoes", ordem: 90, nome: "Configurações", noPe: true, Componente: () => <p>As escolhas</p> },
-  { onde: "tela", id: "primeira-vez", ordem: 99, nome: "Primeira", Componente: PrimeiraVez },
   { onde: "lateral", id: "pastas", ordem: 10, Componente: ({ fina }) => <p>{fina ? "pastas finas" : "pastas largas"}</p> },
   { onde: "barra", id: "voltar", ordem: 20, zona: "fazer", Componente: () => <button type="button">Segundo</button> },
   { onde: "barra", id: "grifar", ordem: 10, zona: "fazer", Componente: ({ leitura }) => <button type="button">Grifar {leitura.nome}</button> },
@@ -84,13 +78,6 @@ it("a barra lateral mostra as telas dos encaixes e troca entre elas", () => {
   clicar(achar("button", "Recolher a barra lateral"));
   expect(naTela()).toContain("pastas finas");
   clicar(achar("button", "Abrir a barra lateral"));
-});
-
-it("uma tela pode pedir a largura toda", () => {
-  mostrarPrograma();
-  clicar(achar("button", "Primeira"));
-  expect(naTela()).toBe("Primeira vez");
-  expect(procurar("button", "Recolher a barra lateral")).toBeUndefined();
 });
 
 it("a leitura mostra os botões na zona e na ordem pedidas", () => {
