@@ -1,7 +1,7 @@
 //! Montar um PDF novo com páginas de outros: nada do que o original tinha se perde calado, e o que saiu saiu mesmo.
 
-use leitor_oficina::pedidos::{atender, remontar, Jeito, Pedido};
-use leitor_oficina::{Aviso, Falha, Fonte, Montagem, Motivo, Numero, Oficina, Pagina};
+use leitor_oficina::pedidos::{anotar, atender, ler, remontar, Jeito, Pedido};
+use leitor_oficina::{Anotacao, Aviso, Falha, Fonte, Montagem, Motivo, Mudanca, Numero, Oficina, Pagina};
 use lopdf::{decode_text_string, Dictionary, Document, Object, ObjectId};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -563,4 +563,64 @@ fn aguenta_arquivo_com_defeito() {
         }
         std::fs::remove_file(caminho).unwrap();
     }
+}
+
+/// O que a pessoa grifou, comentou e escreveu na página continua dela no PDF novo: o programa o lê igual. E a letra do
+/// que se escreveu, que vai dentro de cada PDF, não vai em dobro.
+#[test]
+fn as_nossas_anotacoes_continuam_nossas() {
+    let exemplo = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../testes/contratos/anotacoes.json")).unwrap();
+    let mut exemplo: serde_json::Value = serde_json::from_slice(&exemplo).unwrap();
+    for a in exemplo.as_array_mut().unwrap() {
+        if let Some(p) = a["pagina"].as_u64() {
+            a["pagina"] = p.min(6).into();
+        }
+    }
+    let anotado = |nome: &str| {
+        let lista: Vec<Anotacao> = serde_json::from_value(exemplo.clone()).unwrap();
+        let mut pdf = std::fs::read(prova("horta.pdf")).unwrap();
+        pdf.extend(anotar(&pdf, "", &lista.into_iter().map(|anotacao| Mudanca::Por { anotacao }).collect::<Vec<_>>()).unwrap());
+        let caminho = Path::new(env!("CARGO_TARGET_TMPDIR")).join(nome);
+        std::fs::write(&caminho, &pdf).unwrap();
+        (caminho, pdf)
+    };
+    let (um, bytes) = anotado("anotado-1.pdf");
+    let (dois, _) = anotado("anotado-2.pdf");
+    let fontes = [um, dois].map(|caminho| Fonte { caminho, senha: String::new(), total: 6, titulo: Some("Horta".into()), anexos: true });
+    let (_, novo) = montar(&todas(fontes.to_vec())).unwrap();
+
+    // Sem o código, que não pode se repetir, e com a página contada desde o começo de cada um.
+    let lidas = |pdf: &[u8]| -> Vec<serde_json::Value> { serde_json::to_value(ler(pdf, "").unwrap()).unwrap()["anotacoes"].as_array().unwrap().clone() };
+    let sem_codigo = |lista: &[serde_json::Value], antes: u64| -> BTreeSet<String> {
+        let limpa = |mut a: serde_json::Value| {
+            a["id"] = "".into();
+            if let Some(p) = a["pagina"].as_u64() {
+                a["pagina"] = (p - antes).into();
+            }
+            a.to_string()
+        };
+        lista.iter().cloned().map(limpa).collect()
+    };
+    let (era, ficou) = (lidas(&bytes), lidas(&novo));
+    assert_eq!(ficou.len(), era.len() * 2);
+    let codigos: HashSet<_> = ficou.iter().map(|a| a["id"].to_string()).collect();
+    assert_eq!(codigos.len(), ficou.len());
+    let (dos_dois, ficou): (Vec<_>, Vec<_>) = ficou.into_iter().partition(|a| a["pagina"].is_null());
+    let (do_todo, era): (Vec<_>, Vec<_>) = era.into_iter().partition(|a| a["pagina"].is_null());
+    assert_eq!((dos_dois.len(), do_todo.len()), (2, 1));
+    let (primeiro, segundo): (Vec<_>, Vec<_>) = ficou.into_iter().partition(|a| a["pagina"].as_u64().unwrap() <= 6);
+    assert_eq!(sem_codigo(&primeiro, 0), sem_codigo(&era, 0));
+    assert_eq!(sem_codigo(&segundo, 6), sem_codigo(&era, 0));
+
+    // A nota do PDF todo mora na primeira página, mas não é dela: sem a página, a nota continua. Num PDF separado, não.
+    let sem_a_primeira = |anexos| {
+        let fonte = Fonte { titulo: None, anexos, ..fontes[0].clone() };
+        lidas(&montar(&Montagem { fontes: vec![fonte], paginas: vec![pagina(0, 5), pagina(0, 4)], numeros: vec![] }).unwrap().1)
+    };
+    assert_eq!(sem_codigo(&sem_a_primeira(true), 0), sem_codigo(&do_todo, 0));
+    assert_eq!(sem_a_primeira(false), Vec::<serde_json::Value>::new());
+
+    let n = Document::load_mem(&novo).unwrap();
+    let do_tamanho_dela = |o: &&Object| o.as_stream().is_ok_and(|s| matches!(s.dict.get(b"Length1"), Ok(Object::Integer(75228))));
+    assert_eq!(n.objects.values().filter(do_tamanho_dela).count(), 1);
 }

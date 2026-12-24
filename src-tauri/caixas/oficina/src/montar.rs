@@ -18,6 +18,7 @@ mod repetidos;
 
 use crate::documento::Documento;
 use crate::falha::{Falha, Motivo};
+use crate::ler::NOSSA;
 use crate::pdfium::{motor, Motor};
 use crate::{pedidos, remontar};
 use campos::Formulario;
@@ -348,7 +349,7 @@ impl Livro {
         }
 
         // Primeiro se decide o que vai, para quem vai não levar junto quem não vai.
-        let decididas = decidir_anotacoes(&mut c);
+        let decididas = decidir_anotacoes(&mut c, passo.de.anexos);
         let numeradas: Vec<(usize, Vec<ObjectId>)> = decididas.iter().map(|(i, v)| (*i, v.iter().filter_map(|o| o.as_reference().ok()).collect())).collect();
         let plano = campos::planejar(&mut c, &numeradas, &mut self.nomes_de_campo);
         for (_, anotacoes) in &numeradas {
@@ -491,16 +492,22 @@ fn versao(de: &Documento) -> String {
 }
 
 /// As anotações de cada página que continua. As que ficam para trás já saem do caminho: as das páginas que saíram e os
-/// links que levavam a elas.
-fn decidir_anotacoes(c: &mut Copia) -> Vec<(usize, Vec<Object>)> {
+/// links que levavam a elas. A nota do PDF todo não é de página nenhuma: com `do_todo`, ela muda para a primeira que ficou.
+fn decidir_anotacoes(c: &mut Copia, do_todo: bool) -> Vec<(usize, Vec<Object>)> {
     let de = c.de;
     let quantas = de.paginas().len();
     let da_pagina = |c: &Copia, i: usize| de.pagina(i).map(|p| c.lista(p, "Annots").to_vec()).unwrap_or_default();
-    let (mut ficam, mut saem) = (Vec::new(), HashSet::new());
+    let e_do_todo = |a: &Object| {
+        let nossa = de.dicionario(a).and_then(|d| de.campo(d, NOSSA)).and_then(|n| de.dicionario(n));
+        matches!(nossa.and_then(|n| de.campo(n, "PdfTodo")), Some(Object::Boolean(true)))
+    };
+    let (mut ficam, mut saem, mut mudam) = (Vec::new(), HashSet::new(), Vec::new());
     for i in 0..quantas {
         let todas = da_pagina(c, i);
         if c.novas[i].is_none() {
-            saem.extend(todas.iter().filter_map(|a| a.as_reference().ok()));
+            let (vao, nao): (Vec<_>, Vec<_>) = todas.into_iter().partition(|a| do_todo && e_do_todo(a));
+            mudam.extend(vao);
+            saem.extend(nao.iter().filter_map(|a| a.as_reference().ok()));
             continue;
         }
         let vivas: Vec<Object> = todas.into_iter().filter(|a| {
@@ -511,6 +518,9 @@ fn decidir_anotacoes(c: &mut Copia) -> Vec<(usize, Vec<Object>)> {
             vai
         }).collect();
         ficam.push((i, vivas));
+    }
+    if let Some((_, primeira)) = ficam.iter_mut().find(|(i, _)| de.pagina(*i).is_some()) {
+        primeira.extend(mudam);
     }
     for id in ficam.iter().flat_map(|(_, v)| v).filter_map(|a| a.as_reference().ok()) {
         saem.remove(&id);
