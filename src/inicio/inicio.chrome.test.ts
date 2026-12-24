@@ -61,3 +61,26 @@ it("nos Recentes, o nome em duas linhas não se espreme quando tem o fio embaixo
   // "Manual da máquina de lavar": duas linhas de 14 px, a 1,35.
   expect(nomes[0]).toBeGreaterThan(37);
 });
+
+// Com o mouse de verdade: o clique vai para quem está por cima naquele ponto, e não para quem o teste nomeia.
+it("a estrela favorita com o mouse, sem abrir o PDF: no cartaz, com e sem a capa, e nos Recentes", async () => {
+  for (const [pedido, qual] of [["abertos=3&parou=2", 0], ["abertos=3&paginas=1", 0], ["abertos=3&parou=2", 1]] as const) {
+    const pagina = await telas.abrir(pedido, { largura: 1278, altura: 754 });
+    const cartaz = pagina.getByRole("button", { name: /^(Começar|Continuar) a ler/ });
+    await cartaz.waitFor();
+    // A página ao lado chega depois, e na página 1 a estrela muda de lugar com ela.
+    await pagina.locator("main h2 ~ span:last-child > img").waitFor({ state: "attached" });
+    const estrela = pagina.getByRole("button", { name: /^(Favoritar|Tirar dos favoritos): / }).nth(qual);
+    const antes = await estrela.getAttribute("aria-label");
+    // Primeiro em cima dela, depois o clique: é com o mouse por cima que a capa sobe.
+    const { x, y, width, height } = (await estrela.boundingBox())!;
+    await pagina.mouse.move(x + width / 2, y + height / 2, { steps: 4 });
+    await pagina.waitForTimeout(300);
+    await pagina.mouse.down();
+    await pagina.mouse.up();
+    await expect.poll(() => estrela.getAttribute("aria-label"), { message: `${pedido} ${qual}` }).not.toBe(antes);
+    expect(await cartaz.isVisible(), `${pedido} ${qual}: abriu o PDF`).toBe(true);
+    await pagina.context().close();
+  }
+  expect(telas.erros).toEqual([]);
+});
