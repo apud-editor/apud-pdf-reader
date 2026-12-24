@@ -29,7 +29,7 @@ export function QualDestes({ aba, pdfs, aoEscolher, aoNenhum }: Props) {
     <main className={css.mesa}>
       <div ref={cartao} className={css.cartao}>
         <div role="status">
-          <h2>{um ? `Este é o ${semPdf(aba.nome)}?` : `Qual destes é o ${semPdf(aba.nome)}?`}</h2>
+          <h1>{um ? `Este é o ${semPdf(aba.nome)}?` : `Qual destes é o ${semPdf(aba.nome)}?`}</h1>
           <p>Ele não está mais em {ondeEsta(aba.caminho)}</p>
         </div>
         <ul>

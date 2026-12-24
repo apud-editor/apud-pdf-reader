@@ -13,14 +13,13 @@
     background 0.12s,
     transform 0.08s;
 }
-.botao:active:not(:disabled),
-.soIcone:active:not(:disabled),
-.deBarra:active:not(:disabled) {
+:is(.botao, .soIcone, .deBarra):active:not(:disabled, [aria-disabled="true"]) {
   transform: scale(0.98);
 }
 
 /* com nome */
 .botao {
+  border: var(--contorno);
   height: var(--altura-36);
   gap: var(--esp-8);
   padding: 0 var(--esp-16);
@@ -69,7 +68,8 @@
 .comIcone {
   padding-left: 10px;
 }
-.botao:disabled {
+.botao:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--desligado);
   background: var(--neutro);
   color: var(--apagado);
   cursor: default;
@@ -123,10 +123,9 @@
   background: var(--marcado);
   color: var(--texto);
 }
-.soIcone:disabled,
-.deBarra:disabled {
+:is(.soIcone, .deBarra):is(:disabled, [aria-disabled="true"]) {
   background: transparent;
-  color: var(--linha-forte);
+  color: var(--desligado);
   cursor: default;
 }
 .conta {
@@ -174,6 +173,7 @@
   align-items: center;
   gap: var(--esp-2);
   padding: 3px;
+  border: var(--contorno);
   border-radius: var(--canto-m);
   background: var(--sob);
 }

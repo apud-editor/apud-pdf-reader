@@ -202,10 +202,12 @@ const doPrograma: Salvador = {
 export function salvadorDeMentira(
   usados: Iterable<string> = [],
   enderecar: (conteudo: Blob) => string = URL.createObjectURL,
-): Salvador & { arquivos: Map<string, Blob> } {
+): Salvador & { arquivos: Map<string, Blob>; fecharOPrograma(): void } {
   const arquivos = new Map([...usados].map((nome) => [nome, new Blob()]));
   const enderecos = new Map<string, string>();
   const grupos = new Map<string, string[]>();
+  /** Os entregues aos poucos que ainda não se concluíram. */
+  const abertos = new Set<string>();
   const livre = (nome: string, tambem: readonly string[] = []) => {
     const ocupado = (n: string) => [...arquivos.keys(), ...tambem].some((x) => x.toLowerCase() === n.toLowerCase());
     let achado = nome;
@@ -224,11 +226,16 @@ export function salvadorDeMentira(
       return `${endereco}#/${certo}`;
     },
     async desfazer(grupo) {
+      abertos.delete(grupo);
       for (const nome of grupos.get(grupo) ?? []) arquivos.delete(nome);
     },
+    abrir: async (grupo) => void abertos.add(grupo),
+    concluir: async (grupo) => void abertos.delete(grupo),
   };
   return {
     arquivos,
+    /** O que o programa de verdade faz quando a janela fecha (`Grupos::fechar`, na caixa `guarda`). */
+    fecharOPrograma: () => [...abertos].forEach((grupo) => void gravador.desfazer(grupo)),
     prever: async (_pasta, nomes) => nomes.reduce<string[]>((dados, nome) => [...dados, livre(nome, dados)], []),
     salvar: (pasta, lista, parar) => salvarTodos(gravador, pasta, lista, parar),
     abrirGrupo: (pasta) => abrirGrupoCom(gravador, pasta),

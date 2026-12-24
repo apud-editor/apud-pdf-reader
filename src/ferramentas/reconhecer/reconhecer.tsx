@@ -4,7 +4,7 @@ import type { MotorDeTela } from "../../contratos/pdf.ts";
 import type { Idioma, LeitorDePaginas } from "../../contratos/reconhecer.ts";
 import { Lista } from "../../pecas/Campo.tsx";
 import type { PaginaComTexto, TextoNoPdf } from "../../ponte/reconhecido.ts";
-import { idiomaDo, LISTA_DE_IDIOMAS } from "../../reconhecer/idiomas.ts";
+import { idiomaDo, idiomaDoPdf, LISTA_DE_IDIOMAS } from "../../reconhecer/idiomas.ts";
 import { daParaLer } from "../../reconhecer/imagens.ts";
 import { lerImagens, linhasDaPagina } from "../../reconhecer/ler-imagens.ts";
 import { ErroDaFerramenta, semFinal, type ArquivoDaLista, type DasOpcoes, type Molde } from "../index.ts";
@@ -22,7 +22,7 @@ export interface Pecas {
 }
 
 interface Opcoes {
-  /** Enquanto a pessoa não escolhe, o do PDF. */
+  /** Enquanto a pessoa não escolhe, o das páginas que já têm texto ou, sem elas, o que o PDF diz. */
   idioma: Idioma | null;
 }
 
@@ -51,7 +51,7 @@ export const reconhecer = ({ textoNoPdf, motor, criarLeitor }: Pecas): Molde<Opc
     const imagens = lerImagens({
       abrir: async () => ({ pagina: (n) => aberto.pagina(n), desenhar: (...a) => aberto.desenhar(...a), fechar: async () => {} }),
       leitor: () => (leitor ??= criarLeitor()),
-      idioma: opcoes.idioma ?? idiomaDo((await aberto.informacoes().catch(() => null))?.idioma),
+      idioma: opcoes.idioma ?? idiomaDo(await idiomaDoPdf(aberto, parar)),
       imagens: () => paraLer,
       parar,
     });

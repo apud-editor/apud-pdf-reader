@@ -63,6 +63,11 @@
 .folhinha input:disabled {
   cursor: default;
 }
+@media (forced-colors: active) {
+  .folhinha input:not(:checked) {
+    box-shadow: 0 0 0 1px var(--tinta);
+  }
+}
 .contas {
   margin-bottom: var(--esp-24);
 }

@@ -88,6 +88,7 @@
   grid-auto-columns: 1fr;
   gap: var(--esp-2);
   padding: 3px;
+  border: var(--contorno);
   border-radius: var(--canto-m);
   background: var(--sob);
 }
@@ -127,7 +128,7 @@
   box-shadow: var(--relevo);
 }
 .escolha input:focus-visible + span {
-  outline: 2px solid var(--texto);
+  outline: 2px solid var(--foco);
   outline-offset: 1px;
 }
 
@@ -170,4 +171,22 @@
 .opcoes label:has(:disabled) {
   opacity: 0.5;
   cursor: default;
+}
+
+/* No alto contraste, a escolhida da faixa tem as duas cores do que está escolhido (ver tema.css). */
+@media (forced-colors: active) {
+  .escolha input:checked + span {
+    background: Highlight;
+    color: HighlightText;
+  }
+  .escolha input:checked:disabled + span {
+    background: GrayText;
+    color: Canvas;
+  }
+  .chave:checked {
+    background: Highlight;
+  }
+  .chave:checked::after {
+    background: HighlightText;
+  }
 }

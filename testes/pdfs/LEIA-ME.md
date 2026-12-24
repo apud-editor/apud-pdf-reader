@@ -6,6 +6,7 @@ Todos inventados por `scripts/pdfs-de-prova.py` (as fichas, por `scripts/pdfs-de
 | `horta.pdf` | O de sempre: 6 páginas, sumário, links de dentro e de fora, figura, tabela e a estrutura por dentro |
 | `colunas.pdf` | Duas colunas, palavras cortadas no fim da linha e tabela com linhas desenhadas |
 | `escaneado.pdf` | 2 páginas que são imagem, um pouco tortas |
+| `livro-antigo.pdf` | Uma página de livro antigo, impressa e gasta, e uma carta à mão, as duas em imagem. O texto certo está em `livro-antigo.json`. Inventado por `scripts/livro-antigo.py` |
 | `senha.pdf` | Pede senha para abrir: `vaso` |
 | `nao-aceita-mudancas.pdf` | Abre sem senha, mas não deixa anotar |
 | `anotado-em-outro.pdf` | Anotações com cara de outro programa: grifo comentado, sublinhado, nota e desenho |

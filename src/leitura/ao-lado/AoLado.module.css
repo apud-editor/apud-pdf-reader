@@ -64,7 +64,7 @@
   background: var(--borda);
 }
 .divisor:focus-visible {
-  outline: 2px solid var(--texto);
+  outline: 2px solid var(--foco);
   outline-offset: 0;
 }
 
@@ -156,7 +156,7 @@
   gap: var(--esp-16);
   width: 100%;
   padding: var(--esp-12) var(--esp-16);
-  border: 0;
+  border: var(--contorno);
   border-radius: var(--canto-g);
   background: var(--neutro);
   color: var(--texto);

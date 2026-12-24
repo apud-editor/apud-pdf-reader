@@ -1,6 +1,7 @@
 import { memo, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type { Pagina } from "../contratos/pdf.ts";
 import { encaixesDe, type Leitura } from "../encaixes/index.ts";
+import { semPdf } from "../moldura/abas.ts";
 import { usarTelaCheia } from "../moldura/tela-cheia.ts";
 import { usarAparencia, type CorDaPagina } from "../tema/tema.ts";
 import { fotosDe, type Fotos } from "./aparencia/fotos.ts";
@@ -36,6 +37,7 @@ export function Folhas({ leitura, aoLado = false }: { leitura: Leitura; aoLado?:
   // Antes de a tela aparecer: o tamanho novo e a rolagem nova entram juntos, e nada salta.
   useLayoutEffect(() => mesa.aplicaRolagem(), [mesa, cena]);
   usarZoomPeloTeclado(mesa);
+  const ultima = cena.montadas.at(-1);
   // As setas e o espaço rolam as folhas assim que o PDF abre: o foco vem, se não estiver em outra peça.
   useEffect(() => {
     if (document.activeElement?.contains(janela.current)) janela.current!.focus({ preventScroll: true });
@@ -45,12 +47,41 @@ export function Folhas({ leitura, aoLado = false }: { leitura: Leitura; aoLado?:
     <SoLer.Provider value={aoLado}>
       <div ref={janela} className={css.mesa} tabIndex={0} data-foco="" data-cheia={cheia || undefined} role="region" aria-label={`Páginas de ${leitura.nome}`}>
         <div className={css.papel} style={{ width: cena.largura, height: cena.altura }}>
+          <PaginaVizinha mesa={mesa} para={(cena.montadas[0]?.pagina.numero ?? 1) - 1} onde={cena.montadas[0]?.caixa.top} />
           {cena.montadas.map(({ pagina, inteira, caixa, presa }) => (
             <Folha key={pagina.numero} mesa={mesa} leitura={leitura} pagina={pagina} inteira={inteira} caixa={caixa} presa={presa} escala={cena.escala} cor={cor} />
           ))}
+          <PaginaVizinha mesa={mesa} para={ultima ? ultima.pagina.numero + 1 : 0} onde={ultima && ultima.caixa.top + ultima.caixa.height} />
         </div>
       </div>
     </SoLer.Provider>
+  );
+}
+
+/**
+ * Só as folhas perto da vista existem na tela. Quem lê com as setas do leitor de tela, e não rola, encontra na beirada da
+ * última (e da primeira) por onde seguir. Não se vê, e o Tab não para aqui: a página já se vira pela barra.
+ */
+function PaginaVizinha({ mesa, para, onde = 0 }: { mesa: Mesa; para: number; onde?: number }) {
+  const botao = useRef<HTMLButtonElement>(null);
+  if (para < 1 || para > mesa.pdf.paginas) return null;
+  const ir = async () => {
+    const papel = botao.current!.parentElement!;
+    mesa.irPara({ pagina: para });
+    // A leitura continua no começo da folha nova, assim que ela entra na tela.
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 16));
+      const folha = papel.querySelector<HTMLElement>(`[data-folha="${para}"]`);
+      if (!folha) continue;
+      folha.tabIndex = -1;
+      folha.addEventListener("blur", () => folha.removeAttribute("tabindex"), { once: true });
+      return folha.focus({ preventScroll: true });
+    }
+  };
+  return (
+    <button ref={botao} type="button" tabIndex={-1} className={css.vizinha} style={{ top: onde }} onClick={() => void ir()}>
+      Ir para a página {para}
+    </button>
   );
 }
 
@@ -83,7 +114,7 @@ const Folha = memo(function Folha({ mesa, leitura, pagina, inteira, caixa, presa
   const naFolha = { pagina, escala, fotos, cor };
 
   return (
-    <section className={css.folha} style={caixa} aria-label={`Página ${numero}`} data-folha={numero} data-foto={(cor === "escura" && fotos.tipo === "pagina-toda") || undefined}>
+    <section className={css.folha} style={caixa} aria-label={soLer ? `Página ${numero} de ${semPdf(leitura.nome)}` : `Página ${numero}`} data-folha={numero} data-foto={(cor === "escura" && fotos.tipo === "pagina-toda") || undefined}>
       {falhou ? (
         <NaoAbriu />
       ) : (

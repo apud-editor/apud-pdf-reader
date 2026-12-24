@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import { CORES, type Anotacao, type Cor } from "../../contratos/anotacoes.ts";
+import { CORES, NOME_DA_COR, type Anotacao, type Cor } from "../../contratos/anotacoes.ts";
 import type { Pagina, PdfAberto } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { usarAparencia, type CorDaPagina } from "../../tema/tema.ts";
@@ -21,7 +21,6 @@ const EM_VOLTA = 47;
 const ENTRE = 4;
 /** O respiro da lista, antes da primeira. */
 const EM_CIMA = 6;
-const NOMES: Record<Cor, string> = { amarelo: "amarelo", laranja: "laranja", rosa: "rosa", lilas: "lilás", azul: "azul", verde: "verde" };
 
 interface Mini {
   largura: number;
@@ -231,7 +230,7 @@ const nada = () => () => {};
 
 const Miniatura = memo(function Miniatura({ leitura, numero, total, topo, mini: { folha, largura, altura, escala }, cor, atual, daVez, cores, desenho }: DaMiniatura) {
   const tela = useSyncExternalStore(desenho?.ouvir ?? nada, () => desenho?.tela(numero) ?? null);
-  const grifos = cores?.length ? `, com grifo ${cores.map((c) => NOMES[c]).join(", ")}` : "";
+  const grifos = cores?.length ? `, com grifo ${cores.map((c) => NOME_DA_COR[c]).join(", ")}` : "";
   return (
     <li style={{ top: topo }} aria-setsize={total} aria-posinset={numero}>
       <button

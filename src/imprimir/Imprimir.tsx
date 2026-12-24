@@ -10,6 +10,7 @@ import { Camada, usarCamada } from "../pecas/Camada.tsx";
 import { Campo, Lista } from "../pecas/Campo.tsx";
 import { Cartao } from "../pecas/Cartao.tsx";
 import { CaixaDeMarcar, Escolha } from "../pecas/Escolher.tsx";
+import { DeVezEmQuando } from "../pecas/Falado.tsx";
 import { usarAtalhos } from "../pecas/teclado.ts";
 import { impressao as doPrograma, type Impressao, type Impressora, type OQueFaz, type ParaImprimir } from "../ponte/imprimir.ts";
 import type { OQueFalta } from "../ponte/loja-no-pdf.ts";
@@ -108,7 +109,7 @@ const folhasDePapel = (n: number) => (n === 1 ? "1 folha" : `${n} folhas`);
 
 function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
   const camada = usarCamada();
-  const tela = useRef<HTMLDivElement>(null);
+  const tela = useRef<HTMLElement>(null);
   const [aberta] = useState(() => comandosDe(leitura).vista().pagina);
   const { lista, escolhida, escolher, faz, papel, erro: erroDaImpressora, olharDeNovo } = usarImpressoras(impressao);
   const [previas] = useState(() => new Previas(impressao, { caminho: leitura.caminho, senha }));
@@ -209,11 +210,11 @@ function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
   return createPortal(
     <Camada data-veu="" className={css.tela}>
       <Teclas aoVoltar={voltar} aoAnterior={() => irAoLado(vez - 1)} aoProximo={() => irAoLado(vez + 1)} />
-      <div ref={tela} role="region" aria-label="Imprimir" tabIndex={-1} className={css.dentro}>
+      <main ref={tela} aria-label="Imprimir" tabIndex={-1} className={css.dentro}>
         <Botao tipo="mesa" icone="seta-esquerda" className={css.voltar} onClick={voltar}>
           Voltar à leitura
         </Botao>
-        <main className={css.previa}>
+        <div className={css.previa}>
           {lado && pdf?.deixa ? (
             <Folha
               lado={lado}
@@ -238,7 +239,7 @@ function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
               </>
             )}
           </div>
-        </main>
+        </div>
         <Cartao className={css.cartao}>
           <h1>Imprimir</h1>
           <div className={css.escolhas}>
@@ -329,8 +330,9 @@ function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
           )}
           <div className={css.papel}>
             <span>{indo ? "Enviando" : "Papel"}</span>
-            <strong role={indo ? "status" : undefined}>{indo ? `Folha ${indo.folha} de ${indo.folhas}` : folhasDePapel(folhas * copias)}</strong>
+            <strong>{indo ? `Folha ${indo.folha} de ${indo.folhas}` : folhasDePapel(folhas * copias)}</strong>
           </div>
+          <DeVezEmQuando texto={indo ? `Enviando. Folha ${indo.folha} de ${indo.folhas}` : ""} />
           {indo ? (
             <Botao tamanho="grande" disabled={indo.parando} onClick={indo.parar}>
               Cancelar
@@ -341,7 +343,7 @@ function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
             </Botao>
           )}
         </Cartao>
-      </div>
+      </main>
     </Camada>,
     camada,
   );

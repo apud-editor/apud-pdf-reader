@@ -31,6 +31,8 @@
   gap: var(--esp-4);
   padding: var(--esp-2);
 }
-.grupo:focus {
-  outline: none;
+@media (forced-colors: active) {
+  .grupo button.grifar[aria-pressed="true"] {
+    background: Highlight;
+  }
 }

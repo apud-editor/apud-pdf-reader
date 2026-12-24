@@ -47,7 +47,7 @@ const pdfDeMentira = (quantas: number, naoAbrem: number[] = []) =>
 
 const assenta = (ms = 40) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
 const naTela = () => document.querySelector("[role=tabpanel]:not([inert])")!;
-const titulo = () => naTela().querySelector("h2")?.textContent;
+const titulo = () => naTela().querySelector("h1")?.textContent;
 const botoes = () => [...naTela().querySelectorAll("main button")].map((b) => b.textContent);
 const aviso = () => document.querySelector("[role=status] span, [role=alert] span")?.textContent;
 const ficha = (caminho: string) => ({ caminho, nome: caminho.split("\\").at(-1)!, tamanho: 5, mudou: Date.now(), naNuvem: true });

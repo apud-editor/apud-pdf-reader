@@ -14,7 +14,7 @@
   color: var(--texto);
 }
 .estrela[data-cheia] {
-  color: var(--mel);
+  color: var(--andou);
 }
 .estrela[data-cheia] path {
   fill: currentColor;

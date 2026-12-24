@@ -7,6 +7,8 @@ import type { Quadro } from "./pdf.ts";
 /** Na ordem em que aparecem nos menus. */
 export const CORES = ["amarelo", "laranja", "rosa", "lilas", "azul", "verde"] as const;
 export type Cor = (typeof CORES)[number];
+/** Como se diz cada uma no meio de uma frase ("grifo amarelo"). */
+export const NOME_DA_COR: Record<Cor, string> = { amarelo: "amarelo", laranja: "laranja", rosa: "rosa", lilas: "lilás", azul: "azul", verde: "verde" };
 
 interface Comum {
   /** Não se repete no PDF. É o /NM da anotação no arquivo. */

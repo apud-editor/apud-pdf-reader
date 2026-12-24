@@ -72,6 +72,24 @@ export interface Informacoes {
   idioma?: string | null;
 }
 
+/** Uma parte da página como quem fez o PDF a descreveu: um título, uma lista, uma figura com as palavras dela. */
+export interface Marcado {
+  /** O nome que o PDF dá: "H1", "P", "L", "LI", "Table", "TR", "TH", "TD", "Figure"… */
+  papel: string;
+  /** O que a figura mostra, em palavras. */
+  descricao?: string;
+  /** De que uma célula de título é título. */
+  tituloDe?: "coluna" | "linha";
+  /** `trechos`: de qual até qual (sem ela) dos que `texto` devolve, a partir de zero. */
+  filhos: readonly (Marcado | { trechos: readonly [de: number, ate: number] })[];
+}
+
+export interface Estrutura {
+  raiz: Marcado;
+  /** Quantos trechos a página tinha quando isto se leu: com outro número, os de `filhos` já não são os mesmos. */
+  trechos: number;
+}
+
 export interface PdfAberto {
   readonly paginas: number;
   readonly temSenha: boolean;
@@ -90,6 +108,8 @@ export interface PdfAberto {
   texto(numero: number): Promise<Trecho[]>;
   /** Avisa quando o texto de uma página passa a ser outro: era imagem, e foi lida. Devolve como parar de ouvir. Pode faltar. */
   aoMudarTexto?(aviso: (numero: number) => void): () => void;
+  /** O que é título, lista, tabela e figura na página, e em que ordem se lê. Nula quando o arquivo não diz. Pode faltar. */
+  estrutura?(numero: number): Promise<Estrutura | null>;
   links(numero: number): Promise<Link[]>;
   sumario(): Promise<ItemDoSumario[]>;
   informacoes(): Promise<Informacoes>;

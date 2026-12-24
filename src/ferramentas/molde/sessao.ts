@@ -9,6 +9,7 @@ import { comFinal, finalDe, pastaDe, semFinal, type ParaSalvar, type Salvador, t
 import type { MotorDeTela, Pagina, Quadro } from "../../contratos/pdf.ts";
 import { eEscaneado } from "../../leitura/abrir.ts";
 import { quadroNaTela, tamanhoNaTela } from "../../leitura/medidas.ts";
+import { idiomaDoPdf } from "../../reconhecer/idiomas.ts";
 import { acharImagens } from "./imagens.ts";
 import { Inteiros, type ParaInteirar } from "./inteiro.ts";
 import { escolhaResolve, fraseDe, mudarResolve, problemaDe } from "./motivos.ts";
@@ -235,7 +236,10 @@ export class Sessao<O extends object> {
     this.#procurando = this.#procurando.then(async () => {
       try {
         parar.signal.throwIfAborted();
-        this.#completar(id, { imagens: await this.#prateleira.com(caminho, senha, (aberto) => acharImagens(aberto, parar.signal)) });
+        await this.#prateleira.com(caminho, senha, async (aberto) => {
+          this.#completar(id, { idioma: await idiomaDoPdf(aberto, parar.signal) });
+          this.#completar(id, { imagens: await acharImagens(aberto, parar.signal) });
+        });
       } catch (erro) {
         // Sem saber quais são, a ferramenta trabalha do mesmo jeito.
         if (!parar.signal.aborted) console.error("achar as imagens:", erro);
@@ -432,12 +436,15 @@ export class Sessao<O extends object> {
       }
       const { arquivos: bytes, conferir = [], legenda, capas } = this.#paraSalvar;
       const [escrita] = await ouParar(Promise.all([this.apoio.salvador.escreverPasta(pasta), menorEspera]), signal);
+      const daFerramenta = legenda?.(escrita);
       // Daqui em diante não se espera mais nada: ou o arquivo existe e a tela diz que está pronto, ou nenhum dos dois.
       let salvos: readonly Salvo[];
       if (entrega) {
         await entrega.concluir();
         signal.throwIfAborted();
-        salvos = entrega.salvos;
+        // Sair da ferramenta, depois, também chama `abort`: não pode mais tirar os arquivos da pasta.
+        signal.removeEventListener("abort", desfazer);
+        salvos = entrega.aceitar();
       } else {
         const lista: ParaSalvar[] = nomes.map((nome, i) => ({ nome, bytes: bytes[i]! }));
         salvos = await this.apoio.salvador.salvar(pasta, lista, signal);
@@ -454,7 +461,7 @@ export class Sessao<O extends object> {
           capas,
           leque: !!leque,
           resumo: um ? salvos[0]!.nome : (resumo ?? `${salvos.length} arquivos`),
-          legenda: legenda?.(escrita) ?? `${imagens ? "Salva" : "Salvo"}${um ? "" : "s"} em ${escrita}`,
+          legenda: daFerramenta ?? `${imagens ? "Salva" : "Salvo"}${um ? "" : "s"} em ${escrita}`,
         },
       });
       if (um && this.molde.abrirAoTerminar && this.estado.abrirNoFim) void this.abrir().catch((erro: unknown) => this.#mudar({ naoAbriu: { erro } }));

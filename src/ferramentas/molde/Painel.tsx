@@ -18,48 +18,39 @@ export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
   const { molde } = sessao;
   const { desligada } = passar;
   const [um] = arquivos;
-  const apagado = desligada ? css.apagado : "";
+  /** Parado, o que se escolhe se apaga; o que só se lê (o que vai sair, e onde) continua como estava. */
+  const apagado = desligada ? { className: css.apagado, "data-desligado": "" } : {};
   const paginas = molde.paginas && arquivos.length === 1 && um!.paginas !== 1 && (um!.estado === "pronto" || um!.estado === "lendo");
   return (
     <>
-      <div className={apagado}>
+      <div {...apagado}>
         {paginas && molde.paginas !== "depois" && <BlocoDasPaginas desligada={desligada || um!.estado === "lendo"} />}
         {molde.Opcoes && <molde.Opcoes {...passar} />}
         {paginas && molde.paginas === "depois" && <BlocoDasPaginas desligada={desligada || um!.estado === "lendo"} />}
       </div>
       {/* Quando o que não deu certo foi a pasta ou o nome, é aqui que se resolve. */}
-      {destino && molde.Saem && (
-        <div className={apagado}>
-          <molde.Saem {...passar} nomes={destino.nomes} />
-        </div>
-      )}
+      {destino && molde.Saem && <molde.Saem {...passar} nomes={destino.nomes} />}
       {destino && (!molde.Saem || (fase === "erro" && falha?.mudarResolve)) && (
-        <div className={fase === "erro" && falha?.mudarResolve ? "" : apagado}>
-          <Bloco nome={destino.titulo ?? "Vai se chamar"}>
-            <div className={css.destino}>
-              <span>
-                <strong>{destino.nomes.length === 1 ? destino.nomes[0] : (destino.resumo ?? `${destino.nomes.length} arquivos`)}</strong>
-                <span>{destino.escrita}</span>
-              </span>
-              <Botao
-                tipo="quieto"
-                aria-label={destino.nomes.length === 1 ? "Mudar o nome ou a pasta…" : "Mudar a pasta…"}
-                disabled={desligada && !falha?.mudarResolve}
-                onClick={() => void sessao.mudarDestino().catch(console.error)}
-              >
-                Mudar…
-              </Botao>
-            </div>
-          </Bloco>
-        </div>
+        <Bloco nome={destino.titulo ?? "Vai se chamar"}>
+          <div className={css.destino}>
+            <span>
+              <strong>{destino.nomes.length === 1 ? destino.nomes[0] : (destino.resumo ?? `${destino.nomes.length} arquivos`)}</strong>
+              <span>{destino.escrita}</span>
+            </span>
+            <Botao
+              tipo="quieto"
+              aria-label={destino.nomes.length === 1 ? "Mudar o nome ou a pasta…" : "Mudar a pasta…"}
+              disabled={desligada && !falha?.mudarResolve}
+              onClick={() => void sessao.mudarDestino().catch(console.error)}
+            >
+              Mudar…
+            </Botao>
+          </div>
+        </Bloco>
       )}
-      {molde.Depois && passar.arquivos.length > 0 && (
-        <div className={apagado}>
-          <molde.Depois {...passar} />
-        </div>
-      )}
+      {molde.Depois && passar.arquivos.length > 0 && <molde.Depois {...passar} />}
       {destino?.nomes.length === 1 && molde.abrirAoTerminar && (
-        <div className={apagado}>
+        <div {...apagado}>
           <CaixaDeMarcar nome={molde.abrirAoTerminar} marcada={abrirNoFim} aoMudar={(v) => sessao.mudarAbrirNoFim(v)} desligada={desligada} />
         </div>
       )}
@@ -146,5 +137,5 @@ export function Rodape({ escolher, palavras }: DoRodape) {
         ];
     }
   };
-  return <footer className={css.rodape}>{dentro()}</footer>;
+  return <div className={css.rodape}>{dentro()}</div>;
 }

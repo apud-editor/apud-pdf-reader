@@ -16,7 +16,7 @@ const motor: MotorDeTela & { abertos: number } = {
   async abrir(dados) {
     const paginas = new TextDecoder().decode(dados).split(" ")[0]!;
     motor.abertos++;
-    const texto = async (n: number): Promise<Trecho[]> => (paginas[n - 1] === "t" ? [{ texto: "O que já estava escrito nesta página", quadro: FOLHA, fimDaLinha: true }] : []);
+    const texto = async (n: number): Promise<Trecho[]> => (paginas[n - 1] === "t" ? [{ texto: escrito, quadro: FOLHA, fimDaLinha: true }] : []);
     return {
       paginas: paginas.length,
       pagina: async (numero: number) => ({ numero, largura: 600, altura: 800, giro: 0 }),
@@ -29,6 +29,8 @@ const motor: MotorDeTela & { abertos: number } = {
   },
 };
 
+/** O que está escrito em cada página que tem texto. */
+let escrito = "";
 let apoio: ApoioDeMentira;
 let paginas = "";
 let idiomas: Idioma[];
@@ -63,6 +65,7 @@ async function nova(conteudo: string, pecas: Partial<Parameters<typeof reconhece
 }
 
 beforeEach(() => {
+  escrito = "O que já estava escrito nesta página";
   [idiomas, postas, fechados, gravou, motor.abertos] = [[], [], 0, true, 0];
   vi.stubGlobal("createImageBitmap", async (tela: HTMLCanvasElement) => ({ width: tela.width, height: tela.height, close: () => {} }));
 });
@@ -86,6 +89,19 @@ it("o idioma que a pessoa escolhe vale mais que o do PDF, e outro PDF começa de
   await s.comecar();
   expect(new Set(idiomas)).toEqual(new Set(["spa"]));
   expect(s.estado.opcoes.idioma).toBeNull();
+});
+
+it("num PDF misturado, o idioma é o das páginas que já têm texto, e não o que o PDF diz; a escolha da pessoa vale mais que os dois", async () => {
+  escrito = "La mairie informe les habitants que les travaux de la rue du Moulin commenceront lundi et dureront trois semaines. Pendant cette période, il ne sera pas possible de se garer devant les commerces, et le bus s'arrêtera sur la place.";
+  const s = await nova("iti");
+  await s.comecar();
+  expect(new Set(idiomas)).toEqual(new Set(["fra"]));
+
+  idiomas = [];
+  const outra = await nova("iti");
+  outra.mudarOpcoes({ idioma: "por" });
+  await outra.comecar();
+  expect(new Set(idiomas)).toEqual(new Set(["por"]));
 });
 
 it("o PDF que já tem texto em todas as páginas não tem o que fazer", async () => {

@@ -118,17 +118,17 @@ it("F11 entra na tela cheia e o Esc sai: a janela, a tira das abas e os painéis
   const janela = vi.spyOn(janelaDoPrograma, "telaCheia");
   await abrir();
   clicar(document.querySelector<HTMLElement>("button[aria-label^=Anotações]")!);
-  expect(document.querySelector("aside")).not.toBeNull();
+  expect(document.querySelector("[role=complementary]")).not.toBeNull();
   apertar("F11");
   expect(janela.mock.calls).toEqual([[true]]);
   expect(document.querySelector("[role=tablist]")).toBeNull();
-  expect(document.querySelector("aside")).toBeNull();
+  expect(document.querySelector("[role=complementary]")).toBeNull();
   expect(procurar("button", "Sair da tela cheia")).toBeDefined();
   apertar("Escape");
   await assenta();
   expect(janela.mock.calls).toEqual([[true], [false]]);
   expect(document.querySelector("[role=tablist]")).not.toBeNull();
-  expect(document.querySelector("aside")).not.toBeNull();
+  expect(document.querySelector("[role=complementary]")).not.toBeNull();
 });
 
 it("em tela cheia, o Esc que outro usou não sai dela", async () => {

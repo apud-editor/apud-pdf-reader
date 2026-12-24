@@ -40,7 +40,7 @@ export function PedirSenha({ errada, conferindo, aoAbrir }: { errada: boolean; c
             <Icone nome="senha" tamanho={24} />
           </span>
         </span>
-        <h2 className={css.titulo}>Este PDF tem senha</h2>
+        <h1 className={css.titulo}>Este PDF tem senha</h1>
         <input
           ref={campo}
           data-foco=""

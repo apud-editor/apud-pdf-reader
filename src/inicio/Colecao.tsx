@@ -191,7 +191,8 @@ function usarPeca({ pdf, indice, quantos, onde, naVez, pagina, favorito, aoFocar
       type: "button" as const,
       "data-indice": indice,
       tabIndex: naVez ? 0 : -1,
-      "aria-label": [pdf.nome, pagina ? `No texto, página ${pagina}` : ondeParou(pdf, capa.paginas, true)].filter(Boolean).join(". "),
+      // As mesmas palavras que se veem: quem comanda por voz diz o que lê.
+      "aria-label": [pdf.nome, situacao].filter(Boolean).join(". "),
       onClick: () => abrir(pdf),
     },
     estrela: { pdf: pdf.nome, cheia: favorito, tabIndex: naVez ? 0 : -1, aoClicar: () => aoFavoritar(pdf), className: css.estrela },
@@ -224,7 +225,7 @@ const Linha = memo((props: DaPeca) => {
   const { situacao, item, botao, estrela } = usarPeca(props);
   return (
     <li className={`${css.item} ${css.daLista}`} {...item}>
-      <button className={css.linha} {...botao}>
+      <button className={css.linha} {...botao} aria-label={[botao["aria-label"], pdf.pasta, emDia(pdf.quando)].filter(Boolean).join(". ")}>
         <strong>{pdf.nome}</strong>
         <span>{situacao}</span>
         <span>{pdf.pasta}</span>
