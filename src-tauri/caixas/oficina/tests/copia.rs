@@ -248,3 +248,29 @@ fn um_pdf_remontado_tambem_se_copia() {
         }
     }
 }
+
+#[test]
+fn o_texto_escrito_na_pagina_vai_com_a_letra_dele_e_some_com_ela() {
+    let texto = |id: &str, texto: &str| -> Mudanca {
+        por(&serde_json::from_value(json!({
+            "tipo": "texto", "id": id, "autor": "Jo", "criadaEm": "2026-12-23T18:00:00Z", "mudadaEm": "2026-12-23T18:05:00Z", "deFora": false,
+            "pagina": 1, "quadro": { "x1": 60, "y1": 600, "x2": 300, "y2": 640 }, "texto": texto
+        }))
+        .unwrap())
+    };
+    let letras = |pdf: &[u8], senha: &str| por_dentro(pdf, senha).matches("Archivo").count();
+    for (nome, senha) in [("horta.pdf", ""), ("senha.pdf", "vaso"), ("nao-aceita-mudancas.pdf", ""), ("escaneado.pdf", "")] {
+        let original = prova("testes", nome);
+        assert_eq!(letras(&original, senha), 0, "{nome}");
+        // Um já no arquivo, quando ele deixa, e outro por gravar.
+        let antes = anotar(&original, senha, &[texto("gravado", SEGREDO)]).map_or(original.clone(), |fim| [original, fim].concat());
+        let com = copiar(&antes, senha, &Levar::Todas, &[texto("novo", "comprar terra")]).unwrap().pdf;
+        guardar(&format!("texto-{nome}"), &com);
+        assert_eq!(ler(&com, senha).unwrap().anotacoes.len(), ler(&antes, senha).unwrap().anotacoes.len() + 1, "{nome}");
+        assert!(letras(&com, senha) > 0, "{nome}");
+        // Sem eles, nem o desenho das palavras nem a letra ficam no arquivo.
+        let sem = copiar(&com, senha, &Levar::Nenhuma, &[]).unwrap().pdf;
+        assert_eq!((letras(&sem, senha), por_dentro(&sem, senha).contains("geladeira")), (0, false), "{nome}");
+        assert!(ler(&sem, senha).unwrap().anotacoes.is_empty(), "{nome}");
+    }
+}
