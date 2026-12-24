@@ -16,7 +16,7 @@
   font: var(--letra-painel);
   cursor: pointer;
 }
-.tamanho:hover:not(:disabled) {
+.tamanho:hover:not(:disabled, [aria-pressed="true"]) {
   background: var(--neutro-sob);
 }
 .tamanho strong {

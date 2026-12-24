@@ -205,7 +205,8 @@ impl Diminuindo {
         }
         let mudadas: Vec<&Foto> = self.fotos.iter().filter(|f| self.refeitas.contains_key(&f.id)).collect();
         let area = |q: Quadro| (q.x2 - q.x1) * (q.y2 - q.y1);
-        let maior = |fotos: &mut dyn Iterator<Item = &Foto>| fotos.filter_map(|f| f.aparece).max_by(|a, b| area(a.quadro).total_cmp(&area(b.quadro)));
+        // Entre iguais, a primeira do PDF.
+        let maior = |fotos: &mut dyn Iterator<Item = &Foto>| fotos.filter_map(|f| f.aparece).max_by(|a, b| area(a.quadro).total_cmp(&area(b.quadro)).then(b.pagina.cmp(&a.pagina)));
         let maior = maior(&mut mudadas.iter().copied()).or_else(|| maior(&mut self.fotos.iter()));
         let menor_que_antes = pronto.len() < self.bytes.len();
         let depois = pronto.len().min(self.bytes.len());
