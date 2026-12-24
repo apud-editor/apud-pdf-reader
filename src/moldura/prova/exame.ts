@@ -234,6 +234,8 @@ export async function percorrer(p: Page, maximo = 90): Promise<{ nomes: string[]
   for (let i = 0; i < maximo; i++) {
     await p.evaluate(() => (window as unknown as { exame: { antes(): void } }).exame.antes());
     await p.keyboard.press("Tab");
+    // Um campo do formulário só vem para a vista no quadro seguinte ao do foco (`mostrar`, em src/formulario/ir.ts).
+    await p.evaluate(() => new Promise((pronto) => requestAnimationFrame(() => requestAnimationFrame(pronto))));
     const agora = (await p.evaluate(() => (window as unknown as { exame: { agora(): unknown } }).exame.agora())) as { repetido: boolean; seVe: boolean; temSinal: boolean } | null;
     // Depois do último, o foco passa pela moldura do Chrome.
     if (!agora) {

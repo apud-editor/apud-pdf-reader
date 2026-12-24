@@ -15,6 +15,9 @@ Quem escrevia um texto numa página, girava a página em "Organizar páginas" e 
 - Rust: os quatro giros de página vezes os três quartos de volta. Ler, mudar, mover, apagar, desfazer e escrever um novo; e nada se grava quando nada mudou.
 - Tela: as 16 combinações da conta, e o uso pelo teclado.
 
+## Outro achado, consertado junto
+- O teste que percorre as telas com o Tab (`src/moldura/prova/exame.ts`) falhava em "a ficha" com a máquina ocupada. O programa traz o campo para a vista um quadro depois do foco, e o teste media antes. Agora espera esse quadro. O programa não mudou.
+
 ## O que as próximas partes precisam saber
 - Quem desenhar um texto da página usa `paginaDoTexto` e `deitadoEm`, e não o giro da página.
 
