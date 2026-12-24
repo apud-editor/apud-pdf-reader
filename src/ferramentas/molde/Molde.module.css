@@ -1,0 +1,106 @@
+.tela {
+  position: relative;
+  display: flex;
+  height: 100%;
+  background: var(--mesa);
+}
+.sair {
+  position: absolute;
+  z-index: 2;
+  top: var(--esp-12);
+  left: var(--esp-12);
+  height: 34px;
+  padding: 0 14px 0 var(--esp-8);
+  gap: var(--esp-6);
+  border-radius: 9px;
+}
+.rola {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+.centro {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 60px 36px 36px;
+}
+.painel {
+  flex: none;
+  margin: var(--esp-12) var(--esp-12) var(--esp-12) 0;
+  border-radius: 14px;
+}
+.alto {
+  --fundo-do-desenho: var(--superficie);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 26px;
+}
+.alto h1 {
+  margin: 0;
+  font: var(--titulo-janela);
+}
+/* Rola sem cortar o contorno do foco de quem está na beirada. */
+.meio {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -8px;
+  padding: 0 8px;
+  overflow: auto;
+}
+.vazia {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 640px;
+  height: 440px;
+  border-radius: 20px;
+  background: var(--superficie);
+  box-shadow: var(--solta);
+  outline: 1.5px dashed var(--tracejado);
+  outline-offset: -14px;
+  transition: outline-color 0.2s;
+}
+.vazia:hover,
+.porCima {
+  outline-color: var(--mel);
+}
+.vazia h2 {
+  margin: var(--esp-28) 0 var(--esp-20);
+  font: var(--titulo-tela);
+  font-size: 24px;
+  text-align: center;
+}
+.erro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 420px;
+  text-align: center;
+}
+.erro h2 {
+  margin: 34px 0 var(--esp-6);
+  font: var(--titulo-tela);
+  text-wrap: balance;
+}
+.erro p {
+  max-width: 320px;
+  margin: 0;
+  color: var(--texto-2);
+  font: var(--letra-campo);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.soParaOuvir {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

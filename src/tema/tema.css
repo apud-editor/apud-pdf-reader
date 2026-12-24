@@ -176,6 +176,9 @@
   --traco-sublinhado: #808080;
   /* a tarja de Cobrir dados: preta em qualquer tema e em qualquer cor de página */
   --tarja: #262626;
+  /* o papel dos arquivos nas ferramentas, e o véu que cobre a página enquanto ela é lida */
+  --papel: #ffffff;
+  --papel-veu: rgba(255, 255, 255, 0.78);
 
   /* as famílias de letra */
   --letra: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;

@@ -1,0 +1,438 @@
+// UMA VEZ NA FERRAMENTA, do primeiro arquivo ao arquivo pronto. Não sabe nada de tela: por isso trocar de aba, ou sair da
+// ferramenta, não para o trabalho, e os testes a usam sem desenhar nada.
+//
+// As fases: escolher (e ajustar), esperar, pronto e erro. De qualquer uma se volta para escolher sem perder as opções.
+import { criarLoja, type Loja } from "../../pecas/loja.ts";
+import { eDoTipo, type TipoDeArquivo } from "../../ponte/escolher.ts";
+import type { ArquivoEscolhido } from "../../ponte/index.ts";
+import { comFinal, finalDe, pastaDe, semFinal, type ParaSalvar, type Salvador, type Salvo } from "../../ponte/salvar.ts";
+import type { MotorDeTela } from "../../contratos/pdf.ts";
+import { eEscaneado } from "../../leitura/abrir.ts";
+import { tamanhoNaTela } from "../../leitura/medidas.ts";
+import { fraseDe, mudarResolve, problemaDe } from "./motivos.ts";
+import { escreverPaginas, lerPaginas, todasAsPaginas } from "./paginas.ts";
+import { abrirCom, Prateleira, type Aberto } from "./prateleira.ts";
+import type { ArquivoDaLista, Conferir, Feito, Molde, Preparo, Trabalho } from "./tipos.ts";
+
+export type Fase = "escolher" | "esperar" | "pronto" | "erro";
+
+export interface Estado<O> {
+  fase: Fase;
+  arquivos: readonly ArquivoDaLista[];
+  opcoes: O;
+  quais: "todas" | "algumas";
+  /** Como a pessoa escreveu: "1-3, 7". */
+  escritas: string;
+  abrirNoFim: boolean;
+  /** Os nomes que os arquivos vão ter, já com o número se um igual existe. `null` até se saber. */
+  destino: Destino | null;
+  /** `contando`: a ferramenta já disse em que página está. */
+  andamento: { prontas: number; total: number; contando: boolean };
+  feito: ArquivoPronto | null;
+  falha: { frase: string; mudarResolve: boolean } | null;
+}
+
+export interface ArquivoPronto {
+  salvos: readonly Salvo[];
+  conferir: readonly Conferir[];
+  /** O nome ou, quando são vários, "2 arquivos do Word". */
+  resumo: string;
+  legenda: string;
+  /** A primeira página de cada um. Vazia quando nenhuma se desenhou. */
+  capas: readonly HTMLCanvasElement[];
+}
+
+export interface Destino {
+  nomes: readonly string[];
+  resumo?: string;
+  titulo?: string;
+  pasta: string;
+  /** "Documentos › Casa" */
+  escrita: string;
+}
+
+/** O que a sessão usa do programa. Os testes dão as versões de mentira. */
+export interface Apoio {
+  motor: MotorDeTela;
+  ler(tipo: TipoDeArquivo, caminho: string): Promise<ArrayBuffer>;
+  salvador: Salvador;
+  abrirPdf(caminho: string, nome: string): void;
+  mostrarNaPasta(caminho: string): Promise<void>;
+  /** Em milésimos: uma espera mais curta que isto é só um susto. */
+  menorEspera: number;
+}
+
+const NADA = { prontas: 0, total: 0, contando: false };
+/** Com mais arquivos prontos do que isto, aparece só a capa do primeiro. */
+const CAPAS_LADO_A_LADO = 3;
+/** Um arquivo pronto maior que isto não se abre só para mostrar a capa. */
+const GRANDE_DEMAIS = 150 * 2 ** 20;
+const LENDO_JUNTOS = 2;
+/** A largura em que as capas ficam guardadas, em pontos da tela. */
+export const LARGURA_DA_CAPA = 240;
+
+let contador = 0;
+
+export class Sessao<O extends object> {
+  readonly loja: Loja<Estado<O>>;
+  #prateleira: Prateleira;
+  #capas = new Map<string, HTMLCanvasElement>();
+  #fila: string[] = [];
+  #lendo = 0;
+  #parar: AbortController | null = null;
+  #nome: string | null = null;
+  #pasta: string | null = null;
+  #vezDoDestino = 0;
+  /** O que já ficou pronto e só não foi gravado: tentar de novo não refaz o trabalho. */
+  #paraSalvar: (Feito & { capas: readonly HTMLCanvasElement[] }) | null = null;
+
+  constructor(
+    readonly molde: Molde<O>,
+    private readonly apoio: Apoio,
+  ) {
+    this.#prateleira = new Prateleira(abrirCom(molde.aceita.tipo, apoio.motor, (caminho) => apoio.ler(molde.aceita.tipo, caminho)));
+    this.loja = criarLoja<Estado<O>>({
+      fase: "escolher",
+      arquivos: [],
+      opcoes: molde.opcoes,
+      quais: "todas",
+      escritas: "",
+      abrirNoFim: true,
+      destino: null,
+      andamento: NADA,
+      feito: null,
+      falha: null,
+    });
+  }
+
+  get estado() {
+    return this.loja.ler();
+  }
+  #mudar(parte: Partial<Estado<O>>) {
+    this.loja.mudar((e) => ({ ...e, ...parte }));
+  }
+
+  // ─── a lista ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Põe os arquivos na lista. Devolve `false` se nenhum serve ou se não é hora. */
+  receber(escolhidos: readonly ArquivoEscolhido[]): boolean {
+    const { tipo, varios, ordem } = this.molde.aceita;
+    const servem = escolhidos.filter((a) => eDoTipo(tipo, a.nome));
+    if (!servem.length || this.estado.fase === "esperar") return false;
+    // Depois de pronto, um arquivo novo começa outra vez.
+    let lista = this.estado.fase === "pronto" ? [] : [...this.estado.arquivos];
+    for (const { caminho, nome } of servem) {
+      const jaEsta = lista.find((a) => a.caminho === caminho);
+      // O que tinha dado problema é lido de novo; o que já está bem não entra duas vezes.
+      if (jaEsta && !ordem) lista = lista.map((a) => (a === jaEsta && a.estado !== "pronto" ? { ...a, estado: "lendo" as const } : a));
+      else lista.push({ id: `arquivo-${++contador}`, caminho, nome, estado: "lendo", paginas: 0, escaneado: false });
+    }
+    if (!varios) lista = lista.slice(-1);
+    this.#trocarLista(lista, { fase: "escolher", feito: null, falha: null });
+    return true;
+  }
+
+  tirar(id: string) {
+    this.#trocarLista(this.estado.arquivos.filter((a) => a.id !== id));
+  }
+
+  /** `para`: a posição nova, a partir de 0. */
+  mover(id: string, para: number) {
+    const lista = [...this.estado.arquivos];
+    const de = lista.findIndex((a) => a.id === id);
+    const lugar = Math.max(0, Math.min(lista.length - 1, para));
+    if (de < 0 || de === lugar) return;
+    lista.splice(lugar, 0, ...lista.splice(de, 1));
+    this.#trocarLista(lista);
+  }
+
+  /** Para a tela que pede a senha (parte 4d): se ela está certa, o arquivo passa a valer. */
+  darSenha(id: string, senha: string) {
+    this.#trocarLista(this.estado.arquivos.map((a) => (a.id === id ? { ...a, senha, estado: "lendo" as const } : a)));
+  }
+
+  #trocarLista(arquivos: readonly ArquivoDaLista[], junto: Partial<Estado<O>> = {}) {
+    if (this.estado.fase === "esperar") return;
+    // O nome e as páginas escolhidas eram do primeiro arquivo; a pasta que a pessoa escolheu continua valendo.
+    const outro = arquivos[0]?.caminho !== this.estado.arquivos[0]?.caminho;
+    if (outro) this.#nome = null;
+    this.#paraSalvar = null;
+    this.#mudar({ ...junto, arquivos, ...((outro || arquivos.length !== 1) && { quais: "todas", escritas: "" }) });
+    for (const id of this.#capas.keys()) if (!arquivos.some((a) => a.id === id)) this.#capas.delete(id);
+    this.#fila = arquivos.filter((a) => a.estado === "lendo" && !this.#lendoAgora.has(a.id)).map((a) => a.id);
+    this.#lerOsProximos();
+    void this.#prever();
+  }
+
+  #lendoAgora = new Set<string>();
+
+  #lerOsProximos() {
+    while (this.#lendo < LENDO_JUNTOS && this.#fila.length) {
+      const arquivo = this.estado.arquivos.find((a) => a.id === this.#fila[0]);
+      this.#fila.shift();
+      if (!arquivo) continue;
+      this.#lendo++;
+      this.#lendoAgora.add(arquivo.id);
+      void this.#conhecer(arquivo).then((parte) => {
+        this.#lendo--;
+        this.#lendoAgora.delete(arquivo.id);
+        // A pessoa pode ter tirado o arquivo, ou dado uma senha, enquanto ele era lido.
+        const agora = this.estado.arquivos.find((a) => a.id === arquivo.id);
+        if (agora && agora.senha !== arquivo.senha) this.#fila.push(agora.id);
+        else if (agora) this.#mudar({ arquivos: this.estado.arquivos.map((a) => (a.id === arquivo.id ? { ...a, ...parte } : a)) });
+        this.#lerOsProximos();
+        void this.#prever();
+      });
+    }
+  }
+
+  async #conhecer({ id, caminho, senha }: ArquivoDaLista): Promise<Partial<ArquivoDaLista>> {
+    try {
+      return await this.#prateleira.com(caminho, senha, async (aberto) => {
+        const escaneado = this.molde.aceita.tipo === "pdf" && (await eEscaneado(aberto));
+        const capa = await this.desenhar({ caminho, senha }, 1, LARGURA_DA_CAPA).catch(() => null);
+        if (capa) this.#capas.set(id, capa);
+        return { estado: "pronto", paginas: aberto.paginas, escaneado };
+      });
+    } catch (erro) {
+      return { estado: problemaDe(erro), senha: undefined };
+    }
+  }
+
+  // ─── o que se vê ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  capa(id: string): HTMLCanvasElement | null {
+    return this.#capas.get(id) ?? null;
+  }
+
+  /** O tamanho da página, já girada, em pontos do PDF. */
+  medir({ caminho, senha }: Pick<ArquivoDaLista, "caminho" | "senha">, numero: number): Promise<{ largura: number; altura: number }> {
+    return this.#prateleira.com(caminho, senha, async (aberto) => tamanhoNaTela(await aberto.pagina(numero), 1));
+  }
+
+  /** Desenha uma página com `largura` pontos de tela. `null` se `parar` foi chamado. */
+  desenhar({ caminho, senha }: Pick<ArquivoDaLista, "caminho" | "senha">, numero: number, largura: number, parar?: AbortSignal): Promise<HTMLCanvasElement | null> {
+    return this.#prateleira.com(caminho, senha, async (aberto) => {
+      if (parar?.aborted) return null;
+      const tela = await desenharPagina(aberto, numero, largura, parar);
+      return parar?.aborted ? null : tela;
+    });
+  }
+
+  // ─── as escolhas ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  mudarOpcoes(parte: Partial<O>) {
+    if (this.estado.fase !== "escolher") return;
+    this.#mudar({ opcoes: { ...this.estado.opcoes, ...parte } });
+    void this.#prever();
+  }
+
+  mudarQuais(quais: Estado<O>["quais"]) {
+    this.#mudar({ quais });
+    void this.#prever();
+  }
+  escrever(escritas: string) {
+    this.#mudar({ escritas });
+    void this.#prever();
+  }
+  /** Um clique na página põe ou tira. O que estava escrito errado dá lugar ao que está marcado. */
+  alternarPagina(numero: number) {
+    const marcadas = new Set(this.paginasLidas().paginas);
+    if (!marcadas.delete(numero)) marcadas.add(numero);
+    this.escrever(escreverPaginas(marcadas));
+  }
+  paginasLidas() {
+    return lerPaginas(this.estado.escritas, this.estado.arquivos[0]?.paginas ?? 0);
+  }
+  mudarAbrirNoFim(abrirNoFim: boolean) {
+    this.#mudar({ abrirNoFim });
+  }
+
+  /** "Mudar…": o nome e a pasta de um arquivo, ou só a pasta de vários. */
+  async mudarDestino() {
+    const { destino } = this.estado;
+    if (!destino) return;
+    const { salvador } = this.apoio;
+    if (destino.nomes.length > 1) {
+      const pasta = await salvador.escolherPasta(destino.pasta);
+      if (pasta) this.#pasta = pasta;
+    } else {
+      const escolhido = await salvador.escolherNome(destino.pasta, destino.nomes[0]!);
+      if (escolhido) {
+        this.#pasta = escolhido.pasta;
+        this.#nome = semFinal(escolhido.nome);
+      }
+    }
+    await this.#prever();
+  }
+
+  preparo(): Preparo<O> {
+    const { arquivos, opcoes, quais } = this.estado;
+    const bons = arquivos.filter((a) => a.estado === "pronto");
+    return { arquivos: bons, opcoes, paginas: quais === "algumas" ? (this.paginasLidas().paginas ?? []) : null };
+  }
+
+  podeIr(): boolean {
+    const p = this.preparo();
+    return p.arquivos.length > 0 && !this.estado.arquivos.some((a) => a.estado === "lendo") && p.paginas?.length !== 0 && (this.molde.podeIr?.(p) ?? true);
+  }
+
+  #nomes() {
+    const saida = this.molde.saida(this.preparo());
+    const [primeiro] = saida.nomes;
+    const nomes = this.#nome && saida.nomes.length === 1 ? [comFinal(this.#nome, finalDe(primeiro!))] : saida.nomes;
+    return { ...saida, nomes, pasta: this.#pasta ?? pastaDe(this.preparo().arquivos[0]!.caminho) };
+  }
+
+  async #prever() {
+    const vez = ++this.#vezDoDestino;
+    if (!this.preparo().arquivos.length) return this.#mudar({ destino: null });
+    // Sem nenhuma página escolhida ainda não há nome novo: fica o que estava.
+    if (this.preparo().paginas?.length === 0) return;
+    const { nomes, pasta, resumo, titulo } = this.#nomes();
+    const { salvador } = this.apoio;
+    const [certos, escrita] = await Promise.all([salvador.prever(pasta, nomes).catch(() => nomes), salvador.escreverPasta(pasta)]);
+    if (vez === this.#vezDoDestino) this.#mudar({ destino: { nomes: certos, resumo, titulo, pasta, escrita } });
+  }
+
+  // ─── o trabalho ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+  async comecar(): Promise<void> {
+    if (this.estado.fase === "esperar" || (!this.#paraSalvar && !this.podeIr())) return;
+    const parar = (this.#parar = new AbortController());
+    const { signal } = parar;
+    const { arquivos, paginas, opcoes } = this.preparo();
+    const { nomes, pasta, resumo } = this.#nomes();
+    const doTrabalho = arquivos.map((a) => ({
+      nome: a.nome,
+      caminho: a.caminho,
+      total: a.paginas,
+      senha: a.senha,
+      paginas: paginas ?? todasAsPaginas(a.paginas),
+      ler: () => this.apoio.ler(this.molde.aceita.tipo, a.caminho),
+    }));
+    const total = doTrabalho.reduce((soma, a) => soma + a.paginas.length, 0);
+    this.#mudar({ fase: "esperar", falha: null, feito: null, andamento: { ...NADA, total } });
+    const trabalho: Trabalho<O> = {
+      arquivos: doTrabalho,
+      opcoes,
+      parar: signal,
+      andar: (agora) => {
+        if (signal.aborted) return;
+        // Só para a frente.
+        const prontas = Math.max(this.estado.andamento.prontas, Math.min(agora, total));
+        this.#mudar({ andamento: { prontas, total, contando: true } });
+      },
+    };
+    const menorEspera = new Promise((r) => setTimeout(r, this.apoio.menorEspera));
+    try {
+      if (!this.#paraSalvar) {
+        const feito = await ouParar(this.molde.trabalho(trabalho), signal);
+        if (feito.arquivos.length !== nomes.length) throw new Error(`Eram ${nomes.length} arquivos, vieram ${feito.arquivos.length}`);
+        this.#paraSalvar = { ...feito, capas: await ouParar(this.#desenharProntos(nomes, feito.arquivos, arquivos), signal) };
+      }
+      const { arquivos: bytes, conferir = [], legenda, capas } = this.#paraSalvar;
+      const [escrita] = await ouParar(Promise.all([this.apoio.salvador.escreverPasta(pasta), menorEspera]), signal);
+      const lista: ParaSalvar[] = nomes.map((nome, i) => ({ nome, bytes: bytes[i]! }));
+      // Daqui em diante não se espera mais nada: ou o arquivo existe e a tela diz que está pronto, ou nenhum dos dois.
+      const salvos = await this.apoio.salvador.salvar(pasta, lista, signal);
+      this.#paraSalvar = null;
+      const um = salvos.length === 1;
+      this.#mudar({
+        fase: "pronto",
+        feito: {
+          salvos,
+          conferir,
+          capas,
+          resumo: um ? salvos[0]!.nome : (resumo ?? `${salvos.length} arquivos`),
+          legenda: legenda?.(escrita) ?? `${um ? "Salvo" : "Salvos"} em ${escrita}`,
+        },
+      });
+      if (um && this.molde.abrirAoTerminar && this.estado.abrirNoFim) void this.abrir().catch(console.error);
+    } catch (erro) {
+      // Quem cancelou já voltou para a tela das escolhas.
+      if (signal.aborted) return;
+      console.error("ferramenta:", erro);
+      const escrita = await this.apoio.salvador.escreverPasta(pasta).catch(() => pasta);
+      if (signal.aborted) return;
+      this.#mudar({ fase: "erro", falha: { frase: fraseDe(erro, escrita), mudarResolve: mudarResolve(erro) } });
+    }
+  }
+
+  /** A capa de cada arquivo novo, como ele ficou. O que não se desenha (um Word) fica com a capa do original. */
+  async #desenharProntos(nomes: readonly string[], prontos: Feito["arquivos"], originais: readonly ArquivoDaLista[]) {
+    const doOriginal = (i: number) => this.capa((originais[i] ?? originais[0]!).id);
+    let capas: (HTMLCanvasElement | null)[];
+    if (this.molde.leque) capas = originais.map((_, i) => doOriginal(i));
+    else
+      capas = await Promise.all(
+        prontos.slice(0, prontos.length > CAPAS_LADO_A_LADO ? 1 : undefined).map(async (bytes, i) => {
+          const tipo = /\.pdf$/i.test(nomes[i]!) ? "pdf" : eDoTipo("imagem", nomes[i]!) ? "imagem" : null;
+          const blob = bytes instanceof Blob ? bytes : new Blob([bytes as Uint8Array<ArrayBuffer>]);
+          if (!tipo || blob.size > GRANDE_DEMAIS) return doOriginal(i);
+          // Sem capa não se perde nada: um PDF que acabou de ganhar senha, por exemplo, não se abre.
+          const prateleira = new Prateleira(abrirCom(tipo, this.apoio.motor, () => blob.arrayBuffer()));
+          return prateleira
+            .com("", undefined, (aberto) => desenharPagina(aberto, 1, LARGURA_DA_CAPA))
+            .catch(() => doOriginal(i))
+            .finally(() => prateleira.fechar());
+        }),
+      );
+    return capas.filter((c) => c !== null);
+  }
+
+  /** Abre o primeiro arquivo novo: um PDF numa aba daqui, o resto no programa dele. Rejeita se ele não está mais lá. */
+  async abrir() {
+    const [salvo] = this.estado.feito?.salvos ?? [];
+    if (!salvo) return;
+    if (/\.pdf$/i.test(salvo.nome)) this.apoio.abrirPdf(salvo.caminho, salvo.nome);
+    else await this.apoio.salvador.abrir(salvo.caminho);
+  }
+
+  async mostrarNaPasta() {
+    const [salvo] = this.estado.feito?.salvos ?? [];
+    if (salvo) await this.apoio.mostrarNaPasta(salvo.caminho);
+  }
+
+  cancelar() {
+    if (this.estado.fase !== "esperar") return;
+    this.#parar?.abort();
+    this.#paraSalvar = null;
+    this.#mudar({ fase: "escolher", andamento: NADA });
+    void this.#prever();
+  }
+
+  /** Volta do erro para as escolhas, com tudo como estava. */
+  voltar() {
+    if (this.estado.fase !== "erro") return;
+    this.#paraSalvar = null;
+    this.#mudar({ fase: "escolher", falha: null });
+    void this.#prever();
+  }
+
+  /** Ninguém volta mais para cá. */
+  fechar() {
+    this.#parar?.abort();
+    this.#fila = [];
+    this.#capas.clear();
+    this.#prateleira.fechar();
+  }
+}
+
+/** Mais nítido que duas vezes não se percebe numa página pequena, e pesa. */
+const nitidez = () => Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
+
+async function desenharPagina(aberto: Aberto, numero: number, largura: number, parar?: AbortSignal) {
+  const tela = document.createElement("canvas");
+  const tamanho = tamanhoNaTela(await aberto.pagina(numero), 1);
+  await aberto.desenhar(numero, tela, (largura / tamanho.largura) * nitidez(), parar);
+  return tela;
+}
+
+/** Se a ferramenta não ouve o `parar`, a pessoa não fica esperando por ela: o que vier depois se perde. */
+function ouParar<T>(trabalho: Promise<T>, parar: AbortSignal): Promise<T> {
+  return new Promise((certo, errado) => {
+    parar.addEventListener("abort", () => errado(parar.reason as Error), { once: true });
+    trabalho.then(certo, errado);
+  });
+}

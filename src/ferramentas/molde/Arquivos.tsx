@@ -1,0 +1,224 @@
+// OS ARQUIVOS ESCOLHIDOS, em cima da mesa. Quando a ordem importa, eles têm número e mudam de lugar, com o mouse ou com
+// Ctrl e as setas. O arrastar é feito aqui, e não com o do navegador, porque a janela já usa aquele para os arquivos de fora.
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { semFinal } from "../../ponte/salvar.ts";
+import { Icone } from "../../pecas/icones.tsx";
+import { usarAtalhos } from "../../pecas/teclado.ts";
+import { usarSessao } from "./contexto.ts";
+import { noCartao } from "./motivos.ts";
+import { Papel, Pilha } from "./Pagina.tsx";
+import { SenhaDoArquivo } from "./SenhaDoArquivo.tsx";
+import type { ArquivoDaLista } from "./tipos.ts";
+import css from "./Arquivos.module.css";
+
+const LARGURA = 180;
+
+export const quantasPaginas = ({ paginas, escaneado }: Pick<ArquivoDaLista, "paginas" | "escaneado">) =>
+  paginas === 1 ? (escaneado ? "1 página escaneada" : "1 página") : `${paginas} páginas${escaneado ? " escaneadas" : ""}`;
+
+interface Arrasto {
+  id: string;
+  x: number;
+  y: number;
+  de: number;
+  para: number;
+}
+interface Pegou {
+  id: string;
+  de: number;
+  x: number;
+  y: number;
+  rolagem: number;
+  /** Onde cada um estava quando se pegou, a partir do alto da lista. */
+  lugares: { x: number; y: number }[];
+}
+
+/** A distância da beirada em que a lista começa a rolar, e quanto rola de cada vez. */
+const BEIRADA = 48;
+const PASSO = 14;
+
+interface Props {
+  arquivos: readonly ArquivoDaLista[];
+  aoAdicionar: (() => void) | null;
+  /** Para o leitor de tela. */
+  aoDizer: (texto: string) => void;
+}
+
+export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
+  const sessao = usarSessao();
+  const { ordem } = sessao.molde.aceita;
+  const lista = useRef<HTMLUListElement>(null);
+  const pegou = useRef<Pegou | null>(null);
+  const [arrasto, setArrasto] = useState<Arrasto | null>(null);
+  const [focar, setFocar] = useState<number | null>(null);
+  const ajuda = useId();
+  usarAtalhos({ Esc: () => solta(false) }, !!arrasto);
+
+  // Quem tirou ou moveu pelo teclado continua onde estava.
+  useLayoutEffect(() => {
+    if (focar === null) return;
+    const alvos = lista.current!.querySelectorAll<HTMLElement>(ordem ? "[data-mover]" : "[data-tirar]");
+    (alvos[Math.min(focar, alvos.length - 1)] ?? null)?.focus();
+    setFocar(null);
+  }, [focar, ordem]);
+
+  const rolo = () => lista.current!.closest<HTMLElement>("[data-rola]");
+
+  const pega = (e: PointerEvent, id: string, de: number) => {
+    if (!ordem || e.button !== 0 || arquivos.length < 2) return;
+    const { left, top } = lista.current!.getBoundingClientRect();
+    const lugares = [...lista.current!.querySelectorAll("[data-cartao]")].map((x) => {
+      const q = x.getBoundingClientRect();
+      return { x: q.left - left, y: q.top - top };
+    });
+    pegou.current = { id, de, x: e.clientX, y: e.clientY, rolagem: rolo()?.scrollTop ?? 0, lugares };
+  };
+
+  const arrasta = (e: PointerEvent) => {
+    const p = pegou.current;
+    if (!p) return;
+    const r = rolo();
+    if (!arrasto) {
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    if (r) {
+      const { top, bottom } = r.getBoundingClientRect();
+      if (e.clientY < top + BEIRADA) r.scrollTop -= PASSO;
+      else if (e.clientY > bottom - BEIRADA) r.scrollTop += PASSO;
+    }
+    const x = e.clientX - p.x;
+    const y = e.clientY - p.y + (r?.scrollTop ?? 0) - p.rolagem;
+    const daqui = p.lugares[p.de]!;
+    const longe = (l: { x: number; y: number }) => Math.hypot(l.x - daqui.x - x, l.y - daqui.y - y);
+    const para = p.lugares.reduce((melhor, l, i) => (longe(l) < longe(p.lugares[melhor]!) ? i : melhor), p.de);
+    setArrasto({ id: p.id, x, y, de: p.de, para });
+  };
+
+  function solta(vale: boolean) {
+    pegou.current = null;
+    if (arrasto && vale) sessao.mover(arrasto.id, arrasto.para);
+    setArrasto(null);
+  }
+
+  /** O lugar de cada um enquanto um deles está na mão. */
+  const lugarDe = (i: number) => {
+    if (!arrasto) return i;
+    if (i === arrasto.de) return arrasto.para;
+    if (i > arrasto.de && i <= arrasto.para) return i - 1;
+    if (i < arrasto.de && i >= arrasto.para) return i + 1;
+    return i;
+  };
+  const desvio = (i: number) => {
+    if (!arrasto) return undefined;
+    if (i === arrasto.de) return `translate(${arrasto.x}px, ${arrasto.y}px)`;
+    const { lugares } = pegou.current!;
+    const [de, para] = [lugares[i]!, lugares[lugarDe(i)]!];
+    return `translate(${para.x - de.x}px, ${para.y - de.y}px)`;
+  };
+
+  const tirar = (a: ArquivoDaLista, i: number) => {
+    sessao.tirar(a.id);
+    setFocar(i);
+    aoDizer(`${semFinal(a.nome)} saiu da lista`);
+  };
+
+  const tecla = (e: KeyboardEvent, a: ArquivoDaLista, i: number) => {
+    const passo = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (e.key === "Delete") tirar(a, i);
+    else if (passo && e.ctrlKey) {
+      const para = i + passo;
+      if (para >= 0 && para < arquivos.length) {
+        sessao.mover(a.id, para);
+        setFocar(para);
+        aoDizer(`${semFinal(a.nome)}: ${para + 1} de ${arquivos.length}`);
+      }
+    } else if (passo) lista.current!.querySelectorAll<HTMLElement>("[data-mover]")[i + passo]?.focus();
+    else return;
+    e.preventDefault();
+  };
+
+  const cartao = (a: ArquivoDaLista, i: number) => {
+    const nome = semFinal(a.nome);
+    const ruim = a.estado !== "pronto" && a.estado !== "lendo";
+    const pilha = (
+      <Pilha varias={a.paginas > 1}>
+        <Papel imagem={sessao.capa(a.id)} largura={LARGURA} />
+      </Pilha>
+    );
+    return (
+      <li
+        key={a.id}
+        data-cartao=""
+        className={[css.cartao, ruim && css.ruim, arrasto?.id === a.id && css.naMao].filter(Boolean).join(" ")}
+        style={{ transform: desvio(i) }}
+        aria-busy={a.estado === "lendo"}
+      >
+        <span className={css.alto}>
+          {ordem ? (
+            <button
+              type="button"
+              data-mover=""
+              className={css.pegador}
+              aria-label={`${nome}, ${i + 1} de ${arquivos.length}`}
+              aria-describedby={ajuda}
+              aria-keyshortcuts="Control+ArrowLeft Control+ArrowRight Delete"
+              onKeyDown={(e) => tecla(e, a, i)}
+              onPointerDown={(e) => pega(e, a.id, i)}
+              onPointerMove={arrasta}
+              onPointerUp={() => solta(true)}
+              onPointerCancel={() => solta(false)}
+            >
+              {pilha}
+            </button>
+          ) : (
+            pilha
+          )}
+          {ordem && (
+            <span className={css.numero} aria-hidden="true">
+              {lugarDe(i) + 1}
+            </span>
+          )}
+          <button type="button" data-tirar="" className={css.tirar} aria-label={`Tirar ${nome} da lista`} onClick={() => tirar(a, i)}>
+            <Icone nome="fechar" tamanho={16} />
+          </button>
+        </span>
+        <span className={css.dizeres}>
+          <strong>{nome}</strong>
+          <span className={ruim ? css.problema : css.paginas}>
+            {a.estado === "pede-senha" || a.estado === "senha-errada" ? (
+              <SenhaDoArquivo arquivo={a} aoDar={(senha) => sessao.darSenha(a.id, senha)} />
+            ) : ruim ? (
+              noCartao(a.estado as Exclude<typeof a.estado, "pronto" | "lendo">, sessao.molde.aceita.tipo)
+            ) : a.estado === "lendo" || sessao.molde.aceita.tipo === "imagem" ? (
+              "\u00a0"
+            ) : (
+              quantasPaginas(a)
+            )}
+          </span>
+        </span>
+      </li>
+    );
+  };
+
+  return (
+    <>
+      {ordem && (
+        <span id={ajuda} hidden>
+          Ctrl e as setas mudam de lugar. Delete tira da lista.
+        </span>
+      )}
+      <ul ref={lista} aria-label="Arquivos" className={`${css.lista} ${arrasto ? css.arrastando : ""}`}>
+        {arquivos.map(cartao)}
+        {aoAdicionar && (
+          <li>
+            <button type="button" className={css.adicionar} onClick={aoAdicionar}>
+              <Icone nome="adicionar" tamanho={24} />
+              Adicionar
+            </button>
+          </li>
+        )}
+      </ul>
+    </>
+  );
+}

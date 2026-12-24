@@ -3,13 +3,16 @@
 
 mod abrir;
 mod arquivos;
+mod imagens;
 mod oficina;
+mod salvar;
 
 use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
         .manage(abrir::Fila::da_abertura())
+        .manage(salvar::Criados::default())
         // Abrir de novo traz para a frente a janela que já existe. Tem de ser o primeiro plugin.
         .plugin(tauri_plugin_single_instance::init(|app, args, pasta| {
             abrir::chegou(app, args, pasta);
@@ -23,9 +26,14 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             abrir::arquivos_para_abrir,
             arquivos::ler_arquivo,
+            imagens::ler_imagem,
             oficina::gravar_anotacoes,
             oficina::ler_anotacoes,
             oficina::remontar_pdf,
+            salvar::abrir_criado,
+            salvar::desfazer_grupo,
+            salvar::prever_nomes,
+            salvar::salvar_arquivo,
         ])
         .run(tauri::generate_context!())
         .expect("o programa não abriu");

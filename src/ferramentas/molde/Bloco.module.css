@@ -1,0 +1,8 @@
+.bloco {
+  margin-bottom: var(--esp-24);
+}
+.bloco > h2 {
+  margin: 0 0 var(--esp-8);
+  font: var(--letra-base);
+  font-weight: 600;
+}
