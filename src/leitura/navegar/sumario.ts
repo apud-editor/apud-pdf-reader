@@ -1,5 +1,6 @@
 // O sumário em lista: o que está à vista e em que capítulo a pessoa está.
 import type { ItemDoSumario, Lugar, Pagina } from "../../contratos/pdf.ts";
+import { tamanhoNaTela } from "../medidas.ts";
 import { alturaNaFolha } from "./folhas.ts";
 
 export interface No {
@@ -53,7 +54,10 @@ export interface Linha {
   escala: number;
 }
 
-/** O último item que começa antes da linha em que a pessoa lê. Antes de todos, o que começa mais abaixo na mesma página. */
+/**
+ * O último item que começa antes da linha em que a pessoa lê. O capítulo que abre uma página vale desde o alto dela,
+ * mesmo que o título fique um pouco abaixo. Antes de todos, o que começa mais abaixo na mesma página.
+ */
 export function noAtual(nos: readonly No[], linha: Linha): No | null {
   const aqui = linha.pagina.numero;
   let achado = null as { no: No; pagina: number; y: number } | null;
@@ -68,5 +72,7 @@ export function noAtual(nos: readonly No[], linha: Linha): No | null {
     if (y > linha.y || (achado?.pagina === pagina && y < achado.y)) continue;
     achado = { no, pagina, y };
   }
-  return (achado ?? abaixo)?.no ?? null;
+  const abreAPagina = abaixo && abaixo.y < tamanhoNaTela(linha.pagina, linha.escala).altura / 4;
+  if (abaixo && achado?.pagina !== aqui && (!achado || abreAPagina)) return abaixo.no;
+  return achado?.no ?? null;
 }

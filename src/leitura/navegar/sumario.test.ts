@@ -29,6 +29,12 @@ it("o capítulo atual é o último que começou, também nas páginas entre um e
   expect(em(5, 0)).toBe("Três");
 });
 
+it("o capítulo que abre uma página vale desde o alto dela, sem piscar; um título no meio dela, só quando a pessoa chega", () => {
+  const dois = achatar([item("A", { pagina: 1 }), item("B", { pagina: 2, y: 660 }), item("C", { pagina: 3, y: 300 })]);
+  const onde = (n: number, y: number) => noAtual(dois, { pagina: pagina(n), y, escala: 1 })?.titulo;
+  expect([onde(1, 700), onde(2, -10), onde(2, 120), onde(2, 150), onde(3, 90), onde(3, 510)]).toEqual(["A", "B", "B", "B", "B", "C"]);
+});
+
 it("no alto da capa, antes do primeiro título, vale o que começa nela", () => {
   expect(em(1, 0)).toBe("Um");
   expect(noAtual(nos.slice(1), { pagina: pagina(1), y: 0, escala: 1 })).toBeNull();
