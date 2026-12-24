@@ -98,6 +98,35 @@ async function abrir(semRegra = false) {
 
 const lerPaginas = (estragos: Estrago[]) => pagina.evaluate((e) => window.prova.ler(e), estragos);
 
+interface EventoDoRastro {
+  name: string;
+  pid: number;
+  tid: number;
+  ts: number;
+  dur?: number;
+  tdur?: number;
+}
+
+/**
+ * Grava o rastro do Chrome enquanto `agir` roda, e diz quanto processador gastou a tarefa mais pesada da linha da
+ * tela entre as marcas "leitura-comeca" e "leitura-acaba". É o tempo em que a tela não responde por causa do
+ * programa. Conta o processador gasto, e não o relógio: numa máquina ocupada com outros testes o relógio anda sem
+ * que nada esteja travando a tela.
+ */
+async function medindoATela<T>(agir: () => Promise<T>): Promise<{ resultado: T; tarefaMaisPesada: number }> {
+  await chrome.startTracing(pagina, { categories: ["toplevel", "blink.user_timing", "__metadata"] });
+  const resultado = await agir();
+  const eventos: EventoDoRastro[] = JSON.parse(String(await chrome.stopTracing())).traceEvents;
+  const comeco = eventos.find((e) => e.name === "leitura-comeca")!;
+  const fim = eventos.find((e) => e.name === "leitura-acaba")!;
+  const durante = eventos.filter(
+    (e) => e.pid === comeco.pid && e.tid === comeco.tid && e.name.endsWith("RunTask") && e.ts + e.dur! >= comeco.ts && e.ts <= fim.ts,
+  );
+  expect(durante.length).toBeGreaterThan(0);
+  // As tarefas de poucos milionésimos vêm sem a conta do processador: vale o relógio, que ali é o mesmo.
+  return { resultado, tarefaMaisPesada: Math.max(...durante.map((e) => e.tdur ?? e.dur!)) / 1000 };
+}
+
 const deFora = () => pedidos.filter((u) => /^(https?|wss?):/.test(u) && !u.startsWith(servidor.endereco));
 
 const escaneada = (n: 1 | 2, mais: Partial<Estrago> = {}): Estrago => ({ de: `/dados/escaneado-${n}.jpg`, escala: 1.5, ...mais });
@@ -118,13 +147,20 @@ describe("reconhecer o texto, com a regra de segurança do programa", () => {
   afterAll(() => contexto.close());
 
   it("lê pelo menos 97% das palavras das páginas escaneadas, cada uma no seu lugar", async () => {
-    const { paginas } = await lerPaginas([escaneada(1), escaneada(2)]);
+    const { resultado, tarefaMaisPesada } = await medindoATela(() => lerPaginas([escaneada(1), escaneada(2)]));
+    const { paginas } = resultado;
     expect(acerto(textoCerto(1), palavrasDe(paginas[0]!).map((p) => p.texto))).toBeGreaterThanOrEqual(0.97);
     expect(acerto(textoCerto(4), palavrasDe(paginas[1]!).map((p) => p.texto))).toBeGreaterThanOrEqual(0.97);
     expect(paginas[0]!.giro).toBe(0);
     expect(distancia(paginas[0]!, 0)).toBeLessThanOrEqual(3);
-    // A tela não travou enquanto lia.
-    expect(paginas[0]!.travou).toBeLessThan(500);
+    // A tela não travou enquanto lia: arrumar uma página na linha dela, por exemplo, passaria muito disto.
+    expect(tarefaMaisPesada).toBeLessThan(250);
+  }, 120_000);
+
+  it("entregar muitas páginas de uma vez não segura a tela", async () => {
+    const { tarefaMaisPesada } = await medindoATela(() => pagina.evaluate((e) => window.prova.muitasDeUmaVez(e, 8), escaneada(1)));
+    // Cada página vai numa tarefa só dela; todas na mesma passariam do dobro disto.
+    expect(tarefaMaisPesada).toBeLessThan(100);
   }, 120_000);
 
   it("endireita a página torta e suja: pelo menos 95%, e a palavra no lugar dela", async () => {
