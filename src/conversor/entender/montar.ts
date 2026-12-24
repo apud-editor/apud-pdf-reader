@@ -1,14 +1,34 @@
 // De um parágrafo com as linhas da página a um parágrafo pronto; e de uma grade a uma tabela.
 import type { Caixa, Pedaco, Traco } from "../ler/tipos.ts";
 import { caixaDo, contem, juntarTodas, recortar } from "../ler/tipos.ts";
-import type { Bloco, Borda, Celula, LinhaDaTabela, Paragrafo, Tabela } from "./documento.ts";
+import type { Bloco, Borda, Celula, Figura, LinhaDaTabela, Paragrafo, Tabela } from "./documento.ts";
 import type { TabelaDita } from "./estrutura.ts";
 import type { CelulaDaGrade, Grade } from "./grades.ts";
 import { fundoDa } from "./grades.ts";
 import { emLinhas, linhasNaOrdem, mediana, segmentar, type Linha } from "./linhas.ts";
 import { emParagrafos, medir, saoLinhasSoltas, textoDaLinha, xDepoisDoMarcador, type Limites, type Marcador, type ParagrafoCru } from "./paragrafos.ts";
-import type { PaginaSeparada } from "./separar.ts";
+import type { FiguraPedida, PaginaSeparada } from "./separar.ts";
 import { escreverLinhas, pontilhar, type Vocabulario } from "./trechos.ts";
+
+export function paraFigura(f: FiguraPedida, limites: Limites, pagina: number): Figura | null {
+  if (!f.imagem) return null;
+  const [l, a] = [f.x2 - f.x1, f.y2 - f.y1];
+  const total = limites.x2 - limites.x1;
+  const cabe = f.solta ? 1 : Math.min(1, total / l);
+  const noMeio = Math.abs((f.x1 + f.x2) / 2 - (limites.x1 + limites.x2) / 2) < total * 0.03;
+  const alinhamento = f.solta || l > total * 0.94 ? "esquerda" : noMeio ? "centro" : f.x1 - limites.x1 > total * 0.3 && limites.x2 - f.x2 < 6 ? "direita" : "esquerda";
+  const alt = [f.alt, f.palavras].filter(Boolean).join(". ");
+  const recuo = alinhamento === "esquerda" && !f.solta ? Math.max(0, Math.min(f.x1 - limites.x1, total - l * cabe)) : 0;
+  return { tipo: "figura", imagem: f.imagem, largura: l * cabe, altura: a * cabe, alinhamento, recuo: recuo < 3 ? 0 : recuo, alt, antes: null, pagina, ...(f.solta ? { solta: { x: f.x1, y: f.y1, atras: f.solta === "atras" } } : {}), ...(f.comentarios ? { comentarios: f.comentarios } : {}) };
+}
+
+/** A figura não pôde ser desenhada: ao menos as palavras dela ficam. */
+export function palavrasDaFigura(f: FiguraPedida, corpo: number, pagina: number): Paragrafo | null {
+  if (!f.palavras) return null;
+  return { ...paragrafoVazio(pagina), trechos: [{ tipo: "texto", texto: f.palavras, estilo: { letra: { nome: "", negrito: false, italico: false, serifa: false, mono: false }, tamanho: corpo, cor: "000000" } }] };
+}
+
+export const paragrafoVazio = (pagina: number): Paragrafo => ({ tipo: "paragrafo", papel: "texto", nivel: 0, trechos: [], alinhamento: null, recuo: { esquerda: 0, primeira: 0 }, antes: null, entrelinha: null, pagina });
 
 export interface Contexto {
   pagina: number;
@@ -29,7 +49,7 @@ export function paraParagrafo(cru: ParagrafoCru, limites: Limites, cx: Contexto,
   const justificado = cru.alinhamento === "justificado";
   const trechos = escreverLinhas(linhas, {
     vocabulario: cx.vocabulario,
-    tabulacoes: !justificado,
+    tabulacoes: !justificado || "numero",
     // Quando o PDF diz que é um parágrafo só, uma linha que acaba antes da hora é quebra de linha da pessoa.
     quebraDepois: como.dito
       ? cru.alinhamento !== "centro" && saoLinhasSoltas(linhas) ? () => true : (i) => {
@@ -37,7 +57,7 @@ export function paraParagrafo(cru: ParagrafoCru, limites: Limites, cx: Contexto,
           const sobra = dir - a.x2;
           return b.base > a.base && !/\p{L}[-\u2010\u00ad]$/u.test(textoDaLinha(a)) && cru.alinhamento !== "centro" && sobra > larguraDaPrimeira(b) + a.tamanho * 1.2 && sobra > (dir - limites.x1) * 0.12;
         }
-      : undefined,
+      : cru.quebras ? (i) => cru.quebras!.includes(i) : undefined,
   });
   const p: Paragrafo = {
     tipo: "paragrafo",
@@ -57,7 +77,7 @@ export function paraParagrafo(cru: ParagrafoCru, limites: Limites, cx: Contexto,
   } else if (trechos.some((t) => t.tipo === "tab")) {
     const l = linhas[0]!;
     p.paradas = [];
-    for (let i = 1; i < l.pedacos.length; i++) {
+    for (let i = 1; i < (justificado ? 2 : l.pedacos.length); i++) {
       const de = l.pedacos[i - 1]!;
       const x = l.pedacos[i]!.xs[0]!;
       if (x - de.xs[de.xs.length - 1]! > Math.max(l.tamanho * 2.2, 18)) p.paradas.push({ x: x - limites.x1, pontilhada: false });
@@ -130,7 +150,7 @@ interface CelulaPronta {
   textos: Pedaco[];
 }
 
-export function tabelaDaGrade(grade: Grade, textos: Pedaco[], limites: Limites, cx: Contexto, cabecalhos?: number): Tabela {
+export function tabelaDaGrade(grade: Grade, textos: Pedaco[], limites: Limites, cx: Contexto, cabecalhos?: number, figuras: FiguraPedida[] = []): Tabela {
   const { xs, ys } = grade;
   const partidos = partirNasDivisas(textos.filter((p) => !p.torto), xs.slice(1, -1));
   const tortos = textos.filter((p) => p.torto);
@@ -148,22 +168,29 @@ export function tabelaDaGrade(grade: Grade, textos: Pedaco[], limites: Limites, 
   const nl = repartidas.alturas.length;
 
   const comTexto = prontas.filter((k) => k.textos.length);
-  const lados = comTexto.map((k) => Math.min(...k.textos.map((p) => p.xs[0]!)) - k.caixa.x1).filter((d) => d >= 0);
+  // Do lado em que o texto encosta: num número à direita, a folga da esquerda é só o que sobrou.
+  const lados = comTexto.map((k) => Math.max(0, Math.min(...Object.values(sobras(k)))));
   const lado = Math.min(12, mediana(lados));
 
+  const folga = folgaDe(comTexto.filter((k) => k.g.linhas === 1));
   const linhas: LinhaDaTabela[] = Array.from({ length: nl }, (_, l) => {
     const daLinha = prontas.filter((k) => k.g.linha === l).sort((a, b) => a.g.coluna - b.g.coluna);
-    return { altura: repartidas.alturas[l]!, cabecalho: cabecalhos !== undefined ? l < cabecalhos : false, celulas: daLinha.map((k) => celula(k, lado, cx)) };
+    return { altura: repartidas.alturas[l]!, cabecalho: cabecalhos !== undefined ? l < cabecalhos : false, celulas: daLinha.map((k) => celula(k, lado, folga.cima, cx, figuras.filter((f) => contem(k.caixa, (f.x1 + f.x2) / 2, (f.y1 + f.y2) / 2)))) };
   });
   if (cabecalhos === undefined && nl > 1) linhas[0]!.cabecalho = pareceCabecalho(linhas);
-  return { tipo: "tabela", larguras: xs.slice(1).map((x, i) => x - xs[i]!), recuo: xs[0]! - limites.x1, linhas, folga: { ...folgaDe(comTexto.filter((k) => k.g.linhas === 1)), lado }, antes: null, pagina: cx.pagina };
+  return { tipo: "tabela", larguras: xs.slice(1).map((x, i) => x - xs[i]!), recuo: xs[0]! - limites.x1, linhas, folga: { ...folga, lado }, antes: null, pagina: cx.pagina };
 }
 
 /** O espaço entre o texto e as bordas de cima e de baixo, descontado o que o Word já deixa em volta da letra. */
 function folgaDe(celulas: { caixa: Caixa; textos: Pedaco[] }[]): { cima: number; baixo: number } {
-  const folga = (medida: (k: { caixa: Caixa; textos: Pedaco[] }) => number) => Math.min(10, Math.max(0, mediana(celulas.map(medida)) - 0.25 - 0.13 * mediana(celulas.flatMap((k) => k.textos.map((p) => p.tamanho)))));
+  // Em cada linha, quem manda é a célula mais cheia: nas outras sobra branco.
+  const deCadaLinha = new Map<number, typeof celulas>();
+  for (const k of celulas) deCadaLinha.set(Math.round(k.caixa.y1), [...(deCadaLinha.get(Math.round(k.caixa.y1)) ?? []), k]);
+  const folga = (medida: (k: { caixa: Caixa; textos: Pedaco[] }) => number) => Math.min(10, Math.max(0, mediana([...deCadaLinha.values()].map((l) => Math.min(...l.map(medida)))) - 0.25 - 0.13 * mediana(celulas.flatMap((k) => k.textos.map((p) => p.tamanho)))));
   return { cima: folga((k) => Math.min(...k.textos.map((p) => caixaDo(p).y1)) - k.caixa.y1), baixo: folga((k) => k.caixa.y2 - Math.max(...k.textos.map((p) => caixaDo(p).y2))) };
 }
+
+const sobras = (k: { caixa: Caixa; textos: Pedaco[] }) => ({ esquerda: Math.min(...k.textos.map((p) => p.xs[0]!)) - k.caixa.x1, direita: k.caixa.x2 - Math.max(...k.textos.map((p) => p.xs[p.xs.length - 1]!)) });
 
 const estaNoMeio = (caixa: Caixa, texto: Caixa) => Math.abs(texto.y1 - caixa.y1 - (caixa.y2 - texto.y2)) < 4 && texto.y1 - caixa.y1 > 3;
 
@@ -179,22 +206,45 @@ function pareceCabecalho(linhas: LinhaDaTabela[]): boolean {
   return (negrita(linhas[0]!) && !negrita(linhas[1]!)) || (fundo(linhas[0]!) !== undefined && fundo(linhas[0]!) !== fundo(linhas[1]!) && linhas.length > 2 && fundo(linhas[0]!) !== fundo(linhas[2]!));
 }
 
-function celula(k: CelulaPronta, lado: number, cx: Contexto): Celula {
-  const c: Celula = { blocos: blocosDaCelula(k.textos, { x1: k.caixa.x1 + lado, x2: k.caixa.x2 - lado }, cx), colunas: k.g.colunas, linhas: k.g.linhas, bordas: k.g.bordas };
+function celula(k: CelulaPronta, comum: number, cima: number, cx: Contexto, figuras: FiguraPedida[]): Celula {
+  // Numa coluna justa, a folga comum partiria as palavras: fica a que couber. A letra do Word pode ser um pouco mais larga.
+  const larguraDaCelula = k.caixa.x2 - k.caixa.x1;
+  const maior = Math.max(0, ...segmentar(k.textos.filter((p) => !p.torto)).map((s) => s.x2 - s.x1)) * 1.06 + 1;
+  const sobra = Math.max(0, larguraDaCelula - maior);
+  const { esquerda: e, direita: d } = k.textos.length ? sobras(k) : { esquerda: 0, direita: 0 };
+  // Primeiro cede o lado em que o texto não encosta.
+  const folga = sobra >= comum * 2 ? null : Math.abs(e - d) < 3 ? { esquerda: sobra / 2, direita: sobra / 2 } : e < d ? { esquerda: Math.min(comum, sobra), direita: Math.max(0, sobra - comum) } : { esquerda: Math.max(0, sobra - comum), direita: Math.min(comum, sobra) };
+  const dentro = { x1: k.caixa.x1 + (folga?.esquerda ?? comum), x2: k.caixa.x2 - (folga?.direita ?? comum) };
+  const c: Celula = { blocos: blocosDaCelula(k.textos, dentro, cx, figuras, k.caixa.y1 + cima), ...(folga ? { folga } : {}), colunas: k.g.colunas, linhas: k.g.linhas, bordas: k.g.bordas };
   if (k.g.fundo) c.fundo = k.g.fundo;
   if (k.textos.length) {
-    if (estaNoMeio(k.caixa, juntarTodas(k.textos.filter((p) => !p.torto).map(caixaDo)))) c.meio = true;
+    if (estaNoMeio(k.caixa, juntarTodas(k.textos.filter((p) => !p.torto).map(caixaDo)))) {
+      c.meio = true;
+      c.blocos[0]!.antes = null;
+    }
   }
   return c;
 }
 
-export function blocosDaCelula(textos: Pedaco[], limites: Limites, cx: Contexto): Bloco[] {
+export function blocosDaCelula(textos: Pedaco[], limites: Limites, cx: Contexto, figuras: FiguraPedida[] = [], topo = -Infinity): Bloco[] {
   const linhas = emLinhas(segmentar(textos.filter((p) => !p.torto)));
-  const saida: Bloco[] = emParagrafos(linhas, limites, cx.corpo).map((cru) => {
+  const comLugar: { y: number; fim: number; bloco: Bloco }[] = emParagrafos(linhas, limites, cx.corpo).map((cru) => {
     const p = paraParagrafo(cru, limites, cx);
     p.recuo = p.alinhamento === null && cru.linhas.length === 1 && p.recuo.esquerda < 6 ? { esquerda: 0, primeira: 0 } : p.recuo;
-    return p;
+    const [l, u] = [cru.linhas[0]!, cru.linhas[cru.linhas.length - 1]!];
+    return { y: l.base - l.tamanho * 0.9, fim: u.base + ((cru.passo ?? 1.18) - 0.9) * u.tamanho, bloco: p };
   });
+  for (const f of figuras) {
+    const bloco = paraFigura(f, limites, cx.pagina) ?? palavrasDaFigura(f, cx.corpo, cx.pagina);
+    if (bloco) comLugar.push({ y: f.y1, fim: f.y2, bloco });
+  }
+  comLugar.sort((a, b) => a.y - b.y);
+  // O branco que a pessoa deixou acima de cada parágrafo da célula.
+  comLugar.forEach((c, i) => {
+    const vao = c.y - (i ? comLugar[i - 1]!.fim : topo);
+    if (vao > 2.5 && Number.isFinite(vao)) c.bloco.antes = vao;
+  });
+  const saida = comLugar.map((c) => c.bloco);
   const tortos = textos.filter((p) => p.torto);
   if (tortos.length) saida.push(paraParagrafo(medir([{ ...juntarTodas(tortos.map(caixaDo)), pedacos: tortos, base: tortos[0]!.base, tamanho: tortos[0]!.tamanho }], limites), limites, cx));
   return saida;
@@ -214,14 +264,14 @@ function repartirLinhas(prontas: CelulaPronta[], alturas: number[], ys: number[]
     const n = Math.max(0, ...bases.map((b) => b.length));
     const cheias = bases.filter((b) => b.length > 0);
     const iguais = simples && n >= 3 && cheias.length >= 2 && cheias.every((b) => b.length === n && b.every((x, i) => Math.abs(x.base - cheias[0]![i]!.base) < 1.5)) && !cheias.some((b) => b.some((x) => textoDaLinha(x).length > 40));
-    if (!iguais) {
+    const b0 = iguais ? cheias[0]! : simples ? itensLadoALado(cheias) : null;
+    if (!b0) {
       novasAlturas.push(alturas[l]!);
       continue;
     }
-    const b0 = cheias[0]!;
-    const cortes = [ys[l]!, ...b0.slice(1).map((x, i) => (b0[i]!.base + x.base - x.tamanho * 0.5) / 2), ys[l + 1]!];
+    const cortes = [ys[l]!, ...b0.slice(1).map((x, i) => (iguais ? (b0[i]!.base + x.base - x.tamanho * 0.5) / 2 : x.base - x.tamanho * 0.95)), ys[l + 1]!];
     divididas.set(l, [cortes]);
-    for (let i = 0; i < n; i++) novasAlturas.push(cortes[i + 1]! - cortes[i]!);
+    for (let i = 0; i < b0.length; i++) novasAlturas.push(cortes[i + 1]! - cortes[i]!);
   }
   novaPosicao.push(novasAlturas.length);
   for (const k of prontas) {
@@ -237,6 +287,18 @@ function repartirLinhas(prontas: CelulaPronta[], alturas: number[], ys: number[]
     }
   }
   return { prontas: saida, alturas: novasAlturas };
+}
+
+/** Os itens de uma nota: quase todas as colunas têm uma linha para cada um, e só a descrição tem mais. Devolve a primeira linha de cada item. */
+function itensLadoALado(colunas: Linha[][]): Linha[] | null {
+  if (colunas.length < 4) return null;
+  const menor = Math.min(...colunas.map((c) => c.length));
+  const b0 = colunas.find((c) => c.length === menor)!;
+  if (menor < 2) return null;
+  const mesma = (a: Linha, b: Linha) => Math.abs(a.base - b.base) < 1.5;
+  const certas = colunas.filter((c) => c.length === menor && c.every((x, i) => mesma(x, b0[i]!)));
+  const curtas = certas.every((c) => c.every((x) => textoDaLinha(x).length <= 24));
+  return curtas && certas.length >= colunas.length * 0.7 && colunas.every((c) => mesma(c[0]!, b0[0]!) && b0.every((b) => c.some((x) => mesma(x, b)))) ? b0 : null;
 }
 
 /** A tabela que a estrutura do PDF descreve, com as medidas tiradas do lugar do texto e dos traços em volta. */

@@ -1,9 +1,11 @@
 // O texto que o reconhecimento achou numa página que é imagem, nas mesmas medidas do texto de um PDF comum.
+import type { Giro } from "../../contratos/pdf.ts";
 import type { Bloco, Linha } from "../../contratos/reconhecer.ts";
 import type { LetraLida, Pedaco } from "./tipos.ts";
 
 const LETRA: LetraLida = { nome: "", negrito: false, italico: false, serifa: false, mono: false };
-const SOBE = /[\p{Lu}\p{N}bdfhkltß!?()[\]{}'"“”‘’/|]/u;
+// O pingo do i e o acento sobem tanto quanto a letra maiúscula.
+const SOBE = /[\p{Lu}\p{N}bdfhijkltßáàâãäéèêëíìîïóòôõöúùûüñ!?()[\]{}'"“”‘’/|]/u;
 const DESCE = /[gjpqyçQ,;()[\]{}|/]/u;
 
 const DO_MEIO = 0.47;
@@ -23,6 +25,21 @@ function medir(l: Linha): { tamanho: number; base: number } {
     return { tamanho, base: p.y2 - desce * tamanho, letras: p.texto.length };
   });
   return { tamanho: mediana(medidas.flatMap((m) => Array<number>(m.letras).fill(m.tamanho))), base: mediana(medidas.map((m) => m.base)) };
+}
+
+/** As palavras de uma folha escaneada de lado ou de cabeça para baixo, como se ela tivesse sido virada antes de ler. */
+export function emPe(blocos: Bloco[], giro: Giro, { largura, altura }: { largura: number; altura: number }): Bloco[] {
+  if (!giro) return blocos;
+  const ponto = (x: number, y: number): [number, number] => (giro === 90 ? [altura - y, x] : giro === 180 ? [largura - x, altura - y] : [y, largura - x]);
+  return blocos.map((b) => ({
+    linhas: b.linhas.map((l) => ({
+      palavras: l.palavras.map((p) => {
+        const [ax, ay] = ponto(p.x1, p.y1);
+        const [bx, by] = ponto(p.x2, p.y2);
+        return { ...p, x1: Math.min(ax, bx), y1: Math.min(ay, by), x2: Math.max(ax, bx), y2: Math.max(ay, by) };
+      }),
+    })),
+  }));
 }
 
 /** `escala` é quantos pontos da imagem cabem em 1 ponto da página. */

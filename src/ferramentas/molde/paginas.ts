@@ -40,4 +40,22 @@ export function escreverPaginas(paginas: Iterable<number>): string {
   return faixas.map(([de, ate]) => (de === ate ? `${de}` : `${de}-${ate}`)).join(", ");
 }
 
+/** Mais grupos que isto não cabem na linha. */
+const GRUPOS_A_VISTA = 2;
+
+/** Como se diz numa frase: "p. 3", "p. 1 e 2", "p. 1 a 8", "p. 1, 4 e 6", "p. 1, 4 e mais 9". */
+export function dizerPaginas(paginas: readonly number[]): string {
+  const grupos = escreverPaginas(paginas).split(", ").flatMap((g) => {
+    const [de, ate] = g.split("-").map(Number) as [number, number?];
+    if (ate === undefined) return [{ dito: `${de}`, quantas: 1 }];
+    if (ate === de + 1) return [{ dito: `${de}`, quantas: 1 }, { dito: `${ate}`, quantas: 1 }];
+    return [{ dito: `${de} a ${ate}`, quantas: ate - de + 1 }];
+  });
+  const vistos = grupos.length > GRUPOS_A_VISTA + 1 ? grupos.slice(0, GRUPOS_A_VISTA) : grupos;
+  const resto = grupos.slice(vistos.length).reduce((soma, g) => soma + g.quantas, 0);
+  const ditos = vistos.map((g) => g.dito);
+  const ultimo = resto ? `mais ${resto}` : ditos.pop()!;
+  return `p. ${ditos.length ? `${ditos.join(", ")} e ${ultimo}` : ultimo}`;
+}
+
 export const todasAsPaginas = (total: number) => Array.from({ length: total }, (_, i) => i + 1);

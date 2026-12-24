@@ -1,4 +1,5 @@
 // O contrato do PDF em Word. O miolo é de src/conversor (parte 1f); a tela que o usa é da 4g.
+import type { Giro } from "./pdf.ts";
 import type { Bloco } from "./reconhecer.ts";
 
 export interface PedidoDeWord {
@@ -6,8 +7,11 @@ export interface PedidoDeWord {
   senha?: string;
   /** Começam em 1. Sem isto, todas. */
   paginas?: number[];
-  /** O texto lido de uma página que é imagem, em pixels da imagem desenhada na escala dada. Sem isto, ela vai como imagem. */
-  reconhecido?: (pagina: number) => Promise<{ blocos: Bloco[]; escala: number } | null>;
+  /**
+   * O texto lido de uma página que é imagem, em pixels da imagem desenhada na escala dada. Sem isto, ela vai como imagem.
+   * `giro` (o do `Exame`) diz quanto girar a página para o texto ficar em pé: a folha do Word sai virada.
+   */
+  reconhecido?: (pagina: number) => Promise<{ blocos: Bloco[]; escala: number; giro?: Giro } | null>;
   /** Chamado a cada página pronta. */
   aoAndar?: (prontas: number, total: number) => void;
   parar?: AbortSignal;
