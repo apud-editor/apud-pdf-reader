@@ -1,10 +1,19 @@
 // O QUE A PESSOA PRECISA SABER DA GRAVAÇÃO, em palavras simples: que algo não foi gravado, por quê, e o que dá para fazer.
 import { avisar, estaAvisando, tirarAviso } from "../../pecas/Aviso.tsx";
-import { aJanelaFicou } from "../../ponte/loja-no-pdf.ts";
+import { aJanelaFicou, type OQueFalta } from "../../ponte/loja-no-pdf.ts";
 import type { Motivo } from "../../ponte/oficina.ts";
 import type { LojaDaAba } from "./loja-da-aba.ts";
 
-const NAO_GRAVADAS = "Suas anotações não foram gravadas.";
+export const SO_ANOTOU: OQueFalta = { anotou: true, preencheu: false };
+
+/** "O que você ___". O que vai no arquivo são as anotações, os campos de um formulário ou os dois. */
+const fez = ({ anotou, preencheu }: OQueFalta) => (!preencheu ? "anotou" : anotou ? "preencheu e anotou" : "preencheu");
+const naoGravou = (oQue: OQueFalta, em = "") => (oQue.preencheu ? `O que você ${fez(oQue)}${em} não foi gravado.` : `Suas anotações${em} não foram gravadas.`);
+
+/** O que acontece se a pessoa fechar assim mesmo. */
+export const seFechar = (oQue: OQueFalta) => `Se fechar agora, ${oQue.preencheu ? "vai se perder" : "elas se perdem"}.`;
+/** Enquanto a aba espera a gravação para fechar. */
+export const gravandoAinda = (nome: string, oQue: OQueFalta) => `Gravando ${oQue.preencheu ? `o que você ${fez(oQue)} em` : "as anotações de"} “${nome}”…`;
 
 /** `pdf` é "Este PDF" ou, quando ele não está na frente, o nome dele. */
 const PORQUE: Partial<Record<Motivo, (pdf: string) => string>> = {
@@ -22,16 +31,17 @@ const NUNCA: readonly Motivo[] = ["pede-senha", "senha-errada", "estragado", "es
 export const naoAdianta = (motivo: Motivo | null) => motivo !== null && NUNCA.includes(motivo);
 
 /** Por que não gravou. `nome`: o do PDF, quando ele não está na frente. */
-export function porqueNaoGravou(motivo: Motivo | null, nome?: string): string {
+export function porqueNaoGravou(motivo: Motivo | null, oQue: OQueFalta, nome?: string): string {
   const pdf = nome ? `“${nome}”` : ESTE;
-  if (naoAdianta(motivo)) return `${pdf} não aceita mudanças. ${NAO_GRAVADAS}`;
+  if (naoAdianta(motivo)) return `${pdf} não aceita ${oQue.soSePreenche ? "anotações" : "mudanças"}. ${naoGravou(oQue)}`;
   const porque = motivo && PORQUE[motivo]?.(pdf);
-  if (porque) return `${porque} ${NAO_GRAVADAS}`;
-  return nome ? `Suas anotações em ${pdf} não foram gravadas.` : NAO_GRAVADAS;
+  if (porque) return `${porque} ${naoGravou(oQue)}`;
+  return naoGravou(oQue, nome && ` em ${pdf}`);
 }
 
-/** Pôr as anotações na versão nova as deixaria na página errada, ou em nenhuma. */
-export const porquePerdeuPaginas = (nome?: string) => `Outro programa tirou páginas ${nome ? `de “${nome}”` : "deste PDF"}. ${NAO_GRAVADAS}`;
+/** A versão nova não tem mais onde pôr o que a pessoa fez: as anotações cairiam na página errada, ou em nenhuma. */
+export const porqueNaoCabe = (tirou: "páginas" | "campos", oQue: OQueFalta, nome?: string) => `Outro programa tirou ${tirou} ${nome ? `de “${nome}”` : "deste PDF"}. ${naoGravou(oQue)}`;
+export const oQueTirou = (loja: Pick<LojaDaAba, "perdeuPaginas" | "perdeuCampos">) => (loja.perdeuPaginas() ? "páginas" : loja.perdeuCampos() ? "campos" : null);
 
 interface Vigia {
   loja: LojaDaAba;
@@ -67,14 +77,15 @@ export function vigiarAGravacao({ loja, nome, abrirDeNovo, salvarCopia }: Vigia)
     }
     const estado = loja.estado();
     if (estado !== "erro" && estado !== "nao-aceita") return;
-    if (loja.perdeuPaginas()) return void avisar({ id, naoGravou: true, texto: porquePerdeuPaginas(nome()), acoes: [copia] });
+    const tirou = oQueTirou(loja);
+    if (tirou) return void avisar({ id, naoGravou: true, texto: porqueNaoCabe(tirou, loja.oQueFalta(), nome()), acoes: [copia] });
     const antes = motivo === "mudou-no-disco" ? [{ nome: "Gravar na versão nova", aoClicar: () => void naVersaoNova() }] : naoAdianta(motivo) ? [] : [deNovo];
-    avisar({ id, naoGravou: true, texto: porqueNaoGravou(motivo, nome()), acoes: [...antes, copia] });
+    avisar({ id, naoGravou: true, texto: porqueNaoGravou(motivo, loja.oQueFalta(), nome()), acoes: [...antes, copia] });
   };
 
   const mudou = () => {
     const estado = loja.estado();
-    const agora = loja.semLer() !== null ? `sem ler ${loja.semLer()}` : estado === "erro" || estado === "nao-aceita" ? `${loja.motivo()}` : null;
+    const agora = loja.semLer() !== null ? `sem ler ${loja.semLer()}` : estado === "erro" || estado === "nao-aceita" ? `${loja.motivo()} ${fez(loja.oQueFalta())}` : null;
     if (agora === avisado) return;
     avisado = agora;
     if (agora) mostrar();
@@ -83,7 +94,8 @@ export function vigiarAGravacao({ loja, nome, abrirDeNovo, salvarCopia }: Vigia)
   const aoFicar = () => {
     if (!loja.falta()) return;
     const estado = loja.estado();
-    const porque = estado === "gravando" ? `Ainda falta gravar o que você anotou${nome() ? ` em “${nome()}”` : ""}.` : porqueNaoGravou(loja.motivo(), nome());
+    const oQue = loja.oQueFalta();
+    const porque = estado === "gravando" ? `Ainda falta gravar o que você ${fez(oQue)}${nome() ? ` em “${nome()}”` : ""}.` : porqueNaoGravou(loja.motivo(), oQue, nome());
     avisar({ id, naoGravou: true, texto: `${porque} Para sair assim mesmo, feche a janela de novo.`, acoes: [copia] });
   };
   const parar = loja.ouvir(mudou);

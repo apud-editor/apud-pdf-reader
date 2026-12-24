@@ -60,6 +60,12 @@ impl Folha {
         self.na_tela((q.x1, q.y1)).1.min(self.na_tela((q.x2, q.y2)).1)
     }
 
+    /// A esquerda, o alto, a largura e a altura do quadro, como a pessoa o vê.
+    pub fn como_se_ve(&self, q: &Quadro) -> [f64; 4] {
+        let (a, b) = (self.na_tela((q.x1, q.y1)), self.na_tela((q.x2, q.y2)));
+        [a.0.min(b.0), a.1.min(b.1), (a.0 - b.0).abs(), (a.1 - b.1).abs()]
+    }
+
     pub fn altura(&self) -> f64 {
         let c = &self.caixa;
         if self.giro % 180 == 0 { c.y2 - c.y1 } else { c.x2 - c.x1 }

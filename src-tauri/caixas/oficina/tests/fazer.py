@@ -1,7 +1,7 @@
 """Faz os PDFs pequenos dos testes da oficina: os jeitos diferentes de um arquivo ser montado, cifrado e assinado.
 Tudo inventado. Os PDFs prontos ficam guardados em `pdfs/`; só rode de novo para mudar algum.
 
-Uso: python3 src-tauri/caixas/oficina/tests/fazer.py [montagens cifras listas assinaturas de_imprimir fotos inteiros]
+Uso: python3 src-tauri/caixas/oficina/tests/fazer.py [montagens cifras listas assinaturas de_imprimir fotos inteiros formularios]
 (precisa de reportlab, pikepdf, pyhanko, cryptography, numpy e pillow; sem dizer quais, faz todos)
 """
 import datetime
@@ -266,7 +266,7 @@ def salvo_de_novo(bruto):
     return corpo + tabela + fim + b"startxref\n%d\n%%%%EOF\n" % len(corpo)
 
 
-def assinaturas():
+def quem_assina():
     chave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     nome = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Pessoa inventada")])
     de = datetime.datetime(2026, 1, 1)
@@ -275,8 +275,11 @@ def assinaturas():
                    .add_extension(x509.KeyUsage(True, True, False, False, False, False, False, False, False), critical=True)
                    .sign(chave, hashes.SHA256()))
     pacote = pkcs12.serialize_key_and_certificates(b"teste", chave, certificado, None, serialization.NoEncryption())
-    quem = signers.SimpleSigner.load_pkcs12_data(pacote, other_certs=[], passphrase=None)
+    return signers.SimpleSigner.load_pkcs12_data(pacote, other_certs=[], passphrase=None)
 
+
+def assinaturas():
+    quem = quem_assina()
     tudo = fields.FieldMDPSpec(fields.FieldMDPAction.ALL)
 
     def assinar(nome, trava=None, **como):
@@ -289,6 +292,101 @@ def assinaturas():
     for n, deixa in enumerate([fields.MDPPerm.NO_CHANGES, fields.MDPPerm.FILL_FORMS, fields.MDPPerm.ANNOTATE], 1):
         assinar(f"certificado-{n}.pdf", certify=True, docmdp_permissions=deixa)
     assinar("trancado-ao-assinar.pdf", trava=fields.MDPPerm.NO_CHANGES)
+
+
+def com_campos(*campos, soltos=(), paginas=1, dentro=False, **do_formulario):
+    """Um PDF com estes campos, cada um numa página (`_pagina`), e o formulário escrito dentro do catálogo, se pedido."""
+    d = pikepdf.open(io.BytesIO(base(paginas)))
+    letra = d.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica, Encoding=Name.WinAnsiEncoding))
+    feitos = []
+    for campo in (*campos, *soltos):
+        campo = dict(campo)
+        lugares = campo.pop("_lugares", None)
+        if lugares is None:
+            w = d.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, F=4, **{k: v for k, v in campo.items() if k != "_pagina"}))
+            w.P = d.pages[campo.get("_pagina", 0)].obj
+            anotar_na_pagina(d, campo.get("_pagina", 0), w)
+        else:
+            w = d.make_indirect(Dictionary(Kids=Array([]), **campo))
+            for lugar in lugares:
+                n = lugar.get("_pagina", 0)
+                k = d.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, F=4, Parent=w, P=d.pages[n].obj, **{c: v for c, v in lugar.items() if c != "_pagina"}))
+                w.Kids.append(k)
+                anotar_na_pagina(d, n, k)
+        feitos.append(w)
+    f = Dictionary(Fields=Array(feitos[: len(campos)]), DR=Dictionary(Font=Dictionary(Helv=letra)), DA=String("/Helv 0 Tf 0 g"), **do_formulario)
+    d.Root.AcroForm = f if dentro else d.make_indirect(f)
+    return d
+
+
+def anotar_na_pagina(d, n, w):
+    if "/Annots" not in d.pages[n]:
+        d.pages[n].Annots = d.make_indirect(Array([]))
+    d.pages[n].Annots.append(w)
+
+
+def formularios():
+    """O que impede de preencher, o que o PDF calcula sozinho e os campos montados de um jeito incomum."""
+    nome = dict(FT=Name.Tx, T=String("nome"), Rect=[40, 120, 240, 140])
+    cidade = dict(FT=Name.Tx, T=String("cidade"), Rect=[40, 90, 240, 110])
+    solto = pikepdf.ObjectStreamMode.disable
+
+    # As duas permissões são separadas: preencher, e também anotar.
+    for arquivo, como, deixa in (
+        ("so-preenche.pdf", dict(R=6), dict(modify_form=True)),
+        ("nem-preenche.pdf", dict(R=6), dict(modify_form=False)),
+        # Nesta trava antiga não havia a permissão de só preencher.
+        ("nem-preenche-antigo.pdf", dict(R=2, aes=False, metadata=False), dict(modify_form=False)),
+    ):
+        quem = pikepdf.Encryption(user="", owner="dono", allow=pikepdf.Permissions(modify_annotation=False, modify_other=False, modify_assembly=False, **deixa), **como)
+        guardar(arquivo, salvo(com_campos(nome, cidade), encryption=quem, object_stream_mode=solto))
+
+    sem_assinar = lambda: IncrementalPdfFileWriter(io.BytesIO(salvo(com_campos(nome, cidade), object_stream_mode=solto)))
+    lugar = lambda **mais: fields.SigFieldSpec("Assinatura", box=(250, 20, 380, 60), **mais)
+    for arquivo, campo, como in (
+        ("assinado-com-campos.pdf", lugar(), {}),
+        ("certificado-que-preenche.pdf", lugar(), dict(certify=True, docmdp_permissions=fields.MDPPerm.FILL_FORMS)),
+        ("certificado-com-campo-trancado.pdf", lugar(field_mdp_spec=fields.FieldMDPSpec(fields.FieldMDPAction.INCLUDE, ["nome"])), dict(certify=True, docmdp_permissions=fields.MDPPerm.FILL_FORMS)),
+    ):
+        w = sem_assinar()
+        fields.append_signature_field(w, campo)
+        guardar(arquivo, signers.sign_pdf(w, signers.PdfSignatureMetadata(field_name="Assinatura", md_algorithm="sha256", **como), signer=quem_assina()).getbuffer())
+
+    d = com_campos(nome)
+    d.Root.Perms = Dictionary(UR3=d.make_indirect(Dictionary(Type=Name.Sig, Filter=Name("/Adobe.PPKLite"), ByteRange=[0, 0, 0, 0], Contents=String("de mentira"))))
+    guardar("direitos-do-adobe.pdf", salvo(d, object_stream_mode=solto))
+
+    # Das duas coisas ao mesmo tempo, e inteiro da Adobe.
+    modelo = b'<template><subform name="ficha"><field name="total"><calculate><script>preco * 2</script></calculate></field></subform></template>'
+    for arquivo, campos in (("xfa-e-campos.pdf", (nome,)), ("so-xfa.pdf", ())):
+        d = com_campos(*campos, dentro=arquivo == "xfa-e-campos.pdf")
+        d.Root.AcroForm.XFA = Array([String("template"), d.make_stream(modelo), String("datasets"), d.make_stream(b"<xfa:data/>")])
+        guardar(arquivo, salvo(d, object_stream_mode=solto))
+
+    d = com_campos(
+        # Dois campos separados com o mesmo nome são um só.
+        nome, dict(nome, Rect=[40, 200, 240, 220], _pagina=1),
+        # O nome é a soma dos nomes, e o valor antigo ficou escrito no lugar, e não no campo.
+        dict(T=String("casa"), FT=Name.Tx, _lugares=[dict(Rect=[40, 60, 240, 80], T=String("rua")), dict(Rect=[250, 60, 300, 80], T=String("numero"), MaxLen=5)]),
+        dict(T=String("apelido"), FT=Name.Tx, _lugares=[dict(Rect=[40, 30, 140, 50], V=String("Jô")), dict(Rect=[40, 30, 140, 50], _pagina=1)]),
+        # Bolinhas sem desenho nenhum, com o que querem dizer numa lista.
+        dict(T=String("cor"), FT=Name.Btn, Ff=1 << 15 | 1 << 14, Opt=Array([String("Verde-água"), String("Lilás")]), _lugares=[dict(Rect=[250, 200, 262, 212]), dict(Rect=[270, 200, 282, 212])]),
+        # Um valor que não está na lista, e outro guardado de um jeito que não se entende.
+        dict(T=String("fruta"), FT=Name.Ch, Ff=1 << 17, Opt=Array([Array([String("1"), String("Maçã")]), Array([String("2"), String("Caju")])]), V=String("Umbu"), Rect=[250, 170, 380, 190]),
+        dict(T=String("legume"), FT=Name.Ch, Ff=1 << 17, Opt=Array([Array([String("1"), String("Chuchu")])]), V=String("Chuchu"), Rect=[250, 140, 380, 160]),
+        dict(T=String("longo"), FT=Name.Tx, Rect=[250, 110, 380, 130]),
+        soltos=[dict(FT=Name.Tx, T=String("fora da árvore"), Rect=[250, 80, 380, 100]), dict(FT=Name.Tx, Rect=[250, 30, 380, 50])],
+        paginas=2,
+        dentro=True,
+    )
+    d.Root.AcroForm.Fields[7].V = d.make_stream(b"um texto guardado como arquivo")
+    # Um nome de estado com acento, escrito em Latin-1.
+    nuvem = lambda: d.make_stream(b"", Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 12, 12])
+    caixa = d.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, F=4, FT=Name.Btn, T=String("dúvida"), Rect=[300, 200, 312, 212], AS=Name.Off, AP=Dictionary(N=Dictionary({"/Off": nuvem(), "/Talvez": nuvem()}))))
+    d.Root.AcroForm.Fields.append(caixa)
+    anotar_na_pagina(d, 0, caixa)
+    bytes_ = salvo(d, object_stream_mode=solto, compress_streams=False).replace(b"/Talvez", b"/N\xe3o-ei")
+    guardar("campos-incomuns.pdf", bytes_)
 
 
 def inteiros():
@@ -447,7 +545,7 @@ def um_inteiro(arquivo, titulo, papel, vale, letra_dos_campos, segredo, lingua):
     guardar(arquivo, salvo(d, compress_streams=False, object_stream_mode=pikepdf.ObjectStreamMode.disable))
 
 
-TODOS = (montagens, cifras, listas, assinaturas, de_imprimir, fotos, inteiros)
+TODOS = (montagens, cifras, listas, assinaturas, de_imprimir, fotos, inteiros, formularios)
 for passo in TODOS:
     if len(sys.argv) < 2 or passo.__name__ in sys.argv[1:]:
         passo()

@@ -2,6 +2,7 @@
 // de `loja-no-pdf.ts`, que cuida de quando gravar.
 import { invoke } from "@tauri-apps/api/core";
 import type { Anotacao } from "../contratos/anotacoes.ts";
+import type { Formulario } from "../contratos/formulario.ts";
 import { ponte } from "./index.ts";
 
 /** Os mesmos, na mesma ordem, de src-tauri/caixas/oficina/src/falha.rs (um teste de lá confere). */
@@ -61,7 +62,13 @@ export class ErroDaOficina extends Error {
 
 export type Mudanca =
   /** Cria, ou troca a de mesmo id. */
-  { fazer: "por"; anotacao: Anotacao } | { fazer: "apagar"; id: string };
+  | { fazer: "por"; anotacao: Anotacao }
+  | { fazer: "apagar"; id: string }
+  /** O valor novo de um campo do formulário (parte 2e). */
+  | { fazer: "preencher"; campo: string; valor: readonly string[] };
+
+/** O id da anotação ou o do campo que a mudança muda. */
+export const deQuem = (m: Mudanca): string => (m.fazer === "por" ? m.anotacao.id : m.fazer === "apagar" ? m.id : m.campo);
 
 export interface PdfLido {
   /** Identifica o conteúdo do arquivo. Vai junto na gravação, para não passar por cima do que outro programa mudou. */
@@ -74,6 +81,8 @@ export interface PdfLido {
   assinado?: boolean;
   /** Do id de cada anotação para o nome que o PDF.js dá a ela ("12R"). */
   noPdfJs: Record<string, string>;
+  /** Os campos, e por que não dá para preencher, se não der: há PDF que deixa preencher e não deixa anotar. */
+  formulario?: Formulario & { recusa: Motivo | null };
 }
 
 export interface PdfRemontado {
@@ -119,25 +128,40 @@ const doPrograma: Oficina = {
   remontar: async (caminho, senha) => abrirRemontado(await chamar<ArrayBuffer>("remontar_pdf", { caminho, senha })),
 };
 
-/** No navegador e nos testes: guarda na memória, com as mesmas regras. Recarregar a página esquece tudo. */
-export function oficinaDeMentira(inicio: Record<string, readonly Anotacao[]> = {}): Oficina {
-  const arquivos = new Map(Object.entries(inicio).map(([caminho, lista]) => [caminho, { vez: 0, anotacoes: [...lista] }]));
+type LidoDeMentira = PdfLido["formulario"];
+
+/**
+ * No navegador e nos testes: guarda na memória, com as mesmas regras. Recarregar a página esquece tudo. `formulario` diz
+ * os campos de cada PDF: quem os lê de verdade é a oficina, que o navegador não tem.
+ */
+export function oficinaDeMentira(inicio: Record<string, readonly Anotacao[]> = {}, formulario: (caminho: string) => Promise<LidoDeMentira> = async () => undefined): Oficina {
+  interface Arquivo {
+    vez: number;
+    anotacoes: Anotacao[];
+    formulario: LidoDeMentira;
+  }
+  const arquivos = new Map<string, Promise<Arquivo>>();
   const arquivo = (caminho: string) => {
-    const a = arquivos.get(caminho) ?? { vez: 0, anotacoes: [] };
+    const novo = async (): Promise<Arquivo> => ({ vez: 0, anotacoes: [...(inicio[caminho] ?? [])], formulario: await formulario(caminho) });
+    const a = arquivos.get(caminho) ?? novo();
     arquivos.set(caminho, a);
     return a;
   };
   return {
     async ler(caminho) {
-      const a = arquivo(caminho);
-      return { marca: String(a.vez), paginas: 0, anotacoes: [...a.anotacoes], recusa: null, noPdfJs: {} };
+      const a = await arquivo(caminho);
+      return { marca: String(a.vez), paginas: 0, anotacoes: [...a.anotacoes], recusa: null, noPdfJs: {}, formulario: a.formulario };
     },
     async gravar(caminho, _senha, marca, mudancas) {
-      const a = arquivo(caminho);
+      const a = await arquivo(caminho);
       if (marca !== String(a.vez)) throw new ErroDaOficina("mudou-no-disco");
       for (const m of mudancas) {
-        const id = m.fazer === "por" ? m.anotacao.id : m.id;
-        a.anotacoes = a.anotacoes.filter((x) => x.id !== id);
+        if (m.fazer === "preencher") {
+          if (!a.formulario?.campos.some((c) => c.id === m.campo)) throw new ErroDaOficina("pedido-errado");
+          a.formulario = { ...a.formulario, campos: a.formulario.campos.map((c) => (c.id === m.campo ? { ...c, valor: m.valor } : c)) };
+          continue;
+        }
+        a.anotacoes = a.anotacoes.filter((x) => x.id !== deQuem(m));
         if (m.fazer === "por") a.anotacoes.push(m.anotacao);
       }
       return String(++a.vez);
@@ -146,4 +170,8 @@ export function oficinaDeMentira(inicio: Record<string, readonly Anotacao[]> = {
   };
 }
 
-export const oficina: Oficina = ponte.noPrograma ? doPrograma : oficinaDeMentira();
+/** No navegador, só a ficha de prova tem campos: os que a oficina leu nela estão no contrato. */
+const daFicha = async (caminho: string): Promise<LidoDeMentira> =>
+  caminho.endsWith("/ficha.pdf") ? ((await import("../../testes/contratos/formulario.json")).default as LidoDeMentira) : undefined;
+
+export const oficina: Oficina = ponte.noPrograma ? doPrograma : oficinaDeMentira({}, daFicha);

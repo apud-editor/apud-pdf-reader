@@ -2,7 +2,8 @@
 // está na tela ouve sempre esta. O PDF não espera pelas anotações: se a leitura delas demora, ele abre, e elas entram
 // depois; se falha, ele abre assim mesmo. O que a pessoa anotar nesse meio-tempo passa para a de verdade quando ela vem.
 import type { Anotacao, EstadoDaGravacao, LojaDeAnotacoes } from "../../contratos/anotacoes.ts";
-import { abrirLoja, semLojaAinda, type LojaNoPdf } from "../../ponte/loja-no-pdf.ts";
+import { SEM_FORMULARIO } from "../../contratos/formulario.ts";
+import { abrirLoja, semLojaAinda, type LojaNoPdf, type OQueFalta } from "../../ponte/loja-no-pdf.ts";
 import { ErroDaOficina, type Motivo, type Mudanca } from "../../ponte/oficina.ts";
 import { LojaNaMemoria } from "../loja-na-memoria.ts";
 
@@ -47,6 +48,9 @@ export class LojaDaAba implements LojaDeAnotacoes {
   desfazer = () => this.#dentro().desfazer();
   refazer = () => this.#dentro().refazer();
   juntar = (faz: () => void, chave?: string) => this.#dentro().juntar(faz, chave);
+  // Os campos só se conhecem quando a loja de verdade chega. Até lá, a página mostra os da imagem.
+  campos = () => this.#dentro().campos();
+  preencher = (id: string, valor: readonly string[], chave?: string) => this.#dentro().preencher(id, valor, chave);
 
   // ── O que só a leitura usa ──
 
@@ -63,6 +67,10 @@ export class LojaDaAba implements LojaDeAnotacoes {
   motivo = (): Motivo | null => this.#semLer ?? this.#real?.motivo() ?? null;
   /** Há algo que a pessoa fez e que não está no arquivo. */
   falta = () => (this.#real ? this.#real.estado() !== "gravado" : this.lista().length > 0);
+  /** Do que é feito o que falta. */
+  oQueFalta = (): OQueFalta => this.#real?.oQueFalta() ?? { anotou: true, preencheu: false };
+  /** O formulário como estava no arquivo ao abrir. */
+  formulario = () => this.#real?.formulario ?? SEM_FORMULARIO;
   /** As que estavam no arquivo ao abrir, e o nome que o PDF.js dá a cada uma. */
   lidas = () => this.#real?.lidas ?? NENHUMA;
   noPdfJs = (id: string): string | undefined => this.#real?.noPdfJs[id];
@@ -75,6 +83,8 @@ export class LojaDaAba implements LojaDeAnotacoes {
   recusa = () => this.#real?.recusa ?? null;
   /** Outro programa tirou páginas do PDF, e nada foi gravado na versão nova. */
   perdeuPaginas = () => !!this.#real?.perdeuPaginas();
+  /** Outro programa tirou do PDF um campo que a pessoa preencheu, e nada foi gravado na versão nova. */
+  perdeuCampos = () => !!this.#real?.perdeuCampos();
 
   /** O que falta ao arquivo do disco e, para quando ele não serve, ao PDF que está na memória. */
   paraCopiar(): { faltam: Mudanca[]; faltamNaMemoria: Mudanca[] } {
