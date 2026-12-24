@@ -85,7 +85,16 @@ it("vindo do menu Mais, já começa com o PDF", async () => {
 });
 
 it("a espera diz a página e a barra; cancelar volta para as escolhas", async () => {
-  await entrar(`${CASA}Horta.pdf`, criar(40));
+  // O trabalho para na terceira página até ser cancelado: contando tempo, numa máquina lenta ele acabava antes do exame.
+  const parado = ferramenta(
+    { ...FICHA_DO_EXEMPLO, id: `exemplo-${++contador}` },
+    {
+      ...exemplo(0),
+      trabalho: ({ andar, parar }) => (andar(2), new Promise<never>((_, falha) => parar.addEventListener("abort", () => falha(parar.reason)))),
+    },
+    apoio,
+  );
+  await entrar(`${CASA}Horta.pdf`, parado);
   clicar(achar("button", "Fazer o exemplo"));
   await ate(() => expect(texto()).toContain("Página 3 de 6"));
   const barra = document.querySelector("[role=progressbar]")!;
