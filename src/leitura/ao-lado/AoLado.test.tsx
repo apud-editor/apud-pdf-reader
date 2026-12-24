@@ -10,6 +10,7 @@ import { ErroDaOficina, oficina } from "../../ponte/oficina.ts";
 import { Desenhista, MEDIDAS } from "../desenhista.ts";
 import { paradas } from "../onde-parou.ts";
 import { buscaDe } from "../procurar/busca.ts";
+import { saltar } from "../saltar.ts";
 import { verUmSo, comparacoes } from "./comparando.ts";
 
 const motor = vi.hoisted(() => ({ abrir: vi.fn<MotorDeTela["abrir"]>() }));
@@ -226,6 +227,19 @@ it("pelo teclado: o divisor, o Rolar juntos, e o Ctrl+F no lado em que a pessoa 
     expect(busca[0]!.parentElement!.querySelector("[data-lado]")).toBe(lados()[n]);
     apertar("Escape");
   }
+});
+
+it("depois de um salto, a volta aparece uma vez, no lado dela", async () => {
+  await comparar();
+  const pdf = await (motor.abrir.mock.results[1]!.value as Promise<PdfAberto>);
+  act(() => saltar({ pdf }, { pagina: 3 }));
+  await assenta();
+  const voltas = () => [...document.querySelectorAll("button")].filter((b) => b.textContent === "Voltar para a p. 1");
+  expect(voltas().map((b) => lados().findIndex((l) => l.parentElement!.contains(b)))).toEqual([1]);
+  act(() => void verUmSo(abas().ativa));
+  act(() => ativarAba(abas().pdfs[1]!.id));
+  await assenta();
+  expect(voltas()).toHaveLength(1);
 });
 
 it("ao sair da comparação, a busca da barra continua levando ao achado", async () => {

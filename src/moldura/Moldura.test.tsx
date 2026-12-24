@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { LojaNaMemoria } from "../anotacoes/loja-na-memoria.ts";
 import type { PdfAberto } from "../contratos/pdf.ts";
 import type { Encaixe, Leitura } from "../encaixes/index.ts";
+import { avisar, tirarAviso } from "../pecas/Aviso.tsx";
 import { BotaoDeBarra } from "../pecas/Botao.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco, procurar } from "../pecas/para-testes.tsx";
 import { abas, abrirPdf, ativarAba, esvaziarAbas, INICIO } from "./abas.ts";
@@ -192,4 +193,29 @@ it("o + e o Ctrl+O escolhem um PDF e o abrem", async () => {
   apertar("Ctrl+o");
   await vi.waitFor(() => expect(abas().pdfs).toHaveLength(1));
   expect(naTela()).toContain("Grifar horta.pdf");
+});
+
+it("o aviso do que deu certo some quando a pessoa vai a outro lugar; o que não foi gravado continua", () => {
+  mostrarPrograma();
+  fazer(() => abrirPdf("C:\\horta.pdf", "horta"));
+  const avisos = () => document.querySelector("[role=tabpanel] ~ div")!.textContent;
+  const salvo = () => fazer(() => void avisar({ texto: "Salvo: horta (cópia).pdf", passa: true, acoes: [{ nome: "Abrir", aoClicar: () => {} }] }));
+  salvo();
+  fazer(() => abrirPdf("C:\\horta.pdf", "horta"));
+  expect(avisos()).toContain("Salvo");
+  fazer(() => ativarAba(INICIO));
+  expect(avisos()).toBe("");
+  salvo();
+  clicar(achar("button", "Configurações"));
+  expect(avisos()).toBe("");
+  // Quem troca de aba e avisa logo depois ("Agora você está na cópia") não perde o aviso.
+  fazer(() => {
+    ativarAba(abas().pdfs[0]!.id);
+    avisar({ id: "logo", texto: "Salvo. Agora você está na cópia.", passa: true, acoes: [{ nome: "Mostrar na pasta", aoClicar: () => {} }] });
+  });
+  expect(avisos()).toContain("Agora você está na cópia");
+  fazer(() => void avisar({ id: "nao", texto: "Não gravou", naoGravou: true }));
+  fazer(() => ativarAba(INICIO));
+  expect(avisos()).toBe("Não gravou");
+  fazer(() => tirarAviso("nao"));
 });

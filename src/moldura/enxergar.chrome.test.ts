@@ -129,6 +129,26 @@ it.concurrent.each([["150%", 1.5, 1536], ["175%", 1.75, 1391]])("com o Windows e
   await p.context().close();
 });
 
+it.concurrent("dois PDFs lado a lado com o Windows em 150%: nenhum rola para o lado, onde quer que esteja o divisor", { timeout: 60_000 }, async () => {
+  const p = await ler({ largura: 1280, altura: 720, ampliado: 1.5 });
+  await p.evaluate(() => history.replaceState(0, "", "?pdf=colunas.pdf"));
+  await botao(p, "Mais").click();
+  await p.getByRole("menuitem", { name: "Abrir outro PDF ao lado…" }).click();
+  const mesas = p.locator("[data-lado] [role=region][aria-label^='Páginas de']");
+  await mesas.nth(1).locator("[data-folha]").first().waitFor();
+  const divisor = p.getByRole("separator", { name: /./ }).first();
+  await divisor.focus();
+  const comBarra: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const altos = await mesas.evaluateAll((m) => (m as HTMLElement[]).map((e) => e.offsetHeight - e.clientHeight));
+    if (altos.some(Boolean)) comBarra.push(`${await divisor.getAttribute("aria-valuenow")}%: ${altos}`);
+    await p.keyboard.press("ArrowRight");
+  }
+  expect(comBarra).toEqual([]);
+  await p.context().close();
+});
+
 it.concurrent("com o movimento reduzido, nada anda, e a espera ainda mostra até onde foi", { timeout: 60_000 }, async () => {
   const p = await naEspera();
   const agora = () =>

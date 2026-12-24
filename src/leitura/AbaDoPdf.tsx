@@ -230,7 +230,8 @@ function Aberto({ aba, leitura, senha, lado, comImagens, abrirDeNovo, continuarN
         ))
       )}
       <Anotar aba={aba} leitura={leitura} comFolhas={comImagens && !lado && !medindo && !soTexto} abrirDeNovo={() => abrirDeNovo()} />
-      <Voltar leitura={leitura} />
+      {/* Num lado a lado, a volta é a do lado: ver Lado.tsx. */}
+      {!lado && <Voltar leitura={leitura} />}
       <Recados leitura={leitura} />
       {resultado && <JanelaDeMedida resultado={resultado} aoFechar={() => setResultado(null)} />}
       <TelaDeImprimir leitura={leitura} senha={senha} />

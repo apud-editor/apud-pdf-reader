@@ -10,9 +10,9 @@ import { Campo } from "../pecas/Campo.tsx";
 import { CaixaDeMarcar } from "../pecas/Escolher.tsx";
 import { Icone } from "../pecas/icones.tsx";
 import { Janela } from "../pecas/Janela.tsx";
-import { pastaDosDocumentos } from "../ponte/copia.ts";
+import { pastaDaCopia } from "../ponte/copia.ts";
 import { ponte } from "../ponte/index.ts";
-import { comFinal, pastaDe, salvador, type Salvo } from "../ponte/salvar.ts";
+import { comFinal, salvador, type Salvo } from "../ponte/salvar.ts";
 import { copiarDaLeitura } from "./copiar.ts";
 import { porqueNaoSalvou } from "./frases.ts";
 import { foiRemontado } from "./remontado.ts";
@@ -55,9 +55,7 @@ export function JanelaDaCopia({ leitura, aoFechar, aoContinuar }: Props) {
     if (a === 0 && b === value.length) requestAnimationFrame(() => campo.current?.select());
   };
   useEffect(() => {
-    const sumiu = loja?.motivo() === "sumiu";
-    // A pasta do PDF não está mais lá: não adianta oferecê-la.
-    void (sumiu ? pastaDosDocumentos() : Promise.resolve(pastaDe(leitura.caminho))).then(usarPasta).catch(console.error);
+    void pastaDaCopia(leitura.caminho, loja?.motivo() === "sumiu").then(usarPasta).catch(console.error);
     // Só ao abrir a janela.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -88,8 +86,8 @@ export function JanelaDaCopia({ leitura, aoFechar, aoContinuar }: Props) {
         avisar({ texto: `Salvo: ${copia.nome}. ${n === 1 ? "Uma anotação ficou" : `${n} anotações ficaram`} de fora, porque a página não existe mais.`, naoGravou: true, acoes: [mostrarNaPasta(copia)] });
       } else if (vaiTudo && soAqui) {
         aoContinuar(copia);
-        avisar({ texto: "Salvo. Agora você está na cópia.", acoes: [mostrarNaPasta(copia)] });
-      } else avisar({ texto: `Salvo: ${copia.nome}`, acoes: [{ nome: "Abrir", aoClicar: () => abrirPdf(copia.caminho, copia.nome) }, mostrarNaPasta(copia)] });
+        avisar({ texto: "Salvo. Agora você está na cópia.", passa: true, acoes: [mostrarNaPasta(copia)] });
+      } else avisar({ texto: `Salvo: ${copia.nome}`, passa: true, acoes: [{ nome: "Abrir", aoClicar: () => abrirPdf(copia.caminho, copia.nome) }, mostrarNaPasta(copia)] });
     } catch (erro) {
       if (parar.signal.aborted) return;
       console.error("salvar uma cópia:", erro);
