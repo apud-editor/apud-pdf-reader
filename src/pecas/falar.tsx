@@ -12,8 +12,8 @@ export function Voz() {
   const { texto, vez } = usarLoja(loja);
   // Uma peça nova a cada vez: a mesma frase, duas vezes seguidas, é dita duas vezes.
   return (
-    <Falado role="status">
-      <span key={vez}>{texto}</span>
+    <Falado como="div" role="status">
+      <p key={vez}>{texto}</p>
     </Falado>
   );
 }

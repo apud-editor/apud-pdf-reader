@@ -29,6 +29,10 @@ export async function servirTelas(porta: number): Promise<Telas> {
   });
   await servidor.listen();
   const chrome: Browser = await abrirChrome();
+  // A primeira visita é a que monta o programa inteiro. Com os outros testes rodando junto, ela sozinha pode passar do prazo.
+  const primeira = await chrome.newPage();
+  await primeira.goto(servidor.resolvedUrls!.local[0]!, { timeout: 90_000 });
+  await primeira.close();
   return {
     async abrir(pedido = "", { largura = 1280, altura = 800, altoContraste } = {}) {
       const contexto = await chrome.newContext({ viewport: { width: largura, height: altura }, reducedMotion: "reduce", forcedColors: altoContraste ? "active" : "none", colorScheme: altoContraste === "escuro" ? "dark" : "light" });
