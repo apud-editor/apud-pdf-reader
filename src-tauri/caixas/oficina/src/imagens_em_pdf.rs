@@ -28,6 +28,11 @@ pub struct FolhaDeImagem {
     pub imagem: Retangulo,
 }
 
+/// O mesmo JPG, sem o que vai escondido nele. `None` quando ele não se entende.
+pub fn sem_o_escondido(jpeg: &[u8]) -> Option<Vec<u8>> {
+    jpeg::preparar(jpeg).ok().map(|i| i.dados)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Retangulo {
     pub x: f64,

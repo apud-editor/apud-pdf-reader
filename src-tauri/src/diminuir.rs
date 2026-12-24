@@ -30,7 +30,7 @@ impl Trabalhos {
         novo
     }
 
-    fn achar(&self, id: &str) -> Result<Arc<Trabalhando>, Falha> {
+    pub fn achar(&self, id: &str) -> Result<Arc<Trabalhando>, Falha> {
         self.lista().get(id).cloned().ok_or_else(|| Falha::nova(Motivo::Cancelou, "o trabalho já se encerrou"))
     }
 

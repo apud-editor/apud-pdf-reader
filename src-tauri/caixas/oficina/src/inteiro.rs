@@ -20,6 +20,15 @@ pub struct Inteiro {
 impl Inteiro {
     /// `pdf`: o mesmo arquivo, aberto no PDFium com a mesma senha. Os dois motores têm de ver as mesmas páginas.
     pub fn abrir(bytes: &[u8], senha: &str, pdf: &Pdf) -> Result<Self, Falha> {
+        let inteiro = Self::mesmo_assinado(bytes, senha, pdf)?;
+        if inteiro.assinado() {
+            return Err(Falha::nova(Motivo::Assinado, "escrever de novo desfaz a assinatura"));
+        }
+        Ok(inteiro)
+    }
+
+    /// O mesmo, para quem avisa a pessoa de que a cópia sai sem a assinatura.
+    pub fn mesmo_assinado(bytes: &[u8], senha: &str, pdf: &Pdf) -> Result<Self, Falha> {
         let ler = |force_reconstruct| -> Result<Self, Falha> {
             let opcoes = LoadOptions { password: Some(senha.into()), force_reconstruct, ..LoadOptions::default() };
             // O erro da biblioteca não vai adiante: ele poderia citar um pedaço do documento.
@@ -31,15 +40,43 @@ impl Inteiro {
             Ok(Self { pdf: lido, paginas })
         };
         let mut inteiro = ler(false).or_else(|_| ler(true))?;
-        if inteiro.assinado() {
-            return Err(Falha::nova(Motivo::Assinado, "escrever de novo desfaz a assinatura"));
-        }
         inteiro.arrumar();
         Ok(inteiro)
     }
 
+    /// Um PDF feito objeto por objeto, e não lido de um arquivo. `de`: aquele de que ele é a cópia, para a cifra e a
+    /// versão continuarem as mesmas.
+    pub fn feito(objetos: BTreeMap<ObjectId, Object>, raiz: ObjectId, paginas: Vec<ObjectId>, de: &Self) -> Self {
+        let mut pdf = Document::new();
+        pdf.version.clone_from(&de.pdf.version);
+        pdf.max_id = objetos.keys().map(|id| id.0).max().unwrap_or(0);
+        pdf.objects = objetos;
+        pdf.trailer.set("Root", raiz);
+        let mut novo = Self { pdf, paginas };
+        novo.cifrar_como(de);
+        novo
+    }
+
+    /// A cópia abre com as mesmas senhas que `de`.
+    pub fn cifrar_como(&mut self, de: &Self) {
+        self.pdf.encryption_state.clone_from(&de.pdf.encryption_state);
+        // As senhas antigas dependem da primeira parte da identidade.
+        match de.campo(&de.pdf.trailer, "ID").filter(|_| de.cifra().is_some()) {
+            Some(id) => self.pdf.trailer.set("ID", id.clone()),
+            None => drop(self.pdf.trailer.remove(b"ID")),
+        }
+    }
+
+    pub fn raiz(&self) -> ObjectId {
+        self.pdf.trailer.get(b"Root").and_then(Object::as_reference).unwrap_or_default()
+    }
+
+    pub fn catalogo(&self) -> Option<&Dictionary> {
+        self.campo(&self.pdf.trailer, "Root")?.as_dict().ok()
+    }
+
     /// Uma assinatura vale para os bytes do arquivo, e num arquivo novo nenhuma sobrevive.
-    fn assinado(&self) -> bool {
+    pub fn assinado(&self) -> bool {
         let e_assinatura = |d: &Dictionary| d.has(b"ByteRange") && d.has(b"Contents");
         self.pdf.objects.values().filter_map(|o| o.as_dict().ok()).any(|d| {
             e_assinatura(d) || d.get(b"V").and_then(Object::as_dict).is_ok_and(e_assinatura)
@@ -47,7 +84,7 @@ impl Inteiro {
     }
 
     /// Tira o que não se alcança a partir do começo do documento: versões antigas, sobras e os índices velhos.
-    fn arrumar(&mut self) {
+    pub fn arrumar(&mut self) {
         for o in self.pdf.objects.values_mut() {
             if let Object::Stream(s) = o {
                 // O tamanho podia estar escrito num objeto à parte, que assim deixa de fazer falta.

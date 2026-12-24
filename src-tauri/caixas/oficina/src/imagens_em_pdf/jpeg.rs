@@ -16,7 +16,7 @@ struct Quadro {
     canais: u8,
 }
 
-pub(super) fn preparar(bytes: &[u8]) -> Result<Imagem, String> {
+pub(crate) fn preparar(bytes: &[u8]) -> Result<Imagem, String> {
     let mut limpo = vec![0xff, 0xd8];
     let mut quadro = None;
     let mut orientacao = 1;
@@ -79,9 +79,11 @@ pub(super) fn preparar(bytes: &[u8]) -> Result<Imagem, String> {
                     perfil.push((*parte, resto));
                 }
             }
-            APP14 if miolo.starts_with(b"Adobe") => {
+            APP14 if miolo.starts_with(b"Adobe") && miolo.len() >= 12 => {
                 adobe = true;
-                limpo.extend_from_slice(bloco);
+                // Só o que diz as cores. O que vier a mais não é da imagem.
+                limpo.extend_from_slice(&[0xff, APP14, 0, 14]);
+                limpo.extend_from_slice(&miolo[..12]);
             }
             // Os outros blocos de programas e os comentários.
             0xe0..=0xef | 0xfe => {}

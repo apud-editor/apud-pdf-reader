@@ -1,0 +1,281 @@
+//! O que é preciso saber de uma letra do PDF para dizer onde cada sinal cai: quantos bytes tem cada código e quanto ele
+//! anda. A letra que não se entende por inteiro devolve `None`, e a página dela não se mexe por dentro.
+
+use super::limpo::{nome, numeros};
+use super::mapa::Mapa;
+use crate::inteiro::Inteiro;
+use lopdf::{Dictionary, Object, ObjectId};
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+pub struct Letra {
+    pub id: ObjectId,
+    /// Quantos bytes tem cada código.
+    pub largo: usize,
+    larguras: HashMap<u32, f64>,
+    comum: f64,
+    /// Até onde a linha vai, para cima e para baixo, em tamanhos da letra.
+    pub alto: f64,
+    pub pe: f64,
+    pub textos: Option<Mapa>,
+    /// O código é o número de um desenho, e só a tabela diz que letra ele é.
+    muda: bool,
+}
+
+/// Uma tarja mais alta que isto invadiria a linha de cima; mais baixa, deixaria acentos e pernas de fora.
+const ALTO: (f64, f64) = (0.86, 0.95);
+const PE: (f64, f64) = (-0.27, -0.23);
+
+impl Letra {
+    /// Quanto o código anda, em tamanhos da letra.
+    pub fn largura(&self, codigo: u32) -> f64 {
+        self.larguras.get(&codigo).copied().unwrap_or(self.comum)
+    }
+
+    pub fn codigos<'a>(&'a self, texto: &'a [u8]) -> impl Iterator<Item = u32> + 'a {
+        texto.chunks(self.largo).map(|c| c.iter().fold(0, |n, b| n << 8 | u32::from(*b)))
+    }
+
+    pub fn escrever(&self, codigo: u32, saida: &mut Vec<u8>) {
+        saida.extend_from_slice(&codigo.to_be_bytes()[4 - self.largo..]);
+    }
+
+    /// O PDF não diz que letra é esta: cada leitor lê uma.
+    pub fn sem_nome(&self, codigo: u32) -> bool {
+        self.muda && !self.textos.as_ref().is_some_and(|m| m.letras.contains_key(&codigo))
+    }
+
+    pub fn e_espaco(&self, codigo: u32) -> bool {
+        match self.textos.as_ref().and_then(|m| m.letras.get(&codigo)) {
+            Some(t) => t.iter().all(|u| matches!(u, 0x20 | 0xa0 | 0x3000 | 0x2000..=0x200b)),
+            None => codigo == 32 && self.largo == 1,
+        }
+    }
+
+    pub fn ler(pdf: &Inteiro, id: ObjectId) -> Option<Self> {
+        let f = pdf.objetos().get(&id)?.as_dict().ok()?;
+        let textos = match pdf.campo(f, "ToUnicode") {
+            Some(Object::Stream(s)) => Some(Mapa::ler(&s.content)),
+            _ => None,
+        };
+        match nome(pdf, f, "Subtype") {
+            b"Type0" => composta(pdf, f, id, textos),
+            b"Type1" | b"MMType1" | b"TrueType" | b"Type3" => simples(pdf, f, id, textos),
+            _ => None,
+        }
+    }
+}
+
+fn numero(pdf: &Inteiro, d: &Dictionary, chave: &str) -> Option<f64> {
+    pdf.campo(d, chave)?.as_float_f64().ok().filter(|n| n.is_finite())
+}
+
+fn alto_e_pe(pdf: &Inteiro, medidas: Option<&Dictionary>) -> (f64, f64) {
+    let de = |chave| medidas.and_then(|m| numero(pdf, m, chave)).filter(|n| *n != 0.0).map(|n| n / 1000.0);
+    (de("Ascent").unwrap_or(ALTO.1).clamp(ALTO.0, ALTO.1), (-de("Descent").map_or(PE.1.abs(), f64::abs)).clamp(PE.0, PE.1))
+}
+
+fn composta(pdf: &Inteiro, f: &Dictionary, id: ObjectId, textos: Option<Mapa>) -> Option<Letra> {
+    // Só as tabelas em que o código é o próprio número do desenho, e as que vêm escritas no PDF. As outras são listas
+    // enormes, das línguas do Oriente, que o programa não traz.
+    let tabela = match pdf.campo(f, "Encoding")? {
+        Object::Name(n) if n == b"Identity-H" => None,
+        Object::Stream(s) => {
+            let m = Mapa::ler(&s.content);
+            if m.usa_outra || m.em_pe || m.largo.is_none_or(|l| l > 2) || matches!(pdf.campo(&s.dict, "WMode"), Some(Object::Integer(1))) {
+                return None;
+            }
+            Some(m)
+        }
+        _ => return None,
+    };
+    let Some(Object::Array(filhas)) = pdf.campo(f, "DescendantFonts") else { return None };
+    let filha = pdf.seguir(filhas.first()?)?.as_dict().ok()?;
+    let comum = numero(pdf, filha, "DW").unwrap_or(1000.0) / 1000.0;
+    let mut dos_desenhos: HashMap<u32, f64> = HashMap::new();
+    if let Some(Object::Array(w)) = pdf.campo(filha, "W") {
+        let mut i = 0;
+        while i + 1 < w.len() {
+            let de = pdf.seguir(&w[i])?.as_float_f64().ok()? as u32;
+            match pdf.seguir(&w[i + 1])? {
+                Object::Array(v) => {
+                    for (k, n) in (de..).zip(v) {
+                        dos_desenhos.insert(k, pdf.seguir(n)?.as_float_f64().ok()? / 1000.0);
+                    }
+                    i += 2;
+                }
+                ate => {
+                    let ate = ate.as_float_f64().ok()? as u32;
+                    let n = pdf.seguir(w.get(i + 2)?)?.as_float_f64().ok()? / 1000.0;
+                    dos_desenhos.extend((de..=ate.min(0xffff)).map(|k| (k, n)));
+                    i += 3;
+                }
+            }
+        }
+    }
+    let (largo, larguras) = match &tabela {
+        None => (2, dos_desenhos),
+        Some(m) => {
+            // O código que a tabela não tem é o desenho zero.
+            let zero = dos_desenhos.get(&0).copied().unwrap_or(comum);
+            let largo = m.largo.unwrap_or(2);
+            let todos = 0..1u32 << (8 * largo);
+            (largo, todos.map(|c| (c, m.desenhos.get(&c).map_or(zero, |d| dos_desenhos.get(d).copied().unwrap_or(comum)))).collect())
+        }
+    };
+    let (alto, pe) = alto_e_pe(pdf, pdf.dicionario(filha, "FontDescriptor"));
+    // As listas do Oriente dão nome aos desenhos.
+    let do_oriente = pdf.dicionario(filha, "CIDSystemInfo").and_then(|c| pdf.campo(c, "Ordering")).is_some_and(|o| matches!(o, Object::String(n, _) if n != b"Identity"));
+    Some(Letra { id, largo, larguras, comum, alto, pe, textos, muda: !do_oriente })
+}
+
+fn simples(pdf: &Inteiro, f: &Dictionary, id: ObjectId, textos: Option<Mapa>) -> Option<Letra> {
+    let desenhada = nome(pdf, f, "Subtype") == b"Type3";
+    let medidas = pdf.dicionario(f, "FontDescriptor");
+    let mut escala = 0.001;
+    let (mut alto, mut pe) = alto_e_pe(pdf, medidas);
+    if desenhada {
+        // Uma letra desenhada à mão tem a sua própria régua.
+        let m: [f64; 6] = numeros(pdf, f.get(b"FontMatrix").ok()).try_into().ok()?;
+        if m[1] != 0.0 || m[2] != 0.0 || m[0] == 0.0 || m[3] == 0.0 {
+            return None;
+        }
+        escala = m[0];
+        let caixa = numeros(pdf, f.get(b"FontBBox").ok());
+        if let &[_, y1, _, y2] = &caixa[..] {
+            if y2 != y1 {
+                (alto, pe) = ((y1 * m[3]).max(y2 * m[3]), (y1 * m[3]).min(y2 * m[3]));
+            }
+        }
+    }
+    let ditas = numeros(pdf, f.get(b"Widths").ok());
+    if !ditas.is_empty() {
+        let primeira = numero(pdf, f, "FirstChar").unwrap_or(0.0).clamp(0.0, 255.0) as u32;
+        let larguras = (primeira..256).zip(ditas).map(|(c, l)| (c, l * escala)).collect();
+        let comum = medidas.and_then(|m| numero(pdf, m, "MissingWidth")).unwrap_or(0.0) * escala;
+        return Some(Letra { id, largo: 1, larguras, comum, alto, pe, textos, muda: false });
+    }
+    if desenhada {
+        return None;
+    }
+    let larguras = de_sempre(pdf, f)?;
+    Some(Letra { id, largo: 1, larguras, comum: 0.0, alto, pe, textos, muda: false })
+}
+
+/// As letras que todo leitor tem, e que por isso podem vir sem as larguras.
+struct DeSempre {
+    /// De cada sinal, o código Unicode e as larguras na ordem do arquivo.
+    sinais: HashMap<&'static str, (Option<char>, [f64; 6])>,
+    /// De cada tabela, os sinais dos códigos 32 a 255.
+    tabelas: HashMap<&'static str, Vec<&'static str>>,
+    /// Symbol e ZapfDingbats: de cada código, a largura.
+    simbolos: HashMap<&'static str, HashMap<u32, f64>>,
+}
+
+fn lista_de_sempre() -> &'static DeSempre {
+    static LISTA: OnceLock<DeSempre> = OnceLock::new();
+    LISTA.get_or_init(|| {
+        let mut l = DeSempre { sinais: HashMap::new(), tabelas: HashMap::new(), simbolos: HashMap::new() };
+        for linha in include_str!("letras-de-sempre.txt").lines().filter(|l| !l.starts_with('#')) {
+            let mut partes = linha.split(' ');
+            match partes.next().unwrap_or_default() {
+                "=" => {
+                    l.tabelas.insert(partes.next().unwrap_or_default(), partes.collect());
+                }
+                "~" => {
+                    let qual = partes.next().unwrap_or_default();
+                    let larguras = (32..).zip(partes).filter_map(|(c, p)| Some((c, p.split_once(':')?.1.parse::<f64>().ok()? / 1000.0)));
+                    l.simbolos.insert(qual, larguras.collect());
+                }
+                sinal => {
+                    let unicode = partes.next().and_then(|u| u32::from_str_radix(u, 16).ok()).and_then(char::from_u32);
+                    let mut larguras = [0.0; 6];
+                    larguras.iter_mut().zip(partes).for_each(|(l, p)| *l = p.parse::<f64>().unwrap_or(0.0) / 1000.0);
+                    l.sinais.insert(sinal, (unicode, larguras));
+                }
+            }
+        }
+        l
+    })
+}
+
+/// O código Unicode do nome de um sinal ("eacute", "uni00E9").
+pub fn unicode_do_nome(nome: &str) -> Option<char> {
+    let sinal = nome.split('.').next().unwrap_or(nome);
+    if let Some((Some(c), _)) = lista_de_sempre().sinais.get(sinal) {
+        return Some(*c);
+    }
+    let hex = sinal.strip_prefix("uni").filter(|h| h.len() == 4).or_else(|| sinal.strip_prefix('u').filter(|h| (4..=6).contains(&h.len())))?;
+    u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
+}
+
+/// O nome do sinal de cada código de uma letra simples. Vazio onde não se sabe.
+pub fn nomes_dos_sinais(pdf: &Inteiro, f: &Dictionary, base: Option<&str>) -> Vec<Vec<u8>> {
+    let l = lista_de_sempre();
+    let (tabela, trocas) = match pdf.campo(f, "Encoding") {
+        Some(Object::Name(n)) => (std::str::from_utf8(n).ok(), None),
+        Some(Object::Dictionary(e)) => (std::str::from_utf8(nome(pdf, e, "BaseEncoding")).ok().filter(|n| !n.is_empty()), pdf.campo(e, "Differences")),
+        _ => (None, None),
+    };
+    let mut nomes = vec![Vec::new(); 256];
+    if let Some(t) = tabela.and_then(|t| l.tabelas.get(t)).or_else(|| l.tabelas.get(base?)) {
+        for (c, n) in (32..256).zip(t).filter(|(_, n)| **n != "-") {
+            nomes[c] = n.as_bytes().to_vec();
+        }
+    }
+    if let Some(Object::Array(v)) = trocas {
+        let mut c = 0usize;
+        for o in v {
+            match pdf.seguir(o) {
+                Some(Object::Name(n)) => {
+                    if let Some(lugar) = nomes.get_mut(c) {
+                        lugar.clone_from(n);
+                    }
+                    c += 1;
+                }
+                Some(Object::Integer(n)) => c = usize::try_from(*n).unwrap_or(256),
+                _ => {}
+            }
+        }
+    }
+    nomes
+}
+
+fn de_sempre(pdf: &Inteiro, f: &Dictionary) -> Option<HashMap<u32, f64>> {
+    let l = lista_de_sempre();
+    let chamada: String = String::from_utf8_lossy(nome(pdf, f, "BaseFont")).to_lowercase().chars().filter(|c| c.is_ascii_alphabetic()).collect();
+    if chamada == "symbol" {
+        return l.simbolos.get("Symbol").cloned();
+    }
+    if chamada == "zapfdingbats" {
+        return l.simbolos.get("ZapfDingbats").cloned();
+    }
+    let (negrito, italico) = (chamada.contains("bold"), chamada.contains("italic") || chamada.contains("oblique"));
+    let nomes = nomes_dos_sinais(pdf, f, Some("StandardEncoding"));
+    if chamada.starts_with("courier") {
+        return Some((0..256).map(|c| (c, 0.6)).collect());
+    }
+    let coluna = if chamada.starts_with("helvetica") || chamada.starts_with("arial") {
+        usize::from(negrito)
+    } else if chamada.starts_with("times") {
+        2 + usize::from(negrito) + 2 * usize::from(italico)
+    } else {
+        return None;
+    };
+    Some((0..256).zip(&nomes).filter_map(|(c, n)| Some((c, l.sinais.get(std::str::from_utf8(n).ok()?)?.1[coluna]))).collect())
+}
+
+/// "eacute", "quoteleft"…
+pub fn sinal_de_sempre(nome: &str) -> bool {
+    lista_de_sempre().sinais.contains_key(nome)
+}
+
+/// O código de um sinal numa das tabelas de sempre.
+pub fn codigo_na_tabela(tabela: &str, sinal: &str) -> Option<u32> {
+    (32..).zip(lista_de_sempre().tabelas.get(tabela)?).find(|(_, n)| **n == sinal).map(|(c, _)| c)
+}
+
+/// O contrário: o sinal de um código.
+pub fn sinal_na_tabela(tabela: &str, codigo: u32) -> Option<&'static str> {
+    lista_de_sempre().tabelas.get(tabela)?.get(codigo.checked_sub(32)? as usize).copied().filter(|n| *n != "-")
+}

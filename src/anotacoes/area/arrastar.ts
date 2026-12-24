@@ -18,7 +18,7 @@ export const pontoNaFolha = (folha: Element, e: { clientX: number; clientY: numb
 /** Começa num `pointerdown` de uma peça que está dentro da folha. */
 export function arrastar(e: PointerEvent, peca: Element, { move, fim }: Arrasto) {
   const folha = peca.closest("[data-folha]");
-  const janela = peca.closest<HTMLElement>("[data-foco]");
+  const janela = peca.closest<HTMLElement>("[data-foco], [data-rola]");
   if (!folha || !janela) return;
   let ultimo: PointerEvent = e;
   let quadro = 0;
