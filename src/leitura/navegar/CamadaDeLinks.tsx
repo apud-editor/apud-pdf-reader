@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { Link, Lugar, Pagina } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { usarPaineis } from "../../moldura/QuadroDaLeitura.tsx";
@@ -9,6 +9,7 @@ import { quadroNaTela } from "../medidas.ts";
 import { saltar } from "../saltar.ts";
 import { regua } from "../texto/regua.ts";
 import { selecaoDe } from "../texto/selecao.ts";
+import { SoLer } from "../ao-lado/so-ler.ts";
 import { AO_LADO, presoDe } from "./ao-lado.ts";
 import { Balao } from "./Balao.tsx";
 import { focarAsFolhas } from "./folhas.ts";
@@ -197,6 +198,8 @@ const guardados = new WeakMap<Lugar, Promise<Recorte>>();
 
 function DeDentro({ leitura, lugar, texto, aoIr, aoPrender }: { leitura: Leitura; lugar: Lugar; texto: string; aoIr: () => void; aoPrender: () => void }) {
   const [recorte, setRecorte] = useState<Recorte | null | "nao-abriu">(null);
+  // No lado a lado não há o painel da figura.
+  const soLer = useContext(SoLer);
   useEffect(() => {
     let vale = true;
     let pedido = guardados.get(lugar);
@@ -221,7 +224,7 @@ function DeDentro({ leitura, lugar, texto, aoIr, aoPrender }: { leitura: Leitura
       </div>
       <div className={css.botoes}>
         <BotaoDeBarra nome={`Ir até a p. ${lugar.pagina}`} onClick={aoIr} />
-        {pronto && <DeixarAoLado leitura={leitura} preso={{ recorte: pronto, lugar, nome }} aoPrender={aoPrender} />}
+        {pronto && !soLer && <DeixarAoLado leitura={leitura} preso={{ recorte: pronto, lugar, nome }} aoPrender={aoPrender} />}
       </div>
     </>
   );

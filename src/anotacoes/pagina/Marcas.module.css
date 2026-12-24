@@ -90,10 +90,16 @@
   pointer-events: none;
   transition: opacity 0.12s;
 }
-.balao:hover .escrito {
+.balao:hover .escrito,
+.balao[data-lido] .escrito {
   opacity: 1;
   visibility: visible;
   transition-delay: 0.15s;
+}
+/* No lado a lado o balão não abre nada. */
+[data-so-ler] .balao > button {
+  cursor: default;
+  transform: none;
 }
 .paraEsquerda {
   right: 0;
