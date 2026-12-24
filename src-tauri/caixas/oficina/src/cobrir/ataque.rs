@@ -328,6 +328,27 @@ fn nada_sobra_do_que_se_escreveu_no_proprio_programa() {
     assert!(lido.contains("Entregar a") && lido.contains("Horta em vasos"), "{lido}");
 }
 
+/// O que se preenche num formulário fica no valor, no desenho de cada lugar do campo, na letra dele e nas versões antigas.
+#[test]
+fn nada_sobra_do_que_se_preencheu() {
+    let por = |campo: &str, valor: &str| crate::Mudanca::Preencher { campo: campo.into(), valor: vec![valor.into()] };
+    for (nome, senha) in [("ficha", ""), ("ficha-com-senha", "vaso")] {
+        let mut pdf = da_casa(nome);
+        // O ł não está na letra do formulário: o campo ganha outra, só com o que se escreveu.
+        for pedidos in [vec![por("nome", MARTA[4])], vec![por("nome", &format!("{} Małecka", MARTA[0])), por("telefone", MARTA[2]), por("endereco", MARTA[3])]] {
+            pdf.extend(crate::pedidos::anotar(&pdf, senha, &pedidos).unwrap());
+        }
+        let (coberto, copia) = cobrir(pdf.clone(), senha, |l| cada_vez(l, &MARTA)).unwrap();
+        // Sem a senha, para olhar por dentro.
+        let aberta = if senha.is_empty() { copia } else { crate::senha::tirar(&copia, senha).unwrap() };
+        assert_eq!(atacar(&aberta, &MARTA), [""; 0], "{nome}");
+        assert!(coberto.ficou.campos > 5 && coberto.continuam.is_empty() && coberto.imagens.is_empty(), "{nome}: {coberto:?}");
+        // O nome aparece nas duas páginas: quem cobre só um fica sabendo do outro.
+        let (coberto, _) = cobrir(pdf, senha, |l| cada_vez(l, &MARTA[..1]).into_iter().take(1).collect()).unwrap();
+        assert_eq!(coberto.continuam.iter().map(|c| &c.paginas[..]).collect::<Vec<_>>(), [&[2][..]], "{nome}");
+    }
+}
+
 /// O texto invisível que "Reconhecer o texto" põe por cima da página escaneada.
 #[test]
 fn nada_sobra_do_texto_reconhecido() {

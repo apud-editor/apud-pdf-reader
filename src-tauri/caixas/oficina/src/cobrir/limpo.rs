@@ -964,10 +964,15 @@ impl<'a> Copiador<'a> {
         let Some(desenhos) = de.dicionario(a, "AP") else { return };
         let Ok(o) = desenhos.get(b"N") else { return };
         let o = match de.seguir(o) {
-            Some(Object::Dictionary(estados)) => match estados.get(nome(de, a, "AS")) {
-                Ok(o) => o,
-                Err(_) => return,
-            },
+            Some(Object::Dictionary(estados)) => {
+                // O PDFium escreve o estado como texto, e não como nome, nos campos a que ele dá o desenho.
+                let estado = match de.campo(a, "AS") {
+                    Some(Object::Name(n) | Object::String(n, _)) => &n[..],
+                    _ => b"Off",
+                };
+                let Ok(o) = estados.get(estado) else { return };
+                o
+            }
             Some(_) => o,
             None => return,
         };
