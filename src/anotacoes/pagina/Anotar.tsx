@@ -56,7 +56,7 @@ function NaImagem({ leitura, loja }: { leitura: Leitura; loja: LojaDaAba }) {
   return null;
 }
 
-const emCampo = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest("input, textarea, [contenteditable]");
+const emCampo = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest("input:not([type=checkbox], [type=radio]), textarea, [contenteditable]");
 
 function Desfazer({ leitura }: { leitura: Leitura }) {
   // Num campo, desfazer é o do próprio texto.

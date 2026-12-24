@@ -100,6 +100,9 @@ export class LojaDaAba implements LojaDeAnotacoes {
     return !!this.#real && this.#real.gravarJa();
   }
 
+  /** Para quem vai ler o PDF do disco (imprimir): grava antes o que falta, e devolve se ficou tudo gravado. */
+  gravarJa = async () => !this.falta() || this.tentarDeNovo();
+
   gravarNaVersaoNova = async () => !!this.#real && this.#real.gravarNaVersaoNova();
 
   /** Grava o que falta, porque a aba vai fechar. Se não conseguiu, devolve `false`, e nada se perdeu ainda. */
@@ -126,7 +129,7 @@ export class LojaDaAba implements LojaDeAnotacoes {
 
   // ── O miolo ──
 
-  #aoFecharAJanela = async () => !this.falta() || this.tentarDeNovo();
+  #aoFecharAJanela = () => this.gravarJa();
   #dentro = (): LojaNaMemoria => this.#real ?? this.#provisoria;
   #avisa = () => {
     for (const f of [...this.#ouvintes]) f();
