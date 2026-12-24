@@ -21,7 +21,7 @@ function montar() {
   const indice = new Indice({ registro, ficha, ler, ocupado: () => ocupado.sim, descanso: 1, comeco: 0 });
   return { armario, registro, indice, ler, lendo, ocupado, prender: (p: Promise<void>) => (espera = p) };
 }
-const parado = (indice: Indice, lendo: string[], quantos: number) => vi.waitFor(() => expect(lendo).toHaveLength(quantos)).then(() => new Promise((r) => setTimeout(r, 20)));
+const parado = (_: Indice, lendo: string[], quantos: number) => vi.waitFor(() => expect(lendo).toHaveLength(quantos)).then(() => new Promise((r) => setTimeout(r, 20)));
 
 it("lê um por vez, na ordem, e guarda o texto simplificado", async () => {
   const { armario, registro, indice, lendo } = montar();

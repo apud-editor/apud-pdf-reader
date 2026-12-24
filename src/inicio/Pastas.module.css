@@ -25,6 +25,6 @@
   right: var(--esp-12);
   color: var(--texto-2);
   font: var(--letra-apoio);
-  line-height: 38px;
+  line-height: 36px;
   pointer-events: none;
 }
