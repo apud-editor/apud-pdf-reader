@@ -1,0 +1,19 @@
+[
+  {"como":"uma linha","texto":"Rosa","largo":200,"alto":27,"margem":2,"pedido":0,"letra":12},
+  {"como":"uma linha","texto":"Rosa","largo":200,"alto":27,"margem":2,"pedido":11,"letra":11},
+  {"como":"uma linha","texto":"Rosa","largo":200,"alto":12,"margem":2,"pedido":0,"letra":8.89},
+  {"como":"uma linha","texto":"Rosa","largo":200,"alto":12,"margem":2,"pedido":14,"letra":10.91},
+  {"como":"uma linha","texto":"","largo":200,"alto":27,"margem":2,"pedido":0,"letra":12},
+  {"como":"uma linha","texto":"Trocar a manta do vaso grande no sábado de manhã, antes da rega.","largo":200,"alto":27,"margem":2,"pedido":0,"letra":6.56},
+  {"como":"uma linha","texto":"Trocar a manta do vaso grande no sábado de manhã, antes da rega.","largo":200,"alto":27,"margem":2,"pedido":11,"letra":6.56},
+  {"como":"uma linha","texto":"Trocar a manta do vaso grande no sábado de manhã, antes da rega.Trocar a manta do vaso grande no sábado de manhã, antes da rega.Trocar a manta do vaso grande no sábado de manhã, antes da rega.","largo":120,"alto":27,"margem":2,"pedido":0,"letra":4},
+  {"como":"uma linha","texto":"Trocar a manta do vaso grande no sábado de manhã, antes da rega.","largo":60,"alto":4,"margem":1,"pedido":0,"letra":2.96},
+  {"como":"várias linhas","texto":"ação, coração\ne pão","largo":200,"alto":60,"margem":3,"pedido":0,"letra":12},
+  {"como":"várias linhas","texto":"Trocar a manta do vaso grande no sábado de manhã, antes da rega.","largo":200,"alto":60,"margem":3,"pedido":0,"letra":12},
+  {"como":"várias linhas","texto":"Trocar a manta do vaso grande no sábado de manhã, antes da rega.","largo":120,"alto":40,"margem":3,"pedido":0,"letra":9},
+  {"como":"várias linhas","texto":"Trocar a manta do vaso grande no sábado de manhã, antes da rega.","largo":120,"alto":40,"margem":3,"pedido":10,"letra":9},
+  {"como":"várias linhas","texto":"Trocar a manta do vaso grande no sábado de manhã, antes da rega.\n\nTrocar a manta do vaso grande no sábado de manhã, antes da rega.","largo":80,"alto":20,"margem":3,"pedido":0,"letra":4},
+  {"como":"casas","texto":"12345","largo":160,"alto":24,"margem":0,"pedido":0,"casas":8,"letra":12},
+  {"como":"casas","texto":"12345","largo":40,"alto":24,"margem":0,"pedido":0,"casas":8,"letra":7.5},
+  {"como":"casas","texto":"12345","largo":160,"alto":24,"margem":0,"pedido":9,"casas":8,"letra":9}
+]

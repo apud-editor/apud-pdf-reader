@@ -14,6 +14,8 @@ const SEM_CIFRA: c_ulong = 4; // FPDF_REMOVE_SECURITY
 const ERRO_DE_SENHA: c_ulong = 4; // FPDF_ERR_PASSWORD
 /// O sexto bit das permissões do PDF: criar e mudar anotações.
 const DEIXA_ANOTAR: c_ulong = 1 << 5;
+/// O nono bit: preencher os campos de formulário, mesmo sem poder anotar.
+const DEIXA_PREENCHER: c_ulong = 1 << 8;
 /// O terceiro bit: imprimir. O décimo segundo: imprimir nítido, e não só em baixa qualidade.
 const DEIXA_IMPRIMIR: c_ulong = 1 << 2;
 const DEIXA_IMPRIMIR_NITIDO: c_ulong = 1 << 11;
@@ -336,20 +338,16 @@ impl Pdf<'_> {
     /// Devolve se havia o que desenhar.
     fn achatar_so_os_campos(&self, indice: usize) -> bool {
         let b = &self.motor.0;
-        let mut achatou = false;
-        // É o começo de FPDF_FORMFILLINFO: a versão, e o resto zerado, porque ninguém vai clicar em nada. Com folga.
-        let mut quem_ouve = [0u64; 128];
-        quem_ouve[0] = 2;
-        // SAFETY: `quem_ouve` vive até depois de o formulário fechar, e a página se fecha antes dele.
-        unsafe {
-            // Com o formulário aberto, o PDFium desenha os campos que vieram só com o valor, sem o desenho.
-            let formulario = b.FPDFDOC_InitFormFillEnvironment(self.documento.cast(), quem_ouve.as_mut_ptr().cast());
-            if let Some(pagina) = self.pagina(indice) {
+        // Com o formulário aberto, o PDFium desenha os campos que vieram só com o valor, sem o desenho.
+        self.com_o_formulario(|formulario| {
+            let Some(pagina) = self.pagina(indice) else { return false };
+            // SAFETY: a página se fecha antes do formulário.
+            unsafe {
                 for a in pagina.anotacoes().iter().rev().filter(|a| a.tipo != CAMPO) {
                     b.FPDFPage_RemoveAnnot(pagina.pagina.cast(), a.indice);
                 }
                 if !formulario.is_null() {
-                    b.FORM_OnAfterLoadPage(pagina.pagina.cast(), formulario);
+                    b.FORM_OnAfterLoadPage(pagina.pagina.cast(), formulario.cast());
                 }
                 // Se a página herda a medida de quem está acima dela, o PDFium inventaria outra, do tamanho dos campos.
                 let mut folha = [0f32; 4]; // como FS_RECTF: esquerda, alto, direita e pé
@@ -358,16 +356,86 @@ impl Pdf<'_> {
                     b.FPDFPage_SetMediaBox(pagina.pagina.cast(), esquerda, pe, direita, alto);
                     b.FPDFPage_SetCropBox(pagina.pagina.cast(), esquerda, pe, direita, alto);
                 }
-                achatou = b.FPDFPage_Flatten(pagina.pagina.cast(), ACHATAR_PARA_PAPEL) == ACHATOU;
+                let achatou = b.FPDFPage_Flatten(pagina.pagina.cast(), ACHATAR_PARA_PAPEL) == ACHATOU;
                 if !formulario.is_null() {
-                    b.FORM_OnBeforeClosePage(pagina.pagina.cast(), formulario);
+                    b.FORM_OnBeforeClosePage(pagina.pagina.cast(), formulario.cast());
                 }
+                achatou
             }
-            if !formulario.is_null() {
-                b.FPDFDOC_ExitFormFillEnvironment(formulario);
+        })
+    }
+}
+
+/// O que o PDFium vê num campo de formulário.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CampoVisto {
+    Texto(String),
+    /// A caixa ou a bolinha está marcada.
+    Marca(bool),
+}
+
+const CAIXA_OU_BOLINHA: [c_int; 2] = [2, 3]; // FPDF_FORMFIELD_CHECKBOX e RADIOBUTTON
+
+impl Pdf<'_> {
+    /// Quem fez o PDF deixa preencher os campos: porque deixa anotar, que inclui isso, ou com a permissão que é só disso.
+    /// Nas travas antigas (revisão 2) essa segunda não existe.
+    pub fn deixa_preencher(&self) -> bool {
+        // SAFETY: o documento está aberto.
+        let revisao = unsafe { self.motor.0.FPDF_GetSecurityHandlerRevision(self.documento.cast()) };
+        self.deixa_anotar() || revisao >= 3 && self.permissoes() & DEIXA_PREENCHER != 0
+    }
+
+    /// O que há nos campos que estão nestas posições da lista de anotações da página. `None` onde não há campo.
+    pub fn campos(&self, indice: usize, posicoes: &[usize]) -> Vec<Option<CampoVisto>> {
+        let b = &self.motor.0;
+        let Some(pagina) = self.pagina(indice) else { return Vec::new() };
+        // SAFETY: a página e o formulário estão abertos, cada anotação se fecha antes da seguinte, e o texto cabe no espaço
+        // que o próprio PDFium pediu.
+        let ver = |formulario: *mut c_void, posicao: usize| unsafe {
+            let anotacao = b.FPDFPage_GetAnnot(pagina.pagina.cast(), posicao as c_int);
+            if anotacao.is_null() {
+                return None;
             }
+            let tipo = b.FPDFAnnot_GetFormFieldType(formulario.cast(), anotacao);
+            let visto = if tipo < 0 {
+                None
+            } else if CAIXA_OU_BOLINHA.contains(&tipo) {
+                Some(CampoVisto::Marca(b.FPDFAnnot_IsChecked(formulario.cast(), anotacao) != 0))
+            } else {
+                let bytes = b.FPDFAnnot_GetFormFieldValue(formulario.cast(), anotacao, std::ptr::null_mut(), 0) as usize;
+                let mut texto = vec![0u16; bytes.div_ceil(2)];
+                b.FPDFAnnot_GetFormFieldValue(formulario.cast(), anotacao, texto.as_mut_ptr().cast(), bytes as _);
+                let texto = String::from_utf16_lossy(&texto);
+                Some(CampoVisto::Texto(crate::ler::arrumar(texto.trim_end_matches('\0'))))
+            };
+            b.FPDFPage_CloseAnnot(anotacao);
+            visto
+        };
+        self.com_o_formulario(|formulario| {
+            if formulario.is_null() {
+                return vec![None; posicoes.len()];
+            }
+            // SAFETY: a página e o formulário estão abertos. O PDFium só sabe das caixas e bolinhas de uma página apresentada.
+            unsafe { b.FORM_OnAfterLoadPage(pagina.pagina.cast(), formulario.cast()) };
+            let vistos = posicoes.iter().map(|p| ver(formulario, *p)).collect();
+            unsafe { b.FORM_OnBeforeClosePage(pagina.pagina.cast(), formulario.cast()) };
+            vistos
+        })
+    }
+
+    /// Abre o formulário do PDF. O ponteiro pode vir nulo. As páginas que `usar` abrir têm de se fechar nele.
+    fn com_o_formulario<T>(&self, usar: impl FnOnce(*mut c_void) -> T) -> T {
+        // É o começo de FPDF_FORMFILLINFO: a versão, e o resto zerado, porque ninguém vai clicar em nada. Com folga.
+        let mut quem_ouve = [0u64; 128];
+        quem_ouve[0] = 2;
+        // SAFETY: `quem_ouve` vive até depois de o formulário fechar.
+        let formulario = unsafe { self.motor.0.FPDFDOC_InitFormFillEnvironment(self.documento.cast(), quem_ouve.as_mut_ptr().cast()) };
+        let saida = usar(formulario.cast());
+        if !formulario.is_null() {
+            // SAFETY: aberto aqui mesmo.
+            unsafe { self.motor.0.FPDFDOC_ExitFormFillEnvironment(formulario) };
         }
-        achatou
+        saida
     }
 }
 

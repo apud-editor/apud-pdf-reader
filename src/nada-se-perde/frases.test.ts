@@ -14,3 +14,9 @@ it("todo motivo leva a uma frase inteira e a uma saída", () => {
     expect(texto).toMatch(SAIDA);
   }
 });
+
+it("quem só preencheu um formulário não é mandado ao painel, onde os campos não estão", () => {
+  const soCampos = porqueNaoSalvou(new ErroDaOficina("estragado"), true).texto;
+  expect(soCampos).toMatch(/Copie o que você escreveu\.$/);
+  expect(porqueNaoSalvou(new ErroDaOficina("estragado")).texto).toMatch(/no painel Anotações\.$/);
+});

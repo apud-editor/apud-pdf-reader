@@ -2,13 +2,16 @@
 import { act } from "react";
 import { beforeEach, expect, it, vi, type Mocked } from "vitest";
 import { LojaNaMemoria } from "../anotacoes/loja-na-memoria.ts";
+import { LojaDaAba } from "../anotacoes/pagina/loja-da-aba.ts";
 import type { PdfAberto } from "../contratos/pdf.ts";
 import type { Leitura } from "../encaixes/index.ts";
+import { campo, formularioDe } from "../formulario/para-testes.ts";
 import { Avisos, tirarAviso } from "../pecas/Aviso.tsx";
 import { Camada } from "../pecas/Camada.tsx";
 import { achar, apertar, clicar, mostrar, procurar } from "../pecas/para-testes.tsx";
 import type { Impressao, OQueFaz, Trabalho } from "../ponte/imprimir.ts";
-import { ErroDaOficina } from "../ponte/oficina.ts";
+import { abrirLoja } from "../ponte/loja-no-pdf.ts";
+import { ErroDaOficina, oficinaDeMentira } from "../ponte/oficina.ts";
 import { abrirImprimir } from "./abertas.ts";
 import { TelaDeImprimir } from "./Imprimir.tsx";
 import { AVISO } from "./trabalhos.ts";
@@ -234,6 +237,20 @@ it("espera gravar as anotações antes de ler o PDF, e avisa quando não gravou"
   expect(texto()).toContain("não foram gravadas no PDF não saem no papel");
   clicar(caixa("Imprimir também os grifos"));
   expect(texto()).not.toContain("não saem no papel");
+});
+
+it("o campo do formulário que não foi gravado também se avisa, com ou sem os grifos", async () => {
+  const oficina = oficinaDeMentira({}, async () => formularioDe(campo("1")));
+  oficina.gravar = async () => Promise.reject(new ErroDaOficina("trancado"));
+  const anotacoes = new LojaDaAba("C:\\Casa\\ficha.pdf", undefined, (c, s) => abrirLoja(c, s, oficina));
+  await anotacoes.pronta();
+  anotacoes.preencher("1", ["Rosa"]);
+  await abrir(deMentira(), umaLeitura({ anotacoes }));
+  expect(texto()).toContain("O que você preencheu e ainda não foi gravado no PDF não sai no papel.");
+  expect(texto()).not.toContain("As anotações que ainda não foram");
+  clicar(caixa("Imprimir também os grifos"));
+  expect(texto()).toContain("O que você preencheu");
+  anotacoes.largar();
 });
 
 it("a leitura fica embaixo, parada, e o Esc devolve o foco a ela", async () => {

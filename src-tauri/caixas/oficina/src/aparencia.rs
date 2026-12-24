@@ -94,7 +94,7 @@ fn cabe(linhas: &[Vec<Letra>], alto: f64, letra: f64) -> bool {
 
 /// Onde cada linha acaba. A tela faz a mesma conta (src/anotacoes/pagina/linhas-do-texto.ts), para o texto sair igual nos
 /// outros leitores; os dois lados leem os mesmos exemplos, em testes/contratos/texto-na-pagina.json.
-fn partir(paragrafos: &[Vec<Letra>], largo: f64, letra: f64) -> Vec<Vec<Letra>> {
+pub fn partir(paragrafos: &[Vec<Letra>], largo: f64, letra: f64) -> Vec<Vec<Letra>> {
     let mut saida = Vec::new();
     for p in paragrafos {
         let mut poe = |de: usize, ate: usize| {

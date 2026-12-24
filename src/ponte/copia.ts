@@ -91,7 +91,7 @@ async function lembrarAsDeMentira({ caminho, senha, levar, faltam }: Pedido, cop
   const lista = new Map((await oficina.ler(caminho, senha)).anotacoes.map((a) => [a.id, a]));
   for (const m of faltam) {
     if (m.fazer === "por") lista.set(m.anotacao.id, m.anotacao);
-    else lista.delete(m.id);
+    else if (m.fazer === "apagar") lista.delete(m.id);
   }
   const vao: Mudanca[] = [...lista.values()].filter((a: Anotacao) => vai(levar, a.id)).map((anotacao) => ({ fazer: "por", anotacao }));
   await oficina.gravar(copia, senha, (await oficina.ler(copia, senha)).marca, vao);

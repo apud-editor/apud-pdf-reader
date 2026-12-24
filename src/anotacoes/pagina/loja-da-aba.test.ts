@@ -91,3 +91,14 @@ it("fechar a janela com algo escrito que nem loja tem: tenta de novo e, se não 
   expect(await segunda).toBe(true);
   expect(await p.noArquivo()).toEqual(["do arquivo", "sem lugar"]);
 });
+
+it("quem vai ler o PDF do disco espera pelo que falta, ainda que as anotações nem tenham chegado", async () => {
+  const p = prova();
+  // Sem nada por gravar, não se espera por elas.
+  expect(await p.loja.gravarJa()).toBe(true);
+  p.loja.criar(grifo("cedo"));
+  const gravou = p.loja.gravarJa();
+  p.le();
+  expect(await gravou).toBe(true);
+  expect(await p.noArquivo()).toEqual(["do arquivo", "cedo"]);
+});

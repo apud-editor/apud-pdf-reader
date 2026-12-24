@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import exemplo from "../../testes/contratos/anotacoes.json";
 import type { Anotacao, Grifo } from "../contratos/anotacoes.ts";
+import { campo } from "../formulario/para-testes.ts";
 import { LojaNaMemoria } from "./loja-na-memoria.ts";
 
 const nova = () => new LojaNaMemoria(exemplo as Anotacao[]);
@@ -93,4 +94,50 @@ it("juntar que não muda nada, ou que volta ao que era, não deixa passo para de
   l.juntar(() => l.criar(nota), "n");
   l.juntar(() => l.apagar("nova"), "n");
   expect(l.podeDesfazer()).toBe(false);
+});
+
+const comCampos = () => new LojaNaMemoria(exemplo as Anotacao[], [campo("nome"), campo("cidade", { valor: ["Itajaí"] })]);
+const valores = (l: LojaNaMemoria) => l.campos().map((c) => c.valor.join());
+
+it("os campos e as anotações se desfazem na ordem em que foram feitos", () => {
+  const l = comCampos();
+  l.preencher("nome", ["Ana"]);
+  l.apagar("a4");
+  l.preencher("cidade", []);
+  const vistas: unknown[] = [];
+  while (l.podeDesfazer()) {
+    l.desfazer();
+    vistas.push([valores(l), ids(l).includes("a4")]);
+  }
+  expect(vistas).toEqual([[["Ana", "Itajaí"], false], [["Ana", "Itajaí"], true], [["", "Itajaí"], true]]);
+  for (let i = 0; i < 3; i++) l.refazer();
+  expect([valores(l), ids(l).includes("a4")]).toEqual([["Ana", ""], false]);
+});
+
+it("escrever num campo é um passo só, e escrever e apagar não é passo nenhum", () => {
+  const l = comCampos();
+  for (const t of ["A", "An", "Ana"]) l.preencher("nome", [t], "nome 1");
+  l.preencher("nome", ["Ana Lúcia"], "nome 2");
+  l.desfazer();
+  expect(valores(l)[0]).toBe("Ana");
+  l.desfazer();
+  expect([valores(l)[0], l.podeDesfazer()]).toEqual(["", false]);
+  l.preencher("cidade", ["Itaja"], "cidade 3");
+  l.preencher("cidade", ["Itajaí"], "cidade 3");
+  expect(l.podeDesfazer()).toBe(false);
+});
+
+it("mudar um campo não troca a lista das anotações, nem o contrário; o mesmo valor não é mudança", () => {
+  const l = comCampos();
+  const [lista, campos] = [l.lista(), l.campos()];
+  const avisou = vi.fn();
+  l.ouvir(avisou);
+  l.preencher("cidade", ["Itajaí"]);
+  l.preencher("não existe", ["x"]);
+  expect([avisou.mock.calls.length, l.podeDesfazer(), l.campos() === campos]).toEqual([0, false, true]);
+  l.preencher("nome", ["Ana"]);
+  expect(l.lista()).toBe(lista);
+  const depois = l.campos();
+  l.apagar("a4");
+  expect(l.campos()).toBe(depois);
 });
