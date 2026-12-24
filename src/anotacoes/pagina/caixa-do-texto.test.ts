@@ -34,7 +34,7 @@ describe("cresce com o texto", () => {
   });
 
   it("perto da beirada direita, a linha passa para baixo; no pé, a caixa sobe", () => {
-    expect(comOTexto(nova(500, 100), "", comprido, FOLHA)).toMatchObject({ left: 498, width: expect.closeTo(102, 0) });
+    expect(comOTexto(nova(500, 100), "", comprido, FOLHA)).toMatchObject({ left: 498, width: expect.closeTo(100, 0) });
     for (const [x, y] of [[599, 100], [300, 799], [599, 799]] as const) expect(dentro(comOTexto(nova(x, y), "", comprido, FOLHA))).toBe(true);
   });
 

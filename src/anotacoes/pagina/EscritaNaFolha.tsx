@@ -9,7 +9,7 @@ import { mover, passoDaSeta } from "../area/quadro-novo.ts";
 import { focoDe } from "../foco.ts";
 import { alargar, caixaDoQuadro, caixaNova, comOTexto, folhaEmPontos, quadroDaCaixa } from "./caixa-do-texto.ts";
 import { abrir, apagar, escrever, escreverNaPagina, eTextoNosso, fecharCartao, porNoLugar } from "./gestos.ts";
-import { arrumar, ENTRELINHA, FAMILIA, MARGEM } from "./linhas-do-texto.ts";
+import { arrumar, ENTRELINHA, MARGEM, PE_DA_LETRA } from "./linhas-do-texto.ts";
 import { usarAcesas, usarDaPagina } from "./na-pagina.ts";
 import { ligar, sessaoDe } from "./sessao.ts";
 import css from "./EscritaNaFolha.module.css";
@@ -63,8 +63,6 @@ interface DoTexto {
 /** Menos que isto, em pixels, a mão só tremeu: foi um clique. */
 const TREMEU = 4;
 const MEIA_ALCA = 4;
-/** Do meio da linha até o pé da letra, na Arial e na Helvetica, no tamanho 1. O navegador centra a letra na linha. */
-const PE_DA_LETRA = 0.3465;
 
 function Texto({ leitura, pagina, porPonto, a, acesa, aberto }: DoTexto) {
   const folha = folhaEmPontos(pagina);
@@ -129,7 +127,6 @@ function Texto({ leitura, pagina, porPonto, a, acesa, aberto }: DoTexto) {
   const naTela: CSSProperties = { left: caixa.left * porPonto, top: caixa.top * porPonto, width: caixa.width * porPonto, height: caixa.height * porPonto };
   // Como no arquivo: o pé da primeira linha fica a uma letra e uma margem do alto da caixa.
   const daLetra: CSSProperties = {
-    fontFamily: FAMILIA,
     fontSize: letra * porPonto,
     lineHeight: `${letra * ENTRELINHA * porPonto}px`,
     paddingTop: (MARGEM + letra - (ENTRELINHA / 2 + PE_DA_LETRA) * letra) * porPonto,

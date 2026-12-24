@@ -7,6 +7,7 @@
 .escrito,
 .campo {
   color: var(--pg-texto);
+  font-family: var(--letra-escrita);
   /* A conta de onde a linha acaba não junta nem aproxima letras (linhas-do-texto.ts). */
   font-kerning: none;
   font-variant: normal;

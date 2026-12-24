@@ -1,7 +1,7 @@
-// A tela e a oficina partem o texto no mesmo lugar: leem os mesmos exemplos e têm a mesma tabela de larguras.
+// A tela e a oficina partem o texto no mesmo lugar: leem os mesmos exemplos e as mesmas medidas da letra.
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { arrumar, ENTRELINHA, LARGURAS, larguraDe, LETRA, MARGEM, partir } from "./linhas-do-texto.ts";
+import { arrumar, ENTRELINHA, larguraDe, LETRA, MARGEM, partir } from "./linhas-do-texto.ts";
 
 const ler = (caminho: string) => readFileSync(caminho, "utf8");
 const oficina = ler("src-tauri/caixas/oficina/src/aparencia.rs");
@@ -12,12 +12,10 @@ it.each(exemplos)("$texto", ({ texto, largura, linhas }) => {
 });
 
 it("as medidas são as da oficina", () => {
-  const tabela = /LARGURAS: \[u16; 224\] = \[([^\]]*)\]/.exec(oficina)![1]!.match(/\d+/g)!.map(Number);
-  expect(LARGURAS).toEqual(tabela);
   const medida = (nome: string) => Number(new RegExp(`const ${nome}: f64 = ([\\d.]+)`).exec(oficina)![1]);
   expect([LETRA, ENTRELINHA, MARGEM]).toEqual([medida("LETRA"), medida("ENTRELINHA"), medida("MARGEM")]);
-  // "ação" na Helvetica: 556 + 500 + 556 + 556 milésimos.
-  expect(larguraDe("ação", 10)).toBeCloseTo(21.68);
+  // "20" na Archivo: 567 + 573 milésimos.
+  expect(larguraDe("20", 10)).toBeCloseTo(11.4);
 });
 
 it("o texto que não cabe na altura diminui em vez de ser cortado, e o que cabe não muda", () => {

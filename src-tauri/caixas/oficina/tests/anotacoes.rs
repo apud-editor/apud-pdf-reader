@@ -173,6 +173,32 @@ fn a_area_e_o_texto_na_beirada_e_maiores_que_a_folha() {
 }
 
 #[test]
+fn a_letra_do_texto_vai_uma_vez_so_em_cada_pdf() {
+    let base = exemplo(2);
+    let texto = |id: &str, texto: &str| mudada(&mudada(&base[4], "id", json!(id)), "texto", json!(texto));
+    let letras = |pdf: &[u8]| pdf.windows(10).filter(|b| b == b"/FontFile2").count();
+    for (nome, senha) in [("horta.pdf", ""), ("senha.pdf", "vaso"), ("escaneado.pdf", ""), ("sem-indice.pdf", "")] {
+        let original = prova(nome);
+        let ja_tinha = letras(&original);
+        let sem_texto: Vec<_> = base.iter().filter(|a| !matches!(a, Anotacao::Texto { .. })).cloned().collect();
+        let pdf = com(&original, senha, &por(&sem_texto));
+        assert_eq!(letras(&pdf), ja_tinha, "{nome}: ninguém escreveu na página");
+
+        let um = com(&pdf, senha, &por(&[texto("um", "comprar terra"), texto("dois", "e um vaso")]));
+        assert_eq!(letras(&um), ja_tinha + 1, "{nome}");
+        assert!(um.len() - pdf.len() < 45_000, "{nome}: {}", um.len() - pdf.len());
+
+        let mais = com(&um, senha, &por(&[texto("um", "comprar terra e adubo"), texto("três", "não esquecer → sábado")]));
+        assert_eq!(letras(&mais), ja_tinha + 1, "{nome}");
+        assert!(mais.len() - um.len() < 5_000, "{nome}: {}", mais.len() - um.len());
+
+        // A que ficou no arquivo serve de novo, mesmo sem nenhum texto na página.
+        let sem = com(&mais, senha, &["um", "dois", "três"].map(|id| Mudanca::Apagar { id: id.into() }));
+        assert_eq!(letras(&com(&sem, senha, &por(&[texto("quatro", "de novo")]))), ja_tinha + 1, "{nome}");
+    }
+}
+
+#[test]
 fn textos_dificeis() {
     let horta = prova("horta.pdf");
     let base = exemplo(6);
