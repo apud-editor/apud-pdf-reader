@@ -312,6 +312,11 @@ html,
 body {
   height: 100%;
 }
+/* A janela é de um programa, não de uma página da internet: rolar além do fim (no touchpad do Windows) não a puxa toda.
+   Só vale posto no html. As áreas que rolam por dentro continuam iguais. */
+html {
+  overscroll-behavior: none;
+}
 body {
   margin: 0;
   font: var(--letra-base);
