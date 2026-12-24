@@ -1,0 +1,443 @@
+.painel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fio {
+  display: flex;
+}
+/* Sozinho no começo da zona, o traço não separaria nada. */
+.fio:first-child {
+  display: none;
+}
+
+/* o alto: o nome, o filtro e "+ Anotar" */
+.alto {
+  flex: none;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  padding: 0 var(--esp-10) 0 var(--esp-20);
+}
+.alto h2 {
+  margin: 0;
+  font: var(--titulo-painel);
+}
+.alto > button {
+  margin-left: auto;
+}
+.quantas {
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.faixa {
+  flex: none;
+  padding: 0 var(--esp-20) var(--esp-12);
+  border-bottom: 1px solid var(--linha);
+}
+.acoes {
+  height: var(--altura-30);
+  display: flex;
+  align-items: center;
+}
+.filtrar,
+.anotar {
+  height: var(--altura-30);
+  display: flex;
+  align-items: center;
+  border: 0;
+  border-radius: var(--canto-p);
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s;
+}
+.filtrar {
+  gap: var(--esp-6);
+  margin-left: -8px;
+  padding: 0 var(--esp-6) 0 var(--esp-8);
+  background: transparent;
+}
+.filtrar > svg:last-child {
+  color: var(--icone);
+}
+.filtrar:hover {
+  background: var(--sob);
+}
+.filtrar[aria-expanded="true"] {
+  background: var(--marcado);
+}
+.anotar {
+  gap: 5px;
+  margin-left: auto;
+  padding: 0 11px 0 var(--esp-8);
+  background: var(--neutro);
+}
+.anotar:hover {
+  background: var(--neutro-sob);
+}
+.bolinha {
+  flex: none;
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid;
+  border-radius: var(--canto-redondo);
+}
+
+/* a caixa do "+ Anotar" */
+.nova {
+  margin-top: var(--esp-10);
+  padding: 11px 10px 10px 13px;
+  border: 1px solid var(--borda);
+  border-radius: var(--canto-m);
+  background: var(--superficie);
+}
+.nova:has(textarea:focus) {
+  border-color: var(--texto);
+  box-shadow: 0 0 0 3px var(--halo);
+}
+.nova textarea {
+  field-sizing: content;
+  display: block;
+  width: 100%;
+  min-height: 66px;
+  max-height: 40vh;
+  margin-bottom: var(--esp-8);
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.nova textarea::placeholder,
+.caixa::placeholder {
+  color: var(--texto-2);
+  opacity: 1;
+}
+.peDaNova {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-4);
+}
+.onde {
+  display: flex;
+  gap: 1px;
+  margin: 0 auto 0 -5px;
+  padding: var(--esp-2);
+  border-radius: var(--canto-p);
+  background: var(--sob);
+}
+.onde button {
+  height: 26px;
+  padding: 0 var(--esp-8);
+  border: 0;
+  border-radius: var(--canto-pp);
+  background: transparent;
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.onde button:hover {
+  color: var(--texto);
+}
+.onde button[aria-pressed="true"] {
+  background: var(--escolhido);
+  color: var(--texto);
+  font-weight: 600;
+  box-shadow: var(--relevo);
+}
+.cancelar,
+.salvar {
+  height: var(--altura-30);
+  border: 0;
+  border-radius: var(--canto-p);
+  cursor: pointer;
+}
+.cancelar {
+  padding: 0 var(--esp-8);
+  background: transparent;
+  color: var(--texto-2);
+  font-weight: 500;
+}
+.cancelar:hover {
+  background: var(--sob);
+  color: var(--texto);
+}
+.salvar {
+  padding: 0 13px;
+  background: var(--texto);
+  color: var(--sobre-tinta);
+  font-weight: 600;
+}
+.salvar:hover {
+  background: var(--principal-sob);
+}
+
+/* a lista */
+.lista {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 40px;
+}
+.parte {
+  padding-bottom: var(--esp-10);
+}
+.parte + .parte {
+  border-top: 1px solid var(--linha);
+}
+.titulo {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-12);
+  margin: 0;
+  padding: 14px 20px 7px;
+  background: var(--superficie);
+  font: var(--letra-base);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.titulo > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.titulo[aria-current]::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 20px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--canto-redondo);
+  background: var(--mel);
+}
+.numero {
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+}
+/* O que está fora da vista não se desenha: é o que deixa a rolagem lisa numa lista comprida. */
+.pedaco {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  content-visibility: auto;
+}
+
+/* uma anotação */
+.nota {
+  position: relative;
+  padding: 9px 20px 10px;
+  transition: background 0.12s;
+}
+.nota:hover,
+.nota[data-acesa] {
+  background: color-mix(in srgb, var(--texto) 3.5%, transparent);
+}
+.trecho,
+.solta,
+.comentario {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.trecho,
+.solta {
+  min-height: var(--altura-24);
+}
+.trecho {
+  display: block;
+  padding: 0 26px 0 13px;
+  border-left: 3px solid;
+  font: var(--leitura-trecho);
+  cursor: pointer;
+}
+.texto {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.nota[data-acesa] .texto {
+  display: block;
+  overflow: visible;
+}
+.sublinhado {
+  text-decoration: underline 1.5px;
+  text-underline-offset: 4px;
+}
+.miniatura {
+  display: block;
+  border-radius: var(--canto-pp);
+  background: var(--superficie);
+  box-shadow: 0 0 0 1px var(--linha);
+  overflow: hidden;
+}
+.miniatura canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.semFigura {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+}
+.solta {
+  display: flex;
+  gap: var(--esp-10);
+  padding: 0 30px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.solta > svg {
+  margin: 2px 0 0 -3px;
+}
+.solta > span,
+.comentario > span {
+  min-width: 0;
+  white-space: pre-line;
+}
+.comentario {
+  display: flex;
+  gap: 9px;
+  width: calc(100% - 16px);
+  margin: 8px 0 0 16px;
+  padding: 8px 12px 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--texto) 6.5%, transparent);
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.comentario > svg {
+  margin-top: 2px;
+  color: var(--icone);
+}
+.solta[data-escreve],
+.comentario[data-escreve] {
+  cursor: text;
+}
+.convite {
+  background: transparent;
+  color: var(--texto-2);
+  box-shadow: inset 0 0 0 1px var(--linha);
+}
+.convite:hover {
+  background: var(--superficie);
+  color: var(--texto);
+}
+.caixa {
+  field-sizing: content;
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--texto);
+  border-radius: 9px;
+  resize: none;
+  background: var(--superficie);
+  font-size: 14px;
+  line-height: 1.5;
+  box-shadow: 0 0 0 3px var(--halo);
+}
+/* A borda e o halo já dizem onde se escreve. */
+.caixa:focus-visible {
+  outline: 0;
+}
+.recuada {
+  width: calc(100% - 16px);
+  margin: 8px 0 0 16px;
+}
+
+/* os três pontos */
+.mais {
+  position: absolute;
+  right: 14px;
+  top: 6px;
+  width: var(--altura-28);
+  height: var(--altura-28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--canto-p);
+  background: transparent;
+  color: var(--icone);
+  cursor: pointer;
+  opacity: 0;
+}
+.nota:hover .mais,
+.nota[data-acesa] .mais,
+.nota:has(:focus-visible) .mais {
+  opacity: 1;
+}
+.mais:hover,
+.mais[aria-expanded="true"] {
+  background: var(--marcado);
+}
+@media (hover: none) {
+  .mais {
+    opacity: 1;
+  }
+}
+.menuDaNota {
+  width: 216px;
+}
+.fileira {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 4px 1px;
+}
+.cor {
+  width: 27px;
+  height: var(--altura-28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--canto-p);
+  background: transparent;
+  color: var(--icone);
+  cursor: pointer;
+}
+.cor:hover {
+  background: var(--sob);
+}
+.cor[aria-checked="true"] {
+  background: var(--marcado);
+}
+
+.vazio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  padding: 64px 48px;
+  text-align: center;
+}
+.vazio p {
+  margin: 0;
+  color: var(--texto-2);
+  font: var(--letra-painel);
+  line-height: 1.5;
+  text-wrap: balance;
+}
