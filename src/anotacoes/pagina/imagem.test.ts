@@ -17,11 +17,11 @@ const LIDAS: Anotacao[] = [
 const fora = (lista: readonly Anotacao[]) => Object.fromEntries(foraDaImagem({ lidas: () => LIDAS, lista: () => lista, noPdfJs: (id) => (id === "sem-nome" ? undefined : `${id} R`) }));
 
 it("saem da imagem as que a tela desenha; as outras coisas do PDF ficam nela", () => {
-  expect(fora(LIDAS)).toEqual({ 1: ["grifo R", "sub R", "nota-do-pdf R"], 2: ["grifo-de-fora R"] });
+  expect(fora(LIDAS)).toEqual({ 1: ["grifo R", "sub R", "nota-do-pdf R"], 2: ["grifo-de-fora R"], 3: ["texto R"] });
 });
 
-it("a apagada sai, seja de quem for, e o texto que mudou também", () => {
-  const lista = LIDAS.filter((a) => a.id !== "area-de-fora").map((a) => (a.id === "texto" ? ({ ...a, texto: "Olá" } as Anotacao) : a));
+it("a apagada sai, seja de quem for", () => {
+  const lista = LIDAS.filter((a) => a.id !== "area-de-fora" && a.id !== "texto");
   expect(fora(lista)).toEqual({ 1: ["grifo R", "sub R", "area-de-fora R", "nota-do-pdf R"], 2: ["grifo-de-fora R"], 3: ["texto R"] });
 });
 
