@@ -1,6 +1,6 @@
 // OS CAMPOS EM QUE SE ESCREVE OU SE ESCOLHE, cada um com a peça do próprio navegador: o teclado, o leitor de tela e o
 // desfazer do texto já vêm certos.
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Campo, LugarDoCampo } from "../contratos/formulario.ts";
 import { Icone } from "../pecas/icones.tsx";
 import { Menu } from "../pecas/Menu.tsx";
@@ -124,9 +124,15 @@ export function Escolha({ campo, poe, lugar, porPonto, dentro }: Props) {
 export function EscolhaQueEscreve({ campo, poe, lugar, porPonto, dentro }: Props) {
   const campoDeTexto = useRef<HTMLInputElement>(null);
   const valor = campo.valor[0] ?? "";
-  const texto = campo.opcoes.find((o) => o.valor === valor)?.nome ?? valor;
+  // Enquanto ela escreve, vale letra por letra: um "1" a caminho de "12" não vira o nome da opção cujo valor é "1".
+  const [escrevendo, setEscrevendo] = useState<string | null>(null);
+  const texto = escrevendo ?? campo.opcoes.find((o) => o.valor === valor)?.nome ?? valor;
   const margem = margemDe(dentro);
   const seta = lugarDaSeta(dentro, porPonto);
+  const escolher = (qual: string) => {
+    setEscrevendo(null);
+    poe([qual]);
+  };
   const poeOTexto = (t: string) => poe(comoValor(campo.opcoes.find((o) => o.nome === t)?.valor ?? t));
   return (
     <>
@@ -140,7 +146,11 @@ export function EscolhaQueEscreve({ campo, poe, lugar, porPonto, dentro }: Props
         maxLength={campo.limite ?? undefined}
         value={texto}
         style={{ fontSize: numaLinha(texto, { ...dentro, largo: dentro.largo - (seta / porPonto - margem) }, margem, lugar.letra) * porPonto, paddingLeft: margem * porPonto, paddingRight: seta, textAlign: LADO[lugar.alinhar] }}
-        onChange={(e) => poeOTexto(e.target.value)}
+        onChange={(e) => {
+          setEscrevendo(e.target.value);
+          poeOTexto(e.target.value);
+        }}
+        onBlur={() => setEscrevendo(null)}
         onKeyDown={(e) => {
           if (e.key !== "ArrowDown") return;
           e.preventDefault();
@@ -152,7 +162,7 @@ export function EscolhaQueEscreve({ campo, poe, lugar, porPonto, dentro }: Props
         nome={campo.nome}
         alinhar="fim"
         largura={Math.max(160, dentro.largo * porPonto)}
-        itens={campo.opcoes.map((o) => ({ rotulo: o.nome, marcado: o.valor === valor, aoClicar: () => poe([o.valor]) }))}
+        itens={campo.opcoes.map((o) => ({ rotulo: o.nome, marcado: o.valor === valor, aoClicar: () => escolher(o.valor) }))}
         botao={(ligacao) => (
           // Pelo teclado, a lista abre do próprio campo, com a seta para baixo. Quando ela fecha, o foco volta a ele.
           <button {...ligacao} type="button" tabIndex={-1} className={css.seta} style={{ width: seta }} aria-label={`Escolher: ${campo.nome}`} onFocus={() => campoDeTexto.current?.focus({ preventScroll: true })}>

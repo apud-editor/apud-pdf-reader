@@ -1,6 +1,7 @@
 // A TELA IMPRIMIR: por cima da leitura, que fica embaixo como estava. À esquerda, a folha como ela sai; à direita, o cartão.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { LojaDaAba } from "../anotacoes/pagina/loja-da-aba.ts";
 import type { Leitura } from "../encaixes/index.ts";
 import { comandosDe } from "../leitura/comandos.ts";
 import { semPdf } from "../moldura/abas.ts";
@@ -11,6 +12,7 @@ import { Cartao } from "../pecas/Cartao.tsx";
 import { CaixaDeMarcar, Escolha } from "../pecas/Escolher.tsx";
 import { usarAtalhos } from "../pecas/teclado.ts";
 import { impressao as doPrograma, type Impressao, type Impressora, type OQueFaz, type ParaImprimir } from "../ponte/imprimir.ts";
+import type { OQueFalta } from "../ponte/loja-no-pdf.ts";
 import { fecharImprimir, usarImprimindo } from "./abertas.ts";
 import { lerPaginas, paraAImpressora, quantasFolhas, repartir, type Lado, type Papel, type PorFolha } from "./conta.ts";
 import { porque } from "./dizer.ts";
@@ -36,10 +38,14 @@ export function TelaDeImprimir(props: Props) {
   return usarImprimindo(leitura) && <Tela {...props} />;
 }
 
-/** A loja de verdade grava depois de uma pausa; imprimir lê do disco, e não pode esperar por ela. */
-async function gravarAntes({ anotacoes }: Leitura): Promise<boolean> {
-  const loja = anotacoes as typeof anotacoes & { gravarJa?: () => Promise<boolean> };
-  return loja.gravarJa ? loja.gravarJa() : anotacoes.lista().length === 0;
+const NADA: OQueFalta = { anotou: false, preencheu: false };
+
+/** A loja de verdade grava depois de uma pausa; imprimir lê do disco, e não pode esperar por ela. Devolve o que, mesmo assim, não está no disco. */
+async function gravarAntes({ anotacoes }: Leitura): Promise<OQueFalta> {
+  const loja = anotacoes as typeof anotacoes & Partial<Pick<LojaDaAba, "gravarJa" | "oQueFalta">>;
+  if (!loja.gravarJa) return { ...NADA, anotou: anotacoes.lista().length > 0 };
+  if (await loja.gravarJa().catch(() => false)) return NADA;
+  return loja.oQueFalta?.() ?? { ...NADA, anotou: true };
 }
 
 type DaImpressora = { nome: string; faz: OQueFaz | null; erro: string | null };
@@ -109,14 +115,14 @@ function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
 
   const [pdf, setPdf] = useState<ParaImprimir | null>(null);
   const [erroDoPdf, setErroDoPdf] = useState<string | null>(null);
-  const [gravou, setGravou] = useState(true);
+  const [falta, setFalta] = useState(NADA);
   useEffect(() => {
     let vale = true;
     void (async () => {
-      const tudo = await gravarAntes(leitura).catch(() => false);
+      const falta = await gravarAntes(leitura);
       const lido = await impressao.pdf({ caminho: leitura.caminho, senha });
       if (!vale) return;
-      setGravou(tudo);
+      setFalta(falta);
       setPdf(lido);
     })().catch((e: unknown) => vale && setErroDoPdf(porque(e)));
     return () => {
@@ -312,7 +318,8 @@ function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
             <div className={css.caixas}>
               <CaixaDeMarcar nome="Frente e verso" marcada={frenteEVerso} aoMudar={setQuerVerso} desligada={faz?.frenteEVerso === false} />
               <CaixaDeMarcar nome="Imprimir também os grifos" marcada={grifos} aoMudar={setGrifos} />
-              {grifos && !gravou && <p className={css.nota}>As anotações que ainda não foram gravadas no PDF não saem no papel.</p>}
+              {falta.preencheu && <p className={css.nota}>O que você preencheu e ainda não foi gravado no PDF não sai no papel.</p>}
+              {grifos && falta.anotou && <p className={css.nota}>As anotações que ainda não foram gravadas no PDF não saem no papel.</p>}
             </div>
           </div>
           {naoVai && (

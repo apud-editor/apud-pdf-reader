@@ -5,6 +5,8 @@ import { ErroAoSalvar } from "../ponte/salvar.ts";
 const DE_NOVO = "A cópia não foi salva. Tente de novo.";
 const CHEIO = "O disco está cheio. Libere espaço ou escolha uma pasta de outro disco em “Mudar…”.";
 const NAO_DA = "Não dá para fazer uma cópia deste PDF com as suas mudanças. Copie o que você escreveu no painel Anotações.";
+/** Os campos de um formulário não aparecem no painel: copiam-se da própria página. */
+const semOPainel = (frase: string) => frase.replace(" no painel Anotações", "");
 
 export const DA_OFICINA: Record<Motivo, string> = {
   "pede-senha": "O PDF não aceitou a senha. Feche a aba, abra o PDF outra vez e tente de novo.",
@@ -48,7 +50,9 @@ const AO_SALVAR: Record<ErroAoSalvar["motivo"], string> = {
   outro: DE_NOVO,
 };
 
-export function porqueNaoSalvou(erro: unknown): { texto: string; /** O problema é o nome. */ noNome: boolean } {
+/** `soCampos`: a pessoa só preencheu um formulário, e não anotou nada. */
+export function porqueNaoSalvou(erro: unknown, soCampos = false): { texto: string; /** O problema é o nome. */ noNome: boolean } {
   if (erro instanceof ErroAoSalvar) return { texto: AO_SALVAR[erro.motivo], noNome: erro.motivo === "nome-proibido" || erro.motivo === "caminho-longo" };
-  return { texto: erro instanceof ErroDaOficina ? DA_OFICINA[erro.motivo] : DE_NOVO, noNome: false };
+  const texto = erro instanceof ErroDaOficina ? DA_OFICINA[erro.motivo] : DE_NOVO;
+  return { texto: soCampos ? semOPainel(texto) : texto, noNome: false };
 }

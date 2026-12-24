@@ -92,7 +92,7 @@ export function JanelaDaCopia({ leitura, aoFechar, aoContinuar }: Props) {
       if (parar.signal.aborted) return;
       console.error("salvar uma cópia:", erro);
       setSalvando(null);
-      setFalha(porqueNaoSalvou(erro));
+      setFalha(porqueNaoSalvou(erro, !!loja?.falta() && !loja.oQueFalta().anotou));
       campo.current?.focus();
     }
   };

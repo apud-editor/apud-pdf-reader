@@ -11,7 +11,8 @@ use crate::Quadro;
 use lopdf::{dictionary, Dictionary, Object, Stream};
 use std::fmt::Write;
 
-/// O tamanho da letra quando o PDF não diz nenhum. A tela faz a mesma conta (src/formulario/letra.ts).
+/// O tamanho da letra quando o PDF não diz nenhum. A tela faz a mesma conta (src/formulario/letra.ts), e os dois lados leem
+/// os mesmos exemplos, em testes/contratos/letra-do-campo.json.
 const LETRA: f64 = 12.0;
 const MENOR: f64 = 4.0;
 const ENTRELINHA: f64 = 1.2;
@@ -30,6 +31,33 @@ pub fn giro(doc: &Documento, d: &Dictionary) -> u16 {
     let mk = doc.campo(d, "MK").and_then(|m| doc.dicionario(m));
     let r = mk.and_then(|m| doc.campo(m, "R")).and_then(|o| o.as_i64().ok()).unwrap_or(0).rem_euclid(360);
     if r % 90 == 0 { r as u16 } else { 0 }
+}
+
+/// O tamanho com que uma linha começa, antes de ver se o texto cabe.
+fn sem_texto(alto: f64, pedido: f64) -> f64 {
+    if pedido > 0.0 { pedido.min(alto / FOLGA) } else { LETRA.min(alto / FOLGA_LIVRE) }
+}
+
+/// Uma linha só: a letra diminui até o texto caber. O que ficasse cortado se perderia no papel e nos outros programas.
+fn numa_linha(linha: &[Letra], cabe: f64, alto: f64, pedido: f64) -> f64 {
+    let tamanho = sem_texto(alto, pedido);
+    let larga = largura(linha, tamanho);
+    if larga > cabe { (tamanho * cabe / larga).max(MENOR.min(tamanho)) } else { tamanho }
+}
+
+/// Várias linhas, já partidas onde cada uma acaba.
+fn em_varias_linhas(linhas: &[Vec<Letra>], largo: f64, alto: f64, pedido: f64) -> (Vec<Vec<Letra>>, f64) {
+    let mut tamanho = if pedido > 0.0 { pedido } else { LETRA };
+    let mut partidas = partir(linhas, largo, tamanho);
+    while tamanho > MENOR && partidas.len() as f64 * tamanho * ENTRELINHA > alto {
+        tamanho = (tamanho - 0.5).max(MENOR);
+        partidas = partir(linhas, largo, tamanho);
+    }
+    (partidas, tamanho)
+}
+
+fn nas_casas(casa: f64, alto: f64, pedido: f64) -> f64 {
+    sem_texto(alto, pedido).min(casa * 1.5)
 }
 
 enum Borda {
@@ -139,11 +167,6 @@ impl Caixa {
         Stream::new(d, desenho.into_bytes())
     }
 
-    /// O tamanho com que uma linha começa, antes de ver se o texto cabe.
-    fn tamanho_da_linha(&self, pedido: f64) -> f64 {
-        if pedido > 0.0 { pedido.min(self.alto / FOLGA) } else { LETRA.min(self.alto / FOLGA_LIVRE) }
-    }
-
     fn comeco(&self, linha: &[Letra], tamanho: f64, alinhar: Alinhar) -> f64 {
         let (m, larga) = (self.margem(), largura(linha, tamanho));
         let sobra = self.largo - 2.0 * m - larga;
@@ -154,18 +177,13 @@ impl Caixa {
         }
     }
 
-    /// Uma linha, no meio da altura do campo. A letra diminui até o texto caber: o que ficasse cortado se perderia no
-    /// papel e nos outros programas.
+    /// Uma linha, no meio da altura do campo.
     pub fn uma_linha(&self, e: &Escolhida, cor: &str, pedido: f64, alinhar: Alinhar, recursos: Dictionary) -> Stream {
         let linha: Vec<Letra> = e.linhas.join(&e.linhas.iter().flatten().find(|l| l.qual == ' ').copied().into_iter().collect::<Vec<_>>()[..]);
         if linha.is_empty() {
             return self.fechada("", Dictionary::new());
         }
-        let mut tamanho = self.tamanho_da_linha(pedido);
-        let (cabe, larga) = (self.largo - 2.0 * self.margem(), largura(&linha, tamanho));
-        if larga > cabe {
-            tamanho = (tamanho * cabe / larga).max(MENOR.min(tamanho));
-        }
+        let tamanho = numa_linha(&linha, self.largo - 2.0 * self.margem(), self.alto, pedido);
         let mut t = Texto::novo(e, cor, tamanho);
         t.linha(self.comeco(&linha, tamanho, alinhar), self.alto / 2.0 - PE * tamanho, &linha);
         self.fechada(&t.fim(), recursos)
@@ -176,13 +194,8 @@ impl Caixa {
         if e.linhas.iter().all(Vec::is_empty) {
             return self.fechada("", Dictionary::new());
         }
-        let (m, mut tamanho) = (self.margem(), if pedido > 0.0 { pedido } else { LETRA });
-        let largo = self.largo - 2.0 * m;
-        let mut partidas = partir(&e.linhas, largo, tamanho);
-        while tamanho > MENOR && partidas.len() as f64 * tamanho * ENTRELINHA > self.alto - 2.0 * m {
-            tamanho = (tamanho - 0.5).max(MENOR);
-            partidas = partir(&e.linhas, largo, tamanho);
-        }
+        let m = self.margem();
+        let (partidas, tamanho) = em_varias_linhas(&e.linhas, self.largo - 2.0 * m, self.alto - 2.0 * m, pedido);
         let mut t = Texto::novo(e, cor, tamanho);
         for (i, linha) in partidas.iter().enumerate().filter(|(_, l)| !l.is_empty()) {
             let y = self.alto - m - (ALTO + i as f64 * ENTRELINHA) * tamanho;
@@ -194,7 +207,7 @@ impl Caixa {
     /// Cada letra no meio da casa dela.
     pub fn casas(&self, e: &Escolhida, cor: &str, pedido: f64, quantas: u32, recursos: Dictionary) -> Stream {
         let casa = self.largo / f64::from(quantas);
-        let tamanho = self.tamanho_da_linha(pedido).min(casa * 1.5);
+        let tamanho = nas_casas(casa, self.alto, pedido);
         let mut dentro = String::new();
         if let Some(borda) = &self.cor_da_borda {
             let _ = writeln!(dentro, "q {} {} w", em_traco(borda), n(self.grossura));
@@ -294,4 +307,28 @@ fn circulo(s: &mut String, x: f64, y: f64, raio: f64) {
         let _ = write!(s, " {} {} {} c", p(a.0, a.1), p(b.0, b.1), p(c.0, c.1));
     }
     s.push_str(" h");
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::letra;
+
+    /// Os mesmos que a tela lê (src/formulario/letra.test.ts).
+    #[test]
+    fn a_letra_tem_o_tamanho_que_a_tela_mostra() {
+        let caminho = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../testes/contratos/letra-do-campo.json");
+        let exemplos: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(caminho).unwrap()).unwrap();
+        for e in exemplos.as_array().unwrap() {
+            let numero = |chave: &str| e[chave].as_f64().unwrap();
+            let (texto, m, pedido) = (letra::ler(e["texto"].as_str().unwrap()).unwrap(), numero("margem"), numero("pedido"));
+            let (largo, alto) = (numero("largo"), numero("alto"));
+            let tamanho = match e["como"].as_str().unwrap() {
+                "uma linha" => numa_linha(&texto[0], largo - 2.0 * m, alto, pedido),
+                "várias linhas" => em_varias_linhas(&texto, largo - 2.0 * m, alto - 2.0 * m, pedido).1,
+                _ => nas_casas(largo / numero("casas"), alto, pedido),
+            };
+            assert!((tamanho - numero("letra")).abs() < 0.005, "{e}: {tamanho}");
+        }
+    }
 }
