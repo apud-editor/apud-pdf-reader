@@ -171,3 +171,23 @@ it("as peças sem as quais a imagem ou a letra some, sem erro nenhum, vão no pr
   for (const nome of ["wasm/openjpeg.wasm", "wasm/jbig2.wasm", "wasm/qcms_bg.wasm", "cmaps/UniJIS-UTF16-H.bcmap", "standard_fonts/FoxitSerif.pfb"]) expect(vao).toContain(`pdfjs/${nome}`);
   expect(vao.some((n) => n.startsWith("pdfjs/iccs/"))).toBe(true);
 });
+
+it("a Liberation Sans que vai no programa é a 2, com licença OFL, e não a do PDF.js, que é GPL", () => {
+  const vao = new Map<string, Buffer>();
+  (pastasDoPdfjs().generateBundle as (this: unknown) => void).call({ emitFile: (f: { fileName: string; source: Buffer }) => vao.set(f.fileName, f.source) });
+  const dela = [...vao].filter(([nome]) => /liberation/i.test(nome));
+  expect(dela.map(([nome]) => nome.split("/").at(-1)).sort()).toEqual([
+    "LICENSE_LIBERATION",
+    "LiberationSans-Bold.ttf",
+    "LiberationSans-BoldItalic.ttf",
+    "LiberationSans-Italic.ttf",
+    "LiberationSans-Regular.ttf",
+  ]);
+  for (const [nome, conteudo] of dela) {
+    // Os textos de dentro da letra têm dois bytes por sinal.
+    const texto = conteudo.toString("latin1").replaceAll("\0", "");
+    expect(texto, nome).toContain("SIL Open Font License");
+    expect(texto, nome).not.toContain("General Public License");
+    if (nome.endsWith(".ttf")) expect(texto, nome).toContain("Version 2.1.5");
+  }
+});
