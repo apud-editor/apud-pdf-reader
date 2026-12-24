@@ -49,7 +49,7 @@ function LinhaDaPeca({ peca, textos }: { peca: Peca; textos: string[] }) {
         <Icone nome={aberta ? "seta-baixo" : "seta-direita"} tamanho={18} />
         <span className={css.nome}>
           {peca.nome} <span className={css.versao}>{peca.versao}</span>
-        </span>
+        </span>{" "}
         <span className={css.licenca}>{emPortugues(peca.licenca)}</span>
       </button>
       {aberta && (

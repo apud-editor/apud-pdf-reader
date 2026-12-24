@@ -6,6 +6,7 @@ import { INICIO, usarAbas } from "../moldura/abas.ts";
 import { escolherEAbrir } from "../moldura/abrir.ts";
 import { Botao, BotaoDeIcone } from "../pecas/Botao.tsx";
 import { Busca } from "../pecas/Campo.tsx";
+import { Falado } from "../pecas/Falado.tsx";
 import { usarLoja } from "../pecas/loja.ts";
 import { usarAtalhos } from "../pecas/teclado.ts";
 import { AlgumasFerramentas } from "./AlgumasFerramentas.tsx";
@@ -47,7 +48,7 @@ export function Inicio() {
   }
   const poucos = pastas?.length === 0 && recentes.length < POUCOS;
   return (
-    <Prateleira s={s} titulo="Recentes" pdfs={recentes} escopo={todos} destaque={ultimo} vazio={ultimo ? "" : "Nenhum PDF nas suas pastas"} poucos={poucos} podeTirar />
+    <Prateleira s={s} tela="Início" titulo="Recentes" pdfs={recentes} escopo={todos} destaque={ultimo} vazio={ultimo ? "" : "Nenhum PDF nas suas pastas"} poucos={poucos} podeTirar />
   );
 }
 
@@ -59,6 +60,8 @@ export function Favoritos() {
 
 interface DaPrateleira {
   s: Servico;
+  /** O nome da tela, quando o título que se vê é o de uma parte dela. */
+  tela?: string;
   titulo: string;
   pdfs: readonly PdfNoInicio[];
   /** Onde a busca procura: o Início inteiro, ou só esta pasta. */
@@ -72,7 +75,7 @@ interface DaPrateleira {
 }
 
 /** A busca, o destaque e os PDFs. O Início, os Favoritos e cada pasta são esta mesma tela. */
-function Prateleira({ s, titulo, pdfs, escopo, destaque, vazio, podeTirar, poucos }: DaPrateleira) {
+function Prateleira({ s, titulo, tela = titulo, pdfs, escopo, destaque, vazio, podeTirar, poucos }: DaPrateleira) {
   const rolo = usarChegada();
   const campo = useRef<HTMLDivElement>(null);
   const [escrito, setEscrito] = useState("");
@@ -84,6 +87,8 @@ function Prateleira({ s, titulo, pdfs, escopo, destaque, vazio, podeTirar, pouco
   const aoFavoritar = useCallback((p: PdfNoInicio) => favoritar({ caminho: p.caminho, nome: p.arquivo }, !chaves.has(p.chave)), [chaves]);
   const menu = usarMenuDeContexto<PdfNoInicio>();
   const buscando = escrito.trim() !== "";
+  const mostrado = buscando ? "Resultados" : titulo;
+  const Titulo = mostrado === tela ? "h1" : "h2";
   const mostra = buscando ? achados : pdfs;
   const oCampo = () => campo.current?.querySelector("input");
 
@@ -96,6 +101,7 @@ function Prateleira({ s, titulo, pdfs, escopo, destaque, vazio, podeTirar, pouco
 
   return (
     <main ref={rolo} className={css.rolo} data-foco tabIndex={-1}>
+      {Titulo === "h2" && <Falado como="h1">{tela}</Falado>}
       <div className={`${css.dentro} ${poucos && !pdfs.length ? css.soUm : ""}`}>
         <div className={css.alto} ref={campo}>
           <Busca
@@ -120,18 +126,18 @@ function Prateleira({ s, titulo, pdfs, escopo, destaque, vazio, podeTirar, pouco
         )}
         {(mostra.length > 0 || buscando || !destaque) && (
           <div className={`${css.titulo} ${destaque && !buscando ? css.longe : ""}`}>
-            <h1>{buscando ? "Resultados" : titulo}</h1>
+            <Titulo>{mostrado}</Titulo>
             <BotaoDeIcone nome="Em miniaturas" icone="miniaturas" ligado={modo === "miniaturas"} onClick={() => lojaDoModo.mudar(() => "miniaturas")} />
             <BotaoDeIcone nome="Em lista" icone="lista" ligado={modo === "lista"} onClick={() => lojaDoModo.mudar(() => "lista")} />
           </div>
         )}
-        <p className={css.soLido} role="status">
+        <Falado como="p" role="status">
           {buscando && !procurando && (mostra.length ? (mostra.length === 1 ? "1 resultado" : `${mostra.length} resultados`) : "Nenhum PDF com essa busca")}
-        </p>
+        </Falado>
         {mostra.length > 0 ? (
           <Colecao
             key={buscando ? "busca" : "tudo"}
-            nome={buscando ? "Resultados" : titulo}
+            nome={mostrado}
             pdfs={mostra}
             modo={modo}
             capas={s.capas}

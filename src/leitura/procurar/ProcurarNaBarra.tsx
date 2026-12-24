@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import type { Leitura } from "../../encaixes/index.ts";
 import { BotaoDeBarra, BotaoDeIcone } from "../../pecas/Botao.tsx";
+import { Falado } from "../../pecas/Falado.tsx";
 import { Janelinha } from "../../pecas/Janelinha.tsx";
 import { usarAtalhos } from "../../pecas/teclado.ts";
 import { comandosDe } from "../comandos.ts";
@@ -100,6 +101,8 @@ export function ProcurarNaBarra({ leitura, atalhos = true }: { leitura: Leitura;
   const fechar = () => {
     setAberta(false);
     setAnuncio("");
+    const achado = busca.escolhido();
+    selecaoDe(leitura.pdf).olhava = achado && { pagina: achado.pagina, letra: achado.de };
     busca.limpar();
   };
 
@@ -151,9 +154,7 @@ export function ProcurarNaBarra({ leitura, atalhos = true }: { leitura: Leitura;
             <span className={css.conta} aria-hidden="true">
               {!recado && quantos(estado)}
             </span>
-            <span className={css.falado} role="status">
-              {anuncio}
-            </span>
+            <Falado role="status">{anuncio}</Falado>
             <BotaoDeIcone nome="Anterior" atalho="Shift+Enter" icone="seta-cima" onClick={() => andar(-1)} />
             <BotaoDeIcone nome="Próxima" atalho="Enter" icone="seta-baixo" onClick={() => andar(1)} />
             <BotaoDeIcone nome="Fechar a busca" atalho="Esc" icone="fechar" onClick={fechar} />

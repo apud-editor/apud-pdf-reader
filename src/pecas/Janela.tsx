@@ -24,7 +24,7 @@ interface Props {
  */
 export function Janela({ titulo, aoFechar, capa, children, pe, aoConfirmar }: Props) {
   const camada = usarCamada();
-  const janela = useRef<HTMLFormElement>(null);
+  const janela = useRef<HTMLDivElement>(null);
   const id = useId();
 
   useLayoutEffect(() => {
@@ -36,12 +36,20 @@ export function Janela({ titulo, aoFechar, capa, children, pe, aoConfirmar }: Pr
     if (!peca.contains(document.activeElement)) {
       const primeiro = peca.querySelector<HTMLElement>("input:not([disabled]), textarea:not([disabled]), select:not([disabled])");
       (primeiro ?? peca.querySelector<HTMLElement>("[data-pe] button:not([disabled])") ?? peca).focus({ preventScroll: true });
+      // Sem campo, a janela é uma pergunta: o leitor de tela diz a frase dela junto com o título.
+      const frase = primeiro ? null : peca.querySelector("p");
+      if (frase) {
+        frase.id ||= `${id}-frase`;
+        peca.setAttribute("aria-describedby", frase.id);
+      }
     }
     return () => {
       for (const x of atras) x.removeAttribute("inert");
-      if (voltar?.isConnected) voltar.focus({ preventScroll: true });
+      // Quem a abriu pode ter saído da tela junto com o que ela mudou.
+      const paraOnde = voltar?.isConnected && voltar !== document.body ? voltar : camada.querySelector<HTMLElement>("[data-foco]");
+      paraOnde?.focus({ preventScroll: true });
     };
-  }, [camada]);
+  }, [camada, id]);
 
   const tecla = (e: KeyboardEvent) => {
     if (e.key === "Escape" && !e.nativeEvent.isComposing) {
@@ -70,31 +78,23 @@ export function Janela({ titulo, aoFechar, capa, children, pe, aoConfirmar }: Pr
       onPointerDown={(e) => e.target === e.currentTarget && e.preventDefault()}
       onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
     >
-      <form
-        ref={janela}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={id}
-        tabIndex={-1}
-        noValidate
-        className={css.janela}
-        onKeyDown={tecla}
-        onSubmit={confirma}
-      >
-        <header className={css.alto}>
-          {capa}
-          <h2 id={id}>{titulo}</h2>
-        </header>
-        {children}
-        {pe && (
-          <footer data-pe="" className={css.pe}>
-            {pe}
-          </footer>
-        )}
-        <span className={css.fechar}>
-          <BotaoDeIcone nome="Fechar" atalho="Esc" icone="fechar" onClick={aoFechar} />
-        </span>
-      </form>
+      <div ref={janela} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} className={css.janela} onKeyDown={tecla}>
+        <form noValidate onSubmit={confirma}>
+          <div className={css.alto}>
+            {capa}
+            <h2 id={id}>{titulo}</h2>
+          </div>
+          {children}
+          {pe && (
+            <div data-pe="" className={css.pe}>
+              {pe}
+            </div>
+          )}
+          <span className={css.fechar}>
+            <BotaoDeIcone nome="Fechar" atalho="Esc" icone="fechar" onClick={aoFechar} />
+          </span>
+        </form>
+      </div>
     </Camada>,
     camada,
   );

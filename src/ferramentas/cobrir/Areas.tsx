@@ -61,11 +61,15 @@ export function Areas({ areas, pagina, escala, desenhar, desligada, mexer }: Pro
     focar.current = true;
     mexer((t) => por(t, { pagina: numero, quadro: naPagina(caixa) }));
   };
-  const tecla = (area: Area, caixa: Caixa) => (e: KeyboardEvent) => {
+  /** O botão some junto com a tarja: o foco segue para o papel ou, em "Palavras", para a palavra da vez. */
+  const tirar = (area: Area, el: HTMLElement) => {
+    (papel.current ?? el.closest("[data-folha]")!.querySelector<HTMLElement>('[data-i][tabindex="0"]'))?.focus({ preventScroll: true });
+    mexer((t) => tirarArea(t, area.id));
+  };
+  const tecla = (area: Area, caixa: Caixa) => (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
-      papel.current?.focus();
-      return mexer((t) => tirarArea(t, area.id));
+      return tirar(area, e.currentTarget);
     }
     const passo = passoDaSeta(e);
     if (!passo || e.altKey) return;
@@ -83,7 +87,7 @@ export function Areas({ areas, pagina, escala, desenhar, desligada, mexer }: Pro
       {daqui.map((a) => {
         const caixa = quadroNaTela(pagina, escala, a.quadro);
         return (
-          <button key={a.id} type="button" data-area="" className={css.area} style={caixa} disabled={desligada} aria-label="Tirar esta tarja" aria-description={COMO} onClick={() => mexer((t) => tirarArea(t, a.id))} onKeyDown={tecla(a, caixa)} />
+          <button key={a.id} type="button" data-area="" className={css.area} style={caixa} disabled={desligada} aria-label="Tirar esta tarja" aria-description={COMO} onClick={(e) => tirar(a, e.currentTarget)} onKeyDown={tecla(a, caixa)} />
         );
       })}
       {nova && <span className={css.tarja} style={nova} />}

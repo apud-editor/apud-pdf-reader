@@ -1,12 +1,13 @@
 // O QUE A PESSOA FAZ com as anotações: grifar, comentar, trocar a cor, apagar. Cada gesto é um passo só do desfazer.
 // O painel (parte 3b) pode chamar os mesmos, para as duas telas darem o mesmo resultado.
-import { codigoDaParte, ficouVazia, irmas, type Anotacao, type Area, type Cor, type Grifo, type LojaDeAnotacoes, type TextoNaPagina } from "../../contratos/anotacoes.ts";
+import { codigoDaParte, ficouVazia, irmas, NOME_DA_COR, type Anotacao, type Area, type Cor, type Grifo, type LojaDeAnotacoes, type TextoNaPagina } from "../../contratos/anotacoes.ts";
 import type { Quadro } from "../../contratos/pdf.ts";
 import { autor } from "../../configuracoes/escolhas.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { selecaoDe } from "../../leitura/texto/selecao.ts";
 import { emendar } from "../../leitura/texto/copiar.ts";
 import { avisar, tirarAviso } from "../../pecas/Aviso.tsx";
+import { falar } from "../../pecas/falar.tsx";
 import { focoDe, SEM_FOCO } from "../foco.ts";
 import { marcaDe, type Marca } from "./marca.ts";
 import { contem, tocam } from "./quadros.ts";
@@ -74,7 +75,11 @@ export function grifar({ anotacoes: loja }: Onde, partes: readonly ParteDoTrecho
     for (const t of trechos.values()) for (const a of t) loja.apagar(a.id);
     guardar(loja, comoAnotacao(partes, marca, comentarios.join("\n")).map((a) => ({ ...a, ...deQuem })));
   });
+  falar(ditoDa(marca));
 }
+
+/** O que se vê na página quando a marca chega. */
+const ditoDa = (marca: Marca) => (marca === "sublinhado" ? "Sublinhado" : `Grifo ${NOME_DA_COR[marca]}`);
 
 /** Abre o cartão para comentar o trecho. Nada vai para a loja enquanto a pessoa não escreve. */
 export function comentar(leitura: Onde, partes: readonly ParteDoTrecho[]) {
@@ -91,7 +96,10 @@ export function comentar(leitura: Onde, partes: readonly ParteDoTrecho[]) {
 type Pedaco = Pick<Area, "pagina" | "quadro">;
 const comoArea = ({ pagina, quadro }: Pedaco, cor: Cor | null): Area => ({ ...nova(), tipo: "area", pagina, quadro, cor, comentario: "" });
 
-export const marcarArea = ({ anotacoes }: Onde, onde: Pedaco, cor: Cor) => anotacoes.criar(comoArea(onde, cor));
+export function marcarArea({ anotacoes }: Onde, onde: Pedaco, cor: Cor) {
+  anotacoes.criar(comoArea(onde, cor));
+  falar(`Área em ${NOME_DA_COR[cor]}`);
+}
 /** Como no trecho: comentar não pinta, e o comentário vazio não deixa nada. */
 export const comentarArea = (leitura: Onde, onde: Pedaco) => abrirCartao(leitura, [comoArea(onde, null)]);
 
@@ -163,6 +171,7 @@ export function pintar(leitura: Onde, id: string, marca: Marca) {
   });
   segurar(leitura, partes);
   juntar(leitura.anotacoes, () => guardar(leitura.anotacoes, partes));
+  falar(tira ? "Sem cor" : primeira.tipo === "area" && marca !== "sublinhado" ? `Área em ${NOME_DA_COR[marca]}` : ditoDa(marca));
 }
 
 const APAGADA = "anotacao-apagada";
@@ -189,13 +198,14 @@ export function apagar(leitura: Onde, id: string) {
   });
 }
 
-export function desfazer({ anotacoes }: Onde) {
+export const desfazer = (leitura: Onde) => voltarUmPasso(leitura, "desfazer", "Desfeito");
+export const refazer = (leitura: Onde) => voltarUmPasso(leitura, "refazer", "Refeito");
+
+function voltarUmPasso({ anotacoes }: Onde, para: "desfazer" | "refazer", feito: string) {
   tirarAviso(APAGADA);
-  anotacoes.desfazer();
-}
-export function refazer({ anotacoes }: Onde) {
-  tirarAviso(APAGADA);
-  anotacoes.refazer();
+  const [lista, campos] = [anotacoes.lista(), anotacoes.campos?.()];
+  anotacoes[para]();
+  falar(anotacoes.lista() === lista && anotacoes.campos?.() === campos ? `Nada para ${para}` : feito);
 }
 
 async function paraAAreaDeTransferencia(texto: string) {

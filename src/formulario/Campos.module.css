@@ -192,15 +192,6 @@ button.seta:hover {
   visibility: visible;
 }
 
-.soParaOuvir {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* A lista aberta com a cara dos nossos menus, e as cores do programa. Num Chrome antigo, abre a do Windows. */
 .caixa[data-tipo="escolha"] option {
   font: var(--letra-base);
@@ -249,6 +240,7 @@ button.seta:hover {
     outline-offset: -2px;
   }
   .caixa[data-tipo="escolha"] option:checked {
+    color: var(--texto);
     background: var(--marcado);
     font-weight: 600;
   }

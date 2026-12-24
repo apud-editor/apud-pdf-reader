@@ -8,6 +8,7 @@ import { SoLer } from "../leitura/ao-lado/so-ler.ts";
 import { quadroNaTela } from "../leitura/medidas.ts";
 import { mesaDe } from "../leitura/mesa.ts";
 import { avisar } from "../pecas/Aviso.tsx";
+import { Falado } from "../pecas/Falado.tsx";
 import { Casas, Escolha, EscolhaQueEscreve, ListaAberta, Texto, VariasLinhas, type DoControle } from "./Controles.tsx";
 import { apresentar, irAoCampo, mostrar, sessaoDoFormulario } from "./ir.ts";
 import { entradaDe, naTela, paradasDe, vizinha } from "./ordem.ts";
@@ -133,7 +134,7 @@ const escritoDe = (c: Campo) =>
   : c.valor.map((v) => c.opcoes.find((o) => o.valor === v)?.nome ?? v).join(", ");
 
 /** O nome do campo e o que está nele, para quem ouve a tela. A senha não se diz. */
-const Dito = ({ campo }: { campo: Campo }) => <span className={css.soParaOuvir}>{[campo.nome, campo.senha ? "" : escritoDe(campo)].filter(Boolean).join(": ")}</span>;
+const Dito = ({ campo }: { campo: Campo }) => <Falado>{[campo.nome, campo.senha ? "" : escritoDe(campo)].filter(Boolean).join(": ")}</Falado>;
 
 interface DoLugar extends Props {
   campo: Campo;

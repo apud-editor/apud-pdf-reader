@@ -39,7 +39,7 @@ export function Pronto({ feito }: { feito: ArquivoPronto }) {
           ))}
         </div>
       )}
-      <div role="status" className={css.dizeres}>
+      <div className={css.dizeres}>
         <h2>{feito.resumo}</h2>
         <p>{feito.legenda}</p>
       </div>

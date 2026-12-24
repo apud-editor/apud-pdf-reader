@@ -5,6 +5,8 @@ import { abas, INICIO, irPara } from "../../moldura/abas.ts";
 import { receberArrastados } from "../../moldura/abrir.ts";
 import { Botao } from "../../pecas/Botao.tsx";
 import { Cartao } from "../../pecas/Cartao.tsx";
+import { DeVezEmQuando, Falado } from "../../pecas/Falado.tsx";
+import { falar } from "../../pecas/falar.tsx";
 import { usarLoja } from "../../pecas/loja.ts";
 import { aoPassarArquivos } from "../../ponte/arrastar.ts";
 import { escolherArquivos } from "../../ponte/escolher.ts";
@@ -13,9 +15,10 @@ import type { Ficha } from "../fichas.ts";
 import { Arquivos } from "./Arquivos.tsx";
 import { DaSessao, type QualquerSessao } from "./contexto.ts";
 import { GradeDePaginas } from "./EscolherPaginas.tsx";
-import { Espera } from "./Espera.tsx";
+import { contaDe, Espera } from "./Espera.tsx";
 import { Opcoes, Rodape, ValeConferir } from "./Painel.tsx";
 import { Pronto } from "./Pronto.tsx";
+import { dizer } from "./tipos.ts";
 import css from "./Molde.module.css";
 
 const PALAVRAS = {
@@ -35,7 +38,6 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
   const estado = usarLoja(sessao.loja);
   const { fase, arquivos } = estado;
   const [porCima, setPorCima] = useState(false);
-  const [dito, setDito] = useState("");
   const tela = useRef<HTMLElement>(null);
   const vazia = fase === "escolher" && !arquivos.length;
 
@@ -61,8 +63,9 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
   const podeIr = sessao.podeIr();
   useLayoutEffect(() => {
     const agora = document.activeElement;
-    const perdido = !agora || agora === document.body || (agora !== tela.current && agora.contains(tela.current));
-    if (perdido && !tela.current!.closest("[inert]")) tela.current!.querySelector<HTMLElement>("[data-foco]:not(:disabled)")?.focus({ preventScroll: true });
+    const perdido = !agora || agora === document.body || agora.contains(tela.current);
+    // Se o principal ainda está desligado, a tela o segura: sem isso o leitor de tela não teria de onde seguir.
+    if (perdido && !tela.current!.closest("[inert]")) (tela.current!.querySelector<HTMLElement>("[data-foco]:not(:disabled)") ?? tela.current!).focus({ preventScroll: true });
   }, [fase, vazia, podeIr]);
 
   const { Centro } = sessao.molde;
@@ -72,7 +75,7 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
 
   return (
     <DaSessao.Provider value={sessao}>
-      <main ref={tela} className={css.tela}>
+      <main ref={tela} className={css.tela} tabIndex={-1} aria-label={ficha.nome}>
         <Botao tipo="mesa" icone="seta-esquerda" className={css.sair} onClick={() => irPara("ferramentas")}>
           Ferramentas
         </Botao>
@@ -101,23 +104,25 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
             ) : estado.quais === "algumas" && um?.estado === "pronto" ? (
               <GradeDePaginas arquivo={um} />
             ) : (
-              <Arquivos arquivos={arquivos} aoAdicionar={sessao.molde.aceita.varios ? () => void escolher() : null} aoDizer={setDito} />
+              <Arquivos arquivos={arquivos} aoAdicionar={sessao.molde.aceita.varios ? () => void escolher() : null} aoDizer={falar} />
             )}
           </div>
         </div>
         <Cartao aria-label={ficha.nome} className={css.painel}>
-          <header className={css.alto}>
+          <div className={css.alto}>
             <DesenhoDaFerramenta id={ficha.id} tamanho={52} />
             <h1>{ficha.nome}</h1>
-          </header>
+          </div>
           <div className={css.meio}>
             {fase === "pronto" ? <ValeConferir conferir={estado.feito!.conferir} /> : arquivos.length > 0 && <Opcoes passar={passar} />}
           </div>
           <Rodape escolher={escolher} palavras={palavras(sessao)} />
         </Cartao>
-        <span role="status" className={css.soParaOuvir}>
-          {dito}
-        </span>
+        {/* O que mudou, dito uma vez: a troca de fase é notícia, e o foco já vai para o botão da fase nova. */}
+        <Falado role="status">
+          {fase === "esperar" ? dizer(sessao.molde.frases.espera, sessao.preparo()) : fase === "pronto" ? `${estado.feito!.resumo}. ${estado.feito!.legenda}` : ""}
+        </Falado>
+        <DeVezEmQuando texto={fase === "esperar" ? contaDe(sessao) : ""} />
       </main>
     </DaSessao.Provider>
   );

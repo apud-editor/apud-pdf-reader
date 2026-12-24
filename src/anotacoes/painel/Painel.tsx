@@ -46,7 +46,7 @@ export function Painel({ leitura, fechar }: { leitura: Leitura; fechar: () => vo
   }, [aoFiltrar]);
 
   return (
-    <div role="region" aria-label="Anotações" className={css.painel}>
+    <div role="complementary" aria-label="Anotações" className={css.painel}>
       <div className={css.alto}>
         <h2>Anotações</h2>
         {todas.length > 0 && <span className={css.quantas}>{todas.length}</span>}

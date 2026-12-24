@@ -43,7 +43,7 @@
 .longe {
   margin-top: 38px;
 }
-.titulo > h1 {
+.titulo > :is(h1, h2) {
   flex: 1;
   min-width: 0;
   margin: 0;
@@ -89,13 +89,4 @@
   display: flex;
   gap: var(--esp-10);
   margin-top: var(--esp-28);
-}
-.soLido {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }

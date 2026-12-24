@@ -1,7 +1,7 @@
 // A ESPERA: a página de verdade da pessoa sendo lida, com o fio de mel descendo por ela. A folha que terminou sai para o
 // lado e a seguinte aparece. A ferramenta pode andar mais depressa do que se vê: então algumas folhas não aparecem, mas o
 // número e a barra dizem sempre a verdade.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { usarLoja } from "../../pecas/loja.ts";
 import { usarSessao, type QualquerSessao } from "./contexto.ts";
 import { Papel, Pilha } from "./Pagina.tsx";
@@ -32,28 +32,33 @@ interface NaMesa {
   tempo: number;
 }
 
+const daVezDe = ({ prontas, total }: { prontas: number; total: number }) => Math.min(prontas, total - 1);
+
+/** "Página 3 de 12", ou nada enquanto não se sabe quantas são. */
+export function contaDe(sessao: QualquerSessao): string {
+  const { andamento } = sessao.estado;
+  return andamento.contando ? `${sessao.molde.aceita.tipo === "imagem" ? "Imagem" : "Página"} ${daVezDe(andamento) + 1} de ${andamento.total}` : "";
+}
+
 export function Espera() {
   const sessao = usarSessao();
   const { andamento, arquivos } = usarLoja(sessao.loja);
   const { prontas, total, contando } = andamento;
-  const daVez = Math.min(prontas, total - 1);
-  const imagem = sessao.molde.aceita.tipo === "imagem";
+  const daVez = daVezDe(andamento);
   const frase = dizer(sessao.molde.frases.espera, sessao.preparo());
-  const conta = `${imagem ? "Imagem" : "Página"} ${daVez + 1} de ${total}`;
+  const conta = contaDe(sessao);
   return (
-    <div className={css.espera}>
+    <div className={css.espera} style={{ "--feito": total > 1 ? (daVez + 0.5) / total : 0.5 } as CSSProperties}>
       <Folhas sessao={sessao} daVez={daVez} varias={arquivos.length > 1 || total > 1} />
-      <h2 role="status" className={css.frase}>
-        {frase}
-      </h2>
-      <p className={css.conta}>{contando ? conta : "\u00a0"}</p>
+      <h2 className={css.frase}>{frase}</h2>
+      <p className={css.conta}>{conta || "\u00a0"}</p>
       <div
         role="progressbar"
         aria-label={frase}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={contando ? prontas : undefined}
-        aria-valuetext={contando ? conta : undefined}
+        aria-valuetext={conta || undefined}
         className={css.barra}
       >
         <i style={{ transform: `scaleX(${total ? prontas / total : 0})` }} />

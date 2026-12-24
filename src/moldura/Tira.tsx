@@ -145,8 +145,10 @@ function Lista({ pdfs, ativa }: { pdfs: readonly AbaDePdf[]; ativa: string }) {
   };
 
   return (
-    <div ref={lista} role="tablist" aria-label="Abas" className={css.lista} onKeyDown={tecla}>
-      <span role="presentation" className={`${css.aba} ${css.inicio} ${ativa === INICIO ? css.ativa : ""}`}>
+    <div ref={lista} className={css.lista} onKeyDown={tecla}>
+      {/* A lista das abas só pode ter abas. O "Fechar" mora em cima da sua, na tela, mas fica fora desta lista. */}
+      <span role="tablist" aria-label="Abas" className={css.asAbas} aria-owns={[INICIO, ...pdfs.map((p) => p.id)].map(idDaAba).join(" ")} />
+      <span className={`${css.aba} ${css.inicio} ${ativa === INICIO ? css.ativa : ""}`}>
         <button
           type="button"
           role="tab"
@@ -162,7 +164,6 @@ function Lista({ pdfs, ativa }: { pdfs: readonly AbaDePdf[]; ativa: string }) {
       </span>
       <div
         ref={rolo}
-        role="presentation"
         className={`${css.rolo} ${arrasto ? css.arrastando : ""}`}
         onWheel={(e) => (rolo.current!.scrollLeft += e.deltaY)}
       >
@@ -205,7 +206,6 @@ function Aba({ aba, ativa, naMao, desvio, aoPegar, aoArrastar, aoSoltar, aoClica
   const { dono, dica } = usarDica({ nome, quando: cortado });
   return (
     <span
-      role="presentation"
       className={`${css.aba} ${ativa ? css.ativa : ""} ${naMao ? css.naMao : ""}`}
       style={desvio ? { transform: `translateX(${desvio}px)` } : undefined}
     >

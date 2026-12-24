@@ -12,7 +12,7 @@
   min-width: 0;
   height: var(--altura-30);
   padding: 0;
-  border: 0;
+  border: var(--contorno);
   border-radius: var(--canto-pp);
   background: transparent;
   font-weight: 600;

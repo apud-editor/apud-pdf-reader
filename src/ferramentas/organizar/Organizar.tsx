@@ -10,6 +10,7 @@ import { fecharAba, guardarAba, semPdf, type AbaDePdf } from "../../moldura/abas
 import { avisar } from "../../pecas/Aviso.tsx";
 import { Botao, BotaoDeBarra, BotaoDeIcone, FioEmPe } from "../../pecas/Botao.tsx";
 import { Camada, usarCamada } from "../../pecas/Camada.tsx";
+import { falar } from "../../pecas/falar.tsx";
 import { Icone } from "../../pecas/icones.tsx";
 import { usarLoja } from "../../pecas/loja.ts";
 import { usarAtalhos } from "../../pecas/teclado.ts";
@@ -46,7 +47,6 @@ function Tela({ aba, leitura, senha }: Props) {
   const { folhas, escolhidas, antes, salvando } = usarLoja(mesa.loja);
   const [desenhos, setDesenhos] = useState<Desenhos | null>(null);
   const [naVez, setNaVez] = useState(() => folhas[comandosDe(leitura).vista().pagina - 1]?.id ?? "");
-  const [dito, setDito] = useState("");
   const [senhaDe, setSenhaDe] = useState<ArquivoEscolhido | null>(null);
   /** A pessoa quer sair sem ter salvado: daqui, ou fechando a aba. */
   const [saindo, setSaindo] = useState<"leitura" | "aba" | null>(null);
@@ -133,11 +133,16 @@ function Tela({ aba, leitura, senha }: Props) {
 
   const girar = (ids = escolhidas) => {
     mesa.girar(ids);
-    setDito(ids.size === 1 ? "Página girada" : `${ids.size} páginas giradas`);
+    falar(ids.size === 1 ? "Página girada" : `${ids.size} páginas giradas`);
   };
   const apagar = (ids = escolhidas) => {
     mesa.apagar(ids);
-    setDito(ids.size === 1 ? "Página apagada" : `${ids.size} páginas apagadas`);
+    falar(ids.size === 1 ? "Página apagada" : `${ids.size} páginas apagadas`);
+  };
+
+  const desfazer = () => {
+    if (antes.length) falar("Desfeito");
+    mesa.desfazer();
   };
 
   const tecla = (e: KeyboardEvent) => {
@@ -149,7 +154,7 @@ function Tela({ aba, leitura, senha }: Props) {
     if (e.key === "Delete") apagar(dasEscolhidas(id));
     else if (passo && e.ctrlKey) {
       mesa.andar(dasEscolhidas(id), passo);
-      setDito(`Lugar ${mesa.estado.folhas.findIndex((f) => f.id === id) + 1} de ${folhas.length}`);
+      falar(`Lugar ${mesa.estado.folhas.findIndex((f) => f.id === id) + 1} de ${folhas.length}`);
     } else if (passo || e.key === "Home" || e.key === "End") {
       const para = e.key === "Home" ? 0 : e.key === "End" ? folhas.length - 1 : aqui + passo!;
       const vizinha = folhas[para];
@@ -168,7 +173,7 @@ function Tela({ aba, leitura, senha }: Props) {
     try {
       const total = await desenhos!.contar(arquivo.caminho, senha);
       const primeira = mesa.juntar({ ...arquivo, senha, total });
-      setDito(`${semPdf(arquivo.nome)}: mais ${paginas(total)}`);
+      falar(`${semPdf(arquivo.nome)}: mais ${paginas(total)}`);
       requestAnimationFrame(() => grade.current && folhaNaTela(grade.current, primeira)?.scrollIntoView({ block: "nearest" }));
       return true;
     } catch (erro) {
@@ -217,12 +222,13 @@ function Tela({ aba, leitura, senha }: Props) {
     <Camada data-veu="" className={css.tela}>
       {/* Com páginas na mão, só o Esc responde, e as devolve ao lugar. */}
       <Teclas
-        aoDesfazer={() => !arrasto && mesa.desfazer()}
+        aoDesfazer={() => !arrasto && desfazer()}
         aoEscolherTodas={() => !arrasto && mesa.escolherTodas()}
         aoApagar={() => !arrasto && !nada && apagar()}
         aoEsc={() => (arrasto ? cancelar() : escolhidas.size ? mesa.soltarTodas() : pedirParaSair())}
       />
-      <header className={css.barra}>
+      <main className={css.tudo}>
+      <div className={css.barra}>
         <BotaoDeBarra nome="Voltar à leitura" icone="seta-esquerda" importante onClick={pedirParaSair} />
         <FioEmPe />
         <DesenhoDaFerramenta id="organizar" tamanho={32} />
@@ -232,12 +238,12 @@ function Tela({ aba, leitura, senha }: Props) {
         <BotaoDeBarra nome="Separar em outro PDF…" icone="separar" disabled={nada} onClick={() => void salvarCopia(mesa, "escolhidas")} />
         <BotaoDeBarra nome="Apagar" icone="apagar" disabled={nada} onClick={() => apagar()} />
         <FioEmPe />
-        <BotaoDeIcone nome="Desfazer" atalho="Ctrl+Z" icone="desfazer" disabled={!antes.length || salvando} onClick={() => mesa.desfazer()} />
+        <BotaoDeIcone nome="Desfazer" atalho="Ctrl+Z" icone="desfazer" disabled={!antes.length || salvando} onClick={desfazer} />
         <Botao tipo="principal" className={css.salvar} disabled={!folhas.length || salvando} onClick={() => void salvarCopia(mesa, "todas")}>
           Salvar uma cópia…
         </Botao>
-      </header>
-      <main className={css.rola} data-rola="">
+      </div>
+      <div className={css.rola} data-rola="">
         <span id="ajuda-de-organizar" hidden>
           Espaço escolhe. Ctrl e as setas mudam de lugar. Delete apaga.
         </span>
@@ -260,11 +266,9 @@ function Tela({ aba, leitura, senha }: Props) {
             Juntar outro PDF…
           </button>
         </div>
+      </div>
       </main>
       <div ref={sombra} className={css.sombra} aria-hidden="true" />
-      <span role="status" className={css.soParaOuvir}>
-        {dito}
-      </span>
       {senhaDe && (
         <SenhaParaJuntar
           nome={semPdf(senhaDe.nome)}

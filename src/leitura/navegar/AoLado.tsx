@@ -28,7 +28,7 @@ export function AoLado({ leitura, fechar }: { leitura: Leitura; fechar: () => vo
   if (!preso) return null;
 
   return (
-    <div role="region" aria-label={`Ao lado: ${preso.nome}`} className={css.aoLado}>
+    <div role="complementary" aria-label={`Ao lado: ${preso.nome}`} className={css.aoLado}>
       <div className={css.cabeca}>
         <h2 title={preso.nome}>{preso.nome}</h2>
         <BotaoDeBarra nome={`Ir até a p. ${preso.lugar.pagina}`} onClick={() => saltar(leitura, preso.lugar, { manso: true })} />

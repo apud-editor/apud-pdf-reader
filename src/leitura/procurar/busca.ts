@@ -69,6 +69,12 @@ export class Busca {
     return () => void this.#ouvintes.delete(aviso);
   };
 
+  /** O achado em que a pessoa está. */
+  escolhido(): Escolhido | null {
+    const a = this.#atual;
+    return a && { pagina: a.pagina, ...this.#achados.get(a.pagina)![a.i]! };
+  }
+
   /** Os achados de uma página, e qual deles é o atual (-1: nenhum). */
   naPagina(numero: number): { achados: readonly Achado[]; atual: number } {
     return { achados: this.#achados.get(numero) ?? [], atual: this.#atual?.pagina === numero ? this.#atual.i : -1 };

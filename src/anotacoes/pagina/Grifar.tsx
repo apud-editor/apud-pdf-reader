@@ -19,6 +19,7 @@ export function Grifar({ leitura }: { leitura: Leitura }) {
   const soTexto = useSoTexto(leitura);
   const grifando = usarLoja(sessaoDe(leitura)).ferramenta === "grifar" && !soTexto;
   const grupo = useRef<HTMLSpanElement>(null);
+  const seta = useRef<HTMLButtonElement>(null);
   const [escolhendo, setEscolhendo] = useState(false);
 
   /** Com um trecho selecionado, grifa e pronto. Sem, liga ou desliga. Só se grifa na página: do "Só o texto", volta a ela. */
@@ -36,14 +37,7 @@ export function Grifar({ leitura }: { leitura: Leitura }) {
   };
 
   return (
-    <span
-      ref={grupo}
-      className={css.grupo}
-      data-ligado={grifando || undefined}
-      tabIndex={-1}
-      // As cores abrem embaixo dos dois botões; ao fechar, o foco volta para a seta.
-      onFocus={(e) => e.target === e.currentTarget && e.currentTarget.querySelectorAll("button")[1]?.focus()}
-    >
+    <span ref={grupo} className={css.grupo} data-ligado={grifando || undefined}>
       <BotaoDeBarra
         nome="Grifar"
         icone={<Icone nome="grifar" faixa={marca === "sublinhado" ? "currentColor" : `var(--traco-${marca})`} />}
@@ -55,6 +49,7 @@ export function Grifar({ leitura }: { leitura: Leitura }) {
         onClick={() => void usar(marca, !grifando)}
       />
       <BotaoDeIcone
+        ref={seta}
         nome="Cor do grifo"
         icone={<Icone nome="seta-baixo" tamanho={14} />}
         className={css.seta}
@@ -64,7 +59,8 @@ export function Grifar({ leitura }: { leitura: Leitura }) {
         onClick={() => setEscolhendo(!escolhendo)}
       />
       {escolhendo && (
-        <Janelinha ancora={grupo.current!} aoFechar={() => setEscolhendo(false)} role="dialog" aria-label="Cor do grifo" onMouseDown={(e) => e.preventDefault()}>
+        // Abre embaixo dos dois botões.
+        <Janelinha ancora={grupo.current!} devolver={seta} aoFechar={() => setEscolhendo(false)} role="dialog" aria-label="Cor do grifo" onMouseDown={(e) => e.preventDefault()}>
           <div className={css.cores}>
             <Cores
               grandes

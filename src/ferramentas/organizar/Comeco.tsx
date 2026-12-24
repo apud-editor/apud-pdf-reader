@@ -40,14 +40,14 @@ export function Comeco({ arquivo }: { arquivo?: string }) {
   };
 
   return (
-    <div className={css.comeco}>
-      <header className={css.barra}>
+    <main className={css.comeco}>
+      <div className={css.barra}>
         <BotaoDeBarra nome="Ferramentas" icone="seta-esquerda" importante onClick={() => irPara("ferramentas")} />
         <FioEmPe />
         <DesenhoDaFerramenta id="organizar" tamanho={32} />
         <h1>Organizar páginas</h1>
-      </header>
-      <main className={css.vazia}>
+      </div>
+      <div className={css.vazia}>
         <div data-area-da-flor="" className={`${molde.vazia} ${porCima ? molde.porCima : ""}`}>
           <Flor estado="sem-arquivo" altura={149} apontada={porCima} />
           <h2>Arraste o PDF para cá</h2>
@@ -55,7 +55,7 @@ export function Comeco({ arquivo }: { arquivo?: string }) {
             Escolher PDF…
           </Botao>
         </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }

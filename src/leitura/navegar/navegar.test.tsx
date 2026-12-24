@@ -161,7 +161,7 @@ describe("com os jeitos de ver", () => {
     fazer(() => comandosDe({ pdf }).mudarZoom(1.5));
     await assenta();
     act(() => mesaDoTexto(pdf).aberto.mudar(() => true));
-    const tamanho = achar("button", "Voltar à letra de sempre (agora 22)");
+    const tamanho = achar("button", "Letra 22. Voltar à letra de sempre");
     expect(tamanho.textContent).toBe("Letra 22");
     clicar(achar("button", "Aumentar"));
     expect(aparencia().letra).toBe(24);
@@ -290,7 +290,7 @@ describe("os links", () => {
     expect(procurar("button", "Ir até a p. 6")).toBeTruthy();
     clicar(achar("button", "Deixar ao lado"));
     await assenta();
-    expect(procurar("region", "Ao lado: Figura 1")).toBeTruthy();
+    expect(procurar("complementary", "Ao lado: Figura 1")).toBeTruthy();
     expect(vista().pagina).toBe(1);
     expect(document.querySelector("[data-balao]")).toBeNull();
     expect(nomeDoFoco()).toBe("Páginas de horta.pdf");

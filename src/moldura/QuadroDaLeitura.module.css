@@ -37,9 +37,12 @@
   container: barra / inline-size;
   flex: none;
   display: flex;
+  /* Numa janela muito estreita, ou com o Windows bem ampliado, as três zonas não cabem: a última desce uma linha. */
+  flex-wrap: wrap;
   align-items: center;
-  height: var(--medida-barra);
-  padding: 0 var(--esp-12);
+  gap: var(--esp-6) var(--esp-8);
+  min-height: var(--medida-barra);
+  padding: var(--esp-8) var(--esp-12);
 }
 .fazer,
 .pagina,
@@ -47,7 +50,7 @@
   display: flex;
   align-items: center;
   gap: var(--esp-2);
-  min-width: 0;
+  min-width: max-content;
 }
 .fazer,
 .ver {

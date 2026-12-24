@@ -46,7 +46,7 @@ const umaLeitura = (mais: Partial<Leitura> = {}): Leitura => ({
 });
 
 const assenta = () => act(() => new Promise<void>((r) => setTimeout(r, 5)));
-const texto = () => document.querySelector("[role=region][aria-label=Imprimir]")?.textContent ?? "";
+const texto = () => document.querySelector("main[aria-label=Imprimir]")?.textContent ?? "";
 const botao = () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Imprimir") as HTMLButtonElement;
 const caixa = (nome: string) => [...document.querySelectorAll("label")].find((l) => l.textContent === nome)!.querySelector("input")!;
 

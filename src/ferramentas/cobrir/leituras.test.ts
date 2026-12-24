@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type { Cobridor, Letras, Trecho } from "../../ponte/cobrir.ts";
 import { ErroDaOficina } from "../../ponte/oficina.ts";
 import { Leituras } from "./leituras.ts";
@@ -115,7 +115,8 @@ it("cancelar enquanto ainda lê não perde a leitura; quem espera desiste", asyn
   leituras.querer(HORTA, ler);
   const parar = new AbortController();
   const cobrir = leituras.cobrir(() => umaArea, parar.signal, () => {});
-  await quieto();
+  // Num computador ocupado, a leitura demora mais que um instante para começar.
+  await vi.waitFor(() => expect(soltar).toBeDefined());
   parar.abort();
   await expect(cobrir).rejects.toBeTruthy();
   lendo = async () => {};

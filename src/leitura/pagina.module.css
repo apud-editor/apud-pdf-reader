@@ -11,6 +11,11 @@
 .numero:hover {
   border-color: var(--borda);
 }
+@media (forced-colors: active) {
+  .numero {
+    border-color: CanvasText;
+  }
+}
 .de {
   padding: 0 var(--esp-6);
   color: var(--texto-2);

@@ -31,7 +31,7 @@ const entre = (v: number) => Math.min(1 - MENOR, Math.max(MENOR, v));
 
 function Tela({ c }: { c: Comparacao }) {
   const camada = usarCamada();
-  const tela = useRef<HTMLDivElement>(null);
+  const tela = useRef<HTMLElement>(null);
   const meio = useRef<HTMLDivElement>(null);
   const juntos = usarLoja(c.juntos.ligado);
   const divisor = usarLoja(c.divisor);
@@ -71,13 +71,13 @@ function Tela({ c }: { c: Comparacao }) {
 
   return createPortal(
     <Camada data-veu="" className={css.veu}>
-      <div ref={tela} className={css.tela}>
-        <header className={css.alto}>
+      <main ref={tela} className={css.tela}>
+        <div className={css.alto}>
           <BotaoDeBarra nome="Ver um só" icone="seta-esquerda" onClick={() => verUmSo(c.aba)} />
           <FioEmPe />
           <h1 className={css.titulo}>Dois PDFs lado a lado</h1>
           <CaixaDeMarcar nome="Rolar juntos" marcada={juntos} aoMudar={(v) => c.juntos.mudar(v)} />
-        </header>
+        </div>
         <div ref={meio} className={css.meio}>
           <div ref={lugarA} className={css.lado} style={{ flexGrow: divisor }} />
           <div
@@ -95,7 +95,7 @@ function Tela({ c }: { c: Comparacao }) {
           />
           <div ref={lugarB} className={css.lado} style={{ flexGrow: 1 - divisor }} />
         </div>
-      </div>
+      </main>
     </Camada>,
     camada,
   );

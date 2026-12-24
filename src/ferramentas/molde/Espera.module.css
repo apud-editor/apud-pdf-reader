@@ -34,7 +34,7 @@
   left: -14px;
   height: var(--medida-fio);
   border-radius: 2px;
-  background: var(--mel);
+  background: var(--andou);
 }
 .lendo i::after {
   content: "";
@@ -73,14 +73,28 @@
   display: block;
   height: 100%;
   border-radius: 2px;
-  background: var(--mel);
+  background: var(--andou);
   transform-origin: 0 50%;
   transition: transform 0.3s;
 }
-/* Com o movimento reduzido, só o número e a barra. */
+/* Com o movimento reduzido, a página não sai voando e o fio não desce: ele fica na altura do que já se fez, e só muda de
+   lugar quando outra página acaba. */
 @media (prefers-reduced-motion: reduce) {
-  .folhas {
+  .lendo::before,
+  .lendo i {
+    transform: translateY(calc(var(--feito) * 100%));
+    animation: none !important;
+  }
+  .saindo {
     display: none;
+  }
+}
+/* No alto contraste, o andado e o que falta podem ter cores parecidas: o que falta é só o contorno. */
+@media (forced-colors: active) {
+  .barra {
+    height: 6px;
+    background: Canvas;
+    outline: 1px solid CanvasText;
   }
 }
 @keyframes desce {

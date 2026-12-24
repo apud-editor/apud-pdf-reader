@@ -9,7 +9,7 @@
   align-items: center;
   gap: var(--esp-2);
   padding: var(--esp-10) var(--esp-4);
-  border: 0;
+  border: var(--contorno);
   border-radius: var(--canto-m);
   background: var(--neutro);
   color: var(--texto);

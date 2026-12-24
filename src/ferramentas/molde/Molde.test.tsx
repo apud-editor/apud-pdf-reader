@@ -5,7 +5,8 @@ import type { EncaixeDe } from "../../encaixes/index.ts";
 import { abrirArrastados } from "../../moldura/abrir.ts";
 import { abas, abrirFerramenta, abrirPdf, esvaziarAbas, INICIO } from "../../moldura/abas.ts";
 import { Avisos } from "../../pecas/Aviso.tsx";
-import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco, procurar } from "../../pecas/para-testes.tsx";
+import { Voz } from "../../pecas/falar.tsx";
+import { achar, apertar, clicar, desligado, fazer, mostrar, nomeDoFoco, procurar } from "../../pecas/para-testes.tsx";
 import { ErroAoSalvar } from "../../ponte/salvar.ts";
 import { exemplo, FICHA_DO_EXEMPLO } from "../exemplo/exemplo.tsx";
 import { ferramenta } from "../ferramenta.tsx";
@@ -40,6 +41,9 @@ async function entrar(arquivo?: string, f: EncaixeDe<"ferramenta"> = criar()) {
     <>
       <f.Componente arquivo={arquivo} />
       <Avisos />
+      <div id="voz">
+        <Voz />
+      </div>
     </>,
   );
   await espera();
@@ -77,7 +81,7 @@ it("do começo ao fim pelo teclado: o foco está sempre no botão da vez", async
 it("vindo do menu Mais, já começa com o PDF", async () => {
   await entrar(`${CASA}Contrato.pdf`);
   expect(texto()).toContain("2 páginas");
-  expect(achar("button", "Fazer o exemplo").matches(":disabled")).toBe(false);
+  expect(desligado(achar("button", "Fazer o exemplo"))).toBe(false);
 });
 
 it("a espera diz a página e a barra; cancelar volta para as escolhas", async () => {
@@ -97,7 +101,7 @@ it("a espera diz a página e a barra; cancelar volta para as escolhas", async ()
 it("só algumas páginas: o clique escreve no campo, e o campo marca as páginas", async () => {
   await entrar(`${CASA}Horta.pdf`);
   clicar(document.querySelector<HTMLElement>("input[value=algumas]")!);
-  expect(achar("button", "Fazer o exemplo").matches(":disabled")).toBe(true);
+  expect(desligado(achar("button", "Fazer o exemplo"))).toBe(true);
   for (const n of [1, 2, 3, 5]) clicar(achar("button", `Página ${n}`));
   const campo = document.querySelector<HTMLInputElement>("input[type=text]")!;
   expect(campo.value).toBe("1-3, 5");
@@ -108,7 +112,7 @@ it("só algumas páginas: o clique escreve no campo, e o campo marca as páginas
   expect(document.querySelector("[role=alert]")?.textContent ?? "").toBe("");
   fazer(() => (campo.focus(), campo.blur()));
   expect(document.querySelector("form [role=alert], main [role=alert]")!.textContent).toBe("Este PDF vai até a página 6.");
-  expect(achar("button", "Fazer o exemplo").matches(":disabled")).toBe(true);
+  expect(desligado(achar("button", "Fazer o exemplo"))).toBe(true);
   escrever("4-6");
   expect(achar("button", "Página 6").getAttribute("aria-pressed")).toBe("true");
 });
@@ -122,7 +126,7 @@ it("muda de lugar e tira pelo teclado, dizendo o que fez, e o foco vai junto", a
   achar("button", "Horta, 1 de 3").focus();
   fazer(() => void apertar("Ctrl+ArrowRight"));
   expect(nomeDoFoco()).toBe("Horta, 2 de 3");
-  expect(texto()).toContain("Horta: 2 de 3");
+  expect(document.getElementById("voz")!.textContent).toBe("Horta: 2 de 3");
   fazer(() => void apertar("ArrowRight"));
   expect(nomeDoFoco()).toBe("Banco, 3 de 3");
   fazer(() => void apertar("Delete"));
@@ -136,8 +140,8 @@ it("um arquivo com senha: a errada diz que está errada, sem perder o foco nem o
   const campo = document.querySelector<HTMLInputElement>("[aria-label='Senha de Banco']")!;
   expect(document.activeElement).toBe(campo);
   expect(campo.type).toBe("password");
-  expect(achar("button", "Abrir").matches(":disabled")).toBe(true);
-  expect(achar("button", "Fazer o exemplo").matches(":disabled")).toBe(true);
+  expect(desligado(achar("button", "Abrir"))).toBe(true);
+  expect(desligado(achar("button", "Fazer o exemplo"))).toBe(true);
 
   escreverEm(campo, "ABC");
   clicar(achar("button", "Abrir"));
@@ -164,7 +168,7 @@ it("não deu certo: diz por quê, e tentar de novo mantém o que estava escolhid
   clicar(achar("button", "Fazer o exemplo"));
   await ate(() => expect(document.querySelector("main [role=alert]")?.textContent).toContain("A página 2 pediu para dar errado."));
   expect(nomeDoFoco()).toBe("Tentar de novo");
-  expect(achar("button", "Mudar o nome ou a pasta…").matches(":disabled")).toBe(true);
+  expect(desligado(achar("button", "Mudar o nome ou a pasta…"))).toBe(true);
   janela.escolher.mockResolvedValueOnce([]);
   clicar(achar("button", "Escolher PDFs…"));
   await espera();
@@ -220,7 +224,7 @@ it("pedir de novo pelo menu Mais, com o mesmo PDF, começa outra vez", async () 
   act(() => abrirFerramenta(f.id, `${CASA}Horta.pdf`));
   await espera();
   expect(texto()).toContain("6 páginas");
-  expect(achar("button", "Fazer o exemplo").matches(":disabled")).toBe(false);
+  expect(desligado(achar("button", "Fazer o exemplo"))).toBe(false);
 });
 
 it("o que se solta na janela vai para a ferramenta só quando ela está na frente e o arquivo serve", async () => {
@@ -233,4 +237,10 @@ it("o que se solta na janela vai para a ferramenta só quando ela está na frent
   act(() => abrirArrastados([escolhido(`${CASA}Contrato.pdf`)]));
   expect(abas().pdfs.map((p) => p.nome)).toEqual(["Horta.pdf", "Contrato.pdf"]);
   expect(abas().ativa).not.toBe(INICIO);
+});
+
+it("com o botão principal ainda desligado, quem segura o foco é a tela, com o nome da ferramenta", async () => {
+  await entrar(`${CASA}Sumiu.pdf`);
+  expect(desligado(achar("button", "Fazer o exemplo"))).toBe(true);
+  expect([document.activeElement!.tagName, nomeDoFoco()]).toEqual(["MAIN", FICHA_DO_EXEMPLO.nome]);
 });

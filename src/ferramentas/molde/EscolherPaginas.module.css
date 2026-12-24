@@ -35,7 +35,7 @@
 }
 .pagina[aria-pressed="true"] > :first-child {
   border-radius: var(--canto-folha);
-  outline: 2.5px solid var(--texto);
+  outline: 2.5px solid var(--foco);
 }
 .certo {
   position: absolute;

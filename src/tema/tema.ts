@@ -42,12 +42,15 @@ export function lerGuardada(texto: string | null): Aparencia {
   };
 }
 
-const windowsEscuro = typeof matchMedia === "undefined" ? null : matchMedia("(prefers-color-scheme: dark)");
+const doWindows = (pergunta: string) => (typeof matchMedia === "undefined" ? null : matchMedia(pergunta));
+const windowsEscuro = doWindows("(prefers-color-scheme: dark)");
+/** Um tema de contraste do Windows está ligado: o fundo é o que a pessoa escolheu lá, e não o do programa. */
+const altoContraste = doWindows("(forced-colors: active)");
 const loja = criarLoja(lerGuardada(localStorage.getItem(CHAVE)));
 
-/** O tema que está valendo, já resolvido o "igual ao Windows". */
-export const temaNaTela = ({ tema }: Pick<Aparencia, "tema">, escuro = !!windowsEscuro?.matches): "claro" | "escuro" =>
-  tema === "windows" ? (escuro ? "escuro" : "claro") : tema;
+/** O tema que está valendo, já resolvido o "igual ao Windows" e o alto contraste, em que o fundo é o de lá. */
+export const temaNaTela = ({ tema }: Pick<Aparencia, "tema">, escuro = !!windowsEscuro?.matches, contraste = !!altoContraste?.matches): "claro" | "escuro" =>
+  tema === "windows" || contraste ? (escuro ? "escuro" : "claro") : tema;
 
 function aplicar() {
   const a = loja.ler();
@@ -57,6 +60,7 @@ function aplicar() {
 aplicar();
 loja.ouvir(aplicar);
 windowsEscuro?.addEventListener("change", aplicar);
+altoContraste?.addEventListener("change", aplicar);
 
 export const aparencia = loja.ler;
 export const usarAparencia = () => usarLoja(loja);

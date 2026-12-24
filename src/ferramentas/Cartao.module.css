@@ -5,7 +5,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--esp-8);
-  border: 0;
+  border: var(--contorno);
   border-radius: var(--canto-xg);
   background: var(--mesa);
   font: var(--letra-painel);

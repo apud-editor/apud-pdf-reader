@@ -3,6 +3,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import type { Encaixe, Leitura } from "../encaixes/index.ts";
 import { BotaoDeIcone, Grupo } from "../pecas/Botao.tsx";
 import { usarDica } from "../pecas/Dica.tsx";
+import { QuandoParar } from "../pecas/Falado.tsx";
 import { usarAtalhos } from "../pecas/teclado.ts";
 import { comandosDe, useVista, type Vista } from "./comandos.ts";
 import { focarAsFolhas, folhasPertoDe } from "./navegar/folhas.ts";
@@ -15,17 +16,19 @@ function PaginaETamanho({ leitura }: { leitura: Leitura }) {
   /** No "Só o texto" o que cresce é a letra. */
   const letra = useVista(leitura, (v) => v.letra);
   const nome = letra ? "Voltar à letra de sempre" : "Ajustar à largura";
+  const escrito = letra ? `Letra ${letra}` : `${zoom}%`;
   const { dono, dica } = usarDica({ nome });
   return (
     <>
       <APagina leitura={leitura} />
       <Grupo nome="Tamanho">
         <BotaoDeIcone nome="Diminuir" atalho="Ctrl+-" icone="menos" tamanho={30} onClick={comandos.diminuir} />
-        <button type="button" className={css.zoom} aria-label={`${nome} (agora ${letra ?? `${zoom}%`})`} onClick={comandos.ajustarLargura} {...dono}>
-          {letra ? `Letra ${letra}` : `${zoom}%`}
+        <button type="button" className={css.zoom} aria-label={`${escrito}. ${nome}`} onClick={comandos.ajustarLargura} {...dono}>
+          {escrito}
         </button>
         {dica}
         <BotaoDeIcone nome="Aumentar" atalho="Ctrl++" icone="adicionar" tamanho={30} onClick={comandos.aumentar} />
+        <QuandoParar texto={escrito} />
       </Grupo>
     </>
   );
@@ -96,6 +99,7 @@ function APagina({ leitura }: { leitura: Leitura }) {
       />
       <span className={css.de}>de {paginas}</span>
       <BotaoDeIcone nome="Próxima página" atalho="→" icone="seta-direita" tamanho={30} disabled={ate >= paginas} onClick={() => virar(1)} />
+      <QuandoParar texto={ate > pagina ? `Páginas ${pagina} e ${ate} de ${paginas}` : `Página ${pagina} de ${paginas}`} />
     </Grupo>
   );
 }

@@ -4,6 +4,6 @@
   font: var(--letra-painel);
 }
 /* Três botões na mesma linha. */
-form:has(> .largo) {
+[role="dialog"]:has(.largo) {
   width: 540px;
 }
