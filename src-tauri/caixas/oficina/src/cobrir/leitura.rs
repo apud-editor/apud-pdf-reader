@@ -30,7 +30,8 @@ pub fn ler(motor: &Motor, pdf: &Pdf, base: &Inteiro, banca: &mut Banca, indice: 
     let mut olhada = olhar(motor, base, banca, indice);
     let glifos = olhada.as_ref().map_or(&[][..], |o| &o.glifos[..]);
     let pares = casar(&lidas, glifos);
-    let letras: Vec<NaTela> = lidas.iter().zip(&pares).map(|(l, par)| NaTela {
+    let figuras = olhada.as_ref().map_or(&[][..], |o| &o.figuras[..]);
+    let letras: Vec<NaTela> = lidas.iter().zip(&pares).filter(|(_, par)| !par.is_some_and(|g| esconde(&glifos[g], figuras))).map(|(l, par)| NaTela {
         sinal: l.sinal,
         suposta: l.suposta,
         quadro: par.map_or_else(|| Caixa::from(l.quadro), |g| glifos[g].quadro().caixa()),
@@ -41,6 +42,12 @@ pub fn ler(motor: &Motor, pdf: &Pdf, base: &Inteiro, banca: &mut Banca, indice: 
         olhada = Err(Duvida("as letras não estão onde deviam"));
     }
     Lida { letras, olhada }
+}
+
+/// Está no arquivo e ninguém vê: fora da folha, ou sem tinta e sem uma foto por baixo que a explique. Sai de toda cópia, e
+/// a pessoa não precisa escolher.
+pub fn esconde(g: &Glifo, figuras: &[Caixa]) -> bool {
+    g.fora || g.invisivel && !figuras.iter().any(|f| f.toca(&g.quadro().caixa()))
 }
 
 fn casar(lidas: &[LetraLida], glifos: &[Glifo]) -> Vec<Option<usize>> {

@@ -18,6 +18,8 @@ pub struct Letra {
     pub alto: f64,
     pub pe: f64,
     pub textos: Option<Mapa>,
+    /// O código é o número de um desenho, e só a tabela diz que letra ele é.
+    muda: bool,
 }
 
 /// Uma tarja mais alta que isto invadiria a linha de cima; mais baixa, deixaria acentos e pernas de fora.
@@ -36,6 +38,11 @@ impl Letra {
 
     pub fn escrever(&self, codigo: u32, saida: &mut Vec<u8>) {
         saida.extend_from_slice(&codigo.to_be_bytes()[4 - self.largo..]);
+    }
+
+    /// O PDF não diz que letra é esta: cada leitor lê uma.
+    pub fn sem_nome(&self, codigo: u32) -> bool {
+        self.muda && !self.textos.as_ref().is_some_and(|m| m.letras.contains_key(&codigo))
     }
 
     pub fn e_espaco(&self, codigo: u32) -> bool {
@@ -117,7 +124,9 @@ fn composta(pdf: &Inteiro, f: &Dictionary, id: ObjectId, textos: Option<Mapa>) -
         }
     };
     let (alto, pe) = alto_e_pe(pdf, pdf.dicionario(filha, "FontDescriptor"));
-    Some(Letra { id, largo, larguras, comum, alto, pe, textos })
+    // As listas do Oriente dão nome aos desenhos.
+    let do_oriente = pdf.dicionario(filha, "CIDSystemInfo").and_then(|c| pdf.campo(c, "Ordering")).is_some_and(|o| matches!(o, Object::String(n, _) if n != b"Identity"));
+    Some(Letra { id, largo, larguras, comum, alto, pe, textos, muda: !do_oriente })
 }
 
 fn simples(pdf: &Inteiro, f: &Dictionary, id: ObjectId, textos: Option<Mapa>) -> Option<Letra> {
@@ -144,13 +153,13 @@ fn simples(pdf: &Inteiro, f: &Dictionary, id: ObjectId, textos: Option<Mapa>) ->
         let primeira = numero(pdf, f, "FirstChar").unwrap_or(0.0).clamp(0.0, 255.0) as u32;
         let larguras = (primeira..256).zip(ditas).map(|(c, l)| (c, l * escala)).collect();
         let comum = medidas.and_then(|m| numero(pdf, m, "MissingWidth")).unwrap_or(0.0) * escala;
-        return Some(Letra { id, largo: 1, larguras, comum, alto, pe, textos });
+        return Some(Letra { id, largo: 1, larguras, comum, alto, pe, textos, muda: false });
     }
     if desenhada {
         return None;
     }
     let larguras = de_sempre(pdf, f)?;
-    Some(Letra { id, largo: 1, larguras, comum: 0.0, alto, pe, textos })
+    Some(Letra { id, largo: 1, larguras, comum: 0.0, alto, pe, textos, muda: false })
 }
 
 /// As letras que todo leitor tem, e que por isso podem vir sem as larguras.

@@ -80,6 +80,10 @@ pub struct Caixa {
 }
 
 impl Caixa {
+    pub fn meio(&self) -> Ponto {
+        [(self.x1 + self.x2) / 2.0, (self.y1 + self.y2) / 2.0]
+    }
+
     pub fn de(pontos: impl IntoIterator<Item = Ponto>) -> Option<Self> {
         pontos.into_iter().fold(None, |c: Option<Self>, [x, y]| {
             Some(match c {

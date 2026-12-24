@@ -6,6 +6,7 @@
 //! escreve todo com o lugar inteiro de cada trecho, e o que só mudaria o lugar (`cm`, `Td`, `Tw`…) só se escreve quando
 //! alguém ainda precisa dele.
 
+use super::enxuto::{chamados, enxugar};
 use super::desenho::{comandos, escrever_nome, escrever_numero, escrever_texto, Comando, Valor};
 use super::figuras::{self, Apagada};
 use super::fontes::Nova;
@@ -317,7 +318,20 @@ impl<'a> Andar<'a> {
         }
         p.saida.extend(b"Q\n".repeat(p.guardados.len()));
         self.acabar(trecho);
-        Ok(Saida { bytes: p.saida, recursos: p.chamados.novos, mudou: p.mudou })
+        let (mut bytes, mut recursos) = (p.saida, p.chamados.novos);
+        if p.mudou {
+            if let Some(enxuto) = enxugar(&bytes) {
+                bytes = enxuto;
+            }
+            let nomes = chamados(&bytes).ok_or(Duvida("um comando que não se lê"))?;
+            for (_, grupo) in recursos.iter_mut() {
+                let Object::Dictionary(grupo) = grupo else { continue };
+                for sobra in grupo.iter().map(|(n, _)| n.clone()).filter(|n| !nomes.contains(n) && !n.starts_with(b"Default")).collect::<Vec<_>>() {
+                    grupo.remove(&sobra);
+                }
+            }
+        }
+        Ok(Saida { bytes, recursos, mudou: p.mudou })
     }
 
     fn fechar_bloco(&mut self, p: &mut Passeio) {

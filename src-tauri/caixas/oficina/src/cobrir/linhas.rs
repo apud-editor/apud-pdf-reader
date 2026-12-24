@@ -15,6 +15,8 @@ const PASSO_DO_ESPACO: f64 = 0.05;
 const PASSO_DAS_LETRAS: f64 = 0.02;
 /// Um vão maior que isto, seguido de um lugar dito de novo, é outra coluna.
 const OUTRA_COLUNA: f64 = 2.0;
+/// E para o que acompanha a linha sem ter a medida das palavras, em alturas dela.
+const PASSO_DO_RISCO: f64 = 0.1;
 /// Numa página que é foto, o texto por trás dela cai só mais ou menos em cima do que se vê.
 const FOLGA_NA_FOTO: f64 = 0.08;
 /// Quanto de uma letra precisa estar embaixo de uma área para ela sumir. O meio dela sempre basta.
@@ -40,7 +42,10 @@ pub struct Faixa {
     d: Ponto,
     pe: f64,
     alto: f64,
+    /// Das pontas das letras e das tarjas, em ordem, onde estavam e onde ficaram.
     pares: Vec<(f64, f64)>,
+    /// Onde estava o que sumiu.
+    tapados: Vec<(f64, f64)>,
 }
 
 impl Faixa {
@@ -54,15 +59,21 @@ impl Faixa {
         })
     }
 
+    /// Vai com a ponta de letra mais perto. A distância até ela se arredonda: exata, diria quanto a linha andou.
     pub fn levar(&self, p: Ponto) -> Ponto {
         let u = ao_longo(self.d, p);
         let i = self.pares.partition_point(|par| par.0 <= u);
-        let anda = match (i.checked_sub(1).map(|i| self.pares[i]), self.pares.get(i)) {
-            (Some((a, pa)), Some((b, pb))) => pa + (u - a) / (b - a) * (pb - pa) - u,
-            (Some((a, pa)), None) | (None, Some(&(a, pa))) => pa - a,
-            (None, None) => 0.0,
+        let vizinhas = [i.checked_sub(1), Some(i)].into_iter().flatten().filter_map(|i| self.pares.get(i));
+        let Some((era, e)) = vizinhas.min_by(|a, b| (a.0 - u).abs().total_cmp(&(b.0 - u).abs())) else { return p };
+        let passo = PASSO_DO_RISCO * (self.alto - self.pe);
+        let novo = if self.tapados.iter().any(|t| t.0 + 1e-6 < u && u < t.1 - 1e-6) {
+            *e
+        } else if (era - e).abs() < 1e-4 {
+            u
+        } else {
+            e + ((u - era) / passo).round() * passo
         };
-        [p[0] + self.d[0] * anda, p[1] + self.d[1] * anda]
+        [p[0] + self.d[0] * (novo - u), p[1] + self.d[1] * (novo - u)]
     }
 
     pub fn parada(&self) -> bool {
@@ -314,7 +325,7 @@ fn arrumar(coluna: &[NaLinha], glifos: &[Glifo], d: Ponto, some: &[bool], com_ta
     }
 
     let mut lugar = inicio;
-    let mut pares: Vec<(f64, f64)> = Vec::new();
+    let (mut pares, mut tapados): (Vec<(f64, f64)>, Vec<(f64, f64)>) = Default::default();
     for (i, b) in blocos.iter().enumerate() {
         let novo_comprido = if b.some {
             // O erro que já havia entra na conta: o que vem depois fica o mais perto possível de onde estava.
@@ -347,14 +358,15 @@ fn arrumar(coluna: &[NaLinha], glifos: &[Glifo], d: Ponto, some: &[bool], com_ta
                 if anterior.is_none_or(|u| n.u - u > 0.1 * n.corpo) {
                     anterior = Some(n.u);
                 }
-                mudar(m, glifos, n, d, lugar + (n.u - b.ini) + antes as f64 * aberta);
+                let para = lugar + (n.u - b.ini) + antes as f64 * aberta;
+                mudar(m, glifos, n, d, para);
+                pares.extend([(n.u, para), (n.u + n.largura, para + n.largura)]);
             }
             das_letras(b)
         };
-        for par in [(b.ini, lugar), (b.fim, lugar + novo_comprido)] {
-            if pares.last().is_none_or(|u| par.0 > u.0 + 1e-6) {
-                pares.push(par);
-            }
+        pares.extend([(b.ini, lugar), (b.fim, lugar + novo_comprido)]);
+        if b.some {
+            tapados.push((b.ini, b.fim));
         }
         lugar += novo_comprido;
         // Os espaços vêm logo depois, cada um atrás do outro.
@@ -376,7 +388,9 @@ fn arrumar(coluna: &[NaLinha], glifos: &[Glifo], d: Ponto, some: &[bool], com_ta
         };
     }
     let alturas = |f: fn(&Glifo) -> f64| coluna.iter().map(move |n| &glifos[n.qual]).map(move |g| de_traves(d, g.m.ponto([0.0, f(g)])));
-    m.faixas.push(Faixa { d, pe: alturas(|g| g.pe).fold(f64::INFINITY, f64::min), alto: alturas(|g| g.alto).fold(f64::NEG_INFINITY, f64::max), pares });
+    pares.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    pares.dedup_by(|a, b| a.0 - b.0 < 1e-6);
+    m.faixas.push(Faixa { d, pe: alturas(|g| g.pe).fold(f64::INFINITY, f64::min), alto: alturas(|g| g.alto).fold(f64::NEG_INFINITY, f64::max), pares, tapados });
 }
 
 /// As tarjas de um trecho numa página em que nada anda: uma por linha, de medida redonda, no lugar do dado.

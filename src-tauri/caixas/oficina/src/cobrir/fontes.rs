@@ -4,13 +4,14 @@
 //! "Eu, Rita Horta" os buracos e a ordem dos outros quase escrevem o nome. Por isso toda letra que perdeu algum sinal
 //! ganha outros números, na ordem do que ficou, e o texto se escreve com eles.
 
+use super::enxuto;
 use super::letra::{nomes_dos_sinais, unicode_do_nome, Letra};
-use super::limpo::nome;
+use super::limpo::{aberto, nome, numeros};
 use super::mapa::Mapa;
 use super::tipo1;
 use crate::inteiro::Inteiro;
 use lopdf::{Dictionary, Object, ObjectId, Stream};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use subsetter::GlyphRemapper;
 use ttf_parser::{cff, cmap, post};
 
@@ -33,10 +34,10 @@ impl Nova {
 }
 
 /// `usados`: os códigos que continuam à vista, na ordem em que aparecem. `estrear` dá o número de um objeto novo.
-/// `None`: não se sabe mexer nesta letra, e quem a usa tem de virar imagem.
-pub fn refazer(pdf: &Inteiro, letra: &Letra, usados: &[u32], ordem: usize, estrear: &mut impl FnMut() -> ObjectId) -> Option<Refeita> {
+/// `calada`: o nome dela também pode contar algo. `None`: não se sabe mexer nesta letra, e quem a usa tem de virar imagem.
+pub fn refazer(pdf: &Inteiro, letra: &Letra, usados: &[u32], ordem: usize, calada: bool, estrear: &mut impl FnMut() -> ObjectId) -> Option<Refeita> {
     let f = pdf.objetos().get(&letra.id)?.as_dict().ok()?;
-    let mut o = Oficio { pdf, letra, usados, ordem, outros: Vec::new(), estrear };
+    let mut o = Oficio { pdf, letra, usados, ordem, calada, outros: Vec::new(), estrear };
     let nova = match nome(pdf, f, "Subtype") {
         b"Type0" => o.composta(f)?,
         b"Type3" => o.desenhada(f)?,
@@ -138,12 +139,264 @@ fn recortar(tipo: &[u8; 4], partes: &[([u8; 4], &[u8])], mapa: &GlyphRemapper) -
 
 fn recortar_truetype(t: &BTreeMap<[u8; 4], &[u8]>, mapa: &GlyphRemapper) -> Option<Vec<u8>> {
     let partes: Vec<_> = [b"cvt ", b"fpgm", b"glyf", b"head", b"hhea", b"hmtx", b"loca", b"maxp", b"prep"].iter().filter_map(|n| Some((**n, *t.get(*n)?))).collect();
-    recortar(&[0, 1, 0, 0], &partes, mapa)
+    medir_de_novo(recortar(&[0, 1, 0, 0], &partes, mapa)?)
+}
+
+/// O arquivo ainda diz as medidas da maior letra que tinha, e ela pode ter saído: aqui elas se fazem com as que ficaram.
+fn medir_de_novo(mut b: Vec<u8>) -> Option<Vec<u8>> {
+    #[derive(Clone, Copy, Default)]
+    struct Glifo {
+        caixa: [i32; 4],
+        pontos: u16,
+        contornos: u16,
+        pecas: u16,
+        fundo: u16,
+        comandos: u16,
+        composto: bool,
+    }
+    fn glifo(glyf: &[u8], onde: &[(usize, usize)], g: usize, fundo: usize) -> Option<Glifo> {
+        let &(de, ate) = onde.get(g)?;
+        let b = glyf.get(de..ate)?;
+        if b.is_empty() || fundo > 8 {
+            return Some(Glifo::default());
+        }
+        let n = |i: usize| Some(i32::from(u16_em(b, i)? as i16));
+        let mut saida = Glifo { caixa: [n(2)?, n(4)?, n(6)?, n(8)?], ..Glifo::default() };
+        let contornos = n(0)?;
+        if contornos >= 0 {
+            let fim = 10 + 2 * contornos as usize;
+            saida.contornos = contornos as u16;
+            saida.pontos = if contornos == 0 { 0 } else { u16_em(b, fim - 2)?.saturating_add(1) };
+            saida.comandos = u16_em(b, fim).unwrap_or(0);
+            return Some(saida);
+        }
+        saida.composto = true;
+        let mut i = 10;
+        loop {
+            let bandeiras = u16_em(b, i)?;
+            let filho = glifo(glyf, onde, usize::from(u16_em(b, i + 2)?), fundo + 1)?;
+            saida.pecas += 1;
+            saida.pontos = saida.pontos.saturating_add(filho.pontos);
+            saida.contornos = saida.contornos.saturating_add(filho.contornos);
+            saida.fundo = saida.fundo.max(filho.fundo + 1);
+            i += 4 + if bandeiras & 1 != 0 { 4 } else { 2 } + if bandeiras & 8 != 0 { 2 } else if bandeiras & 0x40 != 0 { 4 } else if bandeiras & 0x80 != 0 { 8 } else { 0 };
+            if bandeiras & 0x20 == 0 {
+                saida.comandos = if bandeiras & 0x100 != 0 { u16_em(b, i)? } else { 0 };
+                return Some(saida);
+            }
+        }
+    }
+    let lugares: BTreeMap<[u8; 4], (usize, usize, usize)> = (0..usize::from(u16_em(&b, 4)?)).map(|i| {
+        let linha = 12 + 16 * i;
+        Some((b.get(linha..linha + 4)?.try_into().ok()?, (linha, u32_em(&b, linha + 8)?, u32_em(&b, linha + 12)?)))
+    }).collect::<Option<_>>()?;
+    let lugar = |n: &[u8; 4]| lugares.get(n).map(|l| l.1);
+    let (cabeca, linhas, medidas, avancos, loca) = (lugar(b"head")?, lugar(b"hhea")?, lugar(b"maxp")?, lugar(b"hmtx")?, lugar(b"loca")?);
+    let quantos = usize::from(u16_em(&b, medidas + 4)?);
+    let largo = u16_em(&b, cabeca + 50)? != 0;
+    let em = |i: usize| if largo { u32_em(&b, loca + 4 * i) } else { Some(usize::from(u16_em(&b, loca + 2 * i)?) * 2) };
+    let onde: Vec<(usize, usize)> = (0..quantos).map(|i| Some((em(i)?, em(i + 1)?))).collect::<Option<_>>()?;
+    let glyf = lugares.get(b"glyf").and_then(|l| b.get(l.1..l.1 + l.2)).unwrap_or(&[]);
+    let com_largura = usize::from(u16_em(&b, linhas + 34)?).max(1);
+    let (mut caixa, mut maior, mut lados, mut limite) = (None::<[i32; 4]>, 0, [i32::MAX, i32::MAX, i32::MIN], [0u16; 8]);
+    for g in 0..quantos {
+        let avanco = i32::from(u16_em(&b, avancos + 4 * g.min(com_largura - 1))?);
+        maior = maior.max(avanco);
+        let glifo = glifo(glyf, &onde, g, 0)?;
+        if onde[g].0 == onde[g].1 {
+            continue;
+        }
+        let [x1, y1, x2, y2] = glifo.caixa;
+        caixa = Some(caixa.map_or(glifo.caixa, |c| [c[0].min(x1), c[1].min(y1), c[2].max(x2), c[3].max(y2)]));
+        // Quase sempre o desenho começa onde a caixa dele começa.
+        lados = [lados[0].min(x1), lados[1].min(avanco - x2), lados[2].max(x2)];
+        let (simples, composto) = if glifo.composto { ([0; 2], [glifo.pontos, glifo.contornos]) } else { ([glifo.pontos, glifo.contornos], [0; 2]) };
+        let desta = [simples[0], simples[1], composto[0], composto[1], glifo.comandos, glifo.pecas, glifo.fundo, 0];
+        limite.iter_mut().zip(desta).for_each(|(l, n)| *l = n.max(*l));
+    }
+    let mut por = |i: usize, n: i32| b[i..i + 2].copy_from_slice(&(n as u16).to_be_bytes());
+    (0..4).zip(caixa.unwrap_or_default()).for_each(|(i, n)| por(cabeca + 36 + 2 * i, n));
+    // Quando a letra foi feita e mudada.
+    (20..36).step_by(2).for_each(|i| por(cabeca + i, 0));
+    por(linhas + 10, maior);
+    (0..3).zip(if caixa.is_some() { lados } else { [0; 3] }).for_each(|(i, n)| por(linhas + 12 + 2 * i, n));
+    if lugares[b"maxp"].2 >= 32 {
+        [6, 8, 10, 12, 26, 28, 30].into_iter().zip(limite).for_each(|(i, n)| por(medidas + i, i32::from(n)));
+    }
+    // As somas que conferem o arquivo.
+    let soma = |b: &[u8]| b.chunks(4).fold(0u32, |s, p| s.wrapping_add(p.iter().fold(0, |n, c| n << 8 | u32::from(*c)) << (8 * (4 - p.len()))));
+    b[cabeca + 8..cabeca + 12].fill(0);
+    for (linha, de, tam) in lugares.values() {
+        let s = soma(b.get(*de..de + tam)?);
+        b[linha + 4..linha + 8].copy_from_slice(&s.to_be_bytes());
+    }
+    let inteira = 0xB1B0_AFBAu32.wrapping_sub(soma(&b));
+    b[cabeca + 8..cabeca + 12].copy_from_slice(&inteira.to_be_bytes());
+    Some(b)
 }
 
 fn recortar_cff(b: &[u8], mapa: &GlyphRemapper) -> Option<Vec<u8>> {
     let nova = recortar(b"OTTO", &[(*b"CFF ", b)], mapa)?;
-    Some(tabelas(&nova)?.get(b"CFF ")?.to_vec())
+    sem_nomes(tabelas(&nova)?.get(b"CFF ")?)
+}
+
+/// Um número do arquivo CFF, com um byte ou mais: onde está.
+type Onde = std::ops::Range<usize>;
+
+/// Os comandos de um dicionário do CFF: qual é, e onde estão os números dele.
+fn dicionario_cff(b: &[u8], dentro: Onde) -> Option<Vec<(u16, Vec<Onde>, Onde)>> {
+    let (mut i, mut comeco, mut numeros, mut saida) = (dentro.start, dentro.start, Vec::new(), Vec::new());
+    while i < dentro.end {
+        let largo = match b[i] {
+            c @ 0..=27 => {
+                let qual = if c == 12 { 0x0c00 | u16::from(*b.get(i + 1)?) } else { u16::from(c) };
+                i += if c == 12 { 2 } else { 1 };
+                saida.push((qual, std::mem::take(&mut numeros), comeco..i));
+                comeco = i;
+                continue;
+            }
+            28 => 3,
+            29 => 5,
+            // Um número com vírgula vai até a metade de byte que o fecha.
+            30 => 2 + b.get(i + 1..)?.iter().position(|c| c & 15 == 15 || c >> 4 == 15)?,
+            32..=246 => 1,
+            247..=254 => 2,
+            _ => return None,
+        };
+        numeros.push(i..i + largo);
+        i += largo;
+    }
+    (i == dentro.end).then_some(saida)
+}
+
+/// Uma lista de pedaços do CFF, a partir de `i`: onde está cada um, e onde ela acaba.
+fn lista_cff(b: &[u8], i: usize) -> Option<(Vec<Onde>, usize)> {
+    let numero = |i: usize, largo: usize| Some(b.get(i..i + largo)?.iter().fold(0, |n, c| n << 8 | usize::from(*c)));
+    let quantos = numero(i, 2)?;
+    if quantos == 0 {
+        return Some((Vec::new(), i + 2));
+    }
+    let largo = numero(i + 2, 1)?;
+    let base = i + 2 + (quantos + 1) * largo;
+    let lugares: Vec<usize> = (0..=quantos).map(|k| base.checked_add(numero(i + 3 + k * largo, largo)?)).collect::<Option<_>>()?;
+    let fim = *lugares.last()?;
+    (fim <= b.len() && lugares.is_sorted()).then(|| (lugares.windows(2).map(|p| p[0]..p[1]).collect(), fim))
+}
+
+/// Onde começa o primeiro pedaço da lista nova.
+fn por_lista_cff(saida: &mut Vec<u8>, pedacos: &[&[u8]]) -> Option<usize> {
+    saida.extend_from_slice(&u16::try_from(pedacos.len()).ok()?.to_be_bytes());
+    if !pedacos.is_empty() {
+        saida.push(2);
+        let mut lugar = 1usize;
+        saida.extend_from_slice(&[0, 1]);
+        for p in pedacos {
+            lugar += p.len();
+            saida.extend_from_slice(&u16::try_from(lugar).ok()?.to_be_bytes());
+        }
+    }
+    let primeiro = saida.len();
+    pedacos.iter().for_each(|p| saida.extend_from_slice(p));
+    Some(primeiro)
+}
+
+/// A letra traz por escrito o nome dela, o de quem a fez, e a caixa em que cabem todos os sinais, que contaria um que
+/// saiu. Os nomes deixam de dizer qualquer coisa; a caixa vira uma em que cabe qualquer letra.
+fn sem_nomes(b: &[u8]) -> Option<Vec<u8>> {
+    const CAIXA: u16 = 5;
+    const TABELA: u16 = 15;
+    const PARTICULAR: u16 = 18;
+    const DAS_FAMILIAS: u16 = 0x0c24;
+    const NO_ARQUIVO: [u16; 5] = [TABELA, 16, 17, DAS_FAMILIAS, 0x0c25];
+
+    let comeco = usize::from(*b.get(2)?);
+    let (_, medidas_em) = lista_cff(b, comeco)?;
+    let (medidas, textos_em) = lista_cff(b, medidas_em)?;
+    let (textos, resto_em) = lista_cff(b, textos_em)?;
+    let [dentro] = &medidas[..] else { return None };
+    let mut novas = Vec::new();
+    for (qual, numeros, inteiro) in dicionario_cff(b, dentro.clone())? {
+        if qual == CAIXA {
+            let valores: Vec<f64> = numeros.iter().map(|n| numero_cff(&b[n.clone()])).collect::<Option<_>>()?;
+            for n in caixa_por_fora(&valores) {
+                novas.push(29);
+                novas.extend_from_slice(&(n as i32).to_be_bytes());
+            }
+            novas.push(CAIXA as u8);
+        } else {
+            novas.extend_from_slice(&b[inteiro]);
+        }
+    }
+    let mut saida = b[..comeco].to_vec();
+    por_lista_cff(&mut saida, &[b"Letra"])?;
+    let novas_em = por_lista_cff(&mut saida, &[&novas])?;
+    let textos: Vec<&[u8]> = textos.into_iter().map(|onde| match &b[onde] {
+        t @ (b"Adobe" | b"Identity") => t,
+        _ => b"-",
+    }).collect();
+    por_lista_cff(&mut saida, &textos)?;
+    let andou = saida.len() as i32 - resto_em as i32;
+    saida.extend_from_slice(&b[resto_em..]);
+
+    // O que vem depois mudou de lugar, e o arquivo diz os lugares em números.
+    let mudar = |saida: &mut [u8], onde: &Onde| {
+        let [29, n @ ..] = &mut saida[onde.clone()] else { return None };
+        let lugar = i32::from_be_bytes((&*n).try_into().ok()?).checked_add(andou)?;
+        n.copy_from_slice(&lugar.to_be_bytes());
+        usize::try_from(lugar).ok()
+    };
+    let particular = |saida: &mut [u8], onde: Onde| {
+        for (_, numeros, _) in dicionario_cff(saida, onde)?.iter().filter(|c| c.0 == PARTICULAR) {
+            mudar(saida, numeros.get(1)?)?;
+        }
+        Some(())
+    };
+    let dentro = novas_em..novas_em + novas.len();
+    for (qual, numeros, _) in dicionario_cff(&saida, dentro.clone())? {
+        // Até 2, é uma tabela de sempre, e não um lugar.
+        if !NO_ARQUIVO.contains(&qual) || numero_cff(&saida[numeros.first()?.clone()])? <= 2.0 {
+            continue;
+        }
+        let lugar = mudar(&mut saida, &numeros[0])?;
+        if qual == DAS_FAMILIAS {
+            for familia in lista_cff(&saida, lugar)?.0 {
+                particular(&mut saida, familia)?;
+            }
+        }
+    }
+    particular(&mut saida, dentro)?;
+    Some(saida)
+}
+
+fn numero_cff(b: &[u8]) -> Option<f64> {
+    let inteiro = |n: i32| Some(f64::from(n));
+    match *b {
+        [c @ 32..=246] => inteiro(i32::from(c) - 139),
+        [c @ 247..=250, d] => inteiro((i32::from(c) - 247) * 256 + i32::from(d) + 108),
+        [c @ 251..=254, d] => inteiro(-(i32::from(c) - 251) * 256 - i32::from(d) - 108),
+        [28, c, d] => inteiro(i32::from(i16::from_be_bytes([c, d]))),
+        [29, c, d, e, f] => inteiro(i32::from_be_bytes([c, d, e, f])),
+        [30, ref metades @ ..] => {
+            let texto: String = metades.iter().flat_map(|c| [c >> 4, c & 15]).take_while(|m| *m != 15).map(|m| match m {
+                0..=9 => (b'0' + m) as char,
+                10 => '.',
+                14 => '-',
+                // Um expoente não aparece numa caixa.
+                _ => '?',
+            }).collect();
+            texto.parse().ok()
+        }
+        _ => None,
+    }
+}
+
+/// Uma caixa em que cabe qualquer letra comum. A de cada letra contaria um sinal que saiu.
+pub fn caixa_por_fora(c: &[f64]) -> Vec<f64> {
+    const DE_SEMPRE: [f64; 4] = [-1000.0, -1000.0, 2000.0, 2000.0];
+    DE_SEMPRE.iter().enumerate().map(|(i, sempre)| {
+        let n = c.get(i).copied().unwrap_or(0.0) / 1000.0;
+        if i < 2 { sempre.min(n.floor() * 1000.0) } else { sempre.max(n.ceil() * 1000.0) }
+    }).collect()
 }
 
 struct Oficio<'a, E> {
@@ -151,6 +404,7 @@ struct Oficio<'a, E> {
     letra: &'a Letra,
     usados: &'a [u32],
     ordem: usize,
+    calada: bool,
     outros: Vec<(ObjectId, Object)>,
     estrear: &'a mut E,
 }
@@ -165,10 +419,10 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
     /// O nome da letra sem a marca de recorte que tinha: há programas que a tiram do próprio texto.
     fn nome_novo(&self, d: &Dictionary, chave: &str) -> Vec<u8> {
         let velho = nome(self.pdf, d, chave);
-        let limpo = match velho.iter().position(|b| *b == b'+') {
+        let limpo = if self.calada { b"Letra" } else { match velho.iter().position(|b| *b == b'+') {
             Some(6) => &velho[7..],
             _ => velho,
-        };
+        }};
         let (mut marca, mut n) = ([b'A'; 6], self.ordem);
         for m in marca.iter_mut().rev() {
             *m += (n % 26) as u8;
@@ -182,6 +436,11 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
         for velho in ["FontFile", "FontFile2", "FontFile3"] {
             d.remove(velho.as_bytes());
         }
+        for media in ["AvgWidth", "MaxWidth"] {
+            d.remove(media.as_bytes());
+        }
+        let caixa = caixa_por_fora(&numeros(self.pdf, m.get(b"FontBBox").ok()));
+        d.set("FontBBox", Object::Array(caixa.into_iter().map(Object::Real).collect()));
         d.set("FontName", Object::Name(self.nome_novo(m, "FontName")));
         let id = self.por(arquivo);
         d.set(chave, id);
@@ -386,18 +645,34 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
         let codigos = self.codigos_curtos()?;
         let mut novos = Dictionary::new();
         let mut lista = vec![Object::Integer(33)];
+        let mut chamados = BTreeSet::new();
         for (i, c) in self.usados.iter().enumerate() {
             let novo = format!("g{}", i + 1).into_bytes();
             if let Ok(o) = desenhos.get(&nomes[*c as usize & 255]) {
+                chamados.extend(enxuto::chamados(&aberto(pdf, pdf.seguir(o)?.as_stream().ok()?)?)?);
                 novos.set(novo.clone(), o.clone());
             }
             lista.push(Object::Name(novo));
         }
         let mut d = f.clone();
         d.set("CharProcs", novos);
+        // Uma letra pode ser uma foto por sinal, e as fotos ficam aqui.
+        let mut recursos = pdf.dicionario(f, "Resources").cloned().unwrap_or_default();
+        for (_, grupo) in recursos.iter_mut() {
+            let mut so_os_usados = pdf.seguir(grupo)?.as_dict().ok()?.clone();
+            for nome in so_os_usados.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>() {
+                if !chamados.contains(&nome) {
+                    so_os_usados.remove(&nome);
+                }
+            }
+            *grupo = so_os_usados.into();
+        }
+        d.set("Resources", recursos);
         d.set("Encoding", tabela_nova(lista));
         d.remove(b"FontDescriptor");
-        let escala = super::limpo::numeros(pdf, f.get(b"FontMatrix").ok()).first().map(|a| 1.0 / a)?;
+        let escala = numeros(pdf, f.get(b"FontMatrix").ok()).first().map(|a| 1.0 / a)?;
+        // Quatro zeros: "não se sabe". A caixa contaria um sinal que saiu.
+        d.set("FontBBox", vec![Object::Integer(0); 4]);
         self.por_larguras(&mut d, &codigos, escala);
         let textos = self.textos(&nomes);
         self.por_textos(&mut d, &textos, &codigos, 1);

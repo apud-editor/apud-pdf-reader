@@ -1,6 +1,7 @@
 //! O formato de letra mais antigo dos PDFs (Type 1), comum nos textos feitos em LaTeX. É um pequeno programa, metade dele
 //! embaralhado. Aqui se tiram dele os desenhos e as medidas, e se escreve outro, só com o que fica.
 
+use super::fontes::caixa_por_fora;
 use super::letra::sinal_na_tabela;
 use std::collections::{BTreeSet, HashMap};
 
@@ -184,7 +185,7 @@ impl Tipo1 {
         Some(Self {
             tabela: tabela(claro),
             matriz: valores(claro, "/FontMatrix").filter(|m| m.len() == 6)?,
-            caixa: valores(claro, "/FontBBox").filter(|m| m.len() == 4).unwrap_or_else(|| vec![0.0; 4]),
+            caixa: valores(claro, "/FontBBox").map(|c| caixa_por_fora(&c)).unwrap_or_else(|| caixa_por_fora(&[])),
             ajustes,
             pedacos,
             desenhos,

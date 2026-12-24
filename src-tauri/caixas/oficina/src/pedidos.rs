@@ -4,6 +4,7 @@
 //! `pdfium.rs`, se precisar) e um método na `Oficina` (`cliente.rs`).
 
 use crate::anotar::{self, Mudanca};
+use crate::cobrir;
 use crate::diminuir;
 use crate::documento::Documento;
 use crate::cliente::Aberto;
@@ -64,6 +65,12 @@ pub enum Pedido {
     AndarDiminuir,
     EscolherTamanho { limite: usize },
     AcabarDiminuir { limite: usize },
+    /// Cobrir também: começar, ler as letras das páginas, e depois, quantas vezes se quiser, escolher, andar até 1 e acabar.
+    ComecarCobrir { caminho: PathBuf, senha: String },
+    LetrasParaCobrir { de: usize },
+    Cobrir { trechos: Vec<cobrir::Trecho> },
+    AndarCobrir,
+    AcabarCobrir,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -142,6 +149,17 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         Pedido::AcabarDiminuir { limite } => {
             let (resumo, pdf) = diminuir::com_o_aberto(|d| d.acabar(limite))?.unzip();
             Ok((json!(resumo), pdf.unwrap_or_default()))
+        }
+        Pedido::ComecarCobrir { caminho, senha } => sem_anexo(cobrir::comecar(abrir(&caminho)?, &senha)?),
+        Pedido::LetrasParaCobrir { de } => {
+            let (ate, letras) = cobrir::letras(de)?;
+            Ok((json!(ate), letras))
+        }
+        Pedido::Cobrir { trechos } => sem_anexo(cobrir::escolher(trechos)?),
+        Pedido::AndarCobrir => sem_anexo(cobrir::andar()?),
+        Pedido::AcabarCobrir => {
+            let (resumo, pdf) = cobrir::acabar()?;
+            Ok((json!(resumo), pdf))
         }
     }
 }

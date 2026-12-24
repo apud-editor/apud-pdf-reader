@@ -10,10 +10,10 @@ use super::fechar;
 use super::fontes::{self, Nova, Refeita};
 use super::foto::fotografar;
 use super::geometria::{Caixa, Tarja};
-use super::leitura::{ler, usados, Lida, NaTela, Usados};
+use super::leitura::{esconde, ler, usados, Lida, NaTela, Usados};
 use super::limpo::{faltam_desenhos, limpar, Ficou, Folha, Titulo};
 use super::linhas::{planejar, quadros_parados, Mudancas, Pedido};
-use super::pagina::{folha, refazer, Banca, Destino, Duvida, Plano};
+use super::pagina::{folha, refazer, Banca, Destino, Duvida, Glifo, Plano};
 use crate::diminuir::em_paralelo;
 use crate::falha::{Falha, Motivo};
 use crate::inteiro::Inteiro;
@@ -111,6 +111,8 @@ struct Tentativa {
     dados: Vec<Dado>,
     /// Os que a pessoa escolheu pelas palavras, e não por uma área.
     escolhidos: Vec<Dado>,
+    /// Cobriu-se algo que não dá para ler, e que não se pode procurar nos outros lugares.
+    as_cegas: bool,
     cobertos: Cobertos,
     imagens: BTreeMap<usize, &'static str>,
     novas: HashMap<ObjectId, Nova>,
@@ -207,6 +209,7 @@ impl Cobrindo {
             tocadas: BTreeSet::new(),
             dados: Vec::new(),
             escolhidos: Vec::new(),
+            as_cegas: false,
             cobertos: Cobertos::default(),
             imagens: BTreeMap::new(),
             novas: HashMap::new(),
@@ -278,7 +281,7 @@ impl Cobrindo {
                     Passo::Planejar(i)
                 } else {
                     let dados = std::mem::take(&mut t.dados);
-                    t.cobertos = Cobertos::novos(dados, (0..paginas).map(|i| self.resto(t, i)));
+                    t.cobertos = Cobertos::novos(dados, (0..paginas).map(|i| self.resto(t, i)), t.as_cegas);
                     // O arquivo de uma letra também tem textos: o nome dela, o de quem a fez.
                     t.tocadas.extend(self.letras_que_dizem(&t.cobertos.dados));
                     Passo::Letras
@@ -369,7 +372,6 @@ impl Cobrindo {
 
     /// As páginas de que restou dúvida viram imagem, e o resto se faz de novo.
     fn recomecar(&mut self, t: &mut Tentativa) -> Result<Passo, Falha> {
-        if std::env::var("VER").is_ok() { println!("vez {}: {:?} imagens {:?}", t.vez, t.estranhas, t.imagens); std::fs::write(format!("/tmp/vez{}.pdf", t.vez), &t.copia).unwrap(); }
         t.vez += 1;
         let repetida = t.estranhas.iter().find(|(i, _)| t.imagens.contains_key(i));
         if let Some((i, motivo)) = repetida.or(t.estranhas.first_key_value()).filter(|_| repetida.is_some() || t.vez > VEZES) {
@@ -401,11 +403,15 @@ impl Cobrindo {
         let mut mudancas = planejar(&o.glifos, &pedidos, &o.figuras);
         // O que está no arquivo e ninguém vê sai sempre: podia ser o dado de novo.
         for (g, destino) in o.glifos.iter().zip(&mut mudancas.destinos) {
-            if esconde(g.fora, g.invisivel, g.quadro().caixa(), &o.figuras) {
+            if esconde(g, &o.figuras) {
                 *destino = Destino::Some;
             }
         }
         Preparada { lida, mudancas }
+    }
+
+    fn sem_nome(&mut self, g: &Glifo) -> bool {
+        self.banca.letra(&self.base, g.letra).is_some_and(|l| l.sem_nome(g.codigo))
     }
 
     fn planejar_pagina(&mut self, motor: &Motor, pdf: &Pdf, t: &mut Tentativa, i: usize) {
@@ -420,11 +426,19 @@ impl Cobrindo {
         }
         // O que se escolheu, por escrito, para se procurar nos outros lugares.
         let mut coberta = vec![false; lida.letras.len()];
+        // Atrás de uma foto o texto é o que um programa achou que leu, e pode ter erros.
+        let legivel: Vec<bool> = lida.letras.iter().map(|l| {
+            let glifo = l.glifo.zip(lida.olhada.as_ref().ok()).map(|(g, o)| &o.glifos[g]);
+            l.suposta || glifo.is_some_and(|g| !g.invisivel && !self.sem_nome(g))
+        }).collect();
         for onde in &trechos {
             match onde {
                 Onde::Letras(de, ate) => {
                     let quais = *de.min(&lida.letras.len())..*ate.min(&lida.letras.len());
                     coberta[quais.clone()].fill(true);
+                    if !legivel[quais.clone()].iter().all(|l| *l) {
+                        t.as_cegas = true;
+                    }
                     let texto: String = lida.letras[quais].iter().map(|l| l.sinal).collect();
                     t.escolhidos.extend(Dado::novo(&texto).filter(|d| !t.escolhidos.contains(d)));
                     t.dados.extend(Dado::novo(&texto).filter(|d| !t.dados.contains(d)));
@@ -432,11 +446,14 @@ impl Cobrindo {
                 Onde::Area(q) => {
                     let area = Tarja::reta((*q).into());
                     let mut texto = String::new();
+                    t.as_cegas |= match &lida.olhada {
+                        Ok(o) => o.figuras.iter().any(|f| f.toca(&(*q).into())) || !lida.letras.iter().zip(&legivel).any(|(l, legivel)| *legivel && !l.suposta && !l.sinal.is_whitespace() && area.tem(l.quadro.meio())),
+                        Err(_) => true,
+                    };
                     for (l, coberta) in lida.letras.iter().zip(&mut coberta) {
-                        let meio = [(l.quadro.x1 + l.quadro.x2) / 2.0, (l.quadro.y1 + l.quadro.y2) / 2.0];
                         if l.suposta {
                             texto.push(l.sinal);
-                        } else if area.tem(meio) {
+                        } else if area.tem(l.quadro.meio()) {
                             *coberta = true;
                             texto.push(l.sinal);
                         } else {
@@ -507,7 +524,7 @@ impl Cobrindo {
                     continue;
                 }
                 let refeita = match self.banca.letra(&self.base, id) {
-                    Some(letra) if !self.presas.contains(&id) => fontes::refazer(&self.base, &letra, &ficam, ordem, &mut || self.banca.numero()),
+                    Some(letra) if !self.presas.contains(&id) => fontes::refazer(&self.base, &letra, &ficam, ordem, t.cobertos.as_cegas(), &mut || self.banca.numero()),
                     _ => None,
                 };
                 match refeita {
@@ -633,27 +650,23 @@ impl Cobrindo {
             let Preparada { lida, mudancas } = self.preparar(motor, base, t, i);
             fora.extend(mudancas.faixas.iter().map(super::linhas::Faixa::caixa));
             let letras = lida.letras.iter().filter_map(|l| {
-                let g = l.glifo?;
-                let para = match mudancas.destinos.get(g)? {
+                let i = l.glifo?;
+                let g = &lida.olhada.as_ref().ok()?.glifos[i];
+                let para = match mudancas.destinos.get(i)? {
                     Destino::Some => return None,
-                    Destino::Fica => lida.olhada.as_ref().ok()?.glifos[g].origem(),
+                    Destino::Fica => g.origem(),
                     Destino::Vai { para, .. } => *para,
                 };
-                Some((l.sinal, para))
+                Some(((!self.sem_nome(g)).then_some(l.sinal), para))
             }).collect();
             Esperada { letras, tarjas: mudancas.tarjas, imagem }
         } else {
             let lidas = base.pagina(i).and_then(|p| p.letras_lidas()).unwrap_or_default();
-            Esperada { letras: lidas.iter().filter(|l| !l.suposta).map(|l| (l.sinal, l.origem)).collect(), tarjas: Vec::new(), imagem }
+            Esperada { letras: lidas.iter().filter(|l| !l.suposta).map(|l| (Some(l.sinal), l.origem)).collect(), tarjas: Vec::new(), imagem }
         };
         let giro = self.base.pagina(i).and_then(|p| self.base.herdado(p, "Rotate")?.as_i64().ok()).unwrap_or(0);
         conferencia::pagina(antes, depois, i, super::foto::da_tela(folha(&self.base, i), giro), &esperada, &fora)
     }
-}
-
-/// Está no arquivo e ninguém vê: fora da folha, ou sem tinta e sem uma foto por baixo que a explique.
-fn esconde(fora: bool, invisivel: bool, quadro: Caixa, figuras: &[Caixa]) -> bool {
-    fora || invisivel && !figuras.iter().any(|f| f.toca(&quadro))
 }
 
 fn guardar(lida: &Lida, duvida: bool) -> Guardada {
@@ -661,7 +674,7 @@ fn guardar(lida: &Lida, duvida: bool) -> Guardada {
     Guardada {
         usados: olhada.map(|o| usados(&o.glifos, |_| true)),
         texto: lida.letras.iter().map(|l| l.sinal).collect(),
-        escondido: olhada.is_some_and(|o| o.glifos.iter().any(|g| esconde(g.fora, g.invisivel, g.quadro().caixa(), &o.figuras))),
+        escondido: olhada.is_some_and(|o| o.glifos.iter().any(|g| esconde(g, &o.figuras))),
     }
 }
 

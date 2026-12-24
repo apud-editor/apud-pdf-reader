@@ -1,5 +1,6 @@
 //! O lado de cá: sobe a oficina, manda os pedidos e aguenta quando ela cai.
 
+use crate::cobrir::{Coberto, Trecho};
 use crate::diminuir::Diminuido;
 use crate::falha::{Falha, Motivo};
 use crate::imagens_em_pdf::FolhaDeImagem;
@@ -208,14 +209,14 @@ impl Oficina {
     /// Use uma oficina só para isto: o PDF fica aberto nela até ela descansar.
     pub fn medir_fotos(&self, caminho: &Path, senha: &str, parar: &AtomicBool, ao_andar: impl FnMut(f64)) -> Result<(), Falha> {
         self.sem_pressa::<()>(Pedido::ComecarDiminuir { caminho: caminho.into(), senha: senha.into() }, parar)?;
-        self.andar_ate_o_fim(parar, ao_andar)
+        self.andar_ate_o_fim(Pedido::AndarDiminuir, parar, ao_andar)
     }
 
     /// Uma cópia com até `limite` bytes, ou o mais perto disso. Vem vazia quando não sairia menor que o original.
     pub fn diminuir(&self, limite: usize, parar: &AtomicBool, mut ao_andar: impl FnMut(f64)) -> Result<(Diminuido, Vec<u8>), Falha> {
         self.sem_pressa::<()>(Pedido::EscolherTamanho { limite }, parar)?;
         loop {
-            self.andar_ate_o_fim(parar, &mut ao_andar)?;
+            self.andar_ate_o_fim(Pedido::AndarDiminuir, parar, &mut ao_andar)?;
             let fim = Pedido::AcabarDiminuir { limite };
             if let (Some(resumo), pdf) = self.pedir_ate(fim, &[], SEM_PRESSA.max(self.tempo), Some(parar))? {
                 return Ok((resumo, pdf));
@@ -223,9 +224,29 @@ impl Oficina {
         }
     }
 
-    fn andar_ate_o_fim(&self, parar: &AtomicBool, mut ao_andar: impl FnMut(f64)) -> Result<(), Falha> {
+    /// Abre o PDF para cobrir dados nele, e devolve quantas páginas tem.
+    ///
+    /// Use uma oficina só para isto: o PDF fica aberto nela até ela descansar.
+    pub fn abrir_para_cobrir(&self, caminho: &Path, senha: &str, parar: &AtomicBool) -> Result<usize, Falha> {
+        self.sem_pressa(Pedido::ComecarCobrir { caminho: caminho.into(), senha: senha.into() }, parar)
+    }
+
+    /// As letras de algumas páginas a partir de `de`, e a primeira página que faltou. A forma está em
+    /// [`crate::cobrir::letras`].
+    pub fn letras_para_cobrir(&self, de: usize, parar: &AtomicBool) -> Result<(usize, Vec<u8>), Falha> {
+        self.sem_pressa_com_anexo(Pedido::LetrasParaCobrir { de }, parar)
+    }
+
+    /// Uma cópia sem o que está nos trechos, já conferida. Chama `ao_andar` com quanto já foi, de 0 a 1.
+    pub fn cobrir(&self, trechos: Vec<Trecho>, parar: &AtomicBool, ao_andar: impl FnMut(f64)) -> Result<(Coberto, Vec<u8>), Falha> {
+        self.sem_pressa::<()>(Pedido::Cobrir { trechos }, parar)?;
+        self.andar_ate_o_fim(Pedido::AndarCobrir, parar, ao_andar)?;
+        self.sem_pressa_com_anexo(Pedido::AcabarCobrir, parar)
+    }
+
+    fn andar_ate_o_fim(&self, passo: Pedido, parar: &AtomicBool, mut ao_andar: impl FnMut(f64)) -> Result<(), Falha> {
         loop {
-            let foi: f64 = self.sem_pressa(Pedido::AndarDiminuir, parar)?;
+            let foi: f64 = self.sem_pressa(passo.clone(), parar)?;
             ao_andar(foi);
             if foi >= 1.0 {
                 return Ok(());

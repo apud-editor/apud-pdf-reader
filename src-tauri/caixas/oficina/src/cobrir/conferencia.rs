@@ -25,7 +25,8 @@ const LADO_DA_FOTO: f64 = 1600.0;
 const LONGE: f64 = 0.6;
 
 pub struct Esperada {
-    pub letras: Vec<(char, Ponto)>,
+    /// `None` numa letra que o PDF não diz qual é: cada leitor a lê de um jeito, e só o lugar dela se confere.
+    pub letras: Vec<(Option<char>, Ponto)>,
     pub tarjas: Vec<Tarja>,
     pub imagem: bool,
 }
@@ -38,7 +39,7 @@ pub fn pagina(antes: &Pdf, depois: &Pdf, indice: usize, lugar: Matriz, esperada:
     let Some(lidas) = depois.pagina(indice).map(|p| p.letras_lidas().unwrap_or_default()) else { return Ok(Some("a página não abre na cópia")) };
     let lidas: Vec<(char, Ponto)> = lidas.iter().filter(|l| !l.suposta && !l.sinal.is_whitespace()).map(|l| (l.sinal, l.origem)).collect();
     // O PDFium não lê todos os espaços, e escolhe quais pela distância entre as palavras.
-    let quer: Vec<(char, Ponto)> = esperada.letras.iter().filter(|l| !l.0.is_whitespace()).copied().collect();
+    let quer: Vec<(Option<char>, Ponto)> = esperada.letras.iter().filter(|l| !l.0.is_some_and(char::is_whitespace)).copied().collect();
     if let Some(estranho) = letras(&quer, &lidas) {
         return Ok(Some(estranho));
     }
@@ -54,44 +55,42 @@ pub fn pagina(antes: &Pdf, depois: &Pdf, indice: usize, lugar: Matriz, esperada:
         if vez.get() == 2 && !esperada.tarjas.iter().all(|t| esta_escura(desenho, medidas, m, t)) {
             tarja_ruim.set(true);
         }
-        for c in esperada.tarjas.iter().map(Tarja::caixa).chain(fora.iter().copied()) {
+        // Na foto a tarja passa um pouco do lugar dela.
+        for c in esperada.tarjas.iter().map(|t| t.caixa().folgada(if esperada.imagem { 1.0 } else { 0.0 })).chain(fora.iter().copied()) {
             tapar(desenho, medidas, m, c);
         }
     })?;
     if tarja_ruim.get() {
         return Ok(Some("a tarja não está no lugar"));
     }
-    if std::env::var("VER").is_ok() { println!("pagina {} {:?}", indice + 1, d.as_ref().map(|d| (d.media, d.maior, d.pedaco))); }
     Ok(d.is_some_and(|d| d.pedaco > PARECIDO).then_some("o resto da página mudou"))
 }
 
 /// As letras que se leem na cópia são as que se esperava, e cada uma está no seu lugar.
-fn letras(quer: &[(char, Ponto)], lidas: &[(char, Ponto)]) -> Option<&'static str> {
-    let perto = |a: &(char, Ponto), b: &(char, Ponto)| a.0 == b.0 && tamanho([a.1[0] - b.1[0], a.1[1] - b.1[1]]) < LONGE;
+fn letras(quer: &[(Option<char>, Ponto)], lidas: &[(char, Ponto)]) -> Option<&'static str> {
+    let perto = |a: &(Option<char>, Ponto), b: &(char, Ponto)| a.0.is_none_or(|c| c == b.0) && tamanho([a.1[0] - b.1[0], a.1[1] - b.1[1]]) < LONGE;
     if quer.len() == lidas.len() && quer.iter().zip(lidas).all(|(a, b)| perto(a, b)) {
         return None;
     }
     // A ordem pode mudar: o PDFium lê pela posição, e algumas andaram.
-    let mut faltam: HashMap<char, Vec<Ponto>> = HashMap::new();
+    let mut faltam: HashMap<Option<char>, Vec<Ponto>> = HashMap::new();
     for (c, p) in quer {
         faltam.entry(*c).or_default().push(*p);
     }
     for (c, p) in lidas {
-        let achada = faltam.get_mut(c).and_then(|v| {
+        let achada = [Some(*c), None].iter().find_map(|c| {
+            let v = faltam.get_mut(c)?;
             let i = v.iter().position(|q| tamanho([p[0] - q[0], p[1] - q[1]]) < LONGE)?;
             Some(v.swap_remove(i))
         });
-        if achada.is_none() {
-            // A mesma letra escrita duas vezes no mesmo lugar conta como uma.
-            if quer.iter().any(|q| perto(q, &(*c, *p))) {
-                continue;
-            }
-            if std::env::var("VER").is_ok() { println!("sobrou {c:?} {p:?}, esperava {:?}", quer.iter().filter(|q| tamanho([p[0] - q.1[0], p[1] - q.1[1]]) < 3.0).collect::<Vec<_>>()); }
+        // A mesma letra escrita duas vezes no mesmo lugar conta como uma.
+        if achada.is_none() && !quer.iter().any(|q| perto(q, &(*c, *p))) {
             return Some("apareceu uma letra que não devia estar lá");
         }
     }
+    // A que não se sabe qual é pode ser lida como um espaço; se ela sumisse, o desenho da página o diria.
+    faltam.remove(&None);
     let sobraram = faltam.values().flatten().filter(|p| !lidas.iter().any(|(_, q)| tamanho([p[0] - q[0], p[1] - q[1]]) < LONGE)).count();
-    if sobraram > 0 && std::env::var("VER").is_ok() { println!("faltou {:?}", faltam.iter().flat_map(|(c, v)| v.iter().map(move |p| (c, p))).filter(|(_, p)| !lidas.iter().any(|(_, q)| tamanho([p[0] - q[0], p[1] - q[1]]) < LONGE)).take(5).collect::<Vec<_>>()); }
     (sobraram > 0).then_some("sumiu uma letra que não estava coberta")
 }
 

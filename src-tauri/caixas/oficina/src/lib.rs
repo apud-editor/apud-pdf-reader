@@ -12,7 +12,7 @@
 mod anotar;
 mod aparencia;
 mod cliente;
-mod cobrir;
+pub mod cobrir;
 mod conferir;
 mod copia;
 mod cores;

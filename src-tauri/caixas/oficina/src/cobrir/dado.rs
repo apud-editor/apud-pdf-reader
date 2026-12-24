@@ -73,27 +73,42 @@ pub struct Cobertos {
     pub dados: Vec<Dado>,
     /// As palavras dos dados que não aparecem em mais lugar nenhum do texto.
     sumidas: HashSet<String>,
+    /// Quando se cobriu algo que não dá para ler (o pedaço de uma foto): só o que continua à vista se pode dizer.
+    a_vista: Option<HashSet<String>>,
 }
 
 impl Cobertos {
-    /// `resto`: o texto que continua à vista.
-    pub fn novos<'a>(dados: Vec<Dado>, resto: impl Iterator<Item = &'a str>) -> Self {
+    /// `resto`: o texto que continua à vista. `as_cegas`: cobriu-se algo que não dá para ler.
+    pub fn novos<'a>(dados: Vec<Dado>, resto: impl Iterator<Item = &'a str>, as_cegas: bool) -> Self {
+        let mut a_vista = as_cegas.then(HashSet::new);
         let mut sumidas: HashSet<String> = dados.iter().flat_map(|d| palavras(&d.texto)).map(|(_, p)| dobrado(p)).filter(|p| p.chars().count() >= CURTO).collect();
         for texto in resto {
             for (_, p) in palavras(texto) {
-                if sumidas.is_empty() {
+                if sumidas.is_empty() && !as_cegas {
                     break;
                 }
-                sumidas.remove(&dobrado(p));
+                let p = dobrado(p);
+                sumidas.remove(&p);
+                a_vista.as_mut().map(|a| a.insert(p));
             }
         }
-        Self { dados, sumidas }
+        Self { dados, sumidas, a_vista }
+    }
+
+    fn calar(&self, palavra: &str) -> bool {
+        let p = dobrado(palavra);
+        self.sumidas.contains(&p) || p.chars().count() >= CURTO && self.a_vista.as_ref().is_some_and(|a| !a.contains(&p))
+    }
+
+    /// Cobriu-se algo que não dá para ler.
+    pub fn as_cegas(&self) -> bool {
+        self.a_vista.is_some()
     }
 
     /// O texto de um lugar que não é a página (um título do sumário), com "…" no lugar de cada dado.
     pub fn sem_os_dados(&self, texto: &str) -> String {
         let mut tirar: Vec<(usize, usize)> = self.dados.iter().flat_map(|d| d.onde(texto)).collect();
-        tirar.extend(palavras(texto).filter(|(_, p)| self.sumidas.contains(&dobrado(p))).map(|(i, p)| (i, i + p.len())));
+        tirar.extend(palavras(texto).filter(|(_, p)| self.calar(p)).map(|(i, p)| (i, i + p.len())));
         tirar.sort_unstable();
         let (mut saida, mut lugar) = (String::new(), 0);
         for (de, ate) in tirar {
@@ -114,11 +129,12 @@ impl Cobertos {
 
     /// Um endereço que leva o dado, mesmo com %20 no lugar dos espaços.
     pub fn no_endereco(&self, endereco: &[u8]) -> bool {
+        const DE_TODOS: [&str; 5] = ["http", "https", "www", "mailto", "com"];
         let inteiro = String::from_utf8_lossy(&sem_porcento(endereco)).into_owned();
         let latino: String = sem_porcento(endereco).iter().map(|b| *b as char).collect();
         [inteiro, latino].iter().any(|t| {
             let d = dobrado(t);
-            self.dados.iter().any(|dado| d.contains(&dado.dobrado) && (dado.dobrado.chars().count() > 4 || dado.esta_em(t))) || palavras(t).any(|(_, p)| self.sumidas.contains(&dobrado(p)))
+            self.dados.iter().any(|dado| d.contains(&dado.dobrado) && (dado.dobrado.chars().count() > 4 || dado.esta_em(t))) || palavras(t).any(|(_, p)| !DE_TODOS.contains(&p) && self.calar(p))
         })
     }
 }
@@ -148,6 +164,13 @@ mod testes {
     }
 
     #[test]
+    fn do_que_nao_se_leu_so_se_diz_o_que_esta_a_vista() {
+        let c = Cobertos::novos(Vec::new(), ["Contrato de aluguel", "Ver exemplo.com.br/contrato"].into_iter(), true);
+        assert_eq!(c.sem_os_dados("Contrato de Rita Horta"), "Contrato de …");
+        assert!(c.no_endereco(b"https://exemplo.com.br/rita") && !c.no_endereco(b"https://www.exemplo.com.br/contrato"));
+    }
+
+    #[test]
     fn o_mesmo_dado_escrito_de_outro_jeito() {
         let d = dado("529.982.247-25");
         for t in ["CPF 52998224725.", "529 982 247 25", "529.982.\n247-25", "(529.982.247-25)"] {
@@ -163,7 +186,7 @@ mod testes {
 
     #[test]
     fn o_sumario_fica_sem_o_dado() {
-        let c = Cobertos::novos(vec![dado("Rita Horta"), dado("529.982.247-25")], ["o contrato da horta"].into_iter());
+        let c = Cobertos::novos(vec![dado("Rita Horta"), dado("529.982.247-25")], ["o contrato da horta"].into_iter(), false);
         assert_eq!(c.sem_os_dados("Anexo de Rita Horta (CPF 52998224725)"), "Anexo de … (CPF …)");
         // "Rita" não aparece mais em lugar nenhum; "horta" sim.
         assert_eq!(c.sem_os_dados("A horta da Rita"), "A horta da …");
