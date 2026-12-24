@@ -26,6 +26,16 @@ export const MOTIVOS = [
   "sumiu",
   "sem-espaco",
   "ja-existe",
+  // Quem fez o PDF não deixa imprimir.
+  "nao-deixa-imprimir",
+  "cancelou",
+  "impressora-sumiu",
+  // O serviço de impressão do Windows não está rodando.
+  "sem-servico",
+  // Trocaram o papel ou as margens da impressora depois que a tela mostrou a folha.
+  "impressora-mudou",
+  // O detalhe traz as palavras do Windows, que são para a pessoa.
+  "impressora-falhou",
   // A oficina caiu no meio do pedido. Ela sobe de novo sozinha no próximo.
   "caiu",
   "demorou",

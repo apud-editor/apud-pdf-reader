@@ -13,6 +13,9 @@ const ACRESCENTAR_NAO: c_ulong = 2; // FPDF_NO_INCREMENTAL
 const ERRO_DE_SENHA: c_ulong = 4; // FPDF_ERR_PASSWORD
 /// O sexto bit das permissões do PDF: criar e mudar anotações.
 const DEIXA_ANOTAR: c_ulong = 1 << 5;
+/// O terceiro bit: imprimir. O décimo segundo: imprimir nítido, e não só em baixa qualidade.
+const DEIXA_IMPRIMIR: c_ulong = 1 << 2;
+const DEIXA_IMPRIMIR_NITIDO: c_ulong = 1 << 11;
 
 pub struct Motor(Box<dyn PdfiumLibraryBindings>);
 
@@ -112,6 +115,348 @@ impl Pdf<'_> {
             return Err(Falha::nova(Motivo::Estrutura, "o PDFium não conseguiu refazer o arquivo"));
         }
         Ok(saida.bytes)
+    }
+}
+
+/// O que muda no desenho quando ele é para o papel.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Jeito {
+    /// Com as marcas e os comentários.
+    pub grifos: bool,
+    pub cor: bool,
+}
+
+/// Onde a página cai, nos pontos da tela ou da impressora. `giro`: quartos de volta no sentido do relógio.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lugar {
+    pub x: i32,
+    pub y: i32,
+    pub largura: i32,
+    pub altura: i32,
+    pub giro: u8,
+}
+
+/// Onde se desenha: uma imagem na memória ou a folha da impressora.
+pub trait Tela {
+    fn alvo(&self) -> Alvo;
+}
+
+pub enum Alvo {
+    Imagem(*mut c_void),
+    #[cfg(windows)]
+    Impressora(windows_sys::Win32::Graphics::Gdi::HDC),
+}
+
+/// Uma imagem que começa branca. Quatro bytes por ponto: azul, verde, vermelho e um que não se usa.
+pub struct Imagem<'a> {
+    motor: &'a Motor,
+    imagem: *mut c_void,
+    largura: i32,
+    altura: i32,
+}
+
+impl Drop for Imagem<'_> {
+    fn drop(&mut self) {
+        // SAFETY: criada em `Motor::imagem`.
+        unsafe { self.motor.0.FPDFBitmap_Destroy(self.imagem.cast()) };
+    }
+}
+
+impl Tela for Imagem<'_> {
+    fn alvo(&self) -> Alvo {
+        Alvo::Imagem(self.imagem)
+    }
+}
+
+impl Motor {
+    pub fn imagem(&self, largura: i32, altura: i32) -> Result<Imagem<'_>, Falha> {
+        const AZUL_VERDE_VERMELHO: c_int = 3; // FPDFBitmap_BGRx
+        // SAFETY: com o ponteiro nulo, quem reserva a memória é o PDFium; o preenchimento fica dentro dela.
+        let imagem = unsafe { self.0.FPDFBitmap_CreateEx(largura, altura, AZUL_VERDE_VERMELHO, std::ptr::null_mut(), 0) };
+        if imagem.is_null() {
+            return Err(Falha::nova(Motivo::Outro, "não coube na memória"));
+        }
+        let imagem = Imagem { motor: self, imagem: imagem.cast(), largura, altura };
+        unsafe { self.0.FPDFBitmap_FillRect(imagem.imagem.cast(), 0, 0, largura, altura, 0xFFFF_FFFF) };
+        debug_assert_eq!(unsafe { self.0.FPDFBitmap_GetStride(imagem.imagem.cast()) }, largura * 4);
+        Ok(imagem)
+    }
+}
+
+impl Imagem<'_> {
+    pub fn bytes(&self) -> &[u8] {
+        // SAFETY: o PDFium reservou quatro bytes por ponto, e a imagem vive tanto quanto a fatia.
+        unsafe { std::slice::from_raw_parts(self.motor.0.FPDFBitmap_GetBuffer(self.imagem.cast()).cast::<u8>(), (self.largura * self.altura * 4) as usize) }
+    }
+
+    #[cfg(windows)]
+    pub fn medidas(&self) -> (i32, i32) {
+        (self.largura, self.altura)
+    }
+
+    /// Na ordem que o navegador espera.
+    pub fn em_rgba(&self) -> Vec<u8> {
+        self.bytes().chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], 255]).collect()
+    }
+}
+
+/// As marcas de quem lê: grifos, comentários, desenhos, carimbos e o que se escreveu por cima. Os campos de formulário,
+/// os links e o que é da própria página não entram.
+const MARCAS: std::ops::RangeInclusive<c_int> = 1..=17;
+const LINK: c_int = 2;
+const GRIFO: c_int = 9;
+const JANELINHA: c_int = 16; // FPDF_ANNOT_POPUP
+const CAMPO: c_int = 20; // FPDF_ANNOT_WIDGET
+/// As marcas que não tapam o que está embaixo: comentário, link, grifo, os três jeitos de sublinhar e a janelinha.
+const NAO_TAPAM: [c_int; 7] = [1, LINK, GRIFO, 10, 11, 12, JANELINHA];
+const ESCONDIDA: c_int = 1 << 1;
+const SAI_NO_PAPEL: c_int = 1 << 2;
+const NAO_NA_TELA: c_int = 1 << 5;
+const TEXTO: c_int = 1; // FPDF_PAGEOBJ_TEXT
+const COM_ANOTACOES: c_int = 0x01; // FPDF_ANNOT
+const EM_CINZA: c_int = 0x08; // FPDF_GRAYSCALE
+const PARA_PAPEL: c_int = 0x800; // FPDF_PRINTING
+const ACHATAR_PARA_PAPEL: c_int = 1; // FLAT_PRINT
+/// Numa página com mais peças que isto, procurar as letras de baixo dos grifos demoraria mais que imprimir.
+const PECAS_DEMAIS: c_int = 3000;
+
+/// Um retângulo na página: esquerda, pé, direita e alto.
+type Caixa = [f32; 4];
+fn se_tocam(a: &Caixa, b: &Caixa) -> bool {
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+}
+
+impl Pdf<'_> {
+    pub fn deixa_imprimir(&self) -> bool {
+        (unsafe { self.motor.0.FPDF_GetDocPermissions(self.documento.cast()) } as c_ulong) & DEIXA_IMPRIMIR != 0
+    }
+
+    /// Nas travas antigas (revisão 2) o segundo bit não existe, e o primeiro vale pelos dois.
+    pub fn deixa_imprimir_nitido(&self) -> bool {
+        let (deixa, revisao) = unsafe {
+            (self.motor.0.FPDF_GetDocPermissions(self.documento.cast()) as c_ulong, self.motor.0.FPDF_GetSecurityHandlerRevision(self.documento.cast()))
+        };
+        revisao < 3 || deixa & DEIXA_IMPRIMIR_NITIDO != 0
+    }
+
+    /// Largura e altura em pontos, já girada como a pessoa a vê. Zero quando a página não abre.
+    pub fn tamanho(&self, indice: usize) -> (f64, f64) {
+        let mut medidas = [0f32; 2]; // como FS_SIZEF
+        // SAFETY: o PDFium escreve dois números onde há lugar para dois.
+        unsafe { self.motor.0.FPDF_GetPageSizeByIndexF(self.documento.cast(), indice as c_int, (&raw mut medidas).cast()) };
+        (medidas[0].into(), medidas[1].into())
+    }
+
+    /// Desenha a página como ela sai no papel. É o mesmo desenho na prévia e na impressora. `false`: a página não abre.
+    ///
+    /// Vai em camadas, cada uma num PDF aberto de novo (`abrir`), porque o que se tira de uma página some só daquela
+    /// abertura:
+    /// 1. a página, com as marcas ou sem elas;
+    /// 2. só na impressora, as letras que estão debaixo de um grifo, outra vez: o PDFium manda o pedaço grifado como
+    ///    imagem, menos nítida que o resto;
+    /// 3. os campos de formulário, que o PDFium deixa de fora do desenho comum.
+    pub fn estampar<'a>(abrir: impl Fn() -> Result<Pdf<'a>, Falha>, indice: usize, tela: &impl Tela, lugar: Lugar, jeito: Jeito) -> Result<bool, Falha> {
+        let pdf = abrir()?;
+        let Some(pagina) = pdf.pagina(indice) else { return Ok(false) };
+        let tem_campos = pagina.anotacoes().iter().any(|a| a.tipo == CAMPO);
+        pagina.separar_as_marcas(jeito.grifos);
+        pagina.desenhar(tela, lugar, jeito, COM_ANOTACOES)?;
+        if !matches!(tela.alvo(), Alvo::Imagem(_)) && jeito.grifos && pagina.so_as_letras_grifadas() {
+            pagina.desenhar(tela, lugar, jeito, 0)?;
+        }
+        drop(pagina);
+        drop(pdf);
+        if tem_campos {
+            let pdf = abrir()?;
+            let antes = pdf.achatar_so_os_campos(indice);
+            match &pdf.pagina(indice) {
+                Some(campos) if campos.so_o_achatado(antes) => campos.desenhar(tela, lugar, jeito, 0)?,
+                _ => {}
+            };
+        }
+        Ok(true)
+    }
+
+    /// Troca os campos da página pelo desenho deles, preenchidos, e tira as outras anotações. Só nesta abertura.
+    /// Devolve quantas peças a página tinha antes.
+    fn achatar_so_os_campos(&self, indice: usize) -> c_int {
+        let b = &self.motor.0;
+        let mut antes = 0;
+        // É o começo de FPDF_FORMFILLINFO: a versão, e o resto zerado, porque ninguém vai clicar em nada. Com folga.
+        let mut quem_ouve = [0u64; 128];
+        quem_ouve[0] = 2;
+        // SAFETY: `quem_ouve` vive até depois de o formulário fechar, e a página se fecha antes dele.
+        unsafe {
+            // Com o formulário aberto, o PDFium desenha os campos que vieram só com o valor, sem o desenho.
+            let formulario = b.FPDFDOC_InitFormFillEnvironment(self.documento.cast(), quem_ouve.as_mut_ptr().cast());
+            if let Some(pagina) = self.pagina(indice) {
+                for a in pagina.anotacoes().iter().rev().filter(|a| a.tipo != CAMPO) {
+                    b.FPDFPage_RemoveAnnot(pagina.pagina.cast(), a.indice);
+                }
+                if !formulario.is_null() {
+                    b.FORM_OnAfterLoadPage(pagina.pagina.cast(), formulario);
+                }
+                antes = b.FPDFPage_CountObjects(pagina.pagina.cast());
+                b.FPDFPage_Flatten(pagina.pagina.cast(), ACHATAR_PARA_PAPEL);
+                if !formulario.is_null() {
+                    b.FORM_OnBeforeClosePage(pagina.pagina.cast(), formulario);
+                }
+            }
+            if !formulario.is_null() {
+                b.FPDFDOC_ExitFormFillEnvironment(formulario);
+            }
+        }
+        antes
+    }
+}
+
+struct NaPagina {
+    indice: c_int,
+    tipo: c_int,
+    marcas: c_int,
+    caixa: Caixa,
+}
+
+impl Pagina<'_> {
+    fn anotacoes(&self) -> Vec<NaPagina> {
+        let b = &self.motor.0;
+        // SAFETY: a página está aberta, e cada anotação se fecha antes da seguinte. A caixa são quatro números, como em
+        // FS_RECTF: esquerda, alto, direita e pé.
+        unsafe {
+            (0..b.FPDFPage_GetAnnotCount(self.pagina.cast()))
+                .filter_map(|indice| {
+                    let a = b.FPDFPage_GetAnnot(self.pagina.cast(), indice);
+                    if a.is_null() {
+                        return None;
+                    }
+                    let mut r = [0f32; 4];
+                    b.FPDFAnnot_GetRect(a, (&raw mut r).cast());
+                    let achada = NaPagina {
+                        indice,
+                        tipo: b.FPDFAnnot_GetSubtype(a) as c_int,
+                        marcas: b.FPDFAnnot_GetFlags(a),
+                        caixa: [r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3])],
+                    };
+                    b.FPDFPage_CloseAnnot(a);
+                    Some(achada)
+                })
+                .collect()
+        }
+    }
+
+    /// Deixa na página só o que vai para o papel. As marcas que a pessoa vê saem todas, também as que o outro programa
+    /// esqueceu de dizer que são de imprimir; do resto (um botão "Imprimir", por exemplo), só o que diz que é.
+    fn separar_as_marcas(&self, com_elas: bool) {
+        let b = &self.motor.0;
+        for a in self.anotacoes().iter().rev().filter(|a| a.tipo != CAMPO) {
+            let marca = MARCAS.contains(&a.tipo) && a.tipo != LINK && a.tipo != JANELINHA;
+            let fica = if marca { com_elas && (a.marcas & (ESCONDIDA | NAO_NA_TELA) == 0 || a.marcas & SAI_NO_PAPEL != 0) } else { a.marcas & SAI_NO_PAPEL != 0 };
+            // SAFETY: do fim para o começo, os números das que faltam não mudam.
+            unsafe {
+                if !fica {
+                    b.FPDFPage_RemoveAnnot(self.pagina.cast(), a.indice);
+                    continue;
+                }
+                let anotacao = b.FPDFPage_GetAnnot(self.pagina.cast(), a.indice);
+                if !anotacao.is_null() {
+                    // A prévia é uma tela: a que é só do papel tem de aparecer nela também.
+                    b.FPDFAnnot_SetFlags(anotacao, (a.marcas | SAI_NO_PAPEL) & !NAO_NA_TELA);
+                    b.FPDFPage_CloseAnnot(anotacao);
+                }
+            }
+        }
+    }
+
+    fn desenhar(&self, tela: &impl Tela, l: Lugar, jeito: Jeito, mais: c_int) -> Result<(), Falha> {
+        let como = mais | PARA_PAPEL | if jeito.cor { 0 } else { EM_CINZA };
+        match tela.alvo() {
+            // SAFETY: a página e a imagem estão abertas.
+            Alvo::Imagem(imagem) => unsafe {
+                self.motor.0.FPDF_RenderPageBitmap(imagem.cast(), self.pagina.cast(), l.x, l.y, l.largura, l.altura, l.giro.into(), como)
+            },
+            #[cfg(windows)]
+            // SAFETY: a página está aberta, e a folha da impressora, começada.
+            Alvo::Impressora(folha) => unsafe {
+                na_impressora()?(folha, self.pagina, l.x, l.y, l.largura, l.altura, l.giro.into(), como);
+            },
+        }
+        Ok(())
+    }
+
+    fn pecas(&self) -> Vec<*mut c_void> {
+        let b = &self.motor.0;
+        // SAFETY: a página está aberta, e só se pedem as peças que ela diz ter.
+        unsafe { (0..b.FPDFPage_CountObjects(self.pagina.cast())).map(|i| b.FPDFPage_GetObject(self.pagina.cast(), i).cast()).collect() }
+    }
+
+    fn tirar(&self, peca: *mut c_void) {
+        // SAFETY: a peça é desta página; depois de tirada, é nossa, e se desfaz uma vez só.
+        unsafe {
+            if self.motor.0.FPDFPage_RemoveObject(self.pagina.cast(), peca.cast()) != 0 {
+                self.motor.0.FPDFPageObj_Destroy(peca.cast());
+            }
+        }
+    }
+
+    /// Deixa na página só as letras que um grifo toca. `false`, e nada a fazer, quando não há nenhuma ou quando
+    /// desenhá-las outra vez mostraria o que algo tapa.
+    fn so_as_letras_grifadas(&self) -> bool {
+        let b = &self.motor.0;
+        let anotacoes = self.anotacoes();
+        let grifos: Vec<Caixa> = anotacoes.iter().filter(|a| a.tipo == GRIFO).map(|a| a.caixa).collect();
+        // SAFETY: a página está aberta.
+        if grifos.is_empty() || unsafe { b.FPDFPage_CountObjects(self.pagina.cast()) } > PECAS_DEMAIS {
+            return false;
+        }
+        let mut tapam: Vec<Caixa> = anotacoes.iter().filter(|a| !NAO_TAPAM.contains(&a.tipo)).map(|a| a.caixa).collect();
+        let (mut letras, mut resto) = (Vec::new(), Vec::new());
+        for peca in self.pecas() {
+            let mut c: Caixa = [0.0; 4];
+            let [esquerda, pe, direita, alto] = &mut c;
+            // SAFETY: a peça é desta página, e os quatro números vivem durante a chamada.
+            let (e_texto, transparente) = unsafe {
+                b.FPDFPageObj_GetBounds(peca.cast(), esquerda, pe, direita, alto);
+                (b.FPDFPageObj_GetType(peca.cast()) == TEXTO, b.FPDFPageObj_HasTransparency(peca.cast()) != 0)
+            };
+            if e_texto && !transparente && grifos.iter().any(|g| se_tocam(g, &c)) {
+                letras.push(c);
+            } else {
+                resto.push(peca);
+                if !e_texto || transparente {
+                    tapam.push(c);
+                }
+            }
+        }
+        if letras.is_empty() || letras.iter().any(|l| tapam.iter().any(|t| se_tocam(l, t))) {
+            return false;
+        }
+        resto.into_iter().for_each(|p| self.tirar(p));
+        true
+    }
+
+    /// Depois de `achatar_so_os_campos`, o desenho dos campos é a última peça da página. Deixa só ela.
+    fn so_o_achatado(&self, antes: c_int) -> bool {
+        let mut pecas = self.pecas();
+        if pecas.len() as c_int != antes + 1 {
+            return false;
+        }
+        pecas.pop();
+        pecas.into_iter().for_each(|p| self.tirar(p));
+        true
+    }
+}
+
+/// A função do PDFium que desenha direto na impressora só existe no Windows, e a `pdfium-render` a esconde atrás de outra
+/// biblioteca. Aqui ela é pedida à mesma peça que já está ligada.
+#[cfg(windows)]
+#[allow(clippy::type_complexity)]
+fn na_impressora() -> Result<unsafe extern "system" fn(windows_sys::Win32::Graphics::Gdi::HDC, *mut c_void, c_int, c_int, c_int, c_int, c_int, c_int), Falha> {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    let nome: Vec<u16> = "pdfium.dll\0".encode_utf16().collect();
+    // SAFETY: a peça já está ligada (`motor`) e nunca se desliga; a forma da função é a de fpdfview.h.
+    unsafe {
+        let achada = GetProcAddress(GetModuleHandleW(nome.as_ptr()), c"FPDF_RenderPage".as_ptr().cast());
+        achada.map(|f| std::mem::transmute(f)).ok_or_else(|| Falha::nova(Motivo::Outro, "o PDFium não tem FPDF_RenderPage"))
     }
 }
 
