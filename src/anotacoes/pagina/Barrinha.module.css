@@ -1,0 +1,30 @@
+.barrinha {
+  user-select: none;
+}
+.fila {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-4);
+  white-space: nowrap;
+}
+.fila > span {
+  height: 18px;
+  margin: 0 var(--esp-4);
+}
+.comNome {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+  height: 26px;
+  padding: 0 var(--esp-8);
+  border: 0;
+  border-radius: var(--canto-p);
+  background: transparent;
+  font-weight: 500;
+  cursor: pointer;
+}
+.comNome:hover {
+  background: var(--sob);
+}

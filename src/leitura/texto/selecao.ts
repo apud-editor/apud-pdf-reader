@@ -155,6 +155,11 @@ export class Selecao {
     this.mesa.segurar("tudo", []);
   }
 
+  /** Seleciona de uma posição até outra, em páginas que estão na tela. `ate` é a ponta que anda (pode vir antes). */
+  selecionar(de: Posicao, ate: Posicao) {
+    this.#poe(de, ate);
+  }
+
   #mudou() {
     const s = getSelection();
     let novo: Selecionado | null = null;
@@ -332,7 +337,8 @@ export class Selecao {
   }
 }
 
-function paragrafoDe(t: TextoDaPagina, linha: TextoDaPagina["linhas"][number]): [number, number] {
+/** De que letra até que letra vai o parágrafo de uma linha. */
+export function paragrafoDe(t: TextoDaPagina, linha: TextoDaPagina["linhas"][number]): [number, number] {
   const i = t.linhas.indexOf(linha);
   let [de, ate] = [i, i];
   while (de > 0 && t.linhas[de - 1]!.bloco === linha.bloco && !outroParagrafo(t.linhas[de - 1]!, t.linhas[de]!, t.blocos)) de--;

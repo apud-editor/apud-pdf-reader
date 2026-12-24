@@ -129,7 +129,7 @@ class PdfDoPdfjs implements PdfAberto {
     return pagina;
   }
 
-  async desenhar(numero: number, tela: HTMLCanvasElement, escala: number, parar?: AbortSignal, parte?: Quadro): Promise<void> {
+  async desenhar(numero: number, tela: HTMLCanvasElement, escala: number, parar?: AbortSignal, parte?: Quadro, semEstas: readonly string[] = []): Promise<void> {
     const pagina = await this.#pega(numero);
     if (parar?.aborted) return;
     if (!this.#pedidas.has(numero)) this.#pedidas.set(numero, this.estragos.quantos);
@@ -146,7 +146,18 @@ class PdfDoPdfjs implements PdfAberto {
     }
 
     let desenhouAlgo = false;
-    const tarefa = pagina.render({ canvas: tela, viewport: vista, operationsFilter: () => (desenhouAlgo = true) });
+    // O PDF.js copia esta lista no instante em que o desenho é pedido: posta e tirada em volta do pedido, ela não vale
+    // para o desenho de mais ninguém.
+    const { annotationStorage } = this.doc;
+    const { ENABLE, ENABLE_STORAGE } = this.pdfjs.AnnotationMode;
+    for (const nome of semEstas) annotationStorage.setValue(nome, { noView: true });
+    const tarefa = pagina.render({
+      canvas: tela,
+      viewport: vista,
+      annotationMode: semEstas.length ? ENABLE_STORAGE : ENABLE,
+      operationsFilter: () => (desenhouAlgo = true),
+    });
+    for (const nome of semEstas) annotationStorage.remove(nome);
     const cancela = () => tarefa.cancel();
     parar?.addEventListener("abort", cancela, { once: true });
     try {
@@ -193,6 +204,11 @@ class PdfDoPdfjs implements PdfAberto {
       if (alvo) for (const quadro of quadrosDe(a.rect, a.quadPoints)) links.push({ quadro, ...alvo });
     }
     return links;
+  }
+
+  async anotacoesDoArquivo(numero: number): Promise<{ nome: string; quadro: Quadro }[]> {
+    const pagina = await this.#pega(numero);
+    return (await pagina.getAnnotations()).map((a) => ({ nome: a.id as string, quadro: quadrosDe(a.rect)[0]! }));
   }
 
   async sumario(): Promise<ItemDoSumario[]> {

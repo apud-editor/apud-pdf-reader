@@ -1,6 +1,7 @@
 // O QUE A ABA DE UM PDF MOSTRA: enquanto abre, a barra vazia; depois as folhas, o pedido de senha ou o que deu errado.
 import { useEffect, useRef, useState } from "react";
-import { LojaNaMemoria } from "../anotacoes/loja-na-memoria.ts";
+import { Anotar } from "../anotacoes/pagina/Anotar.tsx";
+import { LojaDaAba } from "../anotacoes/pagina/loja-da-aba.ts";
 import { ErroAoAbrir } from "../contratos/pdf.ts";
 import type { Leitura } from "../encaixes/index.ts";
 import { usarAbas, usarRecencia, type AbaDePdf } from "../moldura/abas.ts";
@@ -8,7 +9,7 @@ import { QuadroDaLeitura } from "../moldura/QuadroDaLeitura.tsx";
 import { usarLoja } from "../pecas/loja.ts";
 import { ponte } from "../ponte/index.ts";
 import { abrirLeitura } from "./abrir.ts";
-import { useVista } from "./comandos.ts";
+import { comandosDe, useVista, type Vista } from "./comandos.ts";
 import { Folhas } from "./Folhas.tsx";
 import { encerrarMedida, pedidoDeMedida } from "./medicao.ts";
 import { JanelaDeMedida, Medindo, type Resultado } from "./Medindo.tsx";
@@ -39,11 +40,14 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
   const [estado, setEstado] = useState<Estado>({ fase: "abrindo" });
   const [tentativa, setTentativa] = useState<{ senha?: string; vez: number }>({ vez: 0 });
   const dados = useRef<ArrayBuffer | null>(null);
+  /** Onde a pessoa estava, quando o PDF se abre de novo sem ela pedir. */
+  const estava = useRef<Vista | null>(null);
 
   useEffect(() => {
     if (!veio) return;
     let vale = true;
     let aberta: Leitura | null = null;
+    let anotacoes: LojaDaAba | null = null;
     const { senha, vez } = tentativa;
     void (async () => {
       try {
@@ -55,13 +59,21 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
       }
       if (!vale) return;
       try {
-        const leitura = await abrirLeitura(motorDeTela, { caminho: aba.caminho, nome: aba.nome, dados: dados.current, senha, anotacoes: new LojaNaMemoria() });
+        anotacoes = new LojaDaAba(aba.caminho, senha);
+        const leitura = await abrirLeitura(motorDeTela, { caminho: aba.caminho, nome: aba.nome, dados: dados.current, senha, anotacoes });
+        await anotacoes.pronta();
         if (!vale) return void leitura.pdf.fechar();
         aberta = leitura;
         // O motor já tem a cópia dele: guardar a nossa dobraria a memória de cada PDF.
         dados.current = null;
+        if (estava.current) {
+          comandosDe(leitura).mudarZoom(estava.current.zoom);
+          comandosDe(leitura).irPara(estava.current.lugar, { folga: 0 });
+          estava.current = null;
+        }
         setEstado({ fase: "aberto", leitura, senha });
       } catch (erro) {
+        anotacoes?.encerrar();
         if (!vale) return;
         const motivo = erro instanceof ErroAoAbrir ? erro.motivo : "outro";
         if (motivo === "pede-senha" || motivo === "senha-errada") return setEstado({ fase: "senha", errada: motivo === "senha-errada", vez });
@@ -73,6 +85,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     })();
     return () => {
       vale = false;
+      anotacoes?.encerrar();
       void aberta?.pdf.fechar();
     };
   }, [veio, aba.caminho, aba.nome, tentativa]);
@@ -89,7 +102,12 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     return <NaoDeuParaAbrir aba={aba} motivo={estado.motivo} aoTentar={deNovo} />;
   }
   if (estado.fase === "abrindo") return <QuadroDaLeitura leitura={null} />;
-  return <Aberto aba={aba} leitura={estado.leitura} senha={estado.senha} comImagens={recencia < COM_IMAGENS} />;
+  const abrirDeNovo = () => {
+    estava.current = comandosDe(estado.leitura).vista();
+    setEstado({ fase: "abrindo" });
+    tentar(estado.senha);
+  };
+  return <Aberto aba={aba} leitura={estado.leitura} senha={estado.senha} comImagens={recencia < COM_IMAGENS} abrirDeNovo={abrirDeNovo} />;
 }
 
 interface DoAberto {
@@ -97,9 +115,10 @@ interface DoAberto {
   leitura: Leitura;
   senha?: string;
   comImagens: boolean;
+  abrirDeNovo: () => void;
 }
 
-function Aberto({ aba, leitura, senha, comImagens }: DoAberto) {
+function Aberto({ aba, leitura, senha, comImagens, abrirDeNovo }: DoAberto) {
   const pagina = useVista(leitura, (v) => v.pagina);
   const paginas = leitura.pdf.paginas;
   const naFrente = usarAbas().ativa === aba.id;
@@ -127,6 +146,7 @@ function Aberto({ aba, leitura, senha, comImagens }: DoAberto) {
       ) : (
         comImagens && <Folhas leitura={leitura} />
       )}
+      <Anotar aba={aba} leitura={leitura} comFolhas={comImagens && !medindo} abrirDeNovo={abrirDeNovo} />
       {resultado && <JanelaDeMedida resultado={resultado} aoFechar={() => setResultado(null)} />}
     </QuadroDaLeitura>
   );

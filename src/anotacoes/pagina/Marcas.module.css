@@ -1,0 +1,106 @@
+.marcas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.alvo {
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+}
+/* Com "Grifar" ligado, o mouse continua sendo o do texto. */
+[data-grifando] .alvo {
+  cursor: text;
+}
+/* Para o teclado e o leitor de tela. O mouse passa direto: um botão ali não deixaria selecionar o texto de baixo. */
+.peloTeclado {
+  position: absolute;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--canto-folha);
+  background: transparent;
+  pointer-events: none;
+}
+.peloTeclado:focus-visible {
+  outline: 2px solid var(--pg-texto);
+}
+
+.pontinho {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--traco);
+}
+
+.balao {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+  transition: opacity 0.12s 0.15s;
+}
+.balao[data-aparece] {
+  z-index: 1;
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+.balao:hover {
+  z-index: 2;
+}
+.balao > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50% 50% 50% var(--canto-p);
+  color: var(--pg-texto);
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+.balao:hover > button {
+  transform: scale(1.1);
+}
+.escrito {
+  position: absolute;
+  top: calc(100% + 6px);
+  width: max-content;
+  max-width: 260px;
+  max-height: 220px;
+  overflow: hidden;
+  padding: 10px 13px;
+  border: 1px solid var(--linha);
+  border-radius: var(--canto-m);
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: var(--flutua);
+  font: var(--letra-painel);
+  line-height: 1.5;
+  overflow-wrap: break-word;
+  white-space: pre-line;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.balao:hover .escrito {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0.15s;
+}
+.paraEsquerda {
+  right: 0;
+}
+.paraDireita {
+  left: 0;
+}
+.paraCima {
+  top: auto;
+  bottom: calc(100% + 6px);
+}

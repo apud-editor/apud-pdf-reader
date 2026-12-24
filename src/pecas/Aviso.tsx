@@ -30,6 +30,9 @@ export function avisar(aviso: Aviso): () => void {
 
 export const tirarAviso = (id: string) => loja.mudar((agora) => (agora.some((a) => a.id === id) ? agora.filter((a) => a.id !== id) : agora));
 
+/** O aviso ainda está na tela, ou espera a vez de voltar a ela. */
+export const estaAvisando = (id: string) => loja.ler().some((a) => a.id === id);
+
 /** Quem oferece uma escolha, ou diz que algo não foi gravado, espera a pessoa. O resto some sozinho. */
 export const someSozinho = (a: Aviso) => !a.naoGravou && !a.acoes?.length;
 

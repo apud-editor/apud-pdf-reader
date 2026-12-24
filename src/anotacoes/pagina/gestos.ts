@@ -1,0 +1,189 @@
+// O QUE A PESSOA FAZ com as anotações: grifar, comentar, trocar a cor, apagar. Cada gesto é um passo só do desfazer.
+// O painel (parte 3b) pode chamar os mesmos, para as duas telas darem o mesmo resultado.
+import { codigoDaParte, ficouVazia, irmas, type Anotacao, type Grifo, type LojaDeAnotacoes } from "../../contratos/anotacoes.ts";
+import type { Leitura } from "../../encaixes/index.ts";
+import { selecaoDe } from "../../leitura/texto/selecao.ts";
+import { emendar } from "../../leitura/texto/copiar.ts";
+import { avisar, tirarAviso } from "../../pecas/Aviso.tsx";
+import { focoDe, SEM_FOCO } from "../foco.ts";
+import { marcaDe, type Marca } from "./marca.ts";
+import { contem, tocam } from "./quadros.ts";
+import { sessaoDe } from "./sessao.ts";
+import { textoEmbaixo, type ParteDoTrecho } from "./trecho.ts";
+
+type Onde = Pick<Leitura, "pdf" | "anotacoes">;
+
+/** O arquivo guarda até os segundos. */
+const agora = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+const juntar = (loja: LojaDeAnotacoes, faz: () => void, chave?: string) => (loja.juntar ? loja.juntar(faz, chave) : faz());
+
+/** As partes de uma anotação: as da loja ou, se ela está sem nada escrito, as que o cartão segura. */
+export function partesDe({ pdf, anotacoes }: Onde, id: string): readonly Anotacao[] {
+  const a = anotacoes.lista().find((x) => x.id === id);
+  if (a) return irmas(anotacoes.lista(), a);
+  const { aberta } = sessaoDe({ pdf }).ler();
+  return aberta.some((x) => x.id === id) && aberta.every(ficouVazia) ? aberta : [];
+}
+
+export const comentarioDe = (a: Anotacao) => ("comentario" in a ? a.comentario : a.texto);
+
+/** Troca as partes na loja, ou as põe lá se ainda não estavam. A que ficou sem nada não entra. */
+function guardar(loja: LojaDeAnotacoes, partes: readonly Anotacao[]) {
+  const la = new Set(loja.lista().map((a) => a.id));
+  for (const a of partes) {
+    if (la.has(a.id)) loja.mudar(a);
+    else if (!ficouVazia(a)) loja.criar(a);
+  }
+}
+
+function comoAnotacao(partes: readonly ParteDoTrecho[], marca: Marca | null, comentario: string): Anotacao[] {
+  const codigo = crypto.randomUUID();
+  const criadaEm = agora();
+  return partes.map(({ pagina, texto, quadros }, i) => {
+    const comum = { id: partes.length > 1 ? codigoDaParte(codigo, i + 1) : codigo, autor: "", criadaEm, mudadaEm: criadaEm, deFora: false, pagina, quadros, trecho: texto, comentario };
+    return marca === "sublinhado" ? { ...comum, tipo: "sublinhado" } : { ...comum, tipo: "grifo", cor: marca };
+  });
+}
+
+/**
+ * Marca o trecho. O que já estava marcado ali dá lugar ao novo, que fica com os comentários. O sublinhado de outro
+ * programa fica: pode ser um riscado, e quem o desenha é a imagem da página.
+ */
+export function grifar({ anotacoes: loja }: Onde, partes: readonly ParteDoTrecho[], marca: Marca) {
+  if (!partes.length) return;
+  juntar(loja, () => {
+    const lista = loja.lista();
+    const cobertas = lista
+      .filter((a) => a.tipo === "grifo" || a.tipo === "sublinhado")
+      .filter((a) => (a.tipo === "grifo" || !a.deFora) && partes.some((p) => p.pagina === a.pagina && tocam(p.quadros, a.quadros)))
+      // Os comentários se juntam na ordem em que se leem.
+      .sort((a, b) => a.pagina - b.pagina || b.quadros[0]!.y2 - a.quadros[0]!.y2 || a.quadros[0]!.x1 - b.quadros[0]!.x1);
+    // O trecho que atravessa páginas sai inteiro, e o comentário dele entra uma vez só.
+    const trechos = new Map(cobertas.map((a) => irmas(lista, a)).map((t) => [t[0]!.id, t]));
+    const comentarios = [...trechos.values()].map((t) => comentarioDe(t[0]!).trim()).filter(Boolean);
+    for (const t of trechos.values()) for (const a of t) loja.apagar(a.id);
+    guardar(loja, comoAnotacao(partes, marca, comentarios.join("\n")));
+  });
+}
+
+/** Abre o cartão para comentar o trecho. Nada vai para a loja enquanto a pessoa não escreve. */
+export function comentar(leitura: Onde, partes: readonly ParteDoTrecho[]) {
+  if (!partes.length) return;
+  // Dentro de um grifo que já existe, o comentário é dele.
+  const uma = partes.length === 1 ? partes[0]! : null;
+  const ja =
+    uma &&
+    leitura.anotacoes.lista().findLast((a) => !a.deFora && (a.tipo === "grifo" || a.tipo === "sublinhado") && a.pagina === uma.pagina && contem(a.quadros, uma.quadros));
+  abrirCartao(leitura, ja ? irmas(leitura.anotacoes.lista(), ja) : comoAnotacao(partes, null, ""));
+}
+
+function abrirCartao(leitura: Onde, partes: readonly Anotacao[]) {
+  // O cartão fica embaixo do fim do trecho.
+  const { id } = partes.at(-1)!;
+  sessaoDe(leitura).mudar((s) => ({ ...s, aberta: partes, vez: s.vez + 1 }));
+  focoDe(leitura).mudar((f) => ({ ...f, escolhida: id, escrevendo: { id, onde: "pagina" } }));
+}
+
+/** Um clique na anotação. */
+export function abrir(leitura: Onde, id: string) {
+  const partes = partesDe(leitura, id);
+  if (partes.length) abrirCartao(leitura, partes);
+}
+
+export function fecharCartao(leitura: Onde) {
+  if (focoDe(leitura).ler().escrevendo?.onde !== "pagina") return;
+  focoDe(leitura).mudar((f) => ({ ...SEM_FOCO, olhada: f.olhada }));
+  sessaoDe(leitura).mudar((s) => ({ ...s, aberta: [] }));
+}
+
+/** O cartão desta anotação está aberto: ele segura a forma nova dela. */
+function segurar(leitura: Onde, partes: readonly Anotacao[]) {
+  sessaoDe(leitura).mudar((s) => (s.aberta.some((a) => a.id === partes[0]?.id) ? { ...s, aberta: partes } : s));
+}
+
+/** Guarda o comentário (ou o texto, nas notas e no que está escrito na página). */
+export function escrever(leitura: Onde, id: string, texto: string) {
+  const mudadaEm = agora();
+  const partes = partesDe(leitura, id).map((a): Anotacao => ("comentario" in a ? { ...a, comentario: texto, mudadaEm } : { ...a, texto, mudadaEm }));
+  if (!partes.length || partes[0]!.deFora) return;
+  segurar(leitura, partes);
+  juntar(leitura.anotacoes, () => guardar(leitura.anotacoes, partes), `comentario ${partes[0]!.id} ${sessaoDe(leitura).ler().vez}`);
+}
+
+/** Troca a cor. Na mesma cor de novo, o marca-texto sai e fica o comentário, se há um. */
+export function pintar(leitura: Onde, id: string, marca: Marca) {
+  const antes = partesDe(leitura, id);
+  const primeira = antes[0];
+  if (!primeira || primeira.deFora || !("comentario" in primeira)) return;
+  const tira = marcaDe(primeira) === marca;
+  if (tira && !primeira.comentario.trim()) return;
+  const mudadaEm = agora();
+  const partes = antes.map((a): Anotacao => {
+    if (a.tipo === "area") return marca === "sublinhado" ? a : { ...a, cor: tira ? null : marca, mudadaEm };
+    if (a.tipo !== "grifo" && a.tipo !== "sublinhado") return a;
+    const { id, autor, criadaEm, deFora, pagina, quadros, trecho, comentario } = a;
+    const comum = { id, autor, criadaEm, mudadaEm, deFora, pagina, quadros, trecho, comentario };
+    if (marca === "sublinhado" && !tira) return { ...comum, tipo: "sublinhado" };
+    return { ...comum, tipo: "grifo", cor: tira ? null : (marca as Grifo["cor"]) };
+  });
+  segurar(leitura, partes);
+  juntar(leitura.anotacoes, () => guardar(leitura.anotacoes, partes));
+}
+
+const APAGADA = "anotacao-apagada";
+
+/** Apaga, e oferece desfazer. */
+export function apagar(leitura: Onde, id: string) {
+  const { anotacoes: loja } = leitura;
+  const partes = partesDe(leitura, id).filter((p) => loja.lista().some((a) => a.id === p.id));
+  fecharCartao(leitura);
+  if (!partes.length) return;
+  juntar(loja, () => partes.forEach((a) => loja.apagar(a.id)));
+  const depois = loja.lista();
+  avisar({
+    id: APAGADA,
+    texto: "Anotação apagada",
+    acoes: [
+      {
+        nome: "Desfazer",
+        icone: "desfazer",
+        // Se a pessoa já fez outra coisa, o último passo não é este: põe de volta só o que se apagou.
+        aoClicar: () => (loja.lista() === depois ? loja.desfazer() : juntar(loja, () => guardar(loja, partes))),
+      },
+    ],
+  });
+}
+
+export function desfazer({ anotacoes }: Onde) {
+  tirarAviso(APAGADA);
+  anotacoes.desfazer();
+}
+export function refazer({ anotacoes }: Onde) {
+  tirarAviso(APAGADA);
+  anotacoes.refazer();
+}
+
+async function paraAAreaDeTransferencia(texto: string) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    avisar({ id: "copiado", texto: "Trecho copiado" });
+  } catch (erro) {
+    console.error(erro);
+    avisar({ id: "copiado", texto: "Não deu para copiar o trecho" });
+  }
+}
+
+export const trechoDe = (partes: readonly Anotacao[]) => partes.reduce((s, a) => ("trecho" in a ? (s ? emendar(s, a.trecho) : a.trecho) : "texto" in a ? a.texto : s), "");
+
+export async function copiarTrecho(leitura: Onde, id: string) {
+  const partes = partesDe(leitura, id);
+  let trecho = trechoDe(partes);
+  if (!trecho)
+    for (const a of partes) {
+      if (!("quadros" in a)) continue;
+      const t = await selecaoDe(leitura.pdf).texto(a.pagina).catch(() => null);
+      if (t) trecho = [trecho, textoEmbaixo(t, a.quadros)].filter(Boolean).join(" ");
+    }
+  await paraAAreaDeTransferencia(trecho);
+}
+export const copiarSelecao = async (leitura: Onde) => paraAAreaDeTransferencia(await selecaoDe(leitura.pdf).copiar());

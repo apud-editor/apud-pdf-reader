@@ -13,6 +13,8 @@ export interface Imagem {
   parte: Quadro | null;
   /** A versão menor, enquanto a boa não chega. */
   previa: boolean;
+  /** As anotações do arquivo que ficaram fora desta imagem (ver `esconder`, na mesa). */
+  semEstas: readonly string[];
 }
 
 export interface NaFolha {
@@ -36,6 +38,8 @@ export interface Mira {
   recorte(numero: number, sobra: number): Quadro | null;
   /** O zoom ainda está mudando: a imagem que existe serve, esticada. */
   mexendo: boolean;
+  /** As anotações do arquivo que não entram na imagem desta página, porque a tela as desenha por cima. */
+  semEstas?(numero: number): readonly string[];
 }
 
 export interface Medidas {
@@ -70,6 +74,7 @@ interface Pedido {
   tipo: Tipo;
   escala: number;
   parte: Quadro | null;
+  semEstas: readonly string[];
   falta: Falta;
 }
 
@@ -79,6 +84,8 @@ interface Andando extends Pedido {
 
 const NADA: NaFolha = { inteira: null, detalhe: null, falhou: false };
 const bytes = (i: Imagem | null) => (i ? i.tela.width * i.tela.height * 4 : 0);
+const NENHUMA: readonly string[] = [];
+const iguais = (a: readonly string[], b: readonly string[]) => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
 const mesma = (a: number, b: number) => Math.abs(a - b) <= b * 0.001;
 const contem = (fora: Quadro, dentro: Quadro) => fora.x1 <= dentro.x1 && fora.y1 <= dentro.y1 && fora.x2 >= dentro.x2 && fora.y2 >= dentro.y2;
 
@@ -142,24 +149,29 @@ export class Desenhista {
       if (falhou) return;
       const area = Math.max(1, m.area(numero));
       const escala = Math.min(m.escala, Math.sqrt(this.medidas.teto / area));
+      const semEstas = this.#semEstas(numero);
       if (!inteira) {
         const menor = Math.sqrt(this.medidas.menor / area);
         const comMenor = aVista && escala > menor * 1.5 && this.#pesa(numero);
-        fila.push({ numero, parte: null, falta: aVista ? Falta.NadaAVista : Falta.Perto, ...(comMenor ? { tipo: "previa", escala: menor } : { tipo: "inteira", escala }) });
+        fila.push({ numero, parte: null, semEstas, falta: aVista ? Falta.NadaAVista : Falta.Perto, ...(comMenor ? { tipo: "previa", escala: menor } : { tipo: "inteira", escala }) });
         return;
       }
       if (m.mexendo) return;
-      if (inteira.previa || !mesma(inteira.escala, escala)) fila.push({ numero, tipo: "inteira", escala, parte: null, falta: aVista ? Falta.Nitidez : Falta.NitidezPerto });
+      if (inteira.previa || !mesma(inteira.escala, escala) || !iguais(inteira.semEstas, semEstas)) fila.push({ numero, tipo: "inteira", escala, parte: null, semEstas, falta: aVista ? Falta.Nitidez : Falta.NitidezPerto });
       const olhado = aVista && escala < m.escala && !this.#semDetalhe.has(numero) ? m.recorte(numero, 0) : null;
-      if (olhado && !(detalhe?.parte && mesma(detalhe.escala, m.escala) && contem(detalhe.parte, olhado))) {
+      if (olhado && !(detalhe?.parte && mesma(detalhe.escala, m.escala) && contem(detalhe.parte, olhado) && iguais(detalhe.semEstas, semEstas))) {
         // Vai uma sobra, para rolar um pouco sem desenhar de novo.
         const parte = m.recorte(numero, SOBRA_DO_DETALHE);
-        fila.push({ numero, tipo: "detalhe", escala: m.escala, parte, falta: Falta.Detalhe });
+        fila.push({ numero, tipo: "detalhe", escala: m.escala, parte, semEstas, falta: Falta.Detalhe });
       }
     };
     for (const n of m.aVista) olha(n, true);
     for (const n of m.perto) olha(n, false);
     return fila.sort((a, b) => a.falta - b.falta);
+  }
+
+  #semEstas(numero: number) {
+    return this.#mira?.semEstas?.(numero) ?? NENHUMA;
   }
 
   #pesa(numero: number) {
@@ -172,6 +184,7 @@ export class Desenhista {
     const m = this.#mira!;
     const aVista = m.aVista.includes(a.numero);
     if (!aVista && !m.perto.includes(a.numero)) return false;
+    if (!iguais(a.semEstas, this.#semEstas(a.numero))) return false;
     // Durante o zoom, só segue quem vai pôr algo numa folha vazia.
     if (m.mexendo) return !this.folha(a.numero).inteira;
     if (a.tipo === "previa") return !this.folha(a.numero).inteira;
@@ -227,7 +240,7 @@ export class Desenhista {
         : undefined;
     let falhou = false;
     try {
-      await this.pdf.desenhar(a.numero, tela, a.escala, signal, a.parte ?? undefined);
+      await this.pdf.desenhar(a.numero, tela, a.escala, signal, a.parte ?? undefined, a.semEstas);
     } catch (erro) {
       falhou = true;
       if (!(erro instanceof ErroDaPagina)) console.error(erro);
@@ -237,7 +250,7 @@ export class Desenhista {
     if (this.#fechado || (signal.aborted && !falhou)) {
       tela.width = tela.height = 0;
     } else {
-      this.#guarda(a, falhou ? null : { tela, escala: a.escala, parte: a.parte, previa: a.tipo === "previa" });
+      this.#guarda(a, falhou ? null : { tela, escala: a.escala, parte: a.parte, previa: a.tipo === "previa", semEstas: a.semEstas });
       const levou = performance.now() - comeco;
       if (a.tipo === "inteira" && !falhou) {
         this.#tempos = [...this.#tempos.slice(-6), levou];
