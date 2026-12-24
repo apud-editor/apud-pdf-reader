@@ -1,8 +1,8 @@
-/* Cobre a barra e as folhas da aba, e deixa a moldura de fora. */
+/* Cobre a barra e as folhas da aba, com o que estiver aberto por cima delas (a busca), e deixa a moldura de fora. */
 .tela {
   position: absolute;
   inset: 0;
-  z-index: 10;
+  z-index: 60;
   background: var(--mesa);
 }
 .dentro {

@@ -192,7 +192,8 @@ function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
     peca.focus({ preventScroll: true });
     return () => {
       for (const x of atras) x.removeAttribute("inert");
-      if (antes?.isConnected) antes.focus({ preventScroll: true });
+      // A busca, se era ela que tinha o foco, já se fechou: ele volta para as folhas.
+      (antes?.isConnected ? antes : camada.querySelector<HTMLElement>("[data-foco]"))?.focus({ preventScroll: true });
     };
   }, [camada]);
 

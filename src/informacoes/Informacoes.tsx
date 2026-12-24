@@ -84,7 +84,7 @@ function DoPdf({ leitura, pedirDados = dadosDoArquivo }: Props) {
           </div>
         ))}
       </dl>
-      <div>
+      <div data-pe="">
         <Botao onClick={() => void mostrarNaPasta(leitura)}>Mostrar na pasta</Botao>
       </div>
     </Janela>

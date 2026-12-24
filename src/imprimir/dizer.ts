@@ -16,7 +16,7 @@ export function porque(erro: unknown): string {
     case "impressora-mudou":
       return "O papel da impressora mudou. Confira a folha e imprima de novo.";
     case "impressora-falhou":
-      return erro.detalhe ? `A impressora não aceitou: ${comPonto(erro.detalhe)}` : "A impressora não aceitou o trabalho.";
+      return erro.detalhe ? `Não imprimiu. O Windows respondeu: “${comPonto(erro.detalhe)}”` : "Não imprimiu: a impressora não aceitou o trabalho.";
     case "ja-existe":
       return "Já existe um arquivo com esse nome. Escolha outro.";
     case "so-leitura":

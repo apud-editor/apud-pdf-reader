@@ -159,7 +159,7 @@ it("se falhou, diz o motivo e continua na tela", async () => {
   await abrir(deMentira({ imprimir: () => Promise.reject(new ErroDaOficina("impressora-falhou", "Acesso negado.")) }));
   clicar(botao());
   await assenta();
-  expect(texto()).toContain("A impressora não aceitou: Acesso negado.");
+  expect(texto()).toContain("O Windows respondeu: “Acesso negado.”");
   expect(botao().disabled).toBe(false);
   expect(document.body.textContent).not.toContain("Enviado");
 });
