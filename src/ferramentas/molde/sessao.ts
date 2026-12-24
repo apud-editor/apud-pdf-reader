@@ -6,12 +6,12 @@ import { criarLoja, type Loja } from "../../pecas/loja.ts";
 import { eDoTipo, NAO_ENTRAM, type TipoDeArquivo } from "../../ponte/escolher.ts";
 import type { ArquivoEscolhido } from "../../ponte/index.ts";
 import { comFinal, finalDe, pastaDe, semFinal, type ParaSalvar, type Salvador, type Salvo } from "../../ponte/salvar.ts";
-import type { MotorDeTela, Quadro } from "../../contratos/pdf.ts";
+import type { MotorDeTela, Pagina, Quadro } from "../../contratos/pdf.ts";
 import { eEscaneado } from "../../leitura/abrir.ts";
 import { quadroNaTela, tamanhoNaTela } from "../../leitura/medidas.ts";
 import { acharImagens } from "./imagens.ts";
 import { Inteiros, type ParaInteirar } from "./inteiro.ts";
-import { fraseDe, mudarResolve, problemaDe } from "./motivos.ts";
+import { escolhaResolve, fraseDe, mudarResolve, problemaDe } from "./motivos.ts";
 import { escreverPaginas, lerPaginas, todasAsPaginas } from "./paginas.ts";
 import { abrirCom, Prateleira, type Aberto } from "./prateleira.ts";
 import { Entrega } from "./entrega.ts";
@@ -32,7 +32,7 @@ export interface Estado<O> {
   /** `contando`: a ferramenta já disse em que página está. */
   andamento: { prontas: number; total: number; contando: boolean };
   feito: ArquivoPronto | null;
-  falha: { frase: string; mudarResolve: boolean } | null;
+  falha: { frase: string; mudarResolve: boolean; escolhaResolve?: true } | null;
   /** O arquivo pronto não se abriu sozinho no fim, e a pessoa ainda não ficou sabendo. */
   naoAbriu: { erro: unknown } | null;
 }
@@ -271,8 +271,18 @@ export class Sessao<O extends object> {
   }
 
   /** O tamanho da página, já girada, em pontos do PDF. */
-  medir({ caminho, senha }: Pick<ArquivoDaLista, "caminho" | "senha">, numero: number): Promise<{ largura: number; altura: number }> {
-    return this.#prateleira.com(caminho, senha, async (aberto) => tamanhoNaTela(await aberto.pagina(numero), 1));
+  async medir(arquivo: Pick<ArquivoDaLista, "caminho" | "senha">, numero: number): Promise<{ largura: number; altura: number }> {
+    return tamanhoNaTela(await this.medidas(arquivo, numero), 1);
+  }
+
+  /** O tamanho e o giro da página, como o PDF os guarda. */
+  medidas({ caminho, senha }: Pick<ArquivoDaLista, "caminho" | "senha">, numero: number): Promise<Pagina> {
+    return this.#prateleira.com(caminho, senha, (aberto) => aberto.pagina(numero));
+  }
+
+  /** Os bytes do arquivo, como o trabalho os recebe: com `inteiro`, os do PDF remontado, se foi preciso. */
+  ler({ caminho, senha }: Pick<ArquivoDaLista, "caminho" | "senha">): Promise<ArrayBuffer> {
+    return this.#inteiros ? this.#inteiros.ler(caminho, senha) : this.apoio.ler(this.molde.aceita.tipo, caminho);
   }
 
   /** Desenha uma página, ou só uma `parte` dela, com `largura` pontos de tela. `null` se `parar` foi chamado. */
@@ -387,8 +397,8 @@ export class Sessao<O extends object> {
         return loja.ler().arquivos.find((agora) => agora.id === a.id)?.imagens;
       },
       perdidas: this.#inteiros?.perdidas(a.caminho, a.senha) ?? [],
-      ler: () => (this.#inteiros ? this.#inteiros.ler(a.caminho, a.senha) : this.apoio.ler(this.molde.aceita.tipo, a.caminho)),
-      medidas: (numero: number) => this.#prateleira.com(a.caminho, a.senha, (aberto) => aberto.pagina(numero)),
+      ler: () => this.ler(a),
+      medidas: (numero: number) => this.medidas(a, numero),
     }));
     const total = doTrabalho.reduce((soma, a) => soma + a.paginas.length, 0);
     this.#mudar({ fase: "esperar", falha: null, feito: null, naoAbriu: null, andamento: { ...NADA, total } });
@@ -459,7 +469,7 @@ export class Sessao<O extends object> {
       }
       const escrita = await this.apoio.salvador.escreverPasta(pasta).catch(() => pasta);
       if (signal.aborted) return;
-      this.#mudar({ fase: "erro", falha: { frase: fraseDe(erro, escrita), mudarResolve: mudarResolve(erro) } });
+      this.#mudar({ fase: "erro", falha: { frase: fraseDe(erro, escrita), mudarResolve: mudarResolve(erro), escolhaResolve: escolhaResolve(erro) } });
     }
   }
 

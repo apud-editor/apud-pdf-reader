@@ -4,7 +4,7 @@ use crate::falha::{Falha, Motivo};
 use crate::pdfium::Pdf;
 
 /// O lado maior do desenho que se compara.
-const LADO: f64 = 420.0;
+pub const LADO: f64 = 420.0;
 /// Quantas páginas se comparam num documento comprido, da primeira à última.
 const AMOSTRAS: usize = 9;
 
@@ -51,11 +51,33 @@ pub struct Diferenca {
     pub pedaco: f64,
 }
 
-/// Os pedaços em que se compara a cor média: quadrados deste lado, no desenho.
-const LADO_DO_PEDACO: usize = 20;
+/// Os pedaços em que se compara a cor média: quantos há no lado maior do desenho.
+const PEDACOS: usize = 21;
 
 /// `None` quando a página não abre em nenhum dos dois.
 pub fn diferenca(antes: &Pdf, depois: &Pdf, indice: usize, com_anotacoes: bool) -> Result<Option<Diferenca>, Falha> {
+    medir(antes, depois, indice, LADO, |pdf, medidas| pdf.desenho(indice, medidas, com_anotacoes))
+}
+
+/// O mesmo, também com os campos de formulário, num desenho com este lado maior e sem olhar para os lugares que `tapar` pinta igual nos dois: quatro bytes
+/// por ponto, e a largura e a altura.
+pub fn diferenca_fora_de(antes: &Pdf, depois: &Pdf, indice: usize, lado: f64, tapar: impl Fn(&mut [u8], (i32, i32))) -> Result<Option<Diferenca>, Falha> {
+    medir(antes, depois, indice, lado, |pdf, medidas| {
+        let mut desenho = pdf.desenho_inteiro(indice, medidas)?;
+        if let Some(d) = &mut desenho {
+            tapar(d, medidas);
+        }
+        Ok(desenho)
+    })
+}
+
+/// Largura e altura, em pontos, do desenho de uma página com este lado maior.
+pub fn medidas((largura, altura): (f64, f64), lado: f64) -> (i32, i32) {
+    let escala = lado / largura.max(altura);
+    (((largura * escala) as i32).max(1), ((altura * escala) as i32).max(1))
+}
+
+fn medir(antes: &Pdf, depois: &Pdf, indice: usize, lado: f64, desenho: impl Fn(&Pdf, (i32, i32)) -> Result<Option<Vec<u8>>, Falha>) -> Result<Option<Diferenca>, Falha> {
     let (largura, altura) = antes.tamanho(indice);
     let (l, a) = depois.tamanho(indice);
     if (largura - l).abs() > 0.01 || (altura - a).abs() > 0.01 {
@@ -64,16 +86,16 @@ pub fn diferenca(antes: &Pdf, depois: &Pdf, indice: usize, com_anotacoes: bool) 
     if largura <= 0.0 || altura <= 0.0 {
         return Ok(None);
     }
-    let escala = LADO / largura.max(altura);
-    let medidas = (((largura * escala) as i32).max(1), ((altura * escala) as i32).max(1));
-    let (Some(a), Some(b)) = (antes.desenho(indice, medidas, com_anotacoes)?, depois.desenho(indice, medidas, com_anotacoes)?) else { return Ok(None) };
+    let medidas = medidas((largura, altura), lado);
+    let (Some(a), Some(b)) = (desenho(antes, medidas)?, desenho(depois, medidas)?) else { return Ok(None) };
     let largura = medidas.0 as usize;
-    let colunas = largura.div_ceil(LADO_DO_PEDACO);
+    let lado_do_pedaco = largura.max(medidas.1 as usize).div_ceil(PEDACOS);
+    let colunas = largura.div_ceil(lado_do_pedaco);
     // A soma das diferenças, com sinal, de cada cor de cada pedaço, e quantos pontos ele tem.
-    let mut pedacos = vec![([0i64; 3], 0i64); colunas * (medidas.1 as usize).div_ceil(LADO_DO_PEDACO)];
+    let mut pedacos = vec![([0i64; 3], 0i64); colunas * (medidas.1 as usize).div_ceil(lado_do_pedaco)];
     let (mut soma, mut maior) = (0u64, 0);
     for (i, (x, y)) in a.chunks_exact(4).zip(b.chunks_exact(4)).enumerate() {
-        let pedaco = &mut pedacos[i / largura / LADO_DO_PEDACO * colunas + i % largura / LADO_DO_PEDACO];
+        let pedaco = &mut pedacos[i / largura / lado_do_pedaco * colunas + i % largura / lado_do_pedaco];
         pedaco.1 += 1;
         for cor in 0..3 {
             pedaco.0[cor] += i64::from(x[cor]) - i64::from(y[cor]);

@@ -3,6 +3,7 @@
 
 mod abrir;
 mod arquivos;
+mod cobrir;
 mod copia;
 mod diminuir;
 mod imagens;
@@ -37,6 +38,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             abrir::arquivos_para_abrir,
             arquivos::ler_arquivo,
+            cobrir::abrir_para_cobrir,
+            cobrir::cobrir_pdf,
+            cobrir::largar_cobrir,
+            cobrir::letras_para_cobrir,
             copia::cancelar_copia,
             copia::ler_da_memoria,
             copia::montar_copia,

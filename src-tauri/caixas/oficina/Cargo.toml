@@ -32,6 +32,11 @@ serde_json = "1"
 sha2 = "0.11"
 # A regra do formato para as letras de uma senha (senha.rs).
 stringprep = "0.1"
+# As letras guardadas numa cópia com dados cobertos: uma lê, a outra faz a letra nova só com os desenhos em uso.
+subsetter = { version = "0.2", default-features = false }
+ttf-parser = { version = "0.25", default-features = false, features = ["glyph-names", "std"] }
+# Tirar os acentos, para achar um dado coberto escrito de outro jeito (cobrir/dado.rs).
+unicode-normalization = "0.1"
 zune-jpeg = "0.5"
 
 [target.'cfg(windows)'.dependencies]

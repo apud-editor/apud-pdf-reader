@@ -439,6 +439,75 @@ impl Pdf<'_> {
     }
 }
 
+/// O formulário de um PDF aberto. Com ele, o PDFium desenha os campos, também os que vieram só com o valor.
+struct ComCampos<'a> {
+    pdf: &'a Pdf<'a>,
+    formulario: *mut c_void,
+    /// O começo de FPDF_FORMFILLINFO: a versão, e o resto zerado, porque ninguém vai clicar em nada. Com folga.
+    _quem_ouve: Box<[u64; 128]>,
+}
+
+impl<'a> ComCampos<'a> {
+    fn abrir(pdf: &'a Pdf<'a>) -> Option<Self> {
+        let mut quem_ouve = Box::new([0u64; 128]);
+        quem_ouve[0] = 2;
+        // SAFETY: `quem_ouve` vive até depois de o formulário fechar, no Drop.
+        let formulario = unsafe { pdf.motor.0.FPDFDOC_InitFormFillEnvironment(pdf.documento.cast(), quem_ouve.as_mut_ptr().cast()) };
+        if formulario.is_null() {
+            return None;
+        }
+        // SAFETY: o formulário está aberto. Os campos não ganham o fundo azulado de quem vai preencher.
+        unsafe { pdf.motor.0.FPDF_SetFormFieldHighlightAlpha(formulario, 0) };
+        Some(Self { pdf, formulario: formulario.cast(), _quem_ouve: quem_ouve })
+    }
+
+    /// `usar` recebe a página com os campos prontos para desenhar.
+    fn com_a_pagina<T>(&self, indice: usize, usar: impl FnOnce(&Pagina) -> T) -> Option<T> {
+        let pagina = self.pdf.pagina(indice)?;
+        // SAFETY: a página se fecha antes do formulário.
+        unsafe { self.pdf.motor.0.FORM_OnAfterLoadPage(pagina.pagina.cast(), self.formulario.cast()) };
+        let saida = usar(&pagina);
+        unsafe { self.pdf.motor.0.FORM_OnBeforeClosePage(pagina.pagina.cast(), self.formulario.cast()) };
+        Some(saida)
+    }
+
+    fn desenhar(&self, pagina: &Pagina, imagem: &Imagem) {
+        let (b, l, a) = (&self.pdf.motor.0, imagem.largura, imagem.altura);
+        // SAFETY: a página, o formulário e a imagem estão abertos.
+        unsafe {
+            b.FPDF_RenderPageBitmap(imagem.imagem.cast(), pagina.pagina.cast(), 0, 0, l, a, 0, COM_ANOTACOES);
+            b.FPDF_FFLDraw(self.formulario.cast(), imagem.imagem.cast(), pagina.pagina.cast(), 0, 0, l, a, 0, COM_ANOTACOES);
+        }
+    }
+}
+
+impl Drop for ComCampos<'_> {
+    fn drop(&mut self) {
+        // SAFETY: aberto em `abrir`, e as páginas já se fecharam.
+        unsafe { self.pdf.motor.0.FPDFDOC_ExitFormFillEnvironment(self.formulario.cast()) };
+    }
+}
+
+impl Pdf<'_> {
+    /// A página com as anotações e com os campos preenchidos, quatro bytes por ponto. `None` quando ela não abre.
+    pub fn desenho_inteiro(&self, indice: usize, (largura, altura): (i32, i32)) -> Result<Option<Vec<u8>>, Falha> {
+        let Some(campos) = ComCampos::abrir(self) else { return self.desenho(indice, (largura, altura), true) };
+        let imagem = self.motor.imagem(largura, altura)?;
+        Ok(campos.com_a_pagina(indice, |p| campos.desenhar(p, &imagem)).map(|()| imagem.bytes().to_vec()))
+    }
+
+    /// O mesmo PDF, sem cifra, em que as anotações e os campos que só tinham o valor ganharam também o desenho.
+    pub fn com_os_desenhos(&self) -> Result<Vec<u8>, Falha> {
+        let imagem = self.motor.imagem(16, 16)?;
+        if let Some(campos) = ComCampos::abrir(self) {
+            for indice in 0..self.paginas() {
+                campos.com_a_pagina(indice, |p| campos.desenhar(p, &imagem));
+            }
+        }
+        self.refazer_sem_cifra()
+    }
+}
+
 struct NaPagina {
     indice: c_int,
     tipo: c_int,
@@ -606,7 +675,107 @@ impl Drop for Pagina<'_> {
     }
 }
 
+/// Uma letra como o PDFium a lê.
+#[derive(Debug, Clone, Copy)]
+pub struct LetraLida {
+    pub sinal: char,
+    /// Um espaço ou um fim de linha que não está no PDF: o PDFium o supôs pelo lugar das outras.
+    pub suposta: bool,
+    /// O ponto em que ela se apoia.
+    pub origem: [f64; 2],
+    pub quadro: Quadro,
+    /// Para onde a linha corre, em radianos, no sentido dos ponteiros do relógio.
+    pub angulo: f64,
+    /// Só marca o lugar, sem tinta.
+    pub invisivel: bool,
+}
+
 impl Pagina<'_> {
+    /// As letras da página, na ordem em que se leem.
+    pub fn letras_lidas(&self) -> Option<Vec<LetraLida>> {
+        const SEM_TINTA: c_int = 3; // FPDF_TEXTRENDERMODE_INVISIBLE
+        let b = &self.motor.0;
+        // SAFETY: o texto está aberto, e só se pedem as letras que ele diz ter.
+        self.com_o_texto(|texto| unsafe {
+            (0..b.FPDFText_CountChars(texto.cast()))
+                .map(|i| {
+                    // São quatro números, como em FS_RECTF: esquerda, alto, direita e pé.
+                    let (mut caixa, mut x, mut y) = ([0f32; 4], 0.0, 0.0);
+                    b.FPDFText_GetLooseCharBox(texto.cast(), i, (&raw mut caixa).cast());
+                    b.FPDFText_GetCharOrigin(texto.cast(), i, &raw mut x, &raw mut y);
+                    let [x1, y2, x2, y1] = caixa.map(f64::from);
+                    let sinal = match b.FPDFText_GetUnicode(texto.cast(), i) {
+                        2 => '-', // o PDFium marca assim o hífen que parte uma palavra no fim da linha
+                        outro => char::from_u32(outro).unwrap_or('\u{fffd}'),
+                    };
+                    let peca = b.FPDFText_GetTextObject(texto.cast(), i);
+                    LetraLida {
+                        sinal,
+                        suposta: b.FPDFText_IsGenerated(texto.cast(), i) == 1,
+                        origem: [x, y],
+                        quadro: Quadro { x1, y1, x2, y2 },
+                        angulo: b.FPDFText_GetCharAngle(texto.cast(), i).into(),
+                        invisivel: !peca.is_null() && b.FPDFTextObj_GetTextRenderMode(peca) == SEM_TINTA,
+                    }
+                })
+                .collect()
+        })
+    }
+
+    /// Um pedaço do desenho que a página tem com esta largura e esta altura, com tudo fora do lugar por `anda` pontos da
+    /// imagem, que podem não ser inteiros. O pedaço: x, y, largura e altura.
+    pub fn pedaco(&self, (largura, altura): (i32, i32), anda: [f64; 2], [x, y, l, a]: [i32; 4]) -> Result<Vec<u8>, Falha> {
+        let imagem = self.motor.imagem(l, a)?;
+        let b = &self.motor.0;
+        // SAFETY: a página e a imagem estão abertas. Os seis números são como em FS_MATRIX, e os quatro, como em FS_RECTF.
+        unsafe {
+            // O PDFium parte de um desenho do tamanho da página.
+            let (de_l, de_a) = (f64::from(b.FPDF_GetPageWidthF(self.pagina.cast())).max(1.0), f64::from(b.FPDF_GetPageHeightF(self.pagina.cast())).max(1.0));
+            let matriz = [f64::from(largura) / de_l, 0.0, 0.0, f64::from(altura) / de_a, anda[0] - f64::from(x), anda[1] - f64::from(y)].map(|n| n as f32);
+            let recorte = [0.0, 0.0, l as f32, a as f32];
+            b.FPDF_RenderPageBitmapWithMatrix(imagem.imagem.cast(), self.pagina.cast(), matriz.as_ptr().cast(), recorte.as_ptr().cast(), COM_ANOTACOES);
+        }
+        Ok(imagem.bytes().to_vec())
+    }
+
+    /// Os pontos da primeira figura da página, sem a transparência dela: largura, altura, quantas cores por ponto (uma
+    /// ou três) e os bytes, linha por linha.
+    pub fn primeira_figura(&self) -> Option<(usize, usize, usize, Vec<u8>)> {
+        const CINZA: c_int = 1; // FPDFBitmap_Gray
+        const BGR: c_int = 2;
+        const FIGURA: c_int = 3; // FPDF_PAGEOBJ_IMAGE
+        let b = &self.motor.0;
+        let peca = self.pecas().into_iter().find(|p| unsafe { b.FPDFPageObj_GetType(p.cast()) } == FIGURA)?;
+        // SAFETY: a peça é desta página. A imagem é nossa, e se desfaz depois de copiada; cada linha dela tem `passo` bytes.
+        unsafe {
+            let imagem = b.FPDFImageObj_GetBitmap(peca.cast());
+            if imagem.is_null() {
+                return None;
+            }
+            let (largura, altura) = (b.FPDFBitmap_GetWidth(imagem).max(0) as usize, b.FPDFBitmap_GetHeight(imagem).max(0) as usize);
+            let (passo, formato) = (b.FPDFBitmap_GetStride(imagem).max(0) as usize, b.FPDFBitmap_GetFormat(imagem));
+            let (cores, por_ponto) = match formato {
+                CINZA => (1, 1),
+                BGR => (3, 3),
+                3 | 4 => (3, 4),
+                _ => (0, 0),
+            };
+            let buffer = b.FPDFBitmap_GetBuffer(imagem).cast::<u8>();
+            let mut pontos = Vec::new();
+            if cores > 0 && !buffer.is_null() && passo >= largura * por_ponto {
+                pontos.reserve(largura * altura * cores);
+                for linha in std::slice::from_raw_parts(buffer, passo * altura).chunks_exact(passo) {
+                    match cores {
+                        1 => pontos.extend_from_slice(&linha[..largura]),
+                        _ => linha[..largura * por_ponto].chunks_exact(por_ponto).for_each(|p| pontos.extend([p[2], p[1], p[0]])),
+                    }
+                }
+            }
+            b.FPDFBitmap_Destroy(imagem);
+            (!pontos.is_empty()).then_some((largura, altura, cores, pontos))
+        }
+    }
+
     /// O código (/NM) de cada anotação da página, na ordem; vazio para as que não têm.
     pub fn codigos(&self) -> Vec<String> {
         let b = &self.motor.0;

@@ -192,9 +192,15 @@ export interface Molde<O extends object> {
 
 export const dizer = <O>(frase: Frase<O>, preparo: Preparo<O>) => (typeof frase === "function" ? frase(preparo) : frase);
 
-/** A frase aparece na tela, como está. */
+/**
+ * A frase aparece na tela, como está. `escolhaResolve`: repetir igual daria no mesmo, e "Tentar de novo" volta para as
+ * escolhas, com tudo como estava.
+ */
 export class ErroDaFerramenta extends Error {
-  constructor(readonly frase: string) {
+  constructor(
+    readonly frase: string,
+    readonly escolhaResolve?: true,
+  ) {
     super(frase);
     this.name = "ErroDaFerramenta";
   }
