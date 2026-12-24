@@ -1,0 +1,130 @@
+/* Cobre a barra e as folhas da aba, e deixa a moldura de fora. */
+.tela {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: var(--mesa);
+}
+.dentro {
+  position: relative;
+  display: flex;
+  height: 100%;
+  outline: none;
+}
+.voltar {
+  position: absolute;
+  z-index: 1;
+  left: var(--esp-12);
+  top: var(--esp-12);
+}
+
+.previa {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+/* A folha cabe inteira, com uma beirada em volta: em cima, ela não encosta no "Voltar à leitura". */
+.lugar {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  margin: 52px var(--esp-28) var(--esp-44);
+}
+.folha {
+  position: relative;
+  flex: none;
+  background: var(--pg);
+  box-shadow: var(--folha);
+}
+.pagina {
+  position: absolute;
+  display: block;
+}
+.pe {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-4);
+  height: 56px;
+}
+.rotulo {
+  min-width: 128px;
+  text-align: center;
+}
+
+.cartao {
+  flex: none;
+  margin: var(--esp-12) var(--esp-12) var(--esp-12) 0;
+  font: var(--letra-painel);
+}
+.cartao h1 {
+  margin: 0 0 var(--esp-24);
+  font: var(--titulo-janela);
+}
+.cartao h2 {
+  margin: 0 0 var(--esp-8);
+  font: var(--letra-base);
+  font-weight: 600;
+}
+.escolhas {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-24);
+  min-height: 0;
+  /* Sobra para o contorno de quem tem o foco não sair cortado. */
+  margin: 0 calc(-1 * var(--esp-6));
+  padding: 0 var(--esp-6) var(--esp-6);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rolagem) transparent;
+}
+.escolhas > * {
+  flex: none;
+}
+.quais {
+  margin-top: var(--esp-12);
+}
+.copias,
+.papel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.copias strong,
+.papel strong {
+  font-weight: 600;
+}
+.conta {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.conta strong {
+  min-width: 28px;
+  text-align: center;
+}
+.caixas {
+  display: grid;
+  gap: var(--esp-10);
+}
+.papel {
+  margin: var(--esp-12) 0;
+}
+.papel span,
+.nota {
+  color: var(--texto-2);
+}
+.nota {
+  margin: 0;
+  font: var(--letra-apoio);
+}
+.erro {
+  margin: var(--esp-8) 0 0;
+  color: var(--atencao);
+  font: var(--letra-base);
+}

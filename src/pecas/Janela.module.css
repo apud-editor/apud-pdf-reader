@@ -33,7 +33,9 @@
   padding-right: 28px;
 }
 .alto h2 {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
   font: var(--titulo-janela);
 }
 .fechar {
