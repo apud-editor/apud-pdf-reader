@@ -235,8 +235,14 @@ export class Mesa {
     const medidas = { ...MEDIDAS, limite: MEDIDAS.limite / this.#partes, teto: MEDIDAS.teto / this.#partes };
     this.#desenhista = new Desenhista(this.pdf, (numero) => this.#mudouAFolha(numero), medidas);
     this.#medidor.pausar(false);
-    const mediu = () => this.#mediu(el.clientWidth, el.clientHeight, devicePixelRatio || 1);
-    const observador = new ResizeObserver(mediu);
+    // `clientWidth` arredonda: numa mesa de 1518,7 ele diz 1519, e um papel dessa largura já rolaria para o lado. Quem diz a
+    // medida exata é o observador.
+    let dentro = { width: el.clientWidth, height: el.clientHeight };
+    const mediu = () => this.#mediu(Math.floor(dentro.width), Math.floor(dentro.height), devicePixelRatio || 1);
+    const observador = new ResizeObserver(([visto]) => {
+      dentro = visto!.contentRect;
+      mediu();
+    });
     observador.observe(el);
     const rolou = () => this.#rolou(el.scrollLeft, el.scrollTop);
     el.addEventListener("scroll", rolou, { passive: true });

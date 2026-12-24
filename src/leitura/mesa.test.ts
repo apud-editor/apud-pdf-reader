@@ -16,14 +16,15 @@ function pdfDeMentira(paginas: number, tamanho: (n: number) => Partial<Pagina> |
   } as unknown as PdfAberto;
 }
 
-let mediu: () => void = () => {};
+type Medidas = { width: number; height: number };
+let mediu: (dentro: Medidas) => void = () => {};
 /** Uma janela rolável que obedece ao tamanho do teste. */
 function janela(largura: number, altura: number) {
   const el = document.createElement("div");
   const medida = { largura, altura };
-  Object.defineProperty(el, "clientWidth", { get: () => medida.largura });
-  Object.defineProperty(el, "clientHeight", { get: () => medida.altura });
-  return { el, muda: (l: number, a = altura) => (Object.assign(medida, { largura: l, altura: a }), mediu()), rola: (y: number) => ((el.scrollTop = y), el.dispatchEvent(new Event("scroll"))) };
+  Object.defineProperty(el, "clientWidth", { get: () => Math.round(medida.largura) });
+  Object.defineProperty(el, "clientHeight", { get: () => Math.round(medida.altura) });
+  return { el, muda: (l: number, a = altura) => (Object.assign(medida, { largura: l, altura: a }), mediu({ width: l, height: a })), rola: (y: number) => ((el.scrollTop = y), el.dispatchEvent(new Event("scroll"))) };
 }
 /** Que ponto da página está numa altura da janela. */
 const papelEm = (mesa: Mesa, x: number, y: number) => {
@@ -34,8 +35,8 @@ const papelEm = (mesa: Mesa, x: number, y: number) => {
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   vi.stubGlobal("ResizeObserver", class {
-    constructor(f: () => void) {
-      mediu = f;
+    constructor(f: (vistos: { contentRect: Medidas }[]) => void) {
+      mediu = (contentRect) => f([{ contentRect }]);
     }
     observe() {}
     disconnect() {}
@@ -113,6 +114,14 @@ describe("a mesa", () => {
     expect(mesa.vista().zoom).toBeCloseTo(1);
     mesa.paginaInteira();
     expect(mesa.vista().zoom).toBeCloseTo((900 - 56) / (800 * 96 / 72));
+  });
+
+  it("numa mesa de largura quebrada, o papel não passa dela: 1519 não cabe em 1518,7", async () => {
+    const { mesa, muda } = await posta(pdfDeMentira(3), 1536);
+    muda(1518.67, 900.67);
+    expect(mesa.cena().largura).toBe(1518);
+    mesa.ajustarLargura();
+    expect(mesa.cena().largura).toBe(1518);
   });
 
   it("ir a um lugar e voltar dá no mesmo lugar", async () => {

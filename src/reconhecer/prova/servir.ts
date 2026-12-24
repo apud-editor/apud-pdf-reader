@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser } from "playwright-core";
+import { chromium, type Browser, type LaunchOptions } from "playwright-core";
 import { build } from "vite";
 
 const RAIZ = fileURLToPath(new URL("../../../", import.meta.url));
@@ -61,7 +61,7 @@ export async function servirProva(dados: Record<string, Buffer>): Promise<Servid
 }
 
 /** O Chrome que houver: o indicado em CHROME, o desta nuvem ou o instalado no sistema. */
-export function abrirChrome(): Promise<Browser> {
+export function abrirChrome(jeito: LaunchOptions = {}): Promise<Browser> {
   const caminho = [process.env.CHROME, "/opt/pw-browsers/chromium"].find((c) => c && existsSync(c));
-  return chromium.launch(caminho ? { executablePath: caminho } : { channel: "chrome" });
+  return chromium.launch({ ...jeito, ...(caminho ? { executablePath: caminho } : { channel: "chrome" }) });
 }

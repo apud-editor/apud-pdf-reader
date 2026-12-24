@@ -6,16 +6,23 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { build } from "vite";
 import { abrirChrome } from "../../reconhecer/prova/servir.ts";
 
 const RAIZ = fileURLToPath(new URL("../../../", import.meta.url));
 const TIPOS: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
 
+interface Jeito {
+  largura?: number;
+  altura?: number;
+  altoContraste?: "claro" | "escuro";
+  /** O tamanho em que o Windows mostra tudo: 1.5 é 150%. Aí um traço de um ponto não é inteiro, e as barras de rolagem aparecem. */
+  ampliado?: number;
+}
 export interface Telas {
   /** Uma janela nova do programa, com os PDFs de mentira. `pedido` é o que vai no endereço: "estante=cheia". */
-  abrir(pedido?: string, jeito?: { largura?: number; altura?: number; altoContraste?: "claro" | "escuro" }): Promise<Page>;
+  abrir(pedido?: string, jeito?: Jeito): Promise<Page>;
   /** Os erros soltos do programa, em qualquer das janelas. */
   readonly erros: readonly string[];
   fechar(): Promise<void>;
@@ -34,11 +41,15 @@ export async function servirTelas(): Promise<Telas> {
   });
   await new Promise<void>((r) => servidor.listen(0, "127.0.0.1", r));
   const chrome = await abrirChrome();
+  const outros: Browser[] = [];
   const erros: string[] = [];
   return {
     erros,
-    async abrir(pedido = "", { largura = 1280, altura = 800, altoContraste } = {}) {
-      const contexto = await chrome.newContext({ viewport: { width: largura, height: altura }, reducedMotion: "reduce", forcedColors: altoContraste ? "active" : "none", colorScheme: altoContraste === "escuro" ? "dark" : "light" });
+    async abrir(pedido = "", { largura = 1280, altura = 800, altoContraste, ampliado } = {}) {
+      // Só o Chrome inteiro se amplia como no Windows: o `deviceScaleFactor` não arredonda os traços.
+      const este = ampliado ? await abrirChrome({ ignoreDefaultArgs: ["--hide-scrollbars"], args: [`--force-device-scale-factor=${ampliado}`, `--window-size=${largura},${altura}`] }) : chrome;
+      if (este !== chrome) outros.push(este);
+      const contexto = await este.newContext({ viewport: ampliado ? null : { width: largura, height: altura }, reducedMotion: "reduce", forcedColors: altoContraste ? "active" : "none", colorScheme: altoContraste === "escuro" ? "dark" : "light" });
       const p = await contexto.newPage();
       p.setDefaultTimeout(20_000);
       p.on("pageerror", (e) => erros.push(`${pedido}: ${e}`));
@@ -48,7 +59,7 @@ export async function servirTelas(): Promise<Telas> {
       return p;
     },
     async fechar() {
-      await chrome.close();
+      await Promise.all([chrome, ...outros].map((c) => c.close()));
       servidor.closeAllConnections();
       await new Promise((r) => servidor.close(r));
       rmSync(saida, { recursive: true, force: true });
