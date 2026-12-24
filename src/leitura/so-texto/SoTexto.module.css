@@ -1,0 +1,188 @@
+/* O texto ocupa uma coluna só, no meio, com umas 65 letras por linha em qualquer tamanho. As medidas são as do protótipo
+   (ler-08-ModoTexto), em `em`, para tudo crescer junto com a letra. */
+.mesa {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 28px 0 90px;
+  background: var(--pg);
+  color: var(--pg-texto);
+  font: 400 var(--letra-do-texto) / 1.55 var(--letra-leitura);
+  letter-spacing: -0.01em;
+  user-select: text;
+}
+.mesa:focus,
+.mesa:focus-visible {
+  outline: none;
+}
+.mesa[data-pelo-tab] {
+  outline: 2px solid var(--pg-texto);
+  outline-offset: -2px;
+}
+.mesa ::selection {
+  background: var(--selecao);
+  color: var(--pg-texto);
+}
+
+/* A página longe da vista não se desenha: o navegador guarda só a altura que ela tinha. */
+.pagina {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 34em;
+}
+.pagina:not([data-pronta]) {
+  height: 34em;
+}
+.pagina + .pagina:not([data-vazia]) {
+  padding-top: 1.6em;
+}
+.coluna {
+  position: relative;
+  width: min(33.35em, 100% - 118px);
+  /* No meio; quando a janela estreita, o "p. 3" ainda cabe do lado. */
+  margin-left: max(94px, (100% - 33.35em) / 2);
+  overflow-wrap: break-word;
+}
+.numero {
+  position: absolute;
+  left: -70px;
+  top: 0;
+  width: 60px;
+  color: var(--pg-texto-2);
+  /* Na altura da primeira linha, seja ela do texto ou de um título. */
+  font: 400 14px / calc(var(--letra-do-texto) * 1.55) var(--letra);
+  letter-spacing: 0;
+  user-select: none;
+}
+
+.coluna p {
+  margin: 0 0 0.78em;
+}
+.titulo {
+  margin: 0.95em 0 0.45em;
+  font-family: var(--letra);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.titulo[data-tamanho="grande"] {
+  margin: 0.9em 0 0.68em;
+  font-size: 1.78em;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.titulo[data-tamanho="medio"] {
+  font-size: 1.2em;
+}
+.titulo[data-tamanho="pequeno"] {
+  font-size: 1em;
+}
+/* O que abre a página começa no alto dela. */
+.coluna .numero + * {
+  margin-top: 0;
+}
+.numero:has(+ [data-tamanho="grande"]) {
+  line-height: calc(var(--letra-do-texto) * 2.05);
+}
+[data-centro] {
+  text-align: center;
+}
+.coluna strong {
+  font-weight: 600;
+}
+.coluna sup,
+.coluna sub {
+  font-size: 0.7em;
+  line-height: 0;
+}
+.coluna u {
+  text-underline-offset: 0.16em;
+  text-decoration-thickness: 1px;
+}
+
+.lista {
+  margin: 0 0 0.78em;
+  padding: 0;
+  list-style: none;
+}
+.lista li {
+  display: flex;
+  gap: 0.5em;
+  margin-bottom: 0.3em;
+}
+.marcador {
+  flex: none;
+  min-width: 1.3em;
+  user-select: none;
+}
+.doSumario {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5em;
+}
+
+.coluna .legenda {
+  color: var(--pg-texto-2);
+  font: 400 0.73em/1.45 var(--letra);
+  letter-spacing: 0;
+}
+.nota {
+  display: flex;
+  gap: 0.5em;
+  margin: 0 0 0.6em;
+  color: var(--pg-texto-2);
+  font-size: 0.8em;
+  line-height: 1.5;
+}
+.nota sup {
+  flex: none;
+  line-height: 1.9;
+  user-select: none;
+}
+
+/* O desenho é preto no branco, como na página: ganha a cor dela do mesmo jeito (ver tema.css). A foto fica como é. */
+.figura {
+  max-width: 100%;
+  margin: 1.2em auto;
+  isolation: isolate;
+  background: var(--pg);
+}
+.figura img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.figura[data-desenho] img {
+  filter: var(--imagem-filtro);
+  mix-blend-mode: var(--imagem-mistura);
+  opacity: var(--imagem-forca);
+}
+
+.rolaTabela {
+  margin: 1em 0 1.2em;
+  overflow-x: auto;
+}
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 0.77em/1.45 var(--letra);
+  letter-spacing: 0;
+}
+.tabela th,
+.tabela td {
+  padding: 0.55em 0.9em 0.55em 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+.tabela tr:first-child > * {
+  border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+.tabela th {
+  font-weight: 600;
+}
+.tabela p {
+  margin: 0;
+}

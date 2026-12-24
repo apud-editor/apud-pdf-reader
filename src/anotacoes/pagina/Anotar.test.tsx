@@ -5,7 +5,9 @@ import type { Anotacao, Grifo } from "../../contratos/anotacoes.ts";
 import type { AbaDePdf } from "../../moldura/abas.ts";
 import { Avisos } from "../../pecas/Aviso.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco } from "../../pecas/para-testes.tsx";
+import { comandosDe } from "../../leitura/comandos.ts";
 import { Folhas } from "../../leitura/Folhas.tsx";
+import { mesaDoTexto } from "../../leitura/so-texto/mesa-do-texto.ts";
 import { selecaoDe } from "../../leitura/texto/selecao.ts";
 import { focoDe } from "../foco.ts";
 import { LojaNaMemoria } from "../loja-na-memoria.ts";
@@ -227,4 +229,20 @@ it("o trecho comentado sem cor fica limpo: a marca cinza só aparece com o mouse
   expect(tinta()).toBe(1);
   olhar(null);
   expect(tinta()).toBe(0);
+});
+
+it("no “Só o texto”, Grifar volta à página já ligado", async () => {
+  await abre();
+  const { aberto } = mesaDoTexto(l.pdf);
+  fazer(() => {
+    sessaoDe(l).mudar((s) => ({ ...s, grifando: true }));
+    aberto.mudar(() => true);
+  });
+  const grifar = achar("button", "Grifar");
+  expect(grifar.getAttribute("aria-pressed")).toBe("false");
+  const volta = vi.spyOn(comandosDe(l), "voltarAPagina").mockImplementation(async () => aberto.mudar(() => false));
+  clicar(grifar);
+  await assenta();
+  expect(volta).toHaveBeenCalledOnce();
+  expect(grifar.getAttribute("aria-pressed")).toBe("true");
 });

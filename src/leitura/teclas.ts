@@ -3,10 +3,13 @@ import { usarAtalhos } from "../pecas/teclado.ts";
 import type { Mesa } from "./mesa.ts";
 import type { Ponto } from "./medidas.ts";
 
-/** Com dois PDFs na tela, as teclas valem para o último em que a pessoa mexeu. */
-let emUso: { mesa: Mesa; el: HTMLElement } | null = null;
+/** As folhas ou o "Só o texto", em que o zoom é o tamanho da letra. */
+type ComZoom = Pick<Mesa, "vista" | "mudarZoom" | "aumentar" | "diminuir" | "paginaInteira">;
 
-export function ligarARoda(mesa: Mesa, el: HTMLElement): () => void {
+/** Com dois PDFs na tela, as teclas valem para o último em que a pessoa mexeu. */
+let emUso: { mesa: ComZoom; el: HTMLElement } | null = null;
+
+export function ligarARoda(mesa: ComZoom, el: HTMLElement): () => void {
   const parar = new AbortController();
   const { signal } = parar;
   const usa = () => void (emUso = { mesa, el });
@@ -40,7 +43,7 @@ export function ligarARoda(mesa: Mesa, el: HTMLElement): () => void {
   };
 }
 
-export function usarZoomPeloTeclado(mesa: Mesa) {
+export function usarZoomPeloTeclado(mesa: ComZoom) {
   const seForAqui = (faz: () => void) => () => {
     const outra = emUso && emUso.mesa !== mesa && !emUso.el.closest("[inert]");
     return outra ? false : faz();

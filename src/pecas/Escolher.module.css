@@ -166,7 +166,7 @@
 
 .linha:has(:disabled),
 .linhaDaChave:has(:disabled),
-.escolha:has(:disabled) label,
+.escolha label:has(:disabled),
 .opcoes label:has(:disabled) {
   opacity: 0.5;
   cursor: default;

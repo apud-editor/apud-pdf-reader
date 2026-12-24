@@ -2,7 +2,7 @@
 // fecharia todas as abas), procurar e imprimir a própria interface, salvar a página. Aqui eles se calam.
 
 /** Os atalhos do navegador. Quando o programa ganhar um deles (procurar, imprimir), ele continua sendo ouvido. */
-const DO_NAVEGADOR = /^(F3|F5|F7|(Ctrl|Shift|Ctrl\+Shift)\+F5|Ctrl\+(Shift\+)?[FGPRS]|Ctrl\+[HJNU])$/;
+const DO_NAVEGADOR = /^(F3|F5|F7|F11|(Ctrl|Shift|Ctrl\+Shift)\+F5|Ctrl\+(Shift\+)?[FGPRS]|Ctrl\+[HJNU])$/;
 
 export function calarONavegador(): () => void {
   const parar = new AbortController();
