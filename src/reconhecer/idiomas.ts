@@ -72,8 +72,9 @@ export async function idiomaDoPdf(pdf: Pick<PdfAberto, "paginas" | "texto"> & Pa
   for (const [i, numero] of [...amostra, ...outras].entries()) {
     if (i >= quantas && texto.length >= BASTANTE) break;
     parar?.throwIfAborted();
-    const trechos = await pdf.texto(numero).catch(() => []);
-    texto += `${arrumar(trechos).linhas.map((l) => l.texto).join("\n")}\n`;
+    // Uma página que não se lê não pára as outras: o idioma é um palpite, e nunca pode atrapalhar quem o pediu.
+    const daPagina = await pdf.texto(numero).then((trechos) => arrumar(trechos).linhas.map((l) => l.texto)).catch(() => []);
+    texto += `${daPagina.join("\n")}\n`;
   }
   parar?.throwIfAborted();
   return acharIdioma(texto, dito);
