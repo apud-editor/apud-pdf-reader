@@ -8,8 +8,10 @@ export type TipoDeArquivo = "pdf" | "imagem";
 
 /** Os mesmos de src-tauri/src/imagens.rs. */
 export const IMAGENS = ["jpg", "jpeg", "png", "webp", "bmp"];
+/** As do iPhone: dá para escolher, e o cartão diz que não entram. */
+export const NAO_ENTRAM = ["heic", "heif"];
 
-const finais = (tipo: TipoDeArquivo) => (tipo === "pdf" ? ["pdf"] : IMAGENS);
+const finais = (tipo: TipoDeArquivo) => (tipo === "pdf" ? ["pdf"] : [...IMAGENS, ...NAO_ENTRAM]);
 
 export const eDoTipo = (tipo: TipoDeArquivo, nome: string) => finais(tipo).some((f) => nome.toLowerCase().endsWith(`.${f}`));
 

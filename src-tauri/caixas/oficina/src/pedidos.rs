@@ -7,6 +7,7 @@ use crate::anotar::{self, Mudanca};
 use crate::documento::Documento;
 use crate::cliente::Aberto;
 use crate::falha::{Falha, Motivo};
+use crate::imagens_em_pdf::{self, FolhaDeImagem};
 use crate::impressora;
 use crate::imprimir::{self, Lado, Trabalho};
 use crate::pdfium::{motor, Pdf};
@@ -40,6 +41,10 @@ pub enum Pedido {
     ImprimirLado { lado: Lado },
     AcabarImpressao,
     LargarImpressao,
+    /// Imagens em PDF: começar, uma imagem por pedido, acabar (o PDF vem no anexo).
+    ComecarImagens,
+    PorImagem { folha: FolhaDeImagem },
+    AcabarImagens,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -79,6 +84,12 @@ pub fn atender(pedido: Pedido) -> Atendido {
             imprimir::largar();
             sem_anexo(())
         }
+        Pedido::ComecarImagens => {
+            imagens_em_pdf::comecar();
+            sem_anexo(())
+        }
+        Pedido::PorImagem { folha } => sem_anexo(imagens_em_pdf::por(&folha)?),
+        Pedido::AcabarImagens => Ok((Value::Null, imagens_em_pdf::acabar()?)),
     }
 }
 

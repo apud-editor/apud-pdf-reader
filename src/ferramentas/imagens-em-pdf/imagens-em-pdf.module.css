@@ -1,0 +1,23 @@
+.folha {
+  position: relative;
+  z-index: 1;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--canto-folha);
+  background: var(--papel);
+  box-shadow: var(--folha);
+}
+.foto {
+  position: absolute;
+  display: block;
+}
+/* A foto é só a foto: a sombra e o canto são da folha. */
+.foto > span {
+  width: 100% !important;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}
+.juntar {
+  margin-bottom: var(--esp-24);
+}

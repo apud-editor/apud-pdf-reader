@@ -1,6 +1,7 @@
 //! O lado de cá: sobe a oficina, manda os pedidos e aguenta quando ela cai.
 
 use crate::falha::{Falha, Motivo};
+use crate::imagens_em_pdf::FolhaDeImagem;
 use crate::mensagens::{escrever, receber};
 use crate::impressora::{Impressora, OQueFaz, Situacao};
 use crate::imprimir::{ParaImprimir, Trabalho};
@@ -128,6 +129,26 @@ impl Oficina {
             let _ = self.carta::<()>(Pedido::LargarImpressao);
         }
         resultado
+    }
+
+    /// Um PDF com uma página por imagem, já conferido. `ao_andar` recebe quantas já entraram, e a que falhar é a
+    /// seguinte. `parar` desiste no meio.
+    ///
+    /// Use uma oficina só para isto: esta fica ocupada até o fim.
+    pub fn imagens_em_pdf(&self, folhas: Vec<FolhaDeImagem>, parar: &AtomicBool, mut ao_andar: impl FnMut(usize)) -> Result<Vec<u8>, Falha> {
+        let parou = || parar.load(Ordering::Relaxed).then(|| Falha::nova(Motivo::Cancelou, "a pessoa parou"));
+        let passo = |pedido| {
+            if let Some(falha) = parou() {
+                return Err(falha);
+            }
+            self.pedir_ate::<Value>(pedido, self.tempo, Some(parar))
+        };
+        passo(Pedido::ComecarImagens)?;
+        for (i, folha) in folhas.into_iter().enumerate() {
+            passo(Pedido::PorImagem { folha })?;
+            ao_andar(i + 1);
+        }
+        passo(Pedido::AcabarImagens).map(|(_, pdf)| pdf)
     }
 
     /// Fecha o outro processo e devolve a memória dele. O próximo pedido sobe outro.

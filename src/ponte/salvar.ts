@@ -45,11 +45,22 @@ export interface Salvo {
   nome: string;
 }
 
+/** Arquivos que se entregam um de cada vez e valem como um só grupo: no fim tudo fica, ou tudo sai. */
+export interface Grupo {
+  salvar(arquivo: ParaSalvar): Promise<Salvo>;
+  /** Deu tudo certo: os arquivos ficam. */
+  concluir(): Promise<void>;
+  /** Não se completou: os que entraram saem. */
+  desfazer(): Promise<void>;
+}
+
 export interface Salvador {
   /** Como os arquivos se chamariam se fossem salvos agora. */
   prever(pasta: string, nomes: readonly string[]): Promise<string[]>;
   /** Ou entram todos, ou nenhum. Rejeita com ErroAoSalvar ou, se `parar` foi chamado, com AbortError. */
   salvar(pasta: string, arquivos: readonly ParaSalvar[], parar?: AbortSignal): Promise<Salvo[]>;
+  /** Para quem não pode ter todos na memória. Se o programa fechar antes de `concluir`, o grupo é desfeito. */
+  abrirGrupo(pasta: string): Promise<Grupo>;
   /** A janela do Windows para escolher o nome e a pasta. O final do nome não muda. */
   escolherNome(pasta: string, nome: string): Promise<{ pasta: string; nome: string } | null>;
   escolherPasta(pasta: string): Promise<string | null>;
@@ -63,6 +74,22 @@ export interface Salvador {
 interface Gravador {
   um(grupo: string, pasta: string, arquivo: ParaSalvar): Promise<string>;
   desfazer(grupo: string): Promise<void>;
+  /** Só para os grupos entregues aos poucos, que o programa desfaz se fechar no meio. */
+  abrir?(grupo: string): Promise<void>;
+  concluir?(grupo: string): Promise<void>;
+}
+
+export async function abrirGrupoCom(gravador: Gravador, pasta: string): Promise<Grupo> {
+  const grupo = crypto.randomUUID();
+  await gravador.abrir?.(grupo);
+  return {
+    async salvar(arquivo) {
+      const caminho = await gravador.um(grupo, pasta, arquivo);
+      return { caminho, nome: nomeDo(caminho) };
+    },
+    concluir: async () => gravador.concluir?.(grupo),
+    desfazer: () => gravador.desfazer(grupo),
+  };
 }
 
 /** Um depois do outro, para não ter todos na memória duas vezes. Se um falha, os que já entraram saem. */
@@ -138,6 +165,8 @@ const noDisco: Gravador = {
     }
   },
   desfazer: (grupo) => invoke("desfazer_grupo", { grupo }),
+  abrir: (grupo) => invoke("abrir_grupo", { grupo }),
+  concluir: (grupo) => invoke("concluir_grupo", { grupo }),
 };
 
 const NOMES_DOS_TIPOS: Record<string, string> = { pdf: "PDF", docx: "Word", png: "PNG", jpg: "JPG" };
@@ -145,6 +174,7 @@ const NOMES_DOS_TIPOS: Record<string, string> = { pdf: "PDF", docx: "Word", png:
 const doPrograma: Salvador = {
   prever: (pasta, nomes) => invoke("prever_nomes", { pasta, nomes }),
   salvar: (pasta, arquivos, parar) => salvarTodos(noDisco, pasta, arquivos, parar),
+  abrirGrupo: (pasta) => abrirGrupoCom(noDisco, pasta),
   async escolherNome(pasta, nome) {
     const final = finalDe(nome);
     const tipo = final.slice(1).toLowerCase();
@@ -198,6 +228,7 @@ export function salvadorDeMentira(
     arquivos,
     prever: async (_pasta, nomes) => nomes.reduce<string[]>((dados, nome) => [...dados, livre(nome, dados)], []),
     salvar: (pasta, lista, parar) => salvarTodos(gravador, pasta, lista, parar),
+    abrirGrupo: (pasta) => abrirGrupoCom(gravador, pasta),
     escolherNome: async (pasta, nome) => ({ pasta, nome: `Outro nome${finalDe(nome)}` }),
     escolherPasta: async () => "Documentos/Outra pasta",
     async abrir(caminho) {

@@ -8,7 +8,7 @@ import { ErroAoSalvar } from "../../ponte/salvar.ts";
 import { Bloco } from "./Bloco.tsx";
 import { usarSessao } from "./contexto.ts";
 import { BlocoDasPaginas } from "./EscolherPaginas.tsx";
-import type { Conferir, DasOpcoes } from "./tipos.ts";
+import { dizer, type Conferir, type DasOpcoes } from "./tipos.ts";
 import css from "./Painel.module.css";
 
 export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
@@ -22,8 +22,9 @@ export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
   return (
     <>
       <div className={apagado}>
-        {paginas && <BlocoDasPaginas desligada={desligada || um!.estado === "lendo"} />}
+        {paginas && molde.paginas !== "depois" && <BlocoDasPaginas desligada={desligada || um!.estado === "lendo"} />}
         {molde.Opcoes && <molde.Opcoes {...passar} />}
+        {paginas && molde.paginas === "depois" && <BlocoDasPaginas desligada={desligada || um!.estado === "lendo"} />}
       </div>
       {/* Quando o que não deu certo foi a pasta ou o nome, é aqui que se resolve. */}
       {destino && (
@@ -98,14 +99,16 @@ export function Rodape({ escolher, palavras }: DoRodape) {
   const dentro = () => {
     switch (fase) {
       case "escolher":
-        return arquivos.length > 0 && botao(frases.botao, "principal", () => void sessao.comecar(), { disabled: !sessao.podeIr() });
+        return arquivos.length > 0 && botao(dizer(frases.botao, sessao.preparo()), "principal", () => void sessao.comecar(), { disabled: !sessao.podeIr() });
       case "esperar":
         return botao("Cancelar", "neutro", () => sessao.cancelar());
       case "pronto": {
         const mostrar = () => void sessao.mostrarNaPasta().catch(naoFoi("pasta"));
         const outro = botao(frases.outro ?? palavras.outro, "quieto", () => void escolher());
-        if (feito!.salvos.length > 1) return [botao("Abrir a pasta", "principal", mostrar), outro];
-        return [botao(frases.abrir, "principal", () => void sessao.abrir().catch(naoFoi("arquivo"))), botao("Mostrar na pasta", "neutro", mostrar), outro];
+        const varios = feito!.salvos.length > 1;
+        if (varios && !frases.abrirVarios) return [botao("Abrir a pasta", "principal", mostrar), outro];
+        const abrir = varios ? frases.abrirVarios! : dizer(frases.abrir, sessao.preparo());
+        return [botao(abrir, "principal", () => void sessao.abrir().catch(naoFoi("arquivo"))), botao("Mostrar na pasta", "neutro", mostrar), outro];
       }
       case "erro":
         return [

@@ -147,9 +147,10 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
   const cartao = (a: ArquivoDaLista, i: number) => {
     const nome = semFinal(a.nome);
     const ruim = a.estado !== "pronto" && a.estado !== "lendo";
+    const Folha = a.estado === "pronto" ? sessao.molde.Papel : undefined;
     const pilha = (
       <Pilha varias={a.paginas > 1}>
-        <Papel imagem={sessao.capa(a.id)} largura={LARGURA} />
+        {Folha ? <Folha arquivo={a} opcoes={sessao.estado.opcoes} capa={sessao.capa(a.id)} largura={LARGURA} /> : <Papel imagem={sessao.capa(a.id)} largura={LARGURA} />}
       </Pilha>
     );
     return (

@@ -18,7 +18,7 @@ export function Pronto({ feito }: { feito: ArquivoPronto }) {
   const noLeque = feito.capas.slice(0, NO_LEQUE);
   return (
     <div className={css.pronto}>
-      {molde.leque && noLeque.length > 1 ? (
+      {feito.leque && noLeque.length > 1 ? (
         <span className={css.leque}>
           {noLeque.map((capa, i) => (
             <span key={i} style={{ "--giro": `${(i - (noLeque.length - 1) / 2) * 5}deg` } as CSSProperties}>

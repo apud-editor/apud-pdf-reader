@@ -3,9 +3,10 @@
 import type { ComponentType } from "react";
 import type { TipoDeArquivo } from "../../ponte/escolher.ts";
 import type { NomeDoSelo } from "../desenhos.tsx";
+import type { Foto } from "./foto.ts";
 
 /** Por que um arquivo da lista não pode ser usado. Os outros seguem sem ele. */
-export type Problema = "pede-senha" | "senha-errada" | "estragado" | "sumiu" | "nao-serve" | "outro";
+export type Problema = "pede-senha" | "senha-errada" | "estragado" | "sumiu" | "nao-serve" | "heic" | "outro";
 
 export interface ArquivoDaLista {
   id: string;
@@ -17,6 +18,8 @@ export interface ArquivoDaLista {
   escaneado: boolean;
   /** A que a pessoa escreveu, depois de conferida (`darSenha`). */
   senha?: string;
+  /** Só numa imagem que abriu. */
+  foto?: Foto;
 }
 
 /** O que a pessoa escolheu até aqui. */
@@ -36,6 +39,8 @@ export interface ArquivoDoTrabalho {
   /** Quantas o arquivo tem. */
   total: number;
   senha?: string;
+  /** Só numa imagem. */
+  foto?: Foto;
   /** Lê do disco na hora. Peça um arquivo de cada vez, para não ter todos na memória. */
   ler(): Promise<ArrayBuffer>;
 }
@@ -47,6 +52,11 @@ export interface Trabalho<O> {
   andar(prontas: number): void;
   /** A pessoa cancelou. Pare o quanto antes: passe adiante ou chame `parar.throwIfAborted()` a cada página. */
   parar: AbortSignal;
+  /**
+   * Só com `aosPoucos`: o próximo arquivo novo, na ordem dos nomes de `saida`. Espere-o antes de fazer o seguinte. Quem
+   * grava é o molde, e se algo der errado os que já entraram saem.
+   */
+  entregar(arquivo: Uint8Array | Blob): Promise<void>;
 }
 
 export interface Conferir {
@@ -55,7 +65,7 @@ export interface Conferir {
 }
 
 export interface Feito {
-  /** Um para cada nome de `saida`, na mesma ordem. */
+  /** Um para cada nome de `saida`, na mesma ordem. Vazia com `aosPoucos`: já foram entregues. */
   arquivos: readonly (Uint8Array | Blob)[];
   /** O que saiu diferente do original: vira o "Vale conferir". */
   conferir?: readonly Conferir[];
@@ -78,6 +88,19 @@ export interface DasOpcoes<O> extends Preparo<O> {
   desligada: boolean;
 }
 
+/** Uma frase da tela que muda com as escolhas: "Converter em JPG". */
+export type Frase<O> = string | ((preparo: Preparo<O>) => string);
+
+/** A folha de um arquivo na lista, quando a ferramenta a mostra como ela vai sair. */
+export interface DoPapel<O> {
+  arquivo: ArquivoDaLista;
+  opcoes: O;
+  /** A primeira página, já desenhada. */
+  capa: HTMLCanvasElement | null;
+  /** Em pontos da tela. */
+  largura: number;
+}
+
 export interface Molde<O extends object> {
   aceita: {
     tipo: TipoDeArquivo;
@@ -85,25 +108,29 @@ export interface Molde<O extends object> {
     /** A ordem importa: os arquivos ganham número, mudam de lugar, e o mesmo pode entrar duas vezes. */
     ordem?: boolean;
   };
-  /** Mostra "Páginas: Todas ou Só algumas" quando há um PDF só. */
-  paginas?: boolean;
+  /** Mostra "Páginas: Todas ou Só algumas" quando há um PDF só. "depois": embaixo das opções da ferramenta. */
+  paginas?: boolean | "depois";
   /** Como as opções começam. */
   opcoes: O;
   /** As opções da ferramenta, no painel. Use as peças de src/pecas dentro de `<Bloco nome="…">`. */
   Opcoes?: ComponentType<DasOpcoes<O>>;
   /** No lugar da lista de arquivos, quando a ferramenta mostra outra coisa. Desenhe as páginas com `<PaginaDoArquivo>`. */
   Centro?: ComponentType<DasOpcoes<O>>;
+  /** No lugar da capa de cada arquivo da lista. */
+  Papel?: ComponentType<DoPapel<O>>;
   /** Sem isto, basta ter um arquivo que abre. */
   podeIr?(preparo: Preparo<O>): boolean;
   frases: {
     /** O botão da tela: "Converter em Word". */
-    botao: string;
+    botao: Frase<O>;
     /** "Convertendo em Word…" */
-    espera: string;
+    espera: Frase<O>;
     /** "Não deu para converter" */
     falha: string;
-    /** "Abrir no Word". Com vários arquivos, o botão é sempre "Abrir a pasta". */
-    abrir: string;
+    /** "Abrir no Word". Com vários arquivos, o botão é "Abrir a pasta", a não ser que haja `abrirVarios`. */
+    abrir: Frase<O>;
+    /** "Ver as imagens": abre o primeiro, e "Mostrar na pasta" continua ao lado. */
+    abrirVarios?: string;
     /** Começar de novo. Sem isto, "Fazer com outro PDF…" ou "Fazer com outras imagens…". */
     outro?: string;
   };
@@ -112,14 +139,24 @@ export interface Molde<O extends object> {
   abrirAoTerminar?: string;
   /** Em cima do arquivo pronto. */
   selo: NomeDoSelo;
-  /** O arquivo pronto se mostra como um leque das capas de todos (Juntar). */
-  leque?: boolean;
+  /**
+   * O arquivo pronto se mostra como um leque: `true`, das capas dos originais (Juntar); "prontos", dos primeiros arquivos
+   * novos.
+   */
+  leque?: boolean | "prontos" | ((preparo: Preparo<O>) => boolean | "prontos");
+  /**
+   * Os arquivos novos são muitos: `trabalho` entrega um de cada vez, com `entregar`, em vez de devolver todos juntos.
+   * Continua valendo "todos ou nenhum".
+   */
+  aosPoucos?: boolean | ((preparo: Preparo<O>) => boolean);
   /**
    * Faz o arquivo novo. Quando não der, `throw new ErroDaFerramenta("O motivo em palavras simples.")`; de outro erro a
    * pessoa só lê uma frase geral.
    */
   trabalho(trabalho: Trabalho<O>): Promise<Feito>;
 }
+
+export const dizer = <O>(frase: Frase<O>, preparo: Preparo<O>) => (typeof frase === "function" ? frase(preparo) : frase);
 
 /** A frase aparece na tela, como está. */
 export class ErroDaFerramenta extends Error {
