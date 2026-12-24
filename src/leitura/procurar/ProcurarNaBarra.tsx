@@ -22,7 +22,8 @@ const FOLGA = 160;
 const SAO_IMAGENS = "As páginas são imagens";
 const quantos = (e: Estado) => (!e.pedido ? "" : e.total ? `${e.atual} de ${e.total}` : e.procurando ? "" : e.semTexto ? SAO_IMAGENS : "Nada");
 
-export function ProcurarNaBarra({ leitura }: { leitura: Leitura }) {
+/** `atalhos`: o Ctrl+F e o F3 são deste (no lado a lado há dois, e valem os do lado em que a pessoa está). */
+export function ProcurarNaBarra({ leitura, atalhos = true }: { leitura: Leitura; atalhos?: boolean }) {
   const busca = buscaDe(leitura.pdf);
   const estado = useSyncExternalStore(busca.ouvir, busca.estado);
   const { fase, comecar } = usarReconhecimento(leitura);
@@ -53,8 +54,10 @@ export function ProcurarNaBarra({ leitura }: { leitura: Leitura }) {
       saiu.current = lugar.pagina !== comandos.vista().pagina;
       saltar(leitura, lugar, como);
     };
+    const antes = busca.aoEscolher;
     busca.aoEscolher = (achado) => void vai(achado).catch(console.error);
-    return () => void (busca.aoEscolher = null);
+    // No lado a lado, ao sair, a busca volta a ser de quem a tinha.
+    return () => void (busca.aoEscolher = antes);
   }, [busca, leitura]);
 
   useEffect(() => aoFecharAAba(leitura.caminho, () => busca.fechar()), [busca, leitura.caminho]);
@@ -107,7 +110,7 @@ export function ProcurarNaBarra({ leitura }: { leitura: Leitura }) {
   };
 
   const atalho = (passo: 1 | -1) => () => (aberta ? andar(passo) : abrir(true));
-  usarAtalhos({ "Ctrl+F": () => void abrir(), F3: atalho(1), "Shift+F3": atalho(-1) });
+  usarAtalhos({ "Ctrl+F": () => void abrir(), F3: atalho(1), "Shift+F3": atalho(-1) }, atalhos);
 
   const tecla = (e: KeyboardEvent) => {
     if (e.key !== "Enter" || e.nativeEvent.isComposing) return;

@@ -1,5 +1,5 @@
 // O QUE A ABA DE UM PDF MOSTRA: enquanto abre, a barra vazia; depois as folhas, o pedido de senha ou o que deu errado.
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Anotar } from "../anotacoes/pagina/Anotar.tsx";
 import type { LojaDaAba } from "../anotacoes/pagina/loja-da-aba.ts";
 import { ErroAoAbrir } from "../contratos/pdf.ts";
@@ -16,6 +16,9 @@ import { QualDestes } from "../nada-se-perde/QualDestes.tsx";
 import { usarLoja } from "../pecas/loja.ts";
 import { ponte, type ArquivoEscolhido } from "../ponte/index.ts";
 import type { FichaDoPdf } from "../ponte/pastas.ts";
+import { usarLado, type Emprestimo } from "./ao-lado/comparando.ts";
+import { NoLado } from "./ao-lado/Lado.tsx";
+import { AoLadoDaAba } from "./ao-lado/TelaAoLado.tsx";
 import { useSoTexto, useVista } from "./comandos.ts";
 import { Folhas } from "./Folhas.tsx";
 import { encerrarMedida, pedidoDeMedida } from "./medicao.ts";
@@ -51,9 +54,11 @@ const motivoDaLeitura = (erro: unknown): Motivo => (erro === "sumiu" || erro ===
 
 export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
   const recencia = usarRecencia(aba.id);
-  // Só abre quando vem para a frente: dez PDFs abertos de uma vez pelo Windows não se leem todos juntos.
+  // Num lado a lado (o seu, ou o de outra aba), o PDF desta aba é desenhado lá.
+  const lado = usarLado(aba.id, usarAbas().ativa);
+  // Só abre quando vem para a frente, ou para o lado de outro: dez PDFs abertos de uma vez pelo Windows não se leem todos juntos.
   const [veio, setVeio] = useState(recencia >= 0);
-  if (!veio && recencia >= 0) setVeio(true);
+  if (!veio && (recencia >= 0 || lado)) setVeio(true);
   const [estado, setEstado] = useState<Estado>({ fase: "abrindo" });
   const [tentativa, setTentativa] = useState<{ senha?: string; vez: number; semPressa?: boolean }>({ vez: 0 });
   const dados = useRef<ArrayBuffer | null>(null);
@@ -128,18 +133,32 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     abrirOutro(achado);
   };
 
+  /** Antes de o PDF abrir, a senha ou o que deu errado aparece onde ele apareceria. */
+  const naTela = (conteudo: ReactNode) => (
+    <>
+      {lado ? (
+        <NoLado aba={aba} lado={lado}>
+          {conteudo}
+        </NoLado>
+      ) : (
+        conteudo
+      )}
+      <AoLadoDaAba aba={aba} />
+    </>
+  );
+
   // Enquanto a resposta da última tentativa não chega, o motor está conferindo.
-  if (estado.fase === "senha") return <PedirSenha errada={estado.errada} conferindo={tentativa.vez !== estado.vez} aoAbrir={tentar} />;
+  if (estado.fase === "senha") return naTela(<PedirSenha errada={estado.errada} conferindo={tentativa.vez !== estado.vez} aoAbrir={tentar} />);
   if (estado.fase === "erro") {
     const deNovo = () => {
       setEstado({ fase: "abrindo" });
       tentar();
     };
     const procurou = async (escolhido: ArquivoEscolhido) => ((await eOMesmo(aba, escolhido)) ? abrirAchado : abrirOutro)(escolhido);
-    return <NaoDeuParaAbrir aba={aba} motivo={estado.motivo} aoTentar={deNovo} aoProcurar={(e) => void procurou(e)} />;
+    return naTela(<NaoDeuParaAbrir aba={aba} motivo={estado.motivo} aoTentar={deNovo} aoProcurar={(e) => void procurou(e)} />);
   }
-  if (estado.fase === "qual") return <QualDestes aba={aba} pdfs={estado.pdfs} aoEscolher={abrirAchado} aoNenhum={() => setEstado({ fase: "erro", motivo: "sumiu" })} />;
-  if (estado.fase === "abrindo") return <QuadroDaLeitura leitura={null} />;
+  if (estado.fase === "qual") return naTela(<QualDestes aba={aba} pdfs={estado.pdfs} aoEscolher={abrirAchado} aoNenhum={() => setEstado({ fase: "erro", motivo: "sumiu" })} />);
+  if (estado.fase === "abrindo") return naTela(!lado && <QuadroDaLeitura leitura={null} />);
   // Volta ao mesmo lugar e ao mesmo tamanho: quem cuida é `lembrarOndeParou`.
   const abrirDeNovo = (semPressa?: boolean) => {
     setEstado({ fase: "abrindo" });
@@ -152,25 +171,33 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     estado.anotacoes.largar();
     abrirOutro(copia);
   };
-  return <Aberto aba={aba} leitura={estado.leitura} senha={estado.senha} comImagens={recencia < COM_IMAGENS} abrirDeNovo={abrirDeNovo} continuarNaCopia={continuarNaCopia} />;
+  return (
+    <>
+      <Aberto aba={aba} leitura={estado.leitura} senha={estado.senha} lado={lado} comImagens={recencia >= 0 && recencia < COM_IMAGENS} abrirDeNovo={abrirDeNovo} continuarNaCopia={continuarNaCopia} />
+      <AoLadoDaAba aba={aba} />
+    </>
+  );
 }
 
 interface DoAberto {
   aba: AbaDePdf;
   leitura: Leitura;
   senha?: string;
+  lado: Emprestimo | null;
   comImagens: boolean;
   abrirDeNovo: (semPressa?: boolean) => void;
   continuarNaCopia: (copia: ArquivoEscolhido) => void;
 }
 
-function Aberto({ aba, leitura, senha, comImagens, abrirDeNovo, continuarNaCopia }: DoAberto) {
+function Aberto({ aba, leitura, senha, lado, comImagens, abrirDeNovo, continuarNaCopia }: DoAberto) {
   // Com duas páginas lado a lado, quem lê a última chegou ao fim. Na primeira linha, ainda não andou nada.
   const pagina = useVista(leitura, (v) => (v.pagina === 1 && v.ate < leitura.pdf.paginas ? 1 : v.ate));
   const soTexto = useSoTexto(leitura);
   const paginas = leitura.pdf.paginas;
   const naFrente = usarAbas().ativa === aba.id;
   const medindo = usarLoja(pedidoDeMedida) === leitura;
+  // Num lado a lado, as imagens valem pela aba em que a tela dele está.
+  const recenciaDoLado = usarRecencia(lado?.c.aba ?? aba.id);
   const [resultado, setResultado] = useState<Resultado | null>(null);
 
   // Trocar de aba no meio da medida estragaria os números: ela para.
@@ -193,6 +220,7 @@ function Aberto({ aba, leitura, senha, comImagens, abrirDeNovo, continuarNaCopia
         />
       ) : (
         comImagens &&
+        !lado &&
         (soTexto ? (
           <Suspense>
             <SoTexto leitura={leitura} ler={() => ponte.lerArquivo(aba.caminho)} senha={senha} />
@@ -201,7 +229,7 @@ function Aberto({ aba, leitura, senha, comImagens, abrirDeNovo, continuarNaCopia
           <Folhas leitura={leitura} />
         ))
       )}
-      <Anotar aba={aba} leitura={leitura} comFolhas={comImagens && !medindo && !soTexto} abrirDeNovo={() => abrirDeNovo()} />
+      <Anotar aba={aba} leitura={leitura} comFolhas={comImagens && !lado && !medindo && !soTexto} abrirDeNovo={() => abrirDeNovo()} />
       <Voltar leitura={leitura} />
       <Recados leitura={leitura} />
       {resultado && <JanelaDeMedida resultado={resultado} aoFechar={() => setResultado(null)} />}
@@ -209,6 +237,7 @@ function Aberto({ aba, leitura, senha, comImagens, abrirDeNovo, continuarNaCopia
       <TelaDeOrganizar aba={aba} leitura={leitura} senha={senha} />
       <JanelaDeInformacoes leitura={leitura} />
       <NadaSePerde leitura={leitura} naFrente={naFrente} aoContinuar={continuarNaCopia} aoFaltarPaginas={() => abrirDeNovo(true)} />
+      {lado && <NoLado aba={aba} lado={lado} leitura={leitura} comImagens={recenciaDoLado >= 0 && recenciaDoLado < COM_IMAGENS} />}
     </QuadroDaLeitura>
   );
 }
