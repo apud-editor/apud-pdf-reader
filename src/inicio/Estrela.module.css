@@ -1,0 +1,21 @@
+.estrela {
+  display: grid;
+  place-items: center;
+  width: var(--altura-30);
+  height: var(--altura-30);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--superficie);
+  color: var(--icone);
+  cursor: pointer;
+}
+.estrela:hover {
+  color: var(--texto);
+}
+.estrela[data-cheia] {
+  color: var(--mel);
+}
+.estrela[data-cheia] path {
+  fill: currentColor;
+}

@@ -1,0 +1,39 @@
+.capa {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--proporcao);
+  border-radius: var(--canto-folha);
+  background: var(--pg);
+  box-shadow: var(--folha);
+}
+.capa > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+.neutra {
+  display: block;
+  padding: 11% 11% 0;
+  color: var(--pg-texto);
+  text-align: left;
+}
+.neutra > b {
+  display: -webkit-box;
+  overflow: hidden;
+  font: 600 12.5px/1.3 var(--letra);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+.neutra > i {
+  display: block;
+  width: 64%;
+  height: 3px;
+  margin-top: var(--esp-8);
+  border-radius: 1px;
+  background: var(--selecao);
+}

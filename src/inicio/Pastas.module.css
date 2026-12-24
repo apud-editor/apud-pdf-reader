@@ -1,0 +1,30 @@
+.titulo {
+  margin: var(--esp-20) 0 var(--esp-6);
+  padding: 0 var(--esp-12);
+  color: var(--moldura-texto);
+  font: 400 13px/1.35 var(--letra);
+}
+.fio {
+  align-self: stretch;
+  height: 1px;
+  margin: var(--esp-10) var(--esp-8);
+  border: 0;
+  background: var(--linha-forte);
+}
+.pasta {
+  position: relative;
+  display: grid;
+}
+.pasta:has(.sumiu) > button {
+  padding-right: 60px;
+  color: var(--texto-2);
+}
+.sumiu {
+  position: absolute;
+  top: 0;
+  right: var(--esp-12);
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+  line-height: 38px;
+  pointer-events: none;
+}
