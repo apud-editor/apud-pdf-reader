@@ -3,10 +3,11 @@
 import {
   AlignmentType, Bookmark, BorderStyle, ColumnBreak, CommentRangeEnd, CommentRangeStart, CommentReference, Document, ExternalHyperlink, Footer, FootnoteReferenceRun, Header, HeadingLevel, HeightRule, HighlightColor, HorizontalPositionRelativeFrom, ImageRun, InternalHyperlink, LeaderType, LevelFormat, LevelSuffix, LineRuleType,
   NoteNumberRestart, NumberFormat, Packer, PageNumber, PageOrientation, Paragraph, SectionType, ShadingType, Tab, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, TextWrappingType, UnderlineType, VerticalAlignTable, VerticalPositionRelativeFrom, WidthType,
-  type FileChild, type IBorderOptions, type ILevelsOptions, type IParagraphOptions, type IRunOptions, type IRunStylePropertiesOptions, type ISectionOptions, type ParagraphChild,
+  type FileChild, type IBorderOptions, type ILevelsOptions, type IParagraphOptions, type IRunStylePropertiesOptions, type ISectionOptions, type ParagraphChild,
 } from "docx";
 import type { ValeConferir } from "../../contratos/conversor.ts";
 import type { Alinhamento, Bloco, Borda, Documento, Estilo, EstiloDoParagrafo, Figura, FormatoDoNumero, LinhaDaMargem, LinhaDaTabela, Margem, NivelDaLista, Paragrafo, PedacoDaMargem, Secao, Tabela } from "../entender/documento.ts";
+import { temEstilo } from "../entender/documento.ts";
 import { estiloDe, nomeDaAncora } from "../entender/index.ts";
 import { letraNoWord } from "./letras.ts";
 
@@ -74,7 +75,7 @@ class Escritor {
     return o;
   }
 
-  #filhos(p: Paragrafo, base: Estilo, comentarios: number[] = []): ParagraphChild[] {
+  #filhos(p: Pick<Paragrafo, "trechos" | "fundo">, base: Estilo, comentarios: number[] = []): ParagraphChild[] {
     const saida: ParagraphChild[] = [];
     let quebras = 0;
     const abrir = (ns: number[]) => {
@@ -97,11 +98,12 @@ class Escritor {
         abrir(ns.filter((n) => this.#comecos.get(n) === e));
         const link = e.link;
         const alvo = link && "dentro" in link ? nomeDaAncora(link.dentro.pagina, link.dentro.y) : null;
-        const o: IRunOptions = { ...this.#cara(e, base, !!p.fundo || this.#escuro), text: t.texto, ...(quebras ? { break: quebras } : {}) };
+        if (t.tipo === "formula" && quebras) saida.push(new TextRun({ break: quebras }));
+        const o = t.tipo === "formula" ? desenho("Fórmula", t, t.desce) : new TextRun({ ...this.#cara(e, base, !!p.fundo || this.#escuro), text: t.texto, ...(quebras ? { break: quebras } : {}) });
         quebras = 0;
-        if (link && "fora" in link) saida.push(new ExternalHyperlink({ link: link.fora, children: [new TextRun(o)] }));
-        else if (alvo && this.#ancoras.has(alvo)) saida.push(new InternalHyperlink({ anchor: alvo, children: [new TextRun(o)] }));
-        else saida.push(new TextRun(o));
+        if (link && "fora" in link) saida.push(new ExternalHyperlink({ link: link.fora, children: [o] }));
+        else if (alvo && this.#ancoras.has(alvo)) saida.push(new InternalHyperlink({ anchor: alvo, children: [o] }));
+        else saida.push(o);
         fechar(ns, e);
       }
     }
@@ -175,15 +177,8 @@ class Escritor {
 
   #figura(f: Figura): Paragraph {
     this.#pagina = f.pagina;
-    const imagem = new ImageRun({
-      type: f.imagem.tipo,
-      data: f.imagem.dados,
-      transformation: { width: (f.largura * 96) / 72, height: (f.altura * 96) / 72 },
-      altText: { name: "Figura", title: "", description: f.alt },
-      ...(f.solta
-        ? { floating: { horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: emu(f.solta.x) }, verticalPosition: { relative: VerticalPositionRelativeFrom.PAGE, offset: emu(f.solta.y) }, behindDocument: f.solta.atras, allowOverlap: true, wrap: { type: TextWrappingType.NONE } } }
-        : {}),
-    });
+    if (f.numero) return this.#formulaNumerada(f, f.numero);
+    const imagem = desenho("Figura", f);
     const ns = f.comentarios ?? [];
     return new Paragraph({
       children: [...colunaNova(f), ...this.#comAncoras(f.ancoras, [...ns.map((n) => new CommentRangeStart(n)), imagem, ...ns.flatMap((n) => [new CommentRangeEnd(n), new TextRun({ children: [new CommentReference(n)] })])])],
@@ -194,6 +189,23 @@ class Escritor {
       ...(f.recuo ? { indent: { left: tw(f.recuo) } } : {}),
       // Sozinha, a figura solta não pode empurrar o texto: a linha dela tem quase altura nenhuma.
       spacing: f.solta ? { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT } : { before: tw(f.antes ?? 0), after: 0, line: 240, lineRule: LineRuleType.AUTO },
+    });
+  }
+
+  /** A fórmula no lugar dela e o número na beirada, na mesma linha: é assim que se numera uma fórmula no Word. */
+  #formulaNumerada(f: Figura, n: NonNullable<Figura["numero"]>): Paragraph {
+    const ns = f.comentarios ?? [];
+    const imagem = [...ns.map((k) => new CommentRangeStart(k)), desenho("Fórmula", f, n.desce), ...ns.flatMap((k) => [new CommentRangeEnd(k), new TextRun({ children: [new CommentReference(k)] })])];
+    const numero = this.#filhos(n, this.d.normal.estilo);
+    const tab = () => new TextRun({ children: [new Tab()] });
+    const noMeio = f.alinhamento === "centro";
+    const lugar = noMeio ? { type: TabStopType.CENTER, position: tw(n.meio) } : { type: TabStopType.LEFT, position: tw(f.recuo) };
+    return new Paragraph({
+      children: [...colunaNova(f), ...this.#comAncoras(f.ancoras, n.aEsquerda ? [...numero, tab(), ...imagem] : [...(noMeio || f.recuo ? [tab()] : []), ...imagem, tab(), ...numero])],
+      alignment: AlignmentType.LEFT,
+      tabStops: [...(noMeio || f.recuo ? [lugar] : []), ...(n.aEsquerda ? [] : [{ type: TabStopType.RIGHT, position: tw(n.fim) }])],
+      ...(f.novaPagina ? { pageBreakBefore: true } : {}),
+      spacing: { before: tw(f.antes ?? 0), after: 0, line: 240, lineRule: LineRuleType.AUTO },
     });
   }
 
@@ -361,7 +373,7 @@ class Escritor {
       for (const a of b.tipo === "figura" || b.tipo === "tabela" || b.tipo === "paragrafo" ? (b.ancoras ?? []) : []) this.#ancoras.add(a);
       cada(b, (p) => {
         for (const a of p.ancoras ?? []) this.#ancoras.add(a);
-        for (const t of p.trechos) if (t.tipo === "texto") for (const n of t.estilo.comentarios ?? []) {
+        for (const t of p.trechos) if (temEstilo(t)) for (const n of t.estilo.comentarios ?? []) {
           // O estilo é a chave: cada trecho tem de ter o seu.
           t.estilo = { ...t.estilo };
           if (!this.#comecos.has(n)) this.#comecos.set(n, t.estilo);
@@ -369,10 +381,10 @@ class Escritor {
       });
     }
     for (const b of todos) cada(b, (p) => {
-      for (const t of p.trechos) if (t.tipo === "texto") for (const n of t.estilo.comentarios ?? []) this.#fins.set(n, t.estilo);
+      for (const t of p.trechos) if (temEstilo(t)) for (const n of t.estilo.comentarios ?? []) this.#fins.set(n, t.estilo);
     });
     for (const b of todos) cada(b, (p) => {
-      for (const t of p.trechos) if (t.tipo === "texto") for (const n of t.estilo.comentarios ?? []) if (![...this.#comecos].some(([k, e]) => k === n && existe(todos, e))) this.#comecos.set(n, t.estilo);
+      for (const t of p.trechos) if (temEstilo(t)) for (const n of t.estilo.comentarios ?? []) if (![...this.#comecos].some(([k, e]) => k === n && existe(todos, e))) this.#comecos.set(n, t.estilo);
     });
 
     const usados = new Set<number>([...this.#comecos.keys(), ...todos.flatMap((b) => (b.tipo === "figura" ? (b.comentarios ?? []) : []))]);
@@ -416,11 +428,26 @@ class Escritor {
   }
 }
 
+/** A imagem, no tamanho que tem na página. `desce`: quanto dela fica abaixo da linha das letras. */
+function desenho(nome: string, f: Pick<Figura, "imagem" | "largura" | "altura" | "alt" | "solta">, desce = 0): ImageRun {
+  return new ImageRun({
+    type: f.imagem.tipo,
+    data: f.imagem.dados,
+    transformation: { width: (f.largura * 96) / 72, height: (f.altura * 96) / 72 },
+    altText: { name: nome, title: "", description: f.alt },
+    ...(f.solta
+      ? { floating: { horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: emu(f.solta.x) }, verticalPosition: { relative: VerticalPositionRelativeFrom.PAGE, offset: emu(f.solta.y) }, behindDocument: f.solta.atras, allowOverlap: true, wrap: { type: TextWrappingType.NONE } } }
+      : {}),
+    // O Word mede isto em meios pontos, sem casa depois da vírgula.
+    ...(Math.round(desce * 2) ? { run: { position: String(-Math.round(desce * 2)) as `${number}pt` } } : {}),
+  });
+}
+
 const colunaNova = (b: Bloco): ParagraphChild[] => (b.novaColuna ? [new TextRun({ children: [new ColumnBreak()] })] : []);
 
 function existe(todos: Bloco[], e: Estilo): boolean {
   return todos.some(function olhar(b: Bloco): boolean {
-    if (b.tipo === "paragrafo") return b.trechos.some((t) => t.tipo === "texto" && t.estilo === e);
+    if (b.tipo === "paragrafo") return b.trechos.some((t) => temEstilo(t) && t.estilo === e);
     if (b.tipo === "tabela") return b.linhas.some((l) => l.celulas.some((c) => c.blocos.some(olhar)));
     return false;
   });

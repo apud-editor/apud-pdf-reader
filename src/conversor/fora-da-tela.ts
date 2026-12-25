@@ -1,6 +1,7 @@
 // Entender e escrever num trabalhador à parte: num PDF comprido isso leva segundos, e a tela pararia.
 import type { WordPronto } from "../contratos/conversor.ts";
 import type { Acabador } from "./acabar.ts";
+import { imagensDa } from "./entender/separar.ts";
 import type { Acabado, ParaAcabar } from "./acabar.worker.ts";
 import Trabalhador from "./acabar.worker.ts?worker";
 
@@ -15,7 +16,7 @@ export function acabadorForaDaTela(): Acabador {
   acabado.catch(() => {});
   return {
     // As imagens vão sem cópia: daqui em diante são do trabalhador.
-    pagina: (pagina) => mandar({ pagina }, [...pagina.figuras, ...pagina.figurasDaGrade].flatMap((f) => (f.imagem ? [f.imagem.dados.buffer as ArrayBuffer] : []))),
+    pagina: (pagina) => mandar({ pagina }, imagensDa(pagina).flatMap((f) => (f.imagem ? [f.imagem.dados.buffer as ArrayBuffer] : []))),
     acabar(resto) {
       mandar({ resto });
       return acabado;

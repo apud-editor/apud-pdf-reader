@@ -58,6 +58,21 @@ it("a foto fica como é, e o desenho muda de cor com a página", async () => {
   expect(l.ehDesenho(figura(5).imagem)).toBe(true);
 });
 
+it("a fórmula é uma imagem, na linha ou sozinha, e muda de cor com a página, porque é texto", async () => {
+  const { l, ate } = leitor(async () => pdfDeProva("formulas.pdf"), 2);
+  l.pedir([1]);
+  await ate(1);
+  const blocos = l.pagina(1)!.pecas.flatMap((p) => (p.tipo === "bloco" ? [p.bloco] : []));
+  const frase = blocos.find((b) => b.tipo === "paragrafo" && textoDo(b).startsWith("Cada canteiro"))!;
+  const naLinha = frase.tipo === "paragrafo" ? frase.trechos.flatMap((t) => (t.tipo === "formula" ? [t] : [])) : [];
+  expect(naLinha).toMatchObject([{ alt: "√aMM" }]);
+  // Na altura da letra: passa dela um pouco, para cima e para baixo.
+  expect(naLinha[0]!.altura / naLinha[0]!.estilo.tamanho).toBeCloseTo(1, 0);
+  const sozinhas = blocos.flatMap((b) => (b.tipo === "figura" ? [b] : []));
+  expect(sozinhas.map((f) => f.numero?.trechos.map((t) => (t.tipo === "texto" ? t.texto : "")).join(""))).toEqual(["(1.1)", "(1.2)", "(1.3)"]);
+  for (const f of [...naLinha, ...sozinhas]) expect(l.ehDesenho(f.imagem!)).toBe(true);
+});
+
 it("abre também o PDF com senha", async () => {
   expect(escrito((await ler("senha.pdf", 6, "vaso"))[0]!.pecas[0]!)).not.toBe("");
 });

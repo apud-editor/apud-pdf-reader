@@ -149,12 +149,31 @@
   isolation: isolate;
   background: var(--pg);
 }
-.figura img {
+.figura img,
+.formula img {
   display: block;
   width: 100%;
   height: 100%;
 }
-.figura[data-desenho] img {
+.formula {
+  display: inline-block;
+  max-width: 100%;
+  isolation: isolate;
+  background: var(--pg);
+}
+/* A fórmula no meio, e o número dela na beirada, na altura do meio dela. */
+.numerada {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  margin: 1.2em 0;
+}
+.numerada .figura {
+  min-width: 0;
+  margin-block: 0;
+}
+.figura[data-desenho] img,
+.formula[data-desenho] img {
   filter: var(--imagem-filtro);
   mix-blend-mode: var(--imagem-mistura);
   opacity: var(--imagem-forca);

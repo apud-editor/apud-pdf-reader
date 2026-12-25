@@ -12,12 +12,21 @@ export interface Imagem {
   dados: Uint8Array;
 }
 
+type OQueDesenhar = { ops: Set<number> } | { anotacao: string } | "tudo";
+interface ComoDesenhar {
+  densidade: number;
+  temFoto: boolean;
+  transparente?: boolean;
+}
+
 export interface FolhaLida {
   lida: PaginaLida;
   /** Quanto a página encolheu para caber no Word: quase sempre 1. */
   escala: number;
   /** Desenha um pedaço da página, só com os pedidos dados (ou só a anotação dada). */
-  desenhar: (caixa: Caixa, oQue: { ops: Set<number> } | { anotacao: string } | "tudo", como: { densidade: number; temFoto: boolean; transparente?: boolean }) => Promise<Imagem>;
+  desenhar: (caixa: Caixa, oQue: OQueDesenhar, como: ComoDesenhar) => Promise<Imagem>;
+  /** Como `desenhar`, mas a imagem sai justa à tinta. Nulo quando não há tinta nenhuma ali. */
+  desenharJusto: (caixa: Caixa, oQue: OQueDesenhar, como: ComoDesenhar) => Promise<{ imagem: Imagem; caixa: Caixa } | null>;
   soltar: () => void;
 }
 
@@ -119,7 +128,8 @@ export class LeitorDoPdf {
     return {
       lida,
       escala,
-      desenhar: (caixa, oQue, op) => this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op),
+      desenhar: async (caixa, oQue, op) => (await this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op))!.imagem,
+      desenharJusto: (caixa, oQue, op) => this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op, true),
       soltar: () => void folha.cleanup(),
     };
   }
@@ -203,7 +213,7 @@ export class LeitorDoPdf {
     }
   }
 
-  async #desenhar(folha: FolhaPdf, giro: number, escala: number, anotacoes: Map<string, [number, number]>, caixa: Caixa, oQue: { ops: Set<number> } | { anotacao: string } | "tudo", como: { densidade: number; temFoto: boolean; transparente?: boolean }): Promise<Imagem> {
+  async #desenhar(folha: FolhaPdf, giro: number, escala: number, anotacoes: Map<string, [number, number]>, caixa: Caixa, oQue: OQueDesenhar, como: ComoDesenhar, justo = false): Promise<{ imagem: Imagem; caixa: Caixa } | null> {
     const lado = Math.max(caixa.x2 - caixa.x1, caixa.y2 - caixa.y1, 1);
     const s = Math.max(0.5, Math.min(como.densidade, 4000 / lado));
     const vista = folha.getViewport({ scale: escala * s, rotation: giro, offsetX: -caixa.x1 * s, offsetY: -caixa.y1 * s });
@@ -219,16 +229,49 @@ export class LeitorDoPdf {
       return !pintura || vale(i);
     };
     try {
-      await folha.render({ canvas: tela.canvas, viewport: vista, background: como.transparente ? "rgba(0,0,0,0)" : "#ffffff", ...(oQue === "tudo" ? {} : { operationsFilter: filtro }) } as never).promise;
+      await folha.render({ canvas: tela.canvas, viewport: vista, background: como.transparente || justo ? "rgba(0,0,0,0)" : "#ffffff", ...(oQue === "tudo" ? {} : { operationsFilter: filtro }) } as never).promise;
+      if (justo) {
+        const t = tintaDe(tela.canvas);
+        if (!t) return null;
+        const so = fabrica.create(t.x2 - t.x1, t.y2 - t.y1);
+        try {
+          const c = so.canvas.getContext("2d")!;
+          if (!como.transparente) {
+            c.fillStyle = "#ffffff";
+            c.fillRect(0, 0, so.canvas.width, so.canvas.height);
+          }
+          c.drawImage(tela.canvas, -t.x1, -t.y1);
+          const daTela = (x: number, y: number): [number, number] => [caixa.x1 + x / s, caixa.y1 + y / s];
+          const [[x1, y1], [x2, y2]] = [daTela(t.x1, t.y1), daTela(t.x2, t.y2)];
+          return { imagem: { tipo: "png", dados: await emBytes(so.canvas, "image/png") }, caixa: { x1, y1, x2, y2 } };
+        } finally {
+          fabrica.destroy(so);
+        }
+      }
       const png = await emBytes(tela.canvas, "image/png");
-      if (!como.temFoto || como.transparente) return { tipo: "png", dados: png };
+      if (!como.temFoto || como.transparente) return { imagem: { tipo: "png", dados: png }, caixa };
       // Foto pesa muito menos em JPEG; desenho e página de texto ficam melhores em PNG.
       const jpg = await emBytes(tela.canvas, "image/jpeg", 0.9);
-      return jpg.length < png.length * 0.7 ? { tipo: "jpg", dados: jpg } : { tipo: "png", dados: png };
+      return { imagem: jpg.length < png.length * 0.7 ? { tipo: "jpg", dados: jpg } : { tipo: "png", dados: png }, caixa };
     } finally {
       fabrica.destroy(tela);
     }
   }
+}
+
+/** Até onde vai o que foi pintado, em pontos da tela, com uma beirada. */
+function tintaDe(tela: HTMLCanvasElement): Caixa | null {
+  const { width: l, height: a } = tela;
+  const { data } = tela.getContext("2d")!.getImageData(0, 0, l, a);
+  const t = { x1: l, y1: a, x2: 0, y2: 0 };
+  for (let y = 0, i = 3; y < a; y++) for (let x = 0; x < l; x++, i += 4) if (data[i]! > 8) {
+    if (x < t.x1) t.x1 = x;
+    if (x >= t.x2) t.x2 = x + 1;
+    if (y < t.y1) t.y1 = y;
+    t.y2 = y + 1;
+  }
+  // Uma beirada de dois pontos: sem ela, o Word come o fim da última letra ao mudar o tamanho da imagem.
+  return t.x2 ? { x1: t.x1 - 2, y1: t.y1 - 2, x2: t.x2 + 2, y2: t.y2 + 2 } : null;
 }
 
 function emBytes(tela: HTMLCanvasElement, tipo: string, qualidade?: number): Promise<Uint8Array> {

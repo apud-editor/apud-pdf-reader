@@ -5,10 +5,10 @@ import type { Bloco, Borda, Celula, Figura, LinhaDaTabela, Paragrafo, Tabela } f
 import type { TabelaDita } from "./estrutura.ts";
 import type { CelulaDaGrade, Grade } from "./grades.ts";
 import { fundoDa } from "./grades.ts";
-import { emLinhas, linhasNaOrdem, mediana, segmentar, type Linha } from "./linhas.ts";
+import { emLinhas, fazerLinha, linhasNaOrdem, mediana, segmentar, type Linha } from "./linhas.ts";
 import { emParagrafos, medir, saoLinhasSoltas, textoDaLinha, xDepoisDoMarcador, type Limites, type Marcador, type ParagrafoCru } from "./paragrafos.ts";
 import type { FiguraPedida, PaginaSeparada } from "./separar.ts";
-import { escreverLinhas, pontilhar, type Vocabulario } from "./trechos.ts";
+import { escreverLinhas, pontilhar, Vocabulario } from "./trechos.ts";
 
 export function paraFigura(f: FiguraPedida, limites: Limites, pagina: number): Figura | null {
   if (!f.imagem) return null;
@@ -19,13 +19,16 @@ export function paraFigura(f: FiguraPedida, limites: Limites, pagina: number): F
   const alinhamento = f.solta || l > total * 0.94 ? "esquerda" : noMeio ? "centro" : f.x1 - limites.x1 > total * 0.3 && limites.x2 - f.x2 < 6 ? "direita" : "esquerda";
   const alt = [f.alt, f.palavras].filter(Boolean).join(". ");
   const recuo = alinhamento === "esquerda" && !f.solta ? Math.max(0, Math.min(f.x1 - limites.x1, total - l * cabe)) : 0;
-  return { tipo: "figura", imagem: f.imagem, largura: l * cabe, altura: a * cabe, alinhamento, recuo: recuo < 3 ? 0 : recuo, alt, antes: null, pagina, ...(f.solta ? { solta: { x: f.x1, y: f.y1, atras: f.solta === "atras" } } : {}), ...(f.comentarios ? { comentarios: f.comentarios } : {}) };
+  const n = f.formula?.numero && fazerLinha(f.formula.numero);
+  const numero = n && { trechos: escreverLinhas([n], { vocabulario: new Vocabulario() }), aEsquerda: n.x1 < f.x1, fim: Math.min(n.x2, limites.x2) - limites.x1, meio: (f.x1 + f.x2) / 2 - limites.x1, desce: f.y2 - n.base };
+  return { tipo: "figura", imagem: f.imagem, largura: l * cabe, altura: a * cabe, alinhamento, recuo: recuo < 3 ? 0 : recuo, alt, antes: null, pagina, ...(numero ? { numero } : {}), ...(f.solta ? { solta: { x: f.x1, y: f.y1, atras: f.solta === "atras" } } : {}), ...(f.comentarios ? { comentarios: f.comentarios } : {}) };
 }
 
 /** A figura não pôde ser desenhada: ao menos as palavras dela ficam. */
 export function palavrasDaFigura(f: FiguraPedida, corpo: number, pagina: number): Paragrafo | null {
-  if (!f.palavras) return null;
-  return { ...paragrafoVazio(pagina), trechos: [{ tipo: "texto", texto: f.palavras, estilo: { letra: { nome: "", negrito: false, italico: false, serifa: false, mono: false }, tamanho: corpo, cor: "000000" } }] };
+  const palavras = [f.palavras, f.formula?.numero && textoDaLinha(fazerLinha(f.formula.numero))].filter(Boolean).join(" ");
+  if (!palavras) return null;
+  return { ...paragrafoVazio(pagina), trechos: [{ tipo: "texto", texto: palavras, estilo: { letra: { nome: "", negrito: false, italico: false, serifa: false, mono: false }, tamanho: corpo, cor: "000000" } }] };
 }
 
 export const paragrafoVazio = (pagina: number): Paragrafo => ({ tipo: "paragrafo", papel: "texto", nivel: 0, trechos: [], alinhamento: null, recuo: { esquerda: 0, primeira: 0 }, antes: null, entrelinha: null, pagina });
@@ -91,6 +94,7 @@ export function tirarMarcador(p: Paragrafo, letras: number): void {
   let falta = letras;
   while (falta > 0 && p.trechos.length) {
     const t = p.trechos[0]!;
+    if (t.tipo === "formula") break;
     if (t.tipo !== "texto") {
       p.trechos.shift();
       if (t.tipo === "tab") falta--;

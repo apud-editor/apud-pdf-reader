@@ -33,12 +33,20 @@ export function acharNotas(paginas: PaginaEmBlocos[], corpo: number): Notas {
       if (t.papel !== "nota" && (t.cru.linhas[0]!.tamanho > corpo * 0.93 || t.quadro || t.papel === "titulo")) break;
       doPe.unshift(t);
     }
-    const chamadas = new Map<string, Pedaco>();
-    for (const t of textos) if (!doPe.includes(t)) for (const l of t.cru.linhas) for (const p of l.pedacos) if (/^\d{1,3}$/.test(p.texto.trim()) && noAlto(p, l) && !chamadas.has(p.texto.trim())) chamadas.set(p.texto.trim(), p);
+    const chamadas = new Map<string, { p: Pedaco; certa: boolean }>();
+    for (const t of textos) if (!doPe.includes(t)) for (const l of t.cru.linhas) l.pedacos.forEach((p, i) => {
+      const n = p.texto.trim();
+      if (!/^\d{1,3}$/.test(n) || !noAlto(p, l) || p.deFormula || chamadas.get(n)?.certa) return;
+      // "10²", "5 m²" e "kg/m³" são expoentes. Depois de outro número, só chama a nota se nenhuma palavra a chamar.
+      const antes = l.pedacos.slice(0, i).map((o) => o.texto).join("").match(/[^\s(]+$/)?.[0] ?? "";
+      if (/(?:^|[\d/·.])(?:[kcdmµn]?m|s)$/.test(antes) || antes === "10") return;
+      const certa = !/^[\d.,]*\d$/.test(antes) || /^(?:1\d|20)\d\d$/.test(antes);
+      if (certa || !chamadas.has(n)) chamadas.set(n, { p, certa });
+    });
     let aberta: NotaAchada | null = null;
     for (const t of doPe) {
       const m = (t.rotulo ? `${t.rotulo} ` : "").concat(textoDaLinha(t.cru.linhas[0]!)).match(/^(\d{1,3})(?=[\s.)\p{L}"“«(])/u);
-      const chamada = m ? chamadas.get(m[1]!) : undefined;
+      const chamada = m && !t.cru.linhas[0]!.pedacos[0]!.deFormula ? chamadas.get(m[1]!)?.p : undefined;
       if (chamada) {
         achadas.push((aberta = { numero: Number(m![1]), pagina: t.pagina, textos: [t], chamada }));
         chamadas.delete(m![1]!);

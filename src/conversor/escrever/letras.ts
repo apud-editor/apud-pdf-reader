@@ -1,5 +1,6 @@
 // Que letra usar no Word para cada letra do PDF. O Word troca sozinho, e sem avisar, a que o computador não tem; por isso
 // só vão as que todo Windows ou Word traz, e a troca vira um "Vale conferir".
+import { deMatematica } from "../ler/letras.ts";
 import type { LetraLida } from "../ler/tipos.ts";
 
 /** Nome no Word e a altura de uma linha simples, em relação ao tamanho da letra. */
@@ -49,6 +50,6 @@ export function letraNoWord(l: LetraLida): LetraNoWord {
   if (igual) return { nome: igual[1], linha: CONHECIDAS.find(([n]) => n === igual[1])![1], trocada: false };
   // Os nomes que o PDF inventa quando não sabe o da letra não dizem nada a ninguém: não é troca que se perceba pelo nome.
   if (l.mono) return { nome: "Courier New", linha: 1.133, trocada: true };
-  const serifa = l.serifa || /serif(?!.*sans)|roman|garamond|minion|caslon|baskerville|merriweather|lora|playfair|noto ?serif|^cm(r|b|ti|sl)|^lm(roman|r)|^sfr/i.test(l.nome) && !/sans/i.test(l.nome);
+  const serifa = l.serifa || deMatematica(l) || /serif(?!.*sans)|roman|garamond|minion|caslon|baskerville|merriweather|lora|playfair|noto ?serif|^cm(r|b|ti|sl)|^lm(roman|r)|^sfr/i.test(l.nome) && !/sans/i.test(l.nome);
   return serifa ? { nome: "Cambria", linha: 1.172, trocada: true } : { nome: "Calibri", linha: 1.22, trocada: true };
 }

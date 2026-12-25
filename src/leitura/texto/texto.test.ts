@@ -69,6 +69,26 @@ describe("copiar", () => {
   ])("emenda %j com %j", (a, b, junto) => expect(emendar(a, b)).toBe(junto));
 });
 
+describe("formulas.pdf", () => {
+  let t: TextoDaPagina;
+  beforeAll(async () => void (t = await texto("formulas.pdf", 1)));
+
+  it("a frase que passa pela raiz e pelo somatório copia inteira", () => {
+    const copia = copiarPagina(t).split("\n");
+    expect(copia.find((l) => l.startsWith("Cada canteiro"))).toMatch(/e o lado do canteiro, √aM M = 2,76 m, não muda durante o ano inteiro\. .* a soma das regas \(H ∑ RT ?\), e o que sobra escorre/);
+    expect(copia.filter((l) => /^[√∑]/.test(l))).toEqual([]);
+    expect(copiarPagina(t)).not.toMatch(/[\ufe00-\ufe0d]/);
+  });
+
+  it("o grifo que passa por eles não sobe na linha de cima", () => {
+    const [raiz, soma] = ["√", "não muda"].map((s) => t.linhas.find((l) => l.texto.includes(`${s}`) && l.texto.includes("canteiro,") )!);
+    expect(raiz).toBe(soma);
+    const deCima = linha(t, "Cada canteiro");
+    expect(raiz!.alto).toBeLessThan(deCima.baixo);
+    expect(raiz!.alto - raiz!.baixo).toBeLessThan((deCima.alto - deCima.baixo) * 1.25);
+  });
+});
+
 describe("as faixas da seleção", () => {
   it("são uma por linha, e uma encosta na outra sem buraco nem sobra", async () => {
     const t = await texto("horta.pdf", 2);

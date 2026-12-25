@@ -1,11 +1,14 @@
 // AS FOTOS NA PÁGINA ESCURA. A tela inverte a página inteira de uma vez (as `--imagem-…` de tema.css); aqui se decide o
 // que fazer com as fotos dela, que não se invertem:
-//  - uma foto no meio do texto volta como é, por cima;
+//  - uma foto no meio do texto volta como é, por cima, com a figura inteira de que faz parte (ver figuras.ts);
 //  - uma foto que é a página toda fica como é, e a folha não escurece;
 //  - uma página escaneada também é uma foto, mas de papel com letras: essa se inverte. O papel nunca sai bem
 //    branco do escâner, nem a tinta bem preta: antes, os dois são acertados, e o fundo e a letra ficam como nas outras.
 import type { PdfAberto, Quadro } from "../../contratos/pdf.ts";
-import { folhaInteira, tamanhoNaTela } from "../medidas.ts";
+import type { CorDaPagina } from "../../tema/tema.ts";
+import { porDePe, RETRATO } from "../navegar/recorte.ts";
+import { folhaInteira, quadroNaPagina, quadroNaTela, tamanhoNaTela } from "../medidas.ts";
+import { figurasInteiras } from "./figuras.ts";
 import type { Pixels } from "./margens.ts";
 
 export type Fotos =
@@ -64,15 +67,62 @@ export function fotosDe(tela: HTMLCanvasElement, folha: Quadro, quadros: readonl
   return achadas;
 }
 
+/** As figuras das páginas que já se viram na cor escura. Não dependem do tamanho na tela: valem até o PDF se fechar. */
+const figuras = new WeakMap<PdfAberto, Map<number, Fotos | Promise<Fotos>>>();
+const avisos = new Set<() => void>();
+export const ouvirFiguras = (aviso: () => void) => {
+  avisos.add(aviso);
+  return () => void avisos.delete(aviso);
+};
+export const figurasProntas = (pdf: PdfAberto, numero: number): Fotos | null => {
+  const f = figuras.get(pdf)?.get(numero);
+  return f && !(f instanceof Promise) ? f : null;
+};
+
+/** Até onde vai a figura de cada foto do meio do texto. Para isso é preciso o texto da página e um retrato dela. */
+export function acharFiguras(pdf: PdfAberto, numero: number): Promise<Fotos> {
+  const daqui = figuras.get(pdf) ?? new Map<number, Fotos | Promise<Fotos>>();
+  figuras.set(pdf, daqui);
+  const ja = daqui.get(numero);
+  if (ja) return Promise.resolve(ja);
+  const procura = async (): Promise<Fotos> => {
+    const folha = await pdf.pagina(numero);
+    const { largura, altura } = tamanhoNaTela(folha, 1);
+    const escala = Math.min(1, RETRATO / Math.max(largura, altura));
+    const tela = document.createElement("canvas");
+    try {
+      const [trechos] = await Promise.all([pdf.texto(numero), pdf.desenhar(numero, tela, escala)]);
+      const { pagina, ...dePe } = porDePe(folha, trechos, tela, escala);
+      const fotos = (pdf.fotos?.(numero) ?? []).map((q) => {
+        const c = quadroNaTela(pagina, 1, q);
+        return { x1: c.left, y1: c.top, x2: c.left + c.width, y2: c.top + c.height };
+      });
+      const achadas = figurasInteiras({ ...tamanhoNaTela(pagina, 1), ...dePe, fotos });
+      return { tipo: "no-meio", quadros: achadas.map((c) => quadroNaPagina(pagina, 1, { x: c.x1, y: c.y1 }, { x: c.x2, y: c.y2 })) };
+    } finally {
+      tela.width = tela.height = 0;
+    }
+  };
+  // Sem o texto ou sem o retrato, fica só a foto, como veio do PDF.
+  const pedido = procura().catch((): Fotos => ({ tipo: "no-meio", quadros: pdf.fotos?.(numero) ?? [] })).then((f) => {
+    daqui.set(numero, f);
+    for (const aviso of [...avisos]) aviso();
+    return f;
+  });
+  daqui.set(numero, pedido);
+  return pedido;
+}
+
 /** O mesmo, para quem só vai desenhar um pedaço da página: se ela ainda não se desenhou inteira, desenha-a pequena. */
-export async function fotosDaPagina(pdf: PdfAberto, numero: number): Promise<Fotos> {
+export async function fotosDaPagina(pdf: PdfAberto, numero: number, cor: CorDaPagina): Promise<Fotos> {
   if (!pdf.fotos) return NENHUMA;
   const folha = await pdf.pagina(numero);
   const { largura, altura } = tamanhoNaTela(folha, 1);
   const tela = document.createElement("canvas");
   try {
     if (!pdf.fotos(numero) || cobertas(folhaInteira(folha), pdf.fotos(numero)!) >= QUASE_TODA) await pdf.desenhar(numero, tela, (2 * LADO) / Math.max(largura, altura));
-    return fotosDe(tela, folhaInteira(folha), pdf.fotos(numero));
+    const fotos = fotosDe(tela, folhaInteira(folha), pdf.fotos(numero));
+    return cor === "escura" && fotos.tipo === "no-meio" ? await acharFiguras(pdf, numero) : fotos;
   } finally {
     tela.width = tela.height = 0;
   }

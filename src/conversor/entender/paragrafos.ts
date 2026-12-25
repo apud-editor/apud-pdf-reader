@@ -38,13 +38,14 @@ export const textoDaLinha = (l: Linha) => {
   let fim: number | null = null;
   for (const p of l.pedacos) {
     if (fim !== null && p.xs[0]! - fim > p.tamanho * 0.15 && !/\s$/.test(t)) t += " ";
-    t += p.texto;
+    t += p.formula?.palavras ?? p.texto;
     fim = p.xs[p.xs.length - 1]!;
   }
   return t.trim();
 };
 
 export function marcadorDa(l: Linha): Marcador | null {
+  if (l.pedacos[0]!.formula) return null;
   const t = textoDaLinha(l);
   const s = t.match(SINAL);
   if (s && t.length > s[0].length) return { tipo: "sinal", escrito: s[1]!, letras: s[0].length };
@@ -64,7 +65,7 @@ export function marcadorDa(l: Linha): Marcador | null {
 /** A linha abre uma nota de rodapé: um número pequeno, no alto, e o texto. */
 export function abreNota(l: Linha): boolean {
   const p = l.pedacos[0]!;
-  return l.pedacos.length > 1 && /^\d{1,3}$/.test(p.texto.trim()) && p.tamanho <= l.tamanho * 0.85 && p.base < l.base - l.tamanho * 0.1;
+  return l.pedacos.length > 1 && !p.deFormula && /^\d{1,3}$/.test(p.texto.trim()) && p.tamanho <= l.tamanho * 0.85 && p.base < l.base - l.tamanho * 0.1;
 }
 
 /** Onde começa o texto depois do marcador. */

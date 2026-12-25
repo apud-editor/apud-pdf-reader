@@ -126,6 +126,9 @@ it("vale conferir: junta as páginas do mesmo motivo, do que mais atrapalha para
   ]);
   expect(emFrases(v("pagina-virou-imagem", 1, 2), { deixouComoImagem: true, arquivo: "Horta" })).toEqual([{ texto: "O texto não dá para editar", paginas: [1, 2], arquivo: "Horta" }]);
   expect(emFrases([...v("letra-trocada", 1), ...v("desenho-virou-imagem", 1), ...v("texto-reconhecido", 1), ...v("ordem-incerta", 1), ...v("tabela-incerta", 1)], { deixouComoImagem: false }).at(-1)!.texto).toBe("As palavras da figura não dão para editar");
+  // A fórmula vem depois da ordem, no singular e no plural.
+  expect(emFrases([...v("letra-trocada", 1), ...v("formula-virou-imagem", 1), ...v("ordem-incerta", 1)], { deixouComoImagem: false })[1]).toEqual({ texto: "A fórmula não dá para editar", paginas: [1] });
+  expect(emFrases(v("formula-virou-imagem", 1, 2), { deixouComoImagem: false })).toEqual([{ texto: "As fórmulas não dão para editar", paginas: [1, 2] }]);
 });
 
 it("diz quais páginas são imagem, contando só as escolhidas", () => {

@@ -87,11 +87,14 @@ export function blocosDaPagina(pg: PaginaSeparada, ditos: Dito[] | null, limites
     for (const p of ps) presos.add(p);
   }
   let livres = direitos.filter((p) => !presos.has(p));
+  // Nos artigos do LaTeX, o vão entre as duas colunas é da largura de uma letra: as linhas de uma emendariam nas da outra.
+  const apertadas = ordenar(segmentar(livres, 0.9).map((s) => ({ ...s, texto: textoDaLinha(s) })), pg.largura).regioes.some((r) => r.colunas > 1 && r.iguais && r.itens.length >= 6 && r.vao < cx.corpo * 1.5);
+  const vao = apertadas ? 0.9 : 1.5;
 
   // Tabela sem traço nenhum: só quando a estrutura não diz outra coisa.
   if (!ditos) {
     // Numa página em colunas, cada coluna se olha sozinha.
-    const soltos = segmentar(livres).map((s) => ({ ...s, texto: textoDaLinha(s) }));
+    const soltos = segmentar(livres, vao).map((s) => ({ ...s, texto: textoDaLinha(s) }));
     const colunas = (pg.paineis.length ? ordenarComPaineis(soltos, pg.largura, pg.paineis) : ordenar(soltos, pg.largura)).regioes.map((r) => r.itens.flatMap((s) => s.pedacos));
     for (const g of colunas.flatMap((ps) => acharGradesSemTraco(ps, { x1: 0, x2: pg.largura }))) {
       const ps = naCaixa(g, livres);
@@ -103,7 +106,7 @@ export function blocosDaPagina(pg: PaginaSeparada, ditos: Dito[] | null, limites
     }
   }
 
-  const itens: ItemDaPagina[] = segmentar(livres).map((s) => ({ ...s, texto: textoDaLinha(s), textos: s.pedacos }));
+  const itens: ItemDaPagina[] = segmentar(livres, vao).map((s) => ({ ...s, texto: textoDaLinha(s), textos: s.pedacos }));
   for (const [g] of daGrade) itens.push({ x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, texto: null, tamanho: 0, atomo: { grade: g } });
   for (const [q, ps] of doQuadro) if (ps.length) itens.push({ x1: q.x1, y1: q.y1, x2: q.x2, y2: q.y2, texto: null, tamanho: 0, atomo: { quadro: q } });
   for (const f of noTexto) itens.push({ x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2, texto: null, tamanho: 0, atomo: { figura: f } });

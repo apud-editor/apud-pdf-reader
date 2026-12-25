@@ -240,6 +240,42 @@ describe("figuras, notas e comentários", () => {
   });
 });
 
+describe("fórmulas", () => {
+  const conta = (nome: string) => ({ letra: { nome, negrito: false, italico: true, serifa: true, mono: false } });
+  const formulasDe = (d: ReturnType<typeof entendidas>) => paragrafosDe(d).flatMap((p) => p.trechos.filter((t) => t.tipo === "formula"));
+  const barra = (x1: number, x2: number, y: number): Traco => deitado(x1, x2, y, 0.4);
+
+  it("a fração no meio da frase vira imagem, com as palavras dela, e a frase continua", () => {
+    const d = entendidas([pagina(1, { textos: [escrita("A terra ocupa", 72, 100), escrita("a", 141.5, 96, { tamanho: 7, ...conta("CMMI7") }), escrita("b", 141.5, 105, { tamanho: 7, ...conta("CMMI7") }), escrita("do vaso de barro.", 150, 100)], tracos: [barra(141, 145.5, 97.5)] })]);
+    expect(textosDe(d)).toEqual(["A terra ocupa a b do vaso de barro."]);
+    expect(formulasDe(d)).toMatchObject([{ alt: "a b" }]);
+    expect(d.conferir).toContainEqual({ pagina: 1, motivo: "formula-virou-imagem" });
+  });
+
+  it("preço, data, H₂O, m² e uma palavra sublinhada continuam texto", () => {
+    const d = entendidas([pagina(1, { textos: [
+      escrita("Custa R$ 10,50 por m", 72, 100), escrita("2", 172, 96, { tamanho: 6 }), escrita(" desde 25/12/2025.", 175, 100),
+      escrita("A água é H", 72, 130), escrita("2", 122, 132, { tamanho: 6 }), escrita("O, e 3/4 dela é do vaso de barro.", 125, 130),
+    ], tracos: [barra(72, 97, 102)] })]);
+    expect(textosDe(d)).toEqual(["Custa R$ 10,50 por m2 desde 25/12/2025.", "A água é H2O, e 3/4 dela é do vaso de barro."]);
+    expect(formulasDe(d)).toEqual([]);
+    expect(d.conferir).toEqual([]);
+  });
+
+  it("o expoente não rouba a chamada da nota", () => {
+    const d = entendidas([pagina(1, { textos: [
+      escrita("O lado h", 72, 100, conta("CMMI10")), escrita("1", 112, 96, { tamanho: 6, ...conta("CMR6") }), escrita(" cresce 10", 115, 100), escrita("1", 165, 96, { tamanho: 6 }), escrita(" vezes na chuva", 168, 100), escrita("1", 243, 96, { tamanho: 6 }), escrita(" de verão.", 246, 100),
+      ...cheia(130, 640),
+      escrita("1", 72, 756, { tamanho: 5 }), escrita(" Medido pela vizinha com um balde.", 75, 760, { tamanho: 8 }),
+    ], tracos: [deitado(72, 200, 745)] })]);
+    const notas = [...d.notas.values()];
+    expect(notas).toHaveLength(1);
+    const primeiro = paragrafosDe(d)[0]!.trechos;
+    const i = primeiro.findIndex((t) => t.tipo === "nota");
+    expect(primeiro.slice(0, i).map((t) => (t.tipo === "texto" ? t.texto : "")).join("")).toBe("O lado h1 cresce 101 vezes na chuva");
+  });
+});
+
 describe("o documento", () => {
   it("é português quando o PDF não diz, e completa o país", () => {
     const uma = [pagina(1, { textos: [escrita("Oi", 72, 100)] })];
