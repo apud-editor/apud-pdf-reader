@@ -8,7 +8,23 @@
   color: var(--texto-2);
   font-variant-numeric: tabular-nums;
 }
-/* Na janela estreita, passa inteiro para a linha de baixo. */
-.inteiro {
+/* Na janela estreita, "Recebe versões de teste" passa inteiro para a linha de baixo. O ponto mora num vão antes do texto, e
+   o vão do começo de cada linha não se vê: não sobra um ponto solto. */
+.versao {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -1em;
+  clip-path: inset(0 0 0 1em);
+}
+.versao > span {
+  position: relative;
+  padding-left: 1em;
   white-space: nowrap;
+}
+.versao > span + span::before {
+  position: absolute;
+  left: 0;
+  width: 1em;
+  text-align: center;
+  content: "·" / "";
 }

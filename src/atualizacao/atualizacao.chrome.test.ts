@@ -116,6 +116,8 @@ it.concurrent("quem não recebe versões de teste não vê nada delas", async ()
     await p.getByText(/^Versão/).waitFor();
     await p.waitForTimeout(300);
     expect(await p.getByText("Recebe versões de teste").count()).toBe(sim);
+    // O ponto entre os dois é só desenho: na janela estreita, não pode sobrar solto no fim da linha.
+    expect(await p.getByText(/^Versão/).innerText()).not.toContain("·");
     await botao(p, "Abrir outro PDF").click();
     await p.waitForSelector("[data-texto-da-pagina='1'] span");
     await botao(p, "Mais").click();

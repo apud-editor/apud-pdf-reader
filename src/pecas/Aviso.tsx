@@ -14,6 +14,8 @@ export interface Aviso {
   naoGravou?: boolean;
   /** Conta que algo deu certo, e só vale onde apareceu: some quando a pessoa vai a outra aba, tela ou ferramenta. */
   passa?: boolean;
+  /** Espera a pessoa fechar, mesmo sem nada a oferecer. */
+  fica?: boolean;
   /** O nome do ✕, quando "Fechar" não diz bastante ("Ficar aqui"). */
   nomeDoFechar?: string;
 }
@@ -42,8 +44,8 @@ export const estaAvisando = (id: string) => loja.ler().some((a) => a.id === id);
 export const haAviso = () => loja.ler().length > 0;
 export const ouvirAvisos = loja.ouvir;
 
-/** Quem oferece uma escolha, ou diz que algo não foi gravado, espera a pessoa. O resto some sozinho. */
-export const someSozinho = (a: Aviso) => !a.naoGravou && !a.acoes?.length;
+/** Quem oferece uma escolha, diz que algo não foi gravado ou pede para ficar espera a pessoa. O resto some sozinho. */
+export const someSozinho = (a: Aviso) => !a.naoGravou && !a.fica && !a.acoes?.length;
 
 /** Se há um aviso agora. Quem mora no mesmo canto da tela, e dá lugar a ele, se refaz a cada aviso. */
 export const usarAvisoNaTela = () => usarLoja(loja).length > 0;

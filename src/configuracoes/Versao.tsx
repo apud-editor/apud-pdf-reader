@@ -30,15 +30,10 @@ export function Versao({ atualizador = doPrograma }: { atualizador?: Atualizador
   const achada = "versao" in estado;
   return (
     <div>
-      <span>
-        Versão {VERSAO}
-        {testes && (
-          <>
-            {" · "}
-            <span className={css.inteiro}>Recebe versões de teste</span>
-          </>
-        )}
-      </span>
+      <div className={css.versao}>
+        <span>Versão {VERSAO}</span>
+        {testes && <span>Recebe versões de teste</span>}
+      </div>
       <div className={css.lado}>
         <span aria-hidden="true">{resposta(estado)}</span>
         <Falado role="status">{dita(estado)}</Falado>

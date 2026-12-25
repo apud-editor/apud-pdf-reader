@@ -188,9 +188,8 @@ async function provar(pasta: string): Promise<void> {
   console.log("\n== Instalar a versão antiga");
   rodar(join(pasta, `${ANTIGA}.exe`), ["/S"]);
   conferir("o Windows, o arquivo e o instalador dizem o mesmo número", versaoDoArquivo() === `0.1.${ANTIGA}` && osInstalados()[0]?.versao === `0.1.${ANTIGA}`, `${versaoDoArquivo()} ${JSON.stringify(osInstalados())}`);
-  // O computador do GitHub vem com o Edge escolhido. Sem essa escolha, vale o que está em ".pdf". A escolha de verdade só
-  // a pessoa faz, na tela do Windows.
-  console.log(`  (tirar a escolha do Edge: ${spawnSync("reg", ["delete", ESCOLHA, "/f"], { encoding: "utf8" }).stderr.trim() || "feito"})`);
+  // Uma escolha da pessoa, que a atualização não pode mudar. A do leitor padrão só ela faz, na tela do Windows: o computador
+  // do GitHub vem com o Edge, e não deixa um programa trocar.
   rodar("reg", ["add", "HKCU\\Software\\Classes\\.pdf", "/ve", "/d", "ApudPDFReader.pdf", "/f"], { stdio: "ignore" });
   const windowsAntes = noWindows();
   rodar("reg", ["add", "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments", "/v", EXE, "/d", `--remote-debugging-port=${PORTA} --remote-allow-origins=*`, "/f"], { stdio: "ignore" });
@@ -228,7 +227,6 @@ async function provar(pasta: string): Promise<void> {
     conferir(`Sobre diz 0.1.${ANTIGA}`, (await p.getByText(/^Versão /).innerText()).trim() === `Versão 0.1.${ANTIGA}`);
     const padrao = () => p!.getByText("É o leitor padrão").or(botao(p!, "Tornar o leitor padrão…")).first().innerText();
     const padraoAntes = await padrao();
-    console.log(`  (o programa diz: ${padraoAntes})\n${doRegistro(ESCOLHA)}`);
     await p.locator('input[value="escuro"]').first().check({ force: true });
 
     console.log("\n== Ligar o canal de teste com a linha do guia, e uma assinatura de outra chave");
@@ -296,7 +294,7 @@ async function provar(pasta: string): Promise<void> {
     await p.getByRole("tab", { name: "Início" }).click();
     await botao(p, "Configurações").click();
     await p.getByText("Recebe versões de teste").waitFor();
-    conferir(`Sobre diz 0.1.${NOVA}, e o canal de teste continua ligado`, (await p.getByText(/^Versão /).innerText()).startsWith(`Versão 0.1.${NOVA} `));
+    conferir(`Sobre diz 0.1.${NOVA}, e o canal de teste continua ligado`, (await p.getByText(/^Versão /).innerText()).trim() === `Versão 0.1.${NOVA}`);
     conferir("a resposta sobre o leitor padrão é a mesma", (await padrao()) === padraoAntes, `${padraoAntes} / ${await padrao()}`);
     await botao(p, "Procurar atualização").click();
     conferir("a mesma versão não é novidade", await p.getByText("Você tem a versão mais nova").first().waitFor().then(() => true, () => false));
@@ -306,9 +304,8 @@ async function provar(pasta: string): Promise<void> {
     console.log("\n== O PDF aberto pelo Windows, como nos dois cliques");
     powershell(`Get-Process ${basename(EXE, ".exe")} | Stop-Process -Force`);
     await espera(2000);
-    // Se o Windows não deixou o leitor ser o padrão aqui, usa-se o "Abrir com" dele: a mesma linha que o Windows usaria.
-    if (padraoAntes.includes("É o leitor padrão")) powershell(`Start-Process -FilePath '${pdf.cores}'`);
-    else powershell(`$c = (Get-ItemProperty 'HKCU:\\Software\\Classes\\ApudPDFReader.pdf\\shell\\open\\command').'(default)'; if ($c -notmatch '^"([^"]+)" "%1"$') { throw $c }; Start-Process -FilePath $Matches[1] -ArgumentList '"${pdf.cores}"'`);
+    // A linha que o Windows usa quando o PDF é deste programa.
+    powershell(`$c = (Get-ItemProperty 'HKCU:\\Software\\Classes\\ApudPDFReader.pdf\\shell\\open\\command').'(default)'; if ($c -notmatch '^"([^"]+)" "%1"$') { throw $c }; Start-Process -FilePath $Matches[1] -ArgumentList '"${pdf.cores}"'`);
     p = await entrar();
     conferir("abre neste programa, na frente das outras abas", await p.getByRole("tab", { name: /cores/, selected: true }).waitFor().then(() => true, () => false));
   } catch (e) {
