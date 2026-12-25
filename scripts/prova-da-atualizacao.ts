@@ -135,10 +135,10 @@ async function githubDeMentira(pasta: string) {
 const doRegistro = (chave: string) => (spawnSync("reg", ["query", chave, "/s"], { encoding: "utf8" }).stdout ?? "").trim();
 const instalado = () => join(process.env.LOCALAPPDATA!, NOME, EXE);
 /** Onde o Windows guarda o programa que a pessoa escolheu para os PDFs. */
-const ESCOLHA = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.pdf\\UserChoice";
+const ESCOLHA = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.pdf";
 const configuracao = () => join(process.env.APPDATA!, "app.apud.leitor");
-/** Os processos do programa, sem contar os do WebView2. */
-const abertos = () => execFileSync("tasklist", ["/fi", `imagename eq ${EXE}`, "/fo", "csv", "/nh"], { encoding: "utf8" }).split("\n").filter((l) => l.includes(EXE)).length;
+/** Quantas vezes o programa está aberto. A oficina, que mexe nos PDFs num processo à parte, é o mesmo arquivo e não conta. */
+const abertos = () => Number(powershell(`@(Get-CimInstance Win32_Process -Filter "Name='${EXE}'" | Where-Object { $_.CommandLine -notlike '*--oficina*' }).Count`));
 
 /** O que o Windows sabe do leitor de PDF: "Abrir com", o ícone, os aplicativos padrão e os atalhos. */
 function noWindows(): string {
@@ -188,7 +188,9 @@ async function provar(pasta: string): Promise<void> {
   console.log("\n== Instalar a versão antiga");
   rodar(join(pasta, `${ANTIGA}.exe`), ["/S"]);
   conferir("o Windows, o arquivo e o instalador dizem o mesmo número", versaoDoArquivo() === `0.1.${ANTIGA}` && osInstalados()[0]?.versao === `0.1.${ANTIGA}`, `${versaoDoArquivo()} ${JSON.stringify(osInstalados())}`);
-  // O jeito de quem escolheu o leitor como padrão. A escolha de verdade só a pessoa faz, na tela do Windows.
+  // O computador do GitHub vem com o Edge escolhido. Sem essa escolha, vale o que está em ".pdf". A escolha de verdade só
+  // a pessoa faz, na tela do Windows.
+  console.log(`  (tirar a escolha do Edge: ${spawnSync("reg", ["delete", ESCOLHA, "/f"], { encoding: "utf8" }).stderr.trim() || "feito"})`);
   rodar("reg", ["add", "HKCU\\Software\\Classes\\.pdf", "/ve", "/d", "ApudPDFReader.pdf", "/f"], { stdio: "ignore" });
   const windowsAntes = noWindows();
   rodar("reg", ["add", "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments", "/v", EXE, "/d", `--remote-debugging-port=${PORTA} --remote-allow-origins=*`, "/f"], { stdio: "ignore" });
@@ -304,9 +306,11 @@ async function provar(pasta: string): Promise<void> {
     console.log("\n== O PDF aberto pelo Windows, como nos dois cliques");
     powershell(`Get-Process ${basename(EXE, ".exe")} | Stop-Process -Force`);
     await espera(2000);
-    powershell(`Start-Process -FilePath '${pdf.cores}'`);
+    // Se o Windows não deixou o leitor ser o padrão aqui, usa-se o "Abrir com" dele: a mesma linha que o Windows usaria.
+    if (padraoAntes.includes("É o leitor padrão")) powershell(`Start-Process -FilePath '${pdf.cores}'`);
+    else powershell(`$c = (Get-ItemProperty 'HKCU:\\Software\\Classes\\ApudPDFReader.pdf\\shell\\open\\command').'(default)'; if ($c -notmatch '^"([^"]+)" "%1"$') { throw $c }; Start-Process -FilePath $Matches[1] -ArgumentList '"${pdf.cores}"'`);
     p = await entrar();
-    conferir("abre neste programa", await p.getByRole("tab", { name: /cores/ }).waitFor().then(() => true, () => false));
+    conferir("abre neste programa, na frente das outras abas", await p.getByRole("tab", { name: /cores/, selected: true }).waitFor().then(() => true, () => false));
   } catch (e) {
     conferir(`a prova parou: ${(e as Error).message}`, false);
     await foto(p, "0-onde-parou")?.catch(() => {});
