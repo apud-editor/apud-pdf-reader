@@ -96,3 +96,80 @@ it("dois PDFs lado a lado: puxar o divisor não muda a página, mesmo com o mais
   expect([...vistas]).toEqual(["4"]);
   await p.context().close();
 });
+
+/** Onde as folhas estão de lado: quanto rolaram, e quanto sobra do papel para rolar. */
+const deLado = (p: Page) =>
+  p.evaluate(() => {
+    const el = document.querySelector("[role=region][aria-label^='Páginas de']")!;
+    return { rolou: el.scrollLeft, sobra: el.scrollWidth - el.clientWidth };
+  });
+
+it.concurrent.each([1000, 1389, 1700])("abrir e fechar um painel não tira a página do centro, a %i px", { timeout: 60_000 }, async (largura) => {
+  const p = await ler("ficha.pdf", largura);
+  const fora: unknown[] = [];
+  const passos = [
+    ["abrir Páginas", () => botao(p, "Páginas e sumário").click()],
+    ["ir à página 2", () => p.getByRole("option", { name: /Página 2/ }).or(botao(p, /Página 2/)).first().click()],
+    ["abrir Anotações", () => botao(p, /^Anotações/).click()],
+    ["fechar Páginas", () => botao(p, "Páginas e sumário").click()],
+    ["abrir Páginas de novo", () => botao(p, "Páginas e sumário").click()],
+    ["fechar Páginas outra vez", () => botao(p, "Páginas e sumário").click()],
+    ["fechar Anotações", () => botao(p, /^Anotações/).click()],
+    ["abrir só Anotações", () => botao(p, /^Anotações/).click()],
+  ] as const;
+  let houveSobra = false;
+  for (const [passo, faz] of passos) {
+    await faz();
+    await p.waitForTimeout(350);
+    const { rolou, sobra } = await deLado(p);
+    houveSobra ||= sobra > 40;
+    if (Math.abs(rolou - sobra / 2) > 2) fora.push({ passo, rolou, certo: sobra / 2 });
+  }
+  expect(fora).toEqual([]);
+  // Sem papel sobrando para os lados, o teste não provaria nada.
+  expect(houveSobra).toBe(true);
+  await p.context().close();
+});
+
+it("quem rolou para o lado num zoom grande continua no mesmo ponto do papel quando um painel abre ou fecha", { timeout: 60_000 }, async () => {
+  const p = await ler("ficha.pdf", 1389);
+  for (let i = 0; i < 5; i++) await p.keyboard.press("Control+Equal");
+  await p.waitForTimeout(350);
+  /** Que ponto da primeira folha está no meio da janela, de 0 (a beirada esquerda) a 1. */
+  const noMeio = () =>
+    p.evaluate(() => {
+      const janela = document.querySelector("[role=region][aria-label^='Páginas de']")!.getBoundingClientRect();
+      const folha = document.querySelector("[data-folha='1']")!.getBoundingClientRect();
+      return (janela.left + janela.width / 2 - folha.left) / folha.width;
+    });
+  const antes = await deLado(p);
+  expect(antes.sobra).toBeGreaterThan(300);
+  await p.locator("[role=region][aria-label^='Páginas de']").hover();
+  await p.mouse.wheel(100, 0);
+  await p.waitForTimeout(350);
+  const escolhido = await noMeio();
+  expect((await deLado(p)).rolou).toBeGreaterThan(antes.rolou + 60);
+  for (const nome of ["Páginas e sumário", /^Anotações/, "Páginas e sumário", /^Anotações/]) {
+    await botao(p, nome).click();
+    await p.waitForTimeout(350);
+    expect(Math.abs((await noMeio()) - escolhido), String(nome)).toBeLessThan(0.005);
+  }
+  await p.context().close();
+});
+
+it("no fim do PDF, a janela cresce para baixo e volta: a pessoa continua no fim", { timeout: 60_000 }, async () => {
+  const p = await ler("horta.pdf", 1280);
+  const mesa = p.locator("[role=region][aria-label^='Páginas de']");
+  const deCima = () => mesa.evaluate((el) => ({ rolou: el.scrollTop, fim: el.scrollHeight - el.clientHeight }));
+  await mesa.focus();
+  await p.keyboard.press("End");
+  await p.waitForTimeout(350);
+  const antes = await deCima();
+  expect(antes.rolou).toBe(antes.fim);
+  await p.setViewportSize({ width: 1280, height: 1050 });
+  await p.waitForTimeout(350);
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.waitForTimeout(350);
+  expect(await deCima()).toEqual(antes);
+  await p.context().close();
+});

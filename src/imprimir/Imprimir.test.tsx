@@ -6,7 +6,7 @@ import { LojaDaAba } from "../anotacoes/pagina/loja-da-aba.ts";
 import type { PdfAberto } from "../contratos/pdf.ts";
 import type { Leitura } from "../encaixes/index.ts";
 import { campo, formularioDe } from "../formulario/para-testes.ts";
-import { Avisos, tirarAviso } from "../pecas/Aviso.tsx";
+import { Avisos, mudouDeLugar, tirarAviso } from "../pecas/Aviso.tsx";
 import { Camada } from "../pecas/Camada.tsx";
 import { achar, apertar, clicar, mostrar, procurar } from "../pecas/para-testes.tsx";
 import type { Impressao, OQueFaz, Trabalho } from "../ponte/imprimir.ts";
@@ -260,4 +260,52 @@ it("a leitura fica embaixo, parada, e o Esc devolve o foco a ela", async () => {
   await assenta();
   expect(texto()).toBe("");
   expect(document.activeElement).toBe(achar("button", "Embaixo"));
+});
+
+/** Passa um minuto, bem mais que o tempo de um aviso que some sozinho. */
+const passaUmMinuto = () => act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+const irAOutroLugar = () => act(() => void mudouDeLugar());
+const avisoNaTela = () => document.querySelector("[data-aviso]")?.textContent ?? "";
+
+it("o aviso do que foi enviado some quando a pessoa vai a outro lugar", async () => {
+  await abrir();
+  await trocarImpressora("Arquivo");
+  clicar(botao());
+  await assenta();
+  // Com "Mostrar na pasta", ele não some com o tempo: só a mudança de lugar o tira.
+  expect(avisoNaTela()).toContain("Enviado para Arquivo.");
+  irAOutroLugar();
+  expect(avisoNaTela()).toBe("");
+});
+
+it("com um problema na impressora, o aviso continua até a pessoa fechar", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await abrir(deMentira({ imprimir: async () => "sem-papel" }));
+    clicar(botao());
+    await assenta();
+    await passaUmMinuto();
+    irAOutroLugar();
+    expect(avisoNaTela()).toContain("Enviado para Sala, que está sem papel.");
+    clicar(achar("button", "Fechar"));
+    expect(avisoNaTela()).toBe("");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("quem saiu de Imprimir antes de a impressão acabar vê o aviso onde estiver", async () => {
+  let aceitar = () => {};
+  await abrir(deMentira({ imprimir: () => new Promise((sim) => (aceitar = () => sim(null))) }));
+  clicar(botao());
+  await assenta();
+  apertar("Esc");
+  await assenta();
+  expect(texto()).toBe("");
+  irAOutroLugar();
+  aceitar();
+  await assenta();
+  expect(avisoNaTela()).toContain("Enviado para Sala.");
+  irAOutroLugar();
+  expect(avisoNaTela()).toBe("");
 });
