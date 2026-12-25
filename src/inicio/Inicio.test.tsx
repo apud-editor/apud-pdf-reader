@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { paradas } from "../leitura/onde-parou.ts";
 import { FICHAS } from "../ferramentas/fichas.ts";
-import { abas, esvaziarAbas, INICIO, irPara } from "../moldura/abas.ts";
+import { abas, abrirPdf, ativarAba, esvaziarAbas, INICIO, irPara } from "../moldura/abas.ts";
 import { abrirArrastados } from "../moldura/abrir.ts";
 import { Moldura } from "../moldura/Moldura.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco, procurar } from "../pecas/para-testes.tsx";
@@ -137,6 +137,23 @@ it("o botão direito tira do Início, sem apagar nada, e dá para desfazer", asy
   abrirMenu();
   expect(procurar("menuitem", "Mostrar na pasta")).toBeDefined();
   expect(procurar("menuitem", "Tirar do Início")).toBeUndefined();
+});
+
+it("o “saiu do Início” fica enquanto a pessoa está no Início, e some quando ela volta a ler", async () => {
+  await abrirInicio({ "C:\\Casa": [ficha(CONTRATO)] });
+  await quando(() => expect(naTela()).toContain("48 páginas"));
+  const tirar = () => {
+    fazer(() => void achar("button", "Contrato de aluguel. 48 páginas").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 })));
+    clicar(achar("menuitem", "Tirar do Início"));
+  };
+  fazer(() => abrirPdf(CONTRATO, "Contrato de aluguel.pdf"));
+  fazer(() => ativarAba(INICIO));
+  tirar();
+  await instante();
+  expect(procurar("button", "Desfazer")).toBeDefined();
+  // Aberto de novo (dois cliques no Explorador), com a aba dele já ali.
+  fazer(() => abrirPdf(CONTRATO, "Contrato de aluguel.pdf"));
+  expect(procurar("button", "Desfazer")).toBeUndefined();
 });
 
 it("a busca acha pelo nome e pelo texto, e diz onde", async () => {

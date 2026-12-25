@@ -12,7 +12,7 @@ export interface Aviso {
   acoes?: { nome: string; icone?: NomeDoIcone; aoClicar: () => void }[];
   /** Algo da pessoa não foi gravado. É lido na hora pelo leitor de tela, e volta se outro aviso passar na frente. */
   naoGravou?: boolean;
-  /** Conta que algo deu certo, e só vale onde apareceu: some quando a pessoa vai a outra aba, tela ou ferramenta. */
+  /** Conta o que acabou de acontecer, e só vale onde apareceu: some quando a pessoa vai a outra aba, tela ou ferramenta. */
   passa?: boolean;
   /** Espera a pessoa fechar, mesmo sem nada a oferecer. */
   fica?: boolean;

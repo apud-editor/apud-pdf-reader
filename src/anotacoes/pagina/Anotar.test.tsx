@@ -3,7 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Anotacao, Grifo, TextoNaPagina } from "../../contratos/anotacoes.ts";
 import type { AbaDePdf } from "../../moldura/abas.ts";
-import { Avisos } from "../../pecas/Aviso.tsx";
+import { Avisos, mudouDeLugar } from "../../pecas/Aviso.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco } from "../../pecas/para-testes.tsx";
 import { comandosDe } from "../../leitura/comandos.ts";
 import { Folhas } from "../../leitura/Folhas.tsx";
@@ -123,6 +123,11 @@ it("clicar num grifo abre o cartão dele: trocar a cor, copiar, apagar e desfaze
   expect([lista(), cartao()]).toEqual([[], null]);
   clicar(achar("button", "Desfazer"));
   expect(resumo()).toEqual([["azul", "A horta", "Oi"]]);
+  // Indo para outro PDF, o "Desfazer" não vai junto.
+  clicar(achar("button", "Grifo azul: A horta. Comentário: Oi"));
+  clicar(botao(cartao()!, "Apagar"));
+  fazer(() => void mudouDeLugar());
+  expect(document.body.textContent).not.toContain("Anotação apagada");
 });
 
 it("o cartão de uma anotação de outro programa só lê, copia e apaga", async () => {

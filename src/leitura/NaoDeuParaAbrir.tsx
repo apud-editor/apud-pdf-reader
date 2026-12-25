@@ -41,8 +41,9 @@ export function NaoDeuParaAbrir({ aba, motivo, aoTentar, aoProcurar }: Props) {
     if (escolhido) aoProcurar(escolhido);
   };
   const tirar = () => {
-    tirarDoInicio(aba.caminho, semPdf(aba.nome));
+    // Fechar a aba antes: o aviso some quando a pessoa muda de lugar, e este tem de aparecer no lugar novo.
     fecharAba(aba.id);
+    tirarDoInicio(aba.caminho, semPdf(aba.nome));
   };
   return (
     <main className={css.mesa}>
