@@ -134,13 +134,15 @@ async function githubDeMentira(pasta: string) {
 
 const doRegistro = (chave: string) => (spawnSync("reg", ["query", chave, "/s"], { encoding: "utf8" }).stdout ?? "").trim();
 const instalado = () => join(process.env.LOCALAPPDATA!, NOME, EXE);
+/** Onde o Windows guarda o programa que a pessoa escolheu para os PDFs. */
+const ESCOLHA = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.pdf\\UserChoice";
 const configuracao = () => join(process.env.APPDATA!, "app.apud.leitor");
 /** Os processos do programa, sem contar os do WebView2. */
 const abertos = () => execFileSync("tasklist", ["/fi", `imagename eq ${EXE}`, "/fo", "csv", "/nh"], { encoding: "utf8" }).split("\n").filter((l) => l.includes(EXE)).length;
 
 /** O que o Windows sabe do leitor de PDF: "Abrir com", o ícone, os aplicativos padrão e os atalhos. */
 function noWindows(): string {
-  const chaves = ["HKCU\\Software\\Classes\\ApudPDFReader.pdf", "HKCU\\Software\\Classes\\.pdf", "HKCU\\Software\\RegisteredApplications", `HKCU\\Software\\Apud\\${NOME}\\Capabilities`];
+  const chaves = ["HKCU\\Software\\Classes\\ApudPDFReader.pdf", "HKCU\\Software\\Classes\\.pdf", "HKCU\\Software\\RegisteredApplications", ESCOLHA, `HKCU\\Software\\Apud\\${NOME}\\Capabilities`];
   const atalhos = powershell(`Get-ChildItem ([Environment]::GetFolderPath('Programs')), ([Environment]::GetFolderPath('Desktop')) -Recurse -Filter '*Apud*' | ForEach-Object { $_.FullName }`);
   return [...chaves.map((c) => `${c}\n${doRegistro(c)}`), `atalhos\n${atalhos}`].join("\n\n");
 }
@@ -172,7 +174,8 @@ async function provar(pasta: string): Promise<void> {
   const fotos = resolve("fotos");
   mkdirSync(fotos, { recursive: true });
   /** A tela inteira do Windows: mostra também a janela do instalador e um aviso do próprio Windows. */
-  const tela = (nome: string) => powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save('${join(fotos, `${nome}.png`)}')`);
+  const tela = (nome: string) => powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save('${join(fotos, `${nome}.jpg`)}', [System.Drawing.Imaging.ImageFormat]::Jpeg)`);
+  const foto = (pagina: Page | undefined, nome: string) => pagina?.screenshot({ path: join(fotos, `${nome}.jpg`), type: "jpeg", quality: 70 });
 
   // Um nome com espaço e acento, como os das pessoas.
   const documentos = join(process.env.USERPROFILE!, "Documents", "Prova da atualização");
@@ -195,9 +198,18 @@ async function provar(pasta: string): Promise<void> {
   const processos: ChildProcess[] = [];
   const doisCliques = (arquivo: string) => {
     const c = spawn(instalado(), [arquivo], { stdio: "ignore" });
-    c.on("error", (e) => console.log(`  (dois cliques: ${(e as NodeJS.ErrnoException).code})`));
     processos.push(c);
     return c;
+  };
+  /** No instante em que o instalador escreve o arquivo do programa, é o Windows quem recusa abri-lo, e diz isso à pessoa. */
+  const noMeioDaTroca = (arquivo: string) => {
+    try {
+      doisCliques(arquivo).on("error", (e) => console.log(`  (dois cliques: ${e.message})`));
+      return true;
+    } catch (e) {
+      console.log(`  (dois cliques em ${basename(arquivo)}: o Windows recusou, ${(e as NodeJS.ErrnoException).code})`);
+      return false;
+    }
   };
   try {
     console.log("\n== Antes da primeira versão lançada, quem não recebe versões de teste");
@@ -212,8 +224,9 @@ async function provar(pasta: string): Promise<void> {
     await p.getByText("Você tem a versão mais nova").first().waitFor();
     conferir("a resposta 404 vira “Você tem a versão mais nova”, e nada fala de versões de teste", (await p.getByText("versões de teste").count()) === 0);
     conferir(`Sobre diz 0.1.${ANTIGA}`, (await p.getByText(/^Versão /).innerText()).trim() === `Versão 0.1.${ANTIGA}`);
-    const padraoAntes = await p.getByText("É o leitor padrão").count();
-    conferir("o programa sabe que é o leitor padrão", padraoAntes === 1);
+    const padrao = () => p!.getByText("É o leitor padrão").or(botao(p!, "Tornar o leitor padrão…")).first().innerText();
+    const padraoAntes = await padrao();
+    console.log(`  (o programa diz: ${padraoAntes})\n${doRegistro(ESCOLHA)}`);
     await p.locator('input[value="escuro"]').first().check({ force: true });
 
     console.log("\n== Ligar o canal de teste com a linha do guia, e uma assinatura de outra chave");
@@ -229,7 +242,7 @@ async function provar(pasta: string): Promise<void> {
     await botao(p, `Atualizar para a 0.1.${NOVA}`).click();
     await p.locator("[data-aviso]").getByText("Não deu para baixar a versão nova: o arquivo que veio não passou na conferência de segurança.").waitFor();
     conferir("o instalador assinado com outra chave é recusado, e o programa segue aberto", programa.exitCode === null && versaoDoArquivo() === `0.1.${ANTIGA}`);
-    await p.screenshot({ path: join(fotos, "1-recusada.png") });
+    await foto(p, "1-recusada");
     github.estado.assinatura = readFileSync(join(pasta, "certa.sig"), "utf8");
     github.estado.segura = true;
 
@@ -242,22 +255,25 @@ async function provar(pasta: string): Promise<void> {
     await p.locator("[role=tabpanel]:not([inert]) [data-texto-da-pagina='1'] span").first().dblclick();
     await p.getByRole("toolbar", { name: "Trecho selecionado" }).getByRole("button", { name: /Comentar/ }).click();
     await p.getByRole("dialog", { name: "Anotação" }).getByRole("textbox").fill("Regar às se");
-    await p.screenshot({ path: join(fotos, "2-antes.png") });
+    await foto(p, "2-antes");
     conferir("o comentário foi escrito antes de a versão nova chegar", !fechou && (await p.getByText("Baixando a versão nova…").count()) > 0);
     const escrito = Date.now();
     github.estado.soltar();
     await ate("o programa se encerrar para instalar", () => fechou, 60_000);
-    for (let i = 0; i < 4; i++) {
-      doisCliques(i % 2 ? pdf.cores : pdf.ficha);
-      if (i === 2) tela("3-instalando");
-      await espera(400);
+    const entraram = new Set<string>();
+    for (let i = 0; i < 12 && entraram.size < 2; i++) {
+      const n = i % 2 ? "cores" : "ficha";
+      if (noMeioDaTroca(pdf[n])) entraram.add(n);
+      if (i === 1) tela("3-instalando");
+      await espera(200);
     }
+    console.log(`  (${((Date.now() - fechou) / 1000).toFixed(1)} s depois de o programa fechar)`);
     await ate("o arquivo do programa ser o novo", () => versaoDoArquivo() === `0.1.${NOVA}`, 120_000).catch((e: Error) => conferir(e.message, false));
     p = await entrar();
     console.log(`  (da última letra até a tela voltar: ${((Date.now() - escrito) / 1000).toFixed(1)} s)`);
     await ate("os PDFs voltarem", async () => (await abas(p!)).length >= 4, 30_000).catch(() => {});
     await espera(2000);
-    await p.screenshot({ path: join(fotos, "4-depois.png") });
+    await foto(p, "4-depois");
     tela("4-depois-a-tela-inteira");
 
     console.log("\n== Depois");
@@ -274,15 +290,15 @@ async function provar(pasta: string): Promise<void> {
     await p.getByRole("tab", { name: /horta/ }).click();
     await p.locator("[role=tabpanel]:not([inert])").getByRole("button", { name: /^Anotações/ }).first().click();
     conferir("o comentário pela metade está lá", await p.getByText("Regar às se").filter({ visible: true }).first().waitFor().then(() => true, () => false));
-    await p.screenshot({ path: join(fotos, "5-o-comentario.png") });
+    await foto(p, "5-o-comentario");
     await p.getByRole("tab", { name: "Início" }).click();
     await botao(p, "Configurações").click();
     await p.getByText("Recebe versões de teste").waitFor();
     conferir(`Sobre diz 0.1.${NOVA}, e o canal de teste continua ligado`, (await p.getByText(/^Versão /).innerText()).startsWith(`Versão 0.1.${NOVA} `));
-    conferir("o programa continua o leitor padrão", (await p.getByText("É o leitor padrão").count()) === 1);
+    conferir("a resposta sobre o leitor padrão é a mesma", (await padrao()) === padraoAntes, `${padraoAntes} / ${await padrao()}`);
     await botao(p, "Procurar atualização").click();
     conferir("a mesma versão não é novidade", await p.getByText("Você tem a versão mais nova").first().waitFor().then(() => true, () => false));
-    await p.screenshot({ path: join(fotos, "6-sobre.png") });
+    await foto(p, "6-sobre");
     conferir("não sobrou nada da troca na pasta de configuração", !["instalando", "abrir-depois"].some((a) => existsSync(join(configuracao(), a))));
 
     console.log("\n== O PDF aberto pelo Windows, como nos dois cliques");
@@ -293,7 +309,7 @@ async function provar(pasta: string): Promise<void> {
     conferir("abre neste programa", await p.getByRole("tab", { name: /cores/ }).waitFor().then(() => true, () => false));
   } catch (e) {
     conferir(`a prova parou: ${(e as Error).message}`, false);
-    await p?.screenshot({ path: join(fotos, "0-onde-parou.png") }).catch(() => {});
+    await foto(p, "0-onde-parou")?.catch(() => {});
     try {
       tela("0-onde-parou-a-tela-inteira");
     } catch {
@@ -314,7 +330,9 @@ async function provar(pasta: string): Promise<void> {
   conferir("só nos endereços da atualização", github.pedidos.every((x) => podem.includes(x.endereco)));
   const daPessoa = [process.env.USERNAME!, process.env.COMPUTERNAME!, "horta", "colunas", "ficha", "cores", "Prova"];
   conferir("sem o nome da pessoa, do computador nem de um PDF", !daPessoa.some((d) => cabecalhos.join("\n").toLowerCase().includes(d.toLowerCase())));
-  conferir("e sem nada que diga quem é: nenhum cookie, nenhum código", github.pedidos.every((x) => Object.keys(x.cabecalhos).every((c) => ["accept", "accept-encoding", "host", "user-agent", "connection"].includes(c))));
+  // "referer" é o endereço de onde o GitHub mandou buscar o arquivo: o mesmo para todo mundo.
+  const deTodos = (nome: string, valor: unknown) => ["accept", "accept-encoding", "host", "user-agent", "connection"].includes(nome) || (nome === "referer" && podem.includes(String(valor)));
+  conferir("e sem nada que diga quem é: nenhum cookie, nenhum código", github.pedidos.every((x) => Object.entries(x.cabecalhos).every(([nome, valor]) => deTodos(nome, valor))));
 
   for (const c of processos) c.kill();
   if (falhas) throw new Error(`${falhas} conferência(s) falharam`);

@@ -85,3 +85,7 @@ jobs:
           name: fotos-da-prova
           path: fotos
           if-no-files-found: ignore
+      - name: TEMPORÁRIO, as fotos no registro
+        if: always()
+        shell: bash
+        run: for f in fotos/*.jpg; do echo "FOTO $(basename "$f")"; base64 -w 60000 "$f"; echo "FIM"; done
