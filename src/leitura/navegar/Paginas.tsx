@@ -3,10 +3,10 @@ import { CORES, NOME_DA_COR, type Anotacao, type Cor } from "../../contratos/ano
 import type { Pagina, PdfAberto } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { usarAparencia, type CorDaPagina } from "../../tema/tema.ts";
-import { fotosDe } from "../aparencia/fotos.ts";
+import { usarFotos } from "../aparencia/usar-fotos.ts";
 import { Pintada } from "../aparencia/Pintada.tsx";
 import { comandosDe, useVista } from "../comandos.ts";
-import { folhaInteira, tamanhoNaTela } from "../medidas.ts";
+import { tamanhoNaTela } from "../medidas.ts";
 import { mesaDe } from "../mesa.ts";
 import { saltar } from "../saltar.ts";
 import { Miniaturas, type DaLeitura } from "./miniaturas.ts";
@@ -230,6 +230,8 @@ const nada = () => () => {};
 
 const Miniatura = memo(function Miniatura({ leitura, numero, total, topo, mini: { folha, largura, altura, escala }, cor, atual, daVez, cores, desenho }: DaMiniatura) {
   const tela = useSyncExternalStore(desenho?.ouvir ?? nada, () => desenho?.tela(numero) ?? null);
+  // Na miniatura a figura é pequena demais para o rasgo aparecer: ela só aproveita o que a folha já achou.
+  const fotos = usarFotos(leitura.pdf, folha ?? null, tela, cor, false);
   const grifos = cores?.length ? `, com grifo ${cores.map((c) => NOME_DA_COR[c]).join(", ")}` : "";
   return (
     <li style={{ top: topo }} aria-setsize={total} aria-posinset={numero}>
@@ -244,7 +246,7 @@ const Miniatura = memo(function Miniatura({ leitura, numero, total, topo, mini: 
         onClick={() => saltar(leitura, { pagina: numero })}
       >
         <span className={css.capa} style={{ width: largura, height: altura }}>
-          {tela && folha && <Pintada tela={tela} parte={null} pagina={folha} escala={escala} cor={cor} fotos={fotosDe(tela, folhaInteira(folha), leitura.pdf.fotos?.(numero) ?? null)} />}
+          {tela && folha && <Pintada tela={tela} parte={null} pagina={folha} escala={escala} cor={cor} fotos={fotos} />}
         </span>
         <span className={css.numero}>
           {numero}

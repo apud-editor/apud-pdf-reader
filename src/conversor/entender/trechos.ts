@@ -1,4 +1,5 @@
 // Das linhas ao texto corrido: emenda as palavras cortadas, põe os espaços e guarda a cara de cada trecho.
+import { deMatematica } from "../ler/letras.ts";
 import type { Pedaco } from "../ler/tipos.ts";
 import type { Estilo, Trecho } from "./documento.ts";
 import { meio, type Linha } from "./linhas.ts";
@@ -40,9 +41,12 @@ export function emendar(antes: string, depois: string, vocabulario: Vocabulario)
 }
 
 export function estiloDo(p: Pedaco, linha: { tamanho: number; base: number }): Estilo {
-  const e: Estilo = { letra: p.letra, tamanho: meio(p.tamanho), cor: p.cor };
+  // Na letra inclinada das contas, a vírgula de "2,76" é reta.
+  const letra = p.letra.italico && deMatematica(p.letra) && !/\p{L}/u.test(p.texto) ? { ...p.letra, italico: false } : p.letra;
+  const e: Estilo = { letra, tamanho: meio(p.tamanho), cor: p.cor };
   const sobe = linha.base - p.base;
-  if (p.tamanho <= linha.tamanho * 0.85 && /[\p{L}\p{N}*†‡§+−-]/u.test(p.texto)) {
+  // Numa fórmula, até o sinal sobe ou desce com o número. A linha do f′ já é desenhada no alto.
+  if (p.tamanho <= linha.tamanho * 0.85 && (p.deFormula ? !/^[′″]+$/.test(p.texto) : /[\p{L}\p{N}*†‡§+−-]/u.test(p.texto))) {
     if (sobe > linha.tamanho * 0.14) e.posicao = "sobre";
     else if (sobe < -linha.tamanho * 0.06) e.posicao = "sob";
     if (e.posicao) e.tamanho = linha.tamanho;
@@ -86,7 +90,8 @@ export function escreverLinhas(linhas: Linha[], como: ComoEscrever, em: Trecho[]
     let fim: number | null = null;
     l.pedacos.forEach((p, k) => {
       const e = estiloDo(p, l);
-      let texto = p.texto;
+      // Sem o desenho, ficam as palavras da fórmula.
+      let texto = p.formula && !p.formula.imagem ? p.formula.palavras : p.texto;
       if (p.nota !== undefined) {
         em.push({ tipo: "nota", nota: p.nota });
         fim = p.xs[p.xs.length - 1]!;
@@ -106,11 +111,16 @@ export function escreverLinhas(linhas: Linha[], como: ComoEscrever, em: Trecho[]
           em.push({ tipo: "tab" });
         } else if (vao > Math.max(p.tamanho, l.tamanho * 0.7) * 0.15 && !terminaEmEspaco(em) && !/^\s/.test(texto)) espaco(em, e);
       }
+      fim = p.xs[p.xs.length - 1]!;
+      if (p.formula?.imagem) {
+        const f = p.formula;
+        em.push({ tipo: "formula", imagem: f.imagem!, largura: f.x2 - f.x1, altura: f.y2 - f.y1, desce: f.y2 - p.base, alt: f.palavras, estilo: e });
+        return;
+      }
       if (terminaEmEspaco(em)) texto = texto.replace(/^\s+/, "");
       // O hífen invisível no meio da linha foi desenhado: é um hífen.
       texto = k === l.pedacos.length - 1 ? texto.replace(/\u00ad(?!$)/g, "-") : texto.replace(/\u00ad/g, "-");
       acrescentar(em, texto, e);
-      fim = p.xs[p.xs.length - 1]!;
     });
   });
   // Um hífen de corte que sobrou no fim é um hífen comum.
@@ -138,7 +148,7 @@ const PONTILHADO = /\s*(?:[.·…_]\s?){4,}\s*$/;
 
 /** "Introdução ........ 5" vira o texto, uma tabulação pontilhada e o número. */
 export function pontilhar(trechos: Trecho[]): boolean {
-  const junto = trechos.map((t) => (t.tipo === "texto" ? t.texto : t.tipo === "tab" ? "\t" : "\n")).join("");
+  const junto = trechos.map((t) => (t.tipo === "texto" ? t.texto : t.tipo === "tab" ? "\t" : t.tipo === "formula" ? "\ufffc" : "\n")).join("");
   const m = junto.match(/^(.*?\S)\s*\t?\s*(?:[.·…_]\s?){4,}\s*\t?\s*([\dIVXLCivxlc]{1,6})\s*$/s);
   if (!m) return false;
   const numero = m[2]!;

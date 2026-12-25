@@ -196,7 +196,64 @@ describe("nenhuma palavra some", () => {
   // Os outros não abrem sem senha ou sem conserto, ou são só imagem.
   const PDFS = ["horta", "colunas", "cores", "giradas", "formulario", "anotado-em-outro", "nao-aceita-mudancas", "sem-indice", "conteudo-estragado", "dia-a-dia/oficio", "dia-a-dia/contrato", "dia-a-dia/apostila", "dia-a-dia/curriculo", "dia-a-dia/folheto", "dia-a-dia/nota-fiscal", "dia-a-dia/misturado"];
   it.each(PDFS)("%s.pdf", async (nome) => {
-    expect((await sumiram(`${nome}.pdf`, await emWord(`${nome}.pdf`))).filter((p) => !/^(\d{1,2}|[a-z])$/.test(p))).toEqual([]);
+    const w = await emWord(`${nome}.pdf`);
+    expect((await sumiram(`${nome}.pdf`, w)).filter((p) => !/^(\d{1,2}|[a-z])$/.test(p))).toEqual([]);
+    // Uma frase, um preço ou uma data não viram fórmula.
+    expect(w.conferir.map((c) => c.motivo)).not.toContain("formula-virou-imagem");
+  });
+});
+
+describe("formulas.pdf", () => {
+  let w: Word;
+  beforeAll(async () => void (w = await emWord("formulas.pdf")));
+  const descricoes = () => [...w.xml().matchAll(/<wp:docPr [^>]*descr="([^"]*)"/g)].map((m) => m[1]!);
+  const comeca = (t: string) => w.paragrafos().find((p) => p.texto.startsWith(t))!;
+
+  it("a fórmula em linha própria é uma imagem, com as palavras dela na descrição, e o número continua texto", () => {
+    for (const n of ["(1.1)", "(1.2)", "(1.3)", "(2.1)"]) {
+      const dela = w.paragrafos().filter((p) => p.texto === n);
+      expect(dela).toHaveLength(1);
+      expect(dela[0]!.xml.match(/<w:drawing>/g)).toHaveLength(1);
+    }
+    // As três linhas da (1.2) são uma imagem só, e a (1.3) não perde o denominador.
+    expect(descricoes().filter((d) => d.replace(/\s/g, "").includes("Dc(s)=|") && d.split("=").length === 4)).toHaveLength(1);
+    expect(descricoes().find((d) => d.startsWith("K("))!.replace(/\s/g, "")).toMatch(/C.?s\(s\).*C.?0\(s\).*Ψk.*1\+e−\(sT\)α/);
+  });
+
+  it("a frase não se parte: a fórmula simples fica texto, e a que o texto não mostra é uma imagem na linha", () => {
+    const p = comeca("Cada canteiro recebe");
+    expect(p.texto).toMatch(/e o lado do canteiro, *= 2,76 m, não muda durante o ano inteiro\. .* a soma das regas \(H ?∑ ?RT ?\), e o que sobra .* perto de 10−3 m, um número .* semanas \[1\]\.$/);
+    expect(p.xml.match(/<w:drawing>/g)).toHaveLength(1);
+    // O expoente continua no alto, e o índice embaixo.
+    expect(p.xml).toMatch(/<w:vertAlign w:val="superscript"\/>(?:(?!<w:r>).)*<w:t[^>]*>−</s);
+    expect(p.xml).not.toContain("Courier");
+    expect(p.xml).toMatch(/<w:vertAlign w:val="subscript"\/>(?:(?!<w:r>).)*<w:t[^>]*>T/s);
+    const conta = comeca("O crescimento depende");
+    expect(conta.texto).toMatch(/a planta cresce na forma *, e no sol forte ela segue *\. As duas contas estão/);
+    expect(conta.xml.match(/<w:drawing>/g)).toHaveLength(2);
+  });
+
+  it("o título em negrito com uma fórmula sem negrito é um só", () => {
+    expect(comeca("A conta da horta").texto).toMatch(/canteiro de lado *= 2,76 m com pouca água$/);
+  });
+
+  it("um pedaço de fórmula não é nota de rodapé nem chamada", () => {
+    expect(w.xml()).not.toContain("<w:footnoteReference");
+    expect(textoDo(w.xml("footnotes"))).toBe("");
+  });
+
+  it("avisa em cada página que a fórmula não se edita", () => {
+    expect(w.conferir.filter((c) => c.motivo === "formula-virou-imagem").map((c) => c.pagina)).toEqual([1, 2]);
+  });
+
+  it("nenhuma letra some: a da fórmula está na descrição da imagem", async () => {
+    const letras = (ps: string[]) => [...ps.join("").normalize("NFKC")];
+    const sobram = letras(w.palavras());
+    expect(letras(await palavrasDoPdf("formulas.pdf")).filter((c) => {
+      const i = sobram.indexOf(c);
+      if (i >= 0) sobram.splice(i, 1);
+      return i < 0;
+    }).filter((c) => !/[12]/.test(c))).toEqual([]); // O número da página e os da bibliografia, que o Word escreve.
   });
 });
 

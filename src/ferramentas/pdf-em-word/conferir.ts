@@ -11,6 +11,7 @@ const FRASES: [Motivo, Frase][] = [
   ["pagina-virou-imagem", ["A página ficou como imagem", "As páginas ficaram como imagem"]],
   ["tabela-incerta", ["As linhas e colunas da tabela", "As linhas e colunas das tabelas"]],
   ["ordem-incerta", ["A ordem dos textos", "A ordem dos textos"]],
+  ["formula-virou-imagem", ["A fórmula não dá para editar", "As fórmulas não dão para editar"]],
   ["texto-reconhecido", ["O texto foi lido da imagem", "O texto foi lido das imagens"]],
   ["desenho-virou-imagem", ["As palavras da figura não dão para editar", "As palavras das figuras não dão para editar"]],
   ["letra-trocada", ["A letra foi trocada por uma parecida", "A letra foi trocada por uma parecida"]],

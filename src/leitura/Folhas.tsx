@@ -4,7 +4,7 @@ import { encaixesDe, type Leitura } from "../encaixes/index.ts";
 import { semPdf } from "../moldura/abas.ts";
 import { usarTelaCheia } from "../moldura/tela-cheia.ts";
 import { usarAparencia, type CorDaPagina } from "../tema/tema.ts";
-import { fotosDe, type Fotos } from "./aparencia/fotos.ts";
+import { usarFotos } from "./aparencia/usar-fotos.ts";
 import { Pintada } from "./aparencia/Pintada.tsx";
 import { contornoSoPeloTab } from "./foco.ts";
 import { folhaInteira, type Caixa } from "./medidas.ts";
@@ -110,7 +110,7 @@ const Folha = memo(function Folha({ mesa, leitura, pagina, inteira, caixa, presa
   const comCamadas = useRef(false);
   comCamadas.current ||= presa || !!desenho?.inteira;
 
-  const fotos: Fotos = cor === "branca" || !desenho?.inteira ? { tipo: "nenhuma" } : fotosDe(desenho.inteira.tela, folhaInteira(inteira), leitura.pdf.fotos?.(numero) ?? null);
+  const fotos = usarFotos(leitura.pdf, inteira, desenho?.inteira?.tela ?? null, cor, true);
   const naFolha = { pagina, escala, fotos, cor };
 
   return (

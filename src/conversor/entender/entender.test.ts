@@ -105,6 +105,12 @@ describe("colunas", () => {
     expect(d.conferir).toEqual([]);
   });
 
+  it("com o vão da largura de uma letra, como nos artigos do LaTeX, as linhas de uma não emendam nas da outra", () => {
+    const estreita = (x: number, nome: string) => [0, 1, 2, 3].flatMap((i) => corrido([`${nome} ${i} começa aqui e segue adiante`, "por mais uma linha inteira de texto,", "e acaba."], 110 + i * 50, { x, ate: x + 226 }));
+    const d = entendidas([pagina(1, { textos: [...estreita(72, "Esquerda"), ...estreita(311, "Direita")] })]);
+    expect(textosDe(d).map((t) => t.split(" ").slice(0, 2).join(" "))).toEqual([0, 1, 2, 3].map((i) => `Esquerda ${i}`).concat([0, 1, 2, 3].map((i) => `Direita ${i}`)));
+  });
+
   it("o que desce mais por uma coluna, com título no meio, continua sendo dela", () => {
     const d = entendidas([pagina(1, { textos: [...coluna(72, "Esquerda", 110, 4), escrita("Mais", 72, 325, { tamanho: 13, negrito: true }), ...coluna(72, "Abaixo", 345, 2), ...coluna(310, "Direita", 110, 3)] })]);
     expect(textosDe(d).map((t) => t.split(" ")[0])).toEqual(["Esquerda", "Esquerda", "Esquerda", "Esquerda", "Mais", "Abaixo", "Abaixo", "Direita", "Direita", "Direita"]);
@@ -237,6 +243,42 @@ describe("figuras, notas e comentários", () => {
   it("o comentário solto se prende ao texto mais perto", () => {
     const d = entendidas([pagina(1, { textos: [escrita("Longe dali", 72, 100), escrita("Bem ao lado", 72, 300)] })], {}, [{ pagina: 1, numero: 0, texto: "oi", autor: "Ana", data: null, ponto: { x: 400, y: 298 } }]);
     expect(paragrafosDe(d)[1]!.trechos[0]).toMatchObject({ texto: "Bem ao lado", estilo: { comentarios: [0] } });
+  });
+});
+
+describe("fórmulas", () => {
+  const conta = (nome: string) => ({ letra: { nome, negrito: false, italico: true, serifa: true, mono: false } });
+  const formulasDe = (d: ReturnType<typeof entendidas>) => paragrafosDe(d).flatMap((p) => p.trechos.filter((t) => t.tipo === "formula"));
+  const barra = (x1: number, x2: number, y: number): Traco => deitado(x1, x2, y, 0.4);
+
+  it("a fração no meio da frase vira imagem, com as palavras dela, e a frase continua", () => {
+    const d = entendidas([pagina(1, { textos: [escrita("A terra ocupa", 72, 100), escrita("a", 141.5, 96, { tamanho: 7, ...conta("CMMI7") }), escrita("b", 141.5, 105, { tamanho: 7, ...conta("CMMI7") }), escrita("do vaso de barro.", 150, 100)], tracos: [barra(141, 145.5, 97.5)] })]);
+    expect(textosDe(d)).toEqual(["A terra ocupa a b do vaso de barro."]);
+    expect(formulasDe(d)).toMatchObject([{ alt: "a b" }]);
+    expect(d.conferir).toContainEqual({ pagina: 1, motivo: "formula-virou-imagem" });
+  });
+
+  it("preço, data, H₂O, m² e uma palavra sublinhada continuam texto", () => {
+    const d = entendidas([pagina(1, { textos: [
+      escrita("Custa R$ 10,50 por m", 72, 100), escrita("2", 172, 96, { tamanho: 6 }), escrita(" desde 25/12/2025.", 175, 100),
+      escrita("A água é H", 72, 130), escrita("2", 122, 132, { tamanho: 6 }), escrita("O, e 3/4 dela é do vaso de barro.", 125, 130),
+    ], tracos: [barra(72, 97, 102)] })]);
+    expect(textosDe(d)).toEqual(["Custa R$ 10,50 por m2 desde 25/12/2025.", "A água é H2O, e 3/4 dela é do vaso de barro."]);
+    expect(formulasDe(d)).toEqual([]);
+    expect(d.conferir).toEqual([]);
+  });
+
+  it("o expoente não rouba a chamada da nota", () => {
+    const d = entendidas([pagina(1, { textos: [
+      escrita("O lado h", 72, 100, conta("CMMI10")), escrita("1", 112, 96, { tamanho: 6, ...conta("CMR6") }), escrita(" cresce 10", 115, 100), escrita("1", 165, 96, { tamanho: 6 }), escrita(" vezes na chuva", 168, 100), escrita("1", 243, 96, { tamanho: 6 }), escrita(" de verão.", 246, 100),
+      ...cheia(130, 640),
+      escrita("1", 72, 756, { tamanho: 5 }), escrita(" Medido pela vizinha com um balde.", 75, 760, { tamanho: 8 }),
+    ], tracos: [deitado(72, 200, 745)] })]);
+    const notas = [...d.notas.values()];
+    expect(notas).toHaveLength(1);
+    const primeiro = paragrafosDe(d)[0]!.trechos;
+    const i = primeiro.findIndex((t) => t.tipo === "nota");
+    expect(primeiro.slice(0, i).map((t) => (t.tipo === "texto" ? t.texto : "")).join("")).toBe("O lado h1 cresce 101 vezes na chuva");
   });
 });
 

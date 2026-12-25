@@ -1,6 +1,7 @@
 // "SÓ O TEXTO": o PDF escrito de novo, na largura e na letra que cansam menos, sem linha quebrada no meio.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import type { Celula, Figura, Paragrafo, Tabela, Trecho } from "../../conversor/entender/documento.ts";
+import { temEstilo, type Celula, type Figura, type FormulaNaLinha, type Paragrafo, type Tabela, type Trecho } from "../../conversor/entender/documento.ts";
+import type { Imagem } from "../../conversor/ler/index.ts";
 import type { MotorDoPdf } from "../../conversor/ler/pdfjs.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { usarTelaCheia } from "../../moldura/tela-cheia.ts";
@@ -127,7 +128,7 @@ function Grupo({ pecas, corpo, leitor }: { pecas: Peca[]; corpo: number; leitor:
         <sup data-fora="">{p.numero}</sup>
         <span>
           {p.blocos.map((b, i) => (
-            <Trechos key={i} trechos={i ? [{ tipo: "quebra" }, ...b.trechos] : b.trechos} />
+            <Trechos key={i} trechos={i ? [{ tipo: "quebra" }, ...b.trechos] : b.trechos} leitor={leitor} />
           ))}
         </span>
       </div>
@@ -145,26 +146,26 @@ function Grupo({ pecas, corpo, leitor }: { pecas: Peca[]; corpo: number; leitor:
                 {x.marcador}
               </span>
               <span>
-                <Trechos trechos={x.bloco.trechos} />
+                <Trechos trechos={x.bloco.trechos} leitor={leitor} />
               </span>
             </li>
           ) : null,
         )}
       </ul>
     );
-  return <Texto p={bloco} corpo={corpo} />;
+  return <Texto p={bloco} corpo={corpo} leitor={leitor} />;
 }
 
 const NIVEIS = ["h2", "h3", "h4", "h5", "h6", "h6"] as const;
 
-function Texto({ p, corpo }: { p: Paragrafo; corpo: number }) {
+function Texto({ p, corpo, leitor }: { p: Paragrafo; corpo: number; leitor: Comum }) {
   const centro = p.alinhamento === "centro" || undefined;
   if (p.papel === "titulo") {
-    const maior = Math.max(...p.trechos.map((t) => (t.tipo === "texto" ? t.estilo.tamanho : 0))) / corpo;
+    const maior = Math.max(...p.trechos.map((t) => (temEstilo(t) ? t.estilo.tamanho : 0))) / corpo;
     const Titulo = NIVEIS[Math.min(5, Math.max(0, p.nivel - 1))]!;
     return (
       <Titulo className={css.titulo} data-tamanho={maior >= 1.5 ? "grande" : maior >= 1.2 ? "medio" : "pequeno"} data-centro={centro}>
-        <Trechos trechos={p.trechos} semNegrito />
+        <Trechos trechos={p.trechos} leitor={leitor} semNegrito />
       </Titulo>
     );
   }
@@ -174,11 +175,11 @@ function Texto({ p, corpo }: { p: Paragrafo; corpo: number }) {
     return (
       <p className={css.doSumario}>
         <span>
-          <Trechos trechos={i < 0 ? p.trechos : p.trechos.slice(0, i)} />
+          <Trechos trechos={i < 0 ? p.trechos : p.trechos.slice(0, i)} leitor={leitor} />
         </span>
         {i >= 0 && (
           <span>
-            <Trechos trechos={p.trechos.slice(i + 1)} />
+            <Trechos trechos={p.trechos.slice(i + 1)} leitor={leitor} />
           </span>
         )}
       </p>
@@ -186,12 +187,12 @@ function Texto({ p, corpo }: { p: Paragrafo; corpo: number }) {
   }
   return (
     <p className={p.papel === "legenda" ? css.legenda : undefined} data-centro={centro}>
-      <Trechos trechos={p.trechos} />
+      <Trechos trechos={p.trechos} leitor={leitor} />
     </p>
   );
 }
 
-function Trechos({ trechos, semNegrito }: { trechos: readonly Trecho[]; semNegrito?: boolean }) {
+function Trechos({ trechos, leitor, semNegrito }: { trechos: readonly Trecho[]; leitor: Comum; semNegrito?: boolean }) {
   return trechos.map((t, i): ReactNode => {
     if (t.tipo === "quebra") return <br key={i} />;
     if (t.tipo === "tab") return " ";
@@ -201,6 +202,7 @@ function Trechos({ trechos, semNegrito }: { trechos: readonly Trecho[]; semNegri
           {t.nota}
         </sup>
       );
+    if (t.tipo === "formula") return <Formula key={i} formula={t} leitor={leitor} />;
     const { letra, posicao, sublinhado, riscado } = t.estilo;
     let no: ReactNode = t.texto;
     if (letra.italico) no = <em>{no}</em>;
@@ -212,19 +214,48 @@ function Trechos({ trechos, semNegrito }: { trechos: readonly Trecho[]; semNegri
   });
 }
 
-/** A figura guarda a proporção que tinha com a letra, até a largura da coluna. */
-function Desenho({ figura, corpo, leitor }: { figura: Figura; corpo: number; leitor: Comum }) {
+function usarEndereco(imagem: Imagem): string | undefined {
   const [endereco, setEndereco] = useState<string>();
-  const { imagem } = figura;
   useEffect(() => {
     const url = URL.createObjectURL(new Blob([imagem.dados as BlobPart], { type: imagem.tipo === "jpg" ? "image/jpeg" : "image/png" }));
     setEndereco(url);
     return () => URL.revokeObjectURL(url);
   }, [imagem]);
-  const style = { width: `${figura.largura / corpo}em`, aspectRatio: `${figura.largura} / ${figura.altura}` };
+  return endereco;
+}
+
+/** No meio da frase: do tamanho da letra em volta, apoiada na mesma linha que ela. */
+function Formula({ formula, leitor }: { formula: FormulaNaLinha; leitor: Comum }) {
+  const endereco = usarEndereco(formula.imagem);
+  const em = (pontos: number) => `${pontos / formula.estilo.tamanho}em`;
+  const style = { width: em(formula.largura), height: em(formula.altura), verticalAlign: em(-formula.desce) };
   return (
-    <div className={css.figura} data-desenho={leitor.ehDesenho(imagem) || undefined} style={style}>
+    <span className={css.formula} data-desenho={leitor.ehDesenho(formula.imagem) || undefined} style={style}>
+      {endereco && <img src={endereco} alt={formula.alt} draggable={false} />}
+    </span>
+  );
+}
+
+/** A figura guarda a proporção que tinha com a letra, até a largura da coluna. */
+function Desenho({ figura, corpo, leitor }: { figura: Figura; corpo: number; leitor: Comum }) {
+  const endereco = usarEndereco(figura.imagem);
+  const style = { width: `${figura.largura / corpo}em`, aspectRatio: `${figura.largura} / ${figura.altura}` };
+  const desenho = (
+    <div className={css.figura} data-desenho={leitor.ehDesenho(figura.imagem) || undefined} style={style}>
       {endereco && <img src={endereco} alt={figura.alt} draggable={false} />}
+    </div>
+  );
+  if (!figura.numero) return desenho;
+  const numero = (
+    <span>
+      <Trechos trechos={figura.numero.trechos} leitor={leitor} />
+    </span>
+  );
+  return (
+    <div className={css.numerada}>
+      {figura.numero.aEsquerda && numero}
+      {desenho}
+      {!figura.numero.aEsquerda && numero}
     </div>
   );
 }
@@ -235,7 +266,7 @@ function DaTabela({ tabela, corpo, leitor }: { tabela: Tabela; corpo: number; le
     const Peca = cabeca ? "th" : "td";
     return (
       <Peca key={i} colSpan={c.colunas > 1 ? c.colunas : undefined} rowSpan={c.linhas > 1 ? c.linhas : undefined} scope={cabeca ? "col" : undefined}>
-        {c.blocos.map((b, k) => (b.tipo === "paragrafo" ? <p key={k}><Trechos trechos={b.trechos} semNegrito={cabeca} /></p> : <Grupo key={k} pecas={[{ tipo: "bloco", bloco: b }]} corpo={corpo} leitor={leitor} />))}
+        {c.blocos.map((b, k) => (b.tipo === "paragrafo" ? <p key={k}><Trechos trechos={b.trechos} leitor={leitor} semNegrito={cabeca} /></p> : <Grupo key={k} pecas={[{ tipo: "bloco", bloco: b }]} corpo={corpo} leitor={leitor} />))}
       </Peca>
     );
   };

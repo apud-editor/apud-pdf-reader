@@ -2,8 +2,9 @@
 // os marcadores de lista desenhados e o fundo da página.
 import type { Caixa, Fundo, No, PaginaLida, Pedaco, Traco } from "../ler/tipos.ts";
 import { altura, area, caixaDo, contem, encostam, intersecao, juntar, juntarTodas, largura, mudarDentro } from "../ler/tipos.ts";
-import type { Imagem } from "../ler/index.ts";
+import type { FolhaLida, Imagem } from "../ler/index.ts";
 import type { Borda } from "./documento.ts";
+import { formulasNaLinha, formulasSozinhas } from "./formulas.ts";
 import { acharGrades, acharGradesDeitadas, type Grade } from "./grades.ts";
 import { arrumarCapitular, maisComum, meio, segmentar, type Segmento } from "./linhas.ts";
 
@@ -22,6 +23,37 @@ export interface FiguraPedida extends Caixa {
   /** Chega depois de separar: é quem lê o PDF que desenha. */
   imagem?: Imagem;
   comentarios?: number[];
+  /** É uma fórmula: até onde procurar a tinta dela, e o número, que continua texto. */
+  formula?: { procurar: Caixa; numero?: Pedaco[] };
+}
+
+/** Tudo o que vai como imagem: as figuras, as que estão nas tabelas e as fórmulas do meio do texto. */
+export const imagensDa = (p: PaginaSeparada): FiguraPedida[] => [...p.figuras, ...p.figurasDaGrade, ...p.textos.flatMap((t) => (t.formula ? [t.formula] : []))];
+
+/** Desenha as imagens da página. Devolve quantas não deram certo. */
+export async function desenharImagens(folha: Pick<FolhaLida, "desenhar" | "desenharJusto">, figuras: FiguraPedida[], fundo: (f: FiguraPedida) => { transparente: boolean }, seguir: () => boolean = () => true): Promise<number> {
+  let falhas = 0;
+  const uma = async (f: FiguraPedida) => {
+    const como = { densidade: f.densidade, temFoto: f.temFoto, ...fundo(f) };
+    try {
+      if (!f.formula) f.imagem = await folha.desenhar(f, f.oQue, como);
+      else {
+        const justa = await folha.desenharJusto(f.formula.procurar, f.oQue, como);
+        if (justa) Object.assign(f, justa.caixa, { imagem: justa.imagem });
+        else falhas++;
+      }
+    } catch {
+      falhas++;
+    }
+  };
+  for (const f of figuras) {
+    if (!seguir()) return falhas;
+    if (!f.formula) await uma(f);
+  }
+  // O PDF.js espera a tela piscar a cada desenho: as fórmulas, pequenas e muitas, vão juntas.
+  const formulas = figuras.filter((f) => f.formula);
+  for (let i = 0; i < formulas.length && seguir(); i += 16) await Promise.all(formulas.slice(i, i + 16).map(uma));
+  return falhas;
 }
 
 /** Uma faixa colorida em pé, de quase toda a altura da folha: a lateral de um currículo, um lado de um folheto. */
@@ -63,7 +95,7 @@ export interface PaginaSeparada {
 const LEGENDA = /^\s*(figura|fig\.|gráfico|gráf\.|tabela|tab\.|quadro|imagem|foto|mapa|ilustração|esquema|diagrama|figure|chart|table|graph|cuadro|tabla|tableau|graphique|fonte:|source:|fuente:)/iu;
 export const ehLegenda = (t: string) => LEGENDA.test(t);
 
-const textoDe = (ps: Pedaco[]) => ps.map((p) => p.texto).join(" ").replace(/\s+/g, " ").trim();
+const textoDe = (ps: Pedaco[]) => ps.map((p) => p.formula?.palavras ?? p.texto).join(" ").replace(/\s+/g, " ").trim();
 const opsDo = (p: Pedaco) => [p.op, ...(p.outrosOps ?? [])];
 const meioDe = (c: Caixa): [number, number] => [(c.x1 + c.x2) / 2, (c.y1 + c.y2) / 2];
 const dentroDe = (textos: Pedaco[], c: Caixa, folga = 0) => textos.filter((p) => contem(c, ...meioDe(caixaDo(p)), folga));
@@ -162,6 +194,12 @@ export function separar(lida: PaginaLida): PaginaSeparada {
     desenhos = desenhos.filter((p) => !dela(p));
     imagens = imagens.filter((p) => !dela(p));
   }
+
+  // ---- Fórmulas no meio do texto: antes dos sublinhados, que ficariam com os traços de fração ----
+  const naLinha = formulasNaLinha(textos, tracos, fundos, corpo, lida.largura);
+  textos = naLinha.textos;
+  tracos = tracos.filter((t) => !naLinha.usados.has(t));
+  fundos = fundos.filter((f) => !naLinha.usados.has(f));
 
   // ---- Sublinhado e riscado ----
   const segs = segmentar(textos.filter((p) => !p.torto), 1);
@@ -324,7 +362,9 @@ export function separar(lida: PaginaLida): PaginaSeparada {
   const soltos: Traco[] = [];
   for (const t of tracos) {
     const vizinhos = [...desenhos, ...fundos, ...tracos.filter((o) => o !== t && (o.y1 !== o.y2 || Math.abs(o.x2 - o.x1 - (t.x2 - t.x1)) > 2 || Math.abs(o.y1 - t.y1) > 6))];
-    const sozinho = !vizinhos.some((o) => encostam(o, t, 4));
+    // O que passa por cima de uma foto é da figura: a seta, a linha tracejada.
+    const sobreFoto = imagens.some((i) => t.y1 > i.y1 && t.y2 < i.y2 && t.x1 < i.x2 && t.x2 > i.x1);
+    const sozinho = !sobreFoto && !vizinhos.some((o) => encostam(o, t, 4));
     if (sozinho && t.y1 === t.y2 && t.x2 - t.x1 > 30) saida.reguas.push(t);
     else if (!sozinho || t.x2 - t.x1 + t.y2 - t.y1 < 30) soltos.push(t);
     // Um traço comprido em pé, sozinho, separa colunas: o Word não precisa dele.
@@ -388,7 +428,11 @@ export function separar(lida: PaginaLida): PaginaSeparada {
     textos = textos.filter((p) => !fora.has(p));
   }
   for (const r of lida.rabiscos) saida.figuras.push({ x1: r.x1, y1: r.y1, x2: r.x2, y2: r.y2, oQue: { anotacao: r.anotacao }, densidade: 3, temFoto: false, palavras: "", alt: "", solta: "frente", avisa: true });
-  saida.textos = textos;
+
+  // ---- Fórmulas em linha própria ----
+  const sozinhas = formulasSozinhas(textos, [...saida.grades, ...saida.quadros, ...saida.figuras.filter((f) => !f.solta)], lida.largura);
+  saida.figuras.push(...sozinhas.figuras);
+  saida.textos = sozinhas.textos;
   return saida;
 }
 
@@ -454,5 +498,6 @@ function ehRotulo(s: Segmento, caixa: Caixa, todos: Segmento[], corpo: number, c
     return d < 65 && !todos.some((o) => o !== s && Math.abs(o.base - s.base) < 2 && o.x1 > Math.min(s.x2, caixa.x2) && o.x2 < Math.max(s.x1, caixa.x1));
   }
   const acimaOuAbaixo = s.x2 > caixa.x1 - 5 && s.x1 < caixa.x2 + 5 && Math.max(s.y1 - caixa.y2, caixa.y1 - s.y2) < s.tamanho * 0.9;
+  if (acimaOuAbaixo && s.pedacos.every((p) => p.formula)) return true;
   return acimaOuAbaixo && s.tamanho < corpo * 0.96 && texto.length < 25 && todos.filter((o) => Math.abs(o.base - s.base) < 2).length >= 2;
 }

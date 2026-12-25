@@ -32,6 +32,7 @@ interface FonteDoPdf {
 }
 interface Sinal {
   unicode: string;
+  originalCharCode?: number;
   width: number;
   isSpace?: boolean;
   vmetric?: number[];
@@ -131,7 +132,7 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
   let linhaY = 0;
   let aberto: Pedaco | null = null;
   let espaco = false;
-  let porEscrever: { c: string; de: number; ate: number; base: number } | null = null; // Um acento à espera da letra dele.
+  let porEscrever: { c: string; de: number; ate: number; base: number; op: number } | null = null; // Um acento à espera da letra dele.
   const porTexto = new Map<string, Pedaco[]>();
   const quantos = [0, 0, 0, 0];
 
@@ -213,7 +214,7 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
       if (!f.vertical) x += anda + folgas * h;
       const [bx] = ponto(m, xFim, y + e.sobe);
       if (!visto) continue;
-      const c = traduzir(s.unicode, e.letra);
+      const c = traduzir(s.unicode, e.letra, s.originalCharCode);
       if (!c) continue;
       if (c.trim() === "") {
         espaco = true;
@@ -234,9 +235,11 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
         const junta = sobre > (a.ate - a.de) * 0.4 && Math.abs(a.base - ay) < tamanho * 0.5 ? acentuar(a.c, c) : null;
         if (junta) {
           escreverLetra(junta, de, ate, ay, tamanho, torto, inclinada, op);
+          // O acento e a letra podem vir em pedidos separados: sem o dele, o desenho sairia sem o acento.
+          if (a.op !== op) (aberto!.outrosOps ??= []).unshift(a.op);
           continue;
         }
-        escreverLetra(a.c, a.de, a.ate, a.base, tamanho, torto, inclinada, op);
+        escreverLetra(a.c, a.de, a.ate, a.base, tamanho, torto, inclinada, a.op);
       }
       if (ehAcento(c)) {
         const p = aberto as Pedaco | null;
@@ -244,7 +247,7 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
         const sobre = p ? Math.min(p.xs[p.xs.length - 1]!, ate) - Math.max(p.xs[p.xs.length - 2]!, de) : 0;
         const junta = p && !espaco && sobre > (ate - de) * 0.4 ? acentuar(c, ultima) : null;
         if (junta) p!.texto = p!.texto.slice(0, -1) + junta;
-        else porEscrever = { c, de, ate, base: ay };
+        else porEscrever = { c, de, ate, base: ay, op };
         continue;
       }
       escreverLetra(c, de, ate, ay, tamanho, torto, inclinada, op);
@@ -252,7 +255,7 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
     if (porEscrever) {
       const seguinte = lista.fnArray[op + 1];
       if (seguinte === OPS.endText) {
-        escreverLetra(porEscrever.c, porEscrever.de, porEscrever.ate, porEscrever.base, tamanho, torto, inclinada, op);
+        escreverLetra(porEscrever.c, porEscrever.de, porEscrever.ate, porEscrever.base, tamanho, torto, inclinada, porEscrever.op);
         porEscrever = null;
       }
     }

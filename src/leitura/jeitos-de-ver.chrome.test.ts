@@ -263,4 +263,23 @@ it.concurrent.each(["branca", "papel", "escura"] as const)("na página %s, o tex
   await pagina.context().close();
 }, 60_000);
 
+it("na página escura, a figura feita de foto, setas e nomes não se rasga: tudo dela fica nas cores que tem", async () => {
+  const pagina = await abrir("formulas.pdf", { pagina: "escura" });
+  await pagina.evaluate(() => window.prova!.comandos.irPara({ pagina: 2 }));
+  await pagina.waitForFunction(() => {
+    const [folha, figura] = [document.querySelector('[data-folha="2"]'), document.querySelector('[data-folha="2"] [data-fotos="no-meio"] > canvas')];
+    return folha && figura && figura.getBoundingClientRect().width > folha.getBoundingClientRect().width * 0.5;
+  });
+  const medidas = await pagina.evaluate(() => {
+    const folha = document.querySelector('[data-folha="2"]')!.getBoundingClientRect();
+    const figura = document.querySelector('[data-folha="2"] [data-fotos="no-meio"] > canvas')!.getBoundingClientRect();
+    const nome = (t: string) => [...document.querySelectorAll('[data-folha="2"] [data-texto-da-pagina] span')].find((s) => s.textContent?.startsWith(t))!.getBoundingClientRect();
+    const dentro = (r: DOMRect) => r.left >= figura.left && r.right <= figura.right && r.top >= figura.top - 1 && r.bottom <= figura.bottom + 1;
+    const fora = (r: DOMRect) => r.bottom <= figura.top + 1 || r.top >= figura.bottom - 1;
+    return { nomes: ["alface e couve", "tomate", "antes da chuva"].map((t) => dentro(nome(t))), textos: ["tarde, quando", "Figura 1"].map((t) => fora(nome(t))), parte: figura.width / folha.width };
+  });
+  expect(medidas).toMatchObject({ nomes: [true, true, true], textos: [true, true] });
+  await pagina.context().close();
+}, 60_000);
+
 it("nada disso deixou erro no console", () => expect(erros).toEqual([]));

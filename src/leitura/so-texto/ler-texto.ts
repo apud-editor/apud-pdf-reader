@@ -3,7 +3,7 @@
 // perto da pessoa primeiro. Um livro comprido começa a aparecer tão depressa quanto um folheto.
 import { emFila, type Bloco, type Documento, type NivelDaLista, type Paragrafo } from "../../conversor/entender/documento.ts";
 import { entender } from "../../conversor/entender/index.ts";
-import { separar, type PaginaSeparada } from "../../conversor/entender/separar.ts";
+import { desenharImagens, imagensDa, separar, type PaginaSeparada } from "../../conversor/entender/separar.ts";
 import { LeitorDoPdf, type Imagem } from "../../conversor/ler/index.ts";
 import { abrir, type MotorDoPdf, type PdfAbertoParaLer } from "../../conversor/ler/pdfjs.ts";
 import { comOTextoLido, type Lida } from "./lido.ts";
@@ -129,7 +129,7 @@ export class LeitorDeTexto {
   /** `comFiguras`: as vizinhas só ajudam com o texto, e o desenho delas fica para a vez delas. */
   async #le(numero: number, comFiguras: boolean): Promise<Separada> {
     const guardada = this.#lidas.get(numero);
-    if (guardada === null || (guardada && (!comFiguras || [...guardada.figuras, ...guardada.figurasDaGrade].every((f) => f.imagem)))) return guardada;
+    if (guardada === null || (guardada && (!comFiguras || imagensDa(guardada).every((f) => f.imagem)))) return guardada;
     try {
       const folha = await this.#leitor!.pagina(numero);
       try {
@@ -138,10 +138,9 @@ export class LeitorDeTexto {
         const p = lido ? comOTextoLido(crua, lido) : crua;
         // O que é da folha, e não do texto, fica nela: o fundo colorido, o rabisco que alguém fez por cima.
         if (!p.ehImagem) p.figuras = p.figuras.filter((f) => !f.solta);
-        for (const f of comFiguras ? [...p.figuras, ...p.figurasDaGrade] : []) {
-          if (this.#fechado) break;
-          f.imagem = await folha.desenhar(f, f.oQue, { densidade: f.densidade, temFoto: f.temFoto, transparente: false }).catch(() => undefined);
-          if (f.imagem && !f.temFoto && !p.ehImagem) this.#desenhos.add(f.imagem);
+        if (comFiguras) {
+          await desenharImagens(folha, imagensDa(p), () => ({ transparente: false }), () => !this.#fechado);
+          for (const f of imagensDa(p)) if (f.imagem && !f.temFoto && !p.ehImagem) this.#desenhos.add(f.imagem);
         }
         this.#lidas.set(numero, p);
         return p;
@@ -202,7 +201,7 @@ export function porPagina(d: Documento | null, de: number, ate: number): PaginaE
     numera(blocos);
     for (const bloco of blocos) {
       const marcador = bloco.tipo === "paragrafo" && bloco.papel === "lista" ? marcadorDe(d.listas, bloco, contas) : undefined;
-      const vazio = bloco.tipo === "paragrafo" && !bloco.trechos.some((t) => t.tipo === "nota" || (t.tipo === "texto" && t.texto.trim()));
+      const vazio = bloco.tipo === "paragrafo" && !bloco.trechos.some((t) => t.tipo === "nota" || t.tipo === "formula" || (t.tipo === "texto" && t.texto.trim()));
       if (vazio) continue;
       paginas[bloco.pagina - de]?.pecas.push({ tipo: "bloco", bloco: comNotas(bloco, numeros), ...(marcador ? { marcador } : {}) });
     }

@@ -14,7 +14,7 @@ export interface Recorte {
   nome: string | null;
 }
 
-interface Caixa {
+export interface Caixa {
   x1: number;
   y1: number;
   x2: number;
@@ -22,7 +22,7 @@ interface Caixa {
 }
 
 /** Um pedaço de linha sem buraco no meio: uma linha de parágrafo, ou uma casa de tabela. */
-interface Corrida extends Caixa {
+export interface Corrida extends Caixa {
   texto: string;
 }
 
@@ -79,31 +79,40 @@ export function corridas(trechos: readonly (Caixa & { texto: string })[]): Corri
   return prontas.sort((a, b) => a.y1 - b.y1);
 }
 
-/** As linhas dos parágrafos, com a última, curta, de cada um. É nelas que uma figura acaba. */
-function paragrafos(linhas: readonly Corrida[]): Set<Corrida> {
+/** As linhas dos parágrafos, com a última, curta, de cada um: é nelas que uma figura acaba. E o vão comum entre elas. */
+function paragrafos(linhas: readonly Corrida[]): { corpo: Set<Corrida>; vaoComum: number } {
   const compridas = linhas.filter((c) => c.texto.length >= 25).map(largura).sort((a, b) => a - b);
   const coluna = compridas[Math.floor(compridas.length * 0.9)] ?? Infinity;
-  const corpo = new Set<Corrida>();
-  for (const c of linhas) if (c.texto.length >= 25 && largura(c) >= 0.6 * coluna) corpo.add(c);
+  const cheias = linhas.filter((c) => c.texto.length >= 25 && largura(c) >= 0.6 * coluna);
+  const corpo = new Set(cheias);
+  const mesmaLetra = (c: Corrida, p: Corrida) => Math.abs(altura(c) - altura(p)) < 0.2 * altura(p) && Math.abs(c.x1 - p.x1) < 2 * altura(p);
+  // O vão entre as linhas de cada parágrafo. Num trabalho com espaço duplo, ele é maior que a letra.
+  const vaos = new Map<Corrida, number>();
+  for (const [i, p] of cheias.entries()) {
+    const deCima = cheias.slice(0, i).findLast((o) => mesmaLetra(p, o) && o.y2 < p.y1 + 0.5 * altura(p));
+    if (deCima && p.y1 - deCima.y2 < 2 * altura(p)) vaos.set(p, p.y1 - deCima.y2);
+  }
+  const vaoComum = [...vaos.values()].sort((a, b) => a - b)[vaos.size >> 1] ?? 0;
   for (const c of linhas) {
     if (corpo.has(c)) continue;
     for (const p of corpo) {
       const vao = c.y1 - p.y2;
-      if (vao > -0.5 * altura(c) && vao < 0.9 * altura(c) && Math.abs(altura(c) - altura(p)) < 0.2 * altura(p) && Math.abs(c.x1 - p.x1) < 2 * altura(p)) {
+      const cabe = Math.max(0.9 * altura(c), cheias.includes(p) ? (vaos.get(p) ?? vaoComum) + 0.3 * altura(c) : 0);
+      if (vao > -0.5 * altura(c) && vao < cabe && mesmaLetra(c, p)) {
         corpo.add(c);
         break;
       }
     }
   }
-  return corpo;
+  return { corpo, vaoComum };
 }
 
-interface Legenda extends Caixa {
+export interface Legenda extends Caixa {
   palavra: string;
   numero: string;
 }
 
-function legendas(linhas: readonly Corrida[], corpo: Set<Corrida>): Legenda[] {
+function legendas(linhas: readonly Corrida[], corpo: Set<Corrida>, vaoComum: number): Legenda[] {
   const achadas: Legenda[] = [];
   for (const [i, c] of linhas.entries()) {
     const m = LEGENDA.exec(c.texto);
@@ -111,18 +120,29 @@ function legendas(linhas: readonly Corrida[], corpo: Set<Corrida>): Legenda[] {
     // No meio de um parágrafo, "Figura 1." é só o fim de uma frase.
     if (linhas.some((p) => p !== c && corpo.has(p) && cruza(p, c) && c.y1 - p.y2 < 0.45 * altura(c) && c.y1 > p.y1 && Math.abs(altura(p) - altura(c)) < 0.1 * altura(c))) continue;
     let bloco: Caixa = c;
+    let ultima = c;
     corpo.delete(c);
     // A legenda comprida continua nas linhas de baixo, coladas nela.
     for (const l of linhas.slice(i + 1)) {
       const vao = l.y1 - bloco.y2;
-      if (vao > 0.6 * altura(c) || altura(bloco) > 7 * altura(c)) break;
+      // Com as linhas abertas, a de baixo só é da legenda se a de cima foi até o fim.
+      const colada = vao <= 0.6 * altura(c) || (vao < vaoComum + 0.1 * altura(c) && largura(ultima) > 0.9 * largura(l));
+      if (!colada || altura(bloco) > 7 * altura(c)) break;
       if (vao < -0.3 * altura(c) || !cruza(l, bloco) || Math.abs(altura(l) - altura(c)) > 0.2 * altura(c)) continue;
       bloco = juntas([bloco, l]);
+      ultima = l;
       corpo.delete(l);
     }
     achadas.push({ x1: bloco.x1, y1: bloco.y1, x2: bloco.x2, y2: bloco.y2, palavra: m[1]!, numero: m[2]! });
   }
   return achadas;
+}
+
+/** O que o texto da página diz: as linhas dela, quais são de parágrafo e quais são legendas. */
+export function doTexto(trechos: readonly (Caixa & { texto: string })[]): { linhas: Corrida[]; corpo: Set<Corrida>; legendas: Legenda[] } {
+  const linhas = corridas(trechos);
+  const { corpo, vaoComum } = paragrafos(linhas);
+  return { linhas, corpo, legendas: legendas(linhas, corpo, vaoComum) };
 }
 
 /** O que há desenhado dentro de um retângulo, bem justo. Nulo: nada. */
@@ -147,7 +167,8 @@ function seguido(t: Tinta, zona: Caixa, sentido: "cima" | "baixo", vao: number):
   const linha = (y: number) => justo(t, { ...zona, y1: y, y2: y + passo * 0.5 }) !== null;
   let branco = 0;
   let fim: number | null = null;
-  for (let i = 0; i < altura(zona) / passo; i++) {
+  // Só o que cabe inteiro na zona: meio passo a mais traria um fio da linha de texto que a fecha.
+  for (let i = 0; i < Math.floor(altura(zona) / passo); i++) {
     const y = sentido === "cima" ? zona.y2 - (i + 1) * passo : zona.y1 + i * passo;
     if (linha(y)) {
       branco = 0;
@@ -170,9 +191,7 @@ export interface ParaRecortar {
 }
 
 export function recortar({ largura: L, altura: A, trechos, tinta, alvo, texto }: ParaRecortar): Caixa & { nome: string | null } {
-  const linhas = corridas(trechos);
-  const corpo = paragrafos(linhas);
-  const todas = legendas(linhas, corpo);
+  const { linhas, corpo, legendas: todas } = doTexto(trechos);
   const h = [...linhas].map(altura).sort((a, b) => a - b)[linhas.length >> 1] ?? 12;
 
   const comFolga = (c: Caixa): Caixa => ({ x1: Math.max(0, c.x1 - FOLGA), y1: Math.max(0, c.y1 - FOLGA), x2: Math.min(L, c.x2 + FOLGA), y2: Math.min(A, c.y2 + FOLGA) });
@@ -192,7 +211,8 @@ export function recortar({ largura: L, altura: A, trechos, tinta, alvo, texto }:
   const pelaLegenda = (l: Legenda, exata: boolean): (Caixa & { nome: string }) | null => {
     const lados = zonaDe(l);
     const outras = [...corpo, ...todas.filter((o) => o !== l)].filter((p) => cruza(p, lados));
-    const emCima: Caixa = { ...lados, y1: Math.max(0, ...outras.filter((p) => p.y2 <= l.y1 + 1).map((p) => p.y2)), y2: l.y1 };
+    // A perna do "p" passa do quadro da linha: é dela, e não da figura.
+    const emCima: Caixa = { ...lados, y1: Math.max(0, ...outras.filter((p) => p.y2 <= l.y1 + 1).map((p) => p.y2 + 0.15 * altura(p))), y2: l.y1 };
     const embaixo: Caixa = { ...lados, y1: l.y2, y2: Math.min(A, ...outras.filter((p) => p.y1 >= l.y2 - 1).map((p) => p.y1)) };
     // O link leva a esta legenda se diz o nome dela, se cai nela ou no alto do que está logo acima.
     const naLegenda = alvo.y !== undefined && alvo.y > l.y1 - 2.5 * h && alvo.y < l.y2 + 0.5 * h;
@@ -206,7 +226,9 @@ export function recortar({ largura: L, altura: A, trechos, tinta, alvo, texto }:
     const primeiro = acima && !naLegenda ? "cima" : eTabela(l.palavra) ? "baixo" : "cima";
     const corpoDela = tenta(primeiro) ?? tenta(primeiro === "cima" ? "baixo" : "cima");
     if (!corpoDela) return null;
-    return { ...comFolga(juntas([corpoDela, l])), nome: `${l.palavra[0]!.toUpperCase()}${l.palavra.slice(1).toLowerCase()} ${l.numero}` };
+    const recorte = comFolga(juntas([corpoDela, l]));
+    // O respiro não alcança o parágrafo de cima.
+    return { ...recorte, y1: Math.max(recorte.y1, Math.min(emCima.y1, corpoDela.y1)), nome: `${l.palavra[0]!.toUpperCase()}${l.palavra.slice(1).toLowerCase()} ${l.numero}` };
   };
 
   const chamada = doLink && todas.find((l) => l.numero === doLink[2] && eTabela(l.palavra) === eTabela(doLink[1]!));
@@ -260,7 +282,7 @@ function zonaDaFaixa(corpo: Set<Corrida>, x: number | undefined, L: number): { x
 }
 
 /** O lado maior do retrato da página. */
-const RETRATO = 900;
+export const RETRATO = 900;
 
 /** O que difere do fundo. O fundo é a cor que mais aparece. */
 export function lerTinta(tela: HTMLCanvasElement, escala: number): Tinta {
@@ -305,6 +327,27 @@ function giroDoTexto(p: Pagina, trechos: readonly Trecho[]): Giro {
   return [...letras].reduce<[Giro, number]>((a, b) => (b[1] > a[1] ? b : a), [p.giro, 0])[0];
 }
 
+/** A página de pé, com o texto e a tinta dela nas mesmas medidas. */
+export interface DePe {
+  /** A página, com o giro que deixa o texto em pé. */
+  pagina: Pagina;
+  trechos: (Caixa & { texto: string })[];
+  tinta: Tinta;
+}
+
+/** `tela` é a página inteira já desenhada, nesta escala. */
+export function porDePe(p: Pagina, trechos: readonly Trecho[], tela: HTMLCanvasElement, escala: number): DePe {
+  const pagina: Pagina = { ...p, giro: giroDoTexto(p, trechos) };
+  return {
+    pagina,
+    trechos: trechos.map((t) => {
+      const q = quadroNaTela(pagina, 1, t.quadro);
+      return { x1: q.left, y1: q.top, x2: q.left + q.width, y2: q.top + q.height, texto: t.texto };
+    }),
+    tinta: virar(lerTinta(tela, escala), (pagina.giro - p.giro + 360) % 360),
+  };
+}
+
 /** O pedaço da página para onde um link leva. Rejeita quando a página não abre. */
 export async function recorteDe(pdf: PdfAberto, lugar: Lugar, texto: string, novaTela = () => document.createElement("canvas")): Promise<Recorte> {
   const p = await pdf.pagina(lugar.pagina);
@@ -312,8 +355,7 @@ export async function recorteDe(pdf: PdfAberto, lugar: Lugar, texto: string, nov
   const escala = Math.min(1, RETRATO / Math.max(comoSeVe.largura, comoSeVe.altura));
   const tela = novaTela();
   const [trechos] = await Promise.all([pdf.texto(lugar.pagina), pdf.desenhar(lugar.pagina, tela, escala)]);
-  const emPe: Pagina = { ...p, giro: giroDoTexto(p, trechos) };
-  const tinta = virar(lerTinta(tela, escala), (emPe.giro - p.giro + 360) % 360);
+  const { pagina: emPe, ...dePe } = porDePe(p, trechos, tela, escala);
   tela.width = tela.height = 0;
 
   const ponto = pontoNaTela(emPe, 1, { x: lugar.x ?? p.origem?.x ?? 0, y: lugar.y ?? p.origem?.y ?? 0 });
@@ -321,11 +363,7 @@ export async function recorteDe(pdf: PdfAberto, lugar: Lugar, texto: string, nov
   const [aoLongo, aAltura] = emPe.giro % 180 ? [lugar.y, lugar.x] : [lugar.x, lugar.y];
   const { nome, ...c } = recortar({
     ...tamanhoNaTela(emPe, 1),
-    trechos: trechos.map((t) => {
-      const q = quadroNaTela(emPe, 1, t.quadro);
-      return { x1: q.left, y1: q.top, x2: q.left + q.width, y2: q.top + q.height, texto: t.texto };
-    }),
-    tinta,
+    ...dePe,
     alvo: { x: aoLongo === undefined ? undefined : ponto.x, y: aAltura === undefined ? undefined : ponto.y },
     texto,
   });

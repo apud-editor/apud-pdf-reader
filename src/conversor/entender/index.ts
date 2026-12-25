@@ -7,7 +7,7 @@ import type { Caixa, Comentario, SobreOPdf } from "../ler/tipos.ts";
 import { altura, caixaDo } from "../ler/tipos.ts";
 import { blocosDaPagina, type Colocado, type PaginaEmBlocos, type TextoColocado } from "./blocos.ts";
 import type { Bloco, Documento, Estilo, EstiloDoParagrafo, Figura, Margem, Paragrafo, Secao, Tabela } from "./documento.ts";
-import { textoDo } from "./documento.ts";
+import { temEstilo, textoDo } from "./documento.ts";
 import { estruturaServe, lerEstrutura, type Dito } from "./estrutura.ts";
 import { maisComum, mediana, meio, segmentar } from "./linhas.ts";
 import { Listas } from "./listas.ts";
@@ -15,7 +15,7 @@ import { acharMargens, chaveDaMargem, type MargemDaPagina } from "./margens.ts";
 import { palavrasDaFigura, paragrafoVazio, paraFigura, paraParagrafo, posicaoDoMarcador, tirarMarcador, type Contexto } from "./montar.ts";
 import { acharNotas } from "./notas.ts";
 import { textoDaLinha, type Limites } from "./paragrafos.ts";
-import type { PaginaSeparada } from "./separar.ts";
+import { imagensDa, type PaginaSeparada } from "./separar.ts";
 import { acharTitulos } from "./titulos.ts";
 import { mesmoEstilo, Vocabulario } from "./trechos.ts";
 
@@ -68,6 +68,7 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
     if (b.ordemIncerta) conferir.push({ pagina: paginas[i]!.numero, motivo: "ordem-incerta" });
     if (b.tabelaIncerta) conferir.push({ pagina: paginas[i]!.numero, motivo: "tabela-incerta" });
     if (paginas[i]!.reconhecida) conferir.push({ pagina: paginas[i]!.numero, motivo: "texto-reconhecido" });
+    if (imagensDa(paginas[i]!).some((f) => f.formula && f.imagem)) conferir.push({ pagina: paginas[i]!.numero, motivo: "formula-virou-imagem" });
     if (paginas[i]!.figuras.some((f) => f.avisa)) conferir.push({ pagina: paginas[i]!.numero, motivo: "desenho-virou-imagem" });
   });
   acharTitulos(emBlocos, corpo, sobre.sumario);
@@ -99,7 +100,7 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
         }
       }
       // Uma figura no alto da página, no meio de um parágrafo: o texto se emenda e a figura vem depois.
-      if (k === 0 && c.tipo !== "texto" && u && u.pagina !== i) {
+      if (k === 0 && c.tipo !== "texto" && !ehFormula(c) && u && u.pagina !== i) {
         const j = cs.findIndex((o) => o.tipo === "texto" && o.papel === "texto");
         const t = cs[j];
         const antes = ultimoTexto(fila);
@@ -293,7 +294,8 @@ function prenderComentarios(paginas: PaginaSeparada[], comentarios: Comentario[]
 function acharLimites(paginas: PaginaSeparada[]): Limites[] {
   const medidas = paginas.map((pg) => {
     const segs = segmentar(pg.textos.filter((p) => !p.torto));
-    const caixas: Caixa[] = [...segs, ...pg.grades, ...pg.figuras.filter((f) => !f.solta)];
+    const doTexto = pg.figuras.filter((f) => !f.solta);
+    const caixas: Caixa[] = [...segs, ...pg.grades, ...doTexto, ...doTexto.flatMap((f) => (f.formula?.numero ?? []).map(caixaDo))];
     if (!caixas.length) return null;
     return { x1: Math.min(...caixas.map((c) => c.x1)), x2: Math.max(...caixas.map((c) => c.x2)), linhas: segs.length };
   });
@@ -317,10 +319,14 @@ function usaRecuo(paginas: PaginaEmBlocos[]): boolean {
   return longos.filter((t) => t.cru.recuado).length > longos.length * 0.4;
 }
 
+const ehFormula = (c: Colocado) => c.tipo === "figura" && !!c.figura.formula;
+
 function ultimoTexto(fila: NaFila[]): NaFila | undefined {
   for (let i = fila.length - 1; i >= Math.max(0, fila.length - 4); i--) {
     const c = fila[i]!.c;
     if (c.tipo === "texto" && c.papel !== "legenda") return fila[i];
+    // A frase passa por uma figura, mas não por uma fórmula: ela é um pedaço da frase.
+    if (ehFormula(c)) return undefined;
   }
   return undefined;
 }
@@ -591,7 +597,7 @@ function porAncoras(medidos: Medido[], paginas: PaginaSeparada[]): void {
     pedidas.get(d.pagina)!.add(d.y);
   };
   const descer = (b: Bloco) => {
-    if (b.tipo === "paragrafo") for (const t of b.trechos) t.tipo === "texto" && olhar(t.estilo);
+    if (b.tipo === "paragrafo") for (const t of b.trechos) temEstilo(t) && olhar(t.estilo);
     if (b.tipo === "tabela") for (const l of b.linhas) for (const c of l.celulas) c.blocos.forEach(descer);
   };
   for (const m of medidos) descer(m.bloco);

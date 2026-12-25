@@ -2,6 +2,8 @@
 //
 // AS MEDIDAS: pontos (1/72 de polegada), com a origem no alto, à esquerda, da página como a pessoa a vê.
 
+import type { FiguraPedida } from "../entender/separar.ts";
+
 export interface Caixa {
   x1: number;
   y1: number;
@@ -56,6 +58,10 @@ export interface Pedaco {
   comentarios?: number[];
   /** Não é texto: é a chamada desta nota de rodapé. */
   nota?: number;
+  /** Não é texto: é uma fórmula que o texto não consegue mostrar, e vai como imagem nesta linha. */
+  formula?: FiguraPedida;
+  /** É de uma fórmula que continua texto: o número pequeno é índice ou expoente, e não a chamada de uma nota. */
+  deFormula?: boolean;
 }
 
 export type LinkLido = { fora: string } | { dentro: { pagina: number; y: number | null } };

@@ -1,7 +1,7 @@
 // O caminho de um PDF até o Word: ler cada página, entender o conjunto, escrever.
 import type { PdfEmWord, ValeConferir } from "../contratos/conversor.ts";
 import type { Acabador, Resto } from "./acabar.ts";
-import { separar, type PaginaSeparada } from "./entender/separar.ts";
+import { desenharImagens, imagensDa, separar, type PaginaSeparada } from "./entender/separar.ts";
 import { LeitorDoPdf, type FolhaLida } from "./ler/index.ts";
 import { abrir, type MotorDoPdf } from "./ler/pdfjs.ts";
 import { desentortar, emPe, paraPedacos } from "./ler/reconhecido.ts";
@@ -84,15 +84,12 @@ async function prepararPagina(folha: FolhaLida, pedido: Pedido, conferir: ValeCo
     conferir.push({ pagina: numero, motivo: "pagina-virou-imagem" });
   }
   const comFundo = pagina.figuras.some((f) => f.solta === "atras");
-  for (const f of [...pagina.figuras, ...pagina.figurasDaGrade]) {
+  const falhas = await desenharImagens(folha, imagensDa(pagina), (f) => ({ transparente: !!f.formula || (f.oQue !== "tudo" && (f.solta !== null || (comFundo && !f.temFoto))) }), () => {
     pedido.parar?.throwIfAborted();
-    try {
-      f.imagem = await folha.desenhar(f, f.oQue, { densidade: f.densidade, temFoto: f.temFoto, transparente: f.oQue !== "tudo" && (f.solta !== null || (comFundo && !f.temFoto)) });
-    } catch {
-      // Sem o desenho, ficam as palavras dele.
-      conferir.push({ pagina: numero, motivo: "desenho-virou-imagem" });
-    }
-  }
+    return true;
+  });
+  // Sem o desenho, ficam as palavras dele.
+  if (falhas) conferir.push({ pagina: numero, motivo: "desenho-virou-imagem" });
   return pagina;
 }
 

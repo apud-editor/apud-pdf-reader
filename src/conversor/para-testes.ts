@@ -1,7 +1,7 @@
 // Páginas inventadas, montadas à mão, e o .docx aberto por dentro. Só para os testes.
 import { inflateRawSync } from "node:zlib";
 import { entender } from "./entender/index.ts";
-import { separar } from "./entender/separar.ts";
+import { imagensDa, separar } from "./entender/separar.ts";
 import { textoDo, type Bloco, type Documento, type Paragrafo, type Tabela } from "./entender/documento.ts";
 import type { Comentario, PaginaLida, Pedaco, SobreOPdf, Traco } from "./ler/tipos.ts";
 
@@ -40,7 +40,7 @@ export function pagina(numero: number, partes: Partial<PaginaLida>): PaginaLida 
 
 export function entendidas(lidas: PaginaLida[], sobre: Partial<SobreOPdf> = {}, comentarios: Comentario[] = []): Documento {
   const paginas = lidas.map(separar);
-  for (const p of paginas) for (const f of p.figuras) f.imagem = { tipo: "png", dados: new Uint8Array([1]) };
+  for (const p of paginas) for (const f of imagensDa(p)) f.imagem = { tipo: "png", dados: new Uint8Array([1]) };
   return entender({ paginas, comentarios, sobre: { titulo: null, autor: null, idioma: null, sumario: [], ...sobre }, totalDoPdf: lidas.length, conferir: [] });
 }
 

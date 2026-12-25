@@ -18,7 +18,21 @@ export interface Estilo {
   comentarios?: number[];
 }
 
-export type Trecho = { tipo: "texto"; texto: string; estilo: Estilo } | { tipo: "quebra" } | { tipo: "tab" } | { tipo: "nota"; nota: number };
+/** Uma fórmula que o texto não consegue mostrar, desenhada, no meio da frase. */
+export interface FormulaNaLinha {
+  tipo: "formula";
+  imagem: Imagem;
+  largura: number;
+  altura: number;
+  /** Quanto dela fica abaixo da linha em que as letras se apoiam. */
+  desce: number;
+  /** As palavras dela. */
+  alt: string;
+  /** O da frase em volta: o tamanho da letra, o link, os comentários. */
+  estilo: Estilo;
+}
+
+export type Trecho = { tipo: "texto"; texto: string; estilo: Estilo } | FormulaNaLinha | { tipo: "quebra" } | { tipo: "tab" } | { tipo: "nota"; nota: number };
 
 export type Alinhamento = "esquerda" | "direita" | "centro" | "justificado";
 
@@ -102,6 +116,16 @@ export interface Figura {
   recuo: number;
   /** O que a figura mostra, para quem não a vê: a descrição do PDF e as palavras que estão nela. */
   alt: string;
+  /** O número da fórmula, "(1.3)": continua texto, na linha dela. */
+  numero?: {
+    trechos: Trecho[];
+    aEsquerda: boolean;
+    /** Da margem até onde ele acaba, e até o meio da fórmula. */
+    fim: number;
+    meio: number;
+    /** Quanto a fórmula passa para baixo da linha dele. */
+    desce: number;
+  };
   /** Presa a um lugar da página, e não no meio do texto. */
   solta?: { x: number; y: number; atras: boolean };
   comentarios?: number[];
@@ -186,7 +210,10 @@ export interface Documento {
   conferir: ValeConferir[];
 }
 
-export const textoDo = (p: { trechos: Trecho[] }) => p.trechos.map((t) => (t.tipo === "texto" ? t.texto : t.tipo === "nota" ? "" : " ")).join("");
+/** O que tem letra, link e comentário: tudo menos a quebra, a tabulação e a chamada de nota. */
+export const temEstilo = (t: Trecho): t is Extract<Trecho, { estilo: Estilo }> => t.tipo === "texto" || t.tipo === "formula";
+
+export const textoDo = (p: { trechos: Trecho[] }) => p.trechos.map((t) => (t.tipo === "texto" ? t.texto : t.tipo === "formula" ? t.alt : t.tipo === "nota" ? "" : " ")).join("");
 
 /** Os blocos um depois do outro, sem as tabelas que só servem para pôr lado a lado. */
 export const emFila = (blocos: readonly Bloco[]): Bloco[] => blocos.flatMap((b) => (b.tipo === "tabela" && b.soLugar ? b.linhas.flatMap((l) => l.celulas.flatMap((c) => emFila(c.blocos))) : [b]));

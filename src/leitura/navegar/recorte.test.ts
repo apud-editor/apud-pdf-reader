@@ -73,6 +73,29 @@ function pagina(trechos: ReturnType<typeof linha>[], desenhos: Quadro[]) {
   return { largura: 600, altura: 800, trechos, tinta };
 }
 
+it("formulas.pdf: a figura vem com a legenda inteira, e sem o fim do parágrafo de cima", async () => {
+  const pdf = await motor.abrir(pdfDeProva("formulas.pdf"));
+  const lugar = (await pdf.links(1)).flatMap((l) => (l.tipo === "dentro" && l.lugar.pagina === 2 && (l.lugar.y ?? 0) > 500 ? [l.lugar] : []))[0]!;
+  const r = await recorteDe(pdf, lugar, "1", tela);
+  expect(r).toMatchObject({ pagina: 2, nome: "Figura 1" });
+  const dentro = await escrito(pdf, 2, r.quadro);
+  for (const t of ["alface e couve", "antes da chuva", "Figura 1: O canteiro visto de cima", "a beirada, e o lado tem"]) expect(dentro).toContain(t);
+  // Nem a linha, nem um pedaço dela.
+  const curta = (await pdf.texto(2)).find((t) => t.texto.startsWith("tarde, quando"))!;
+  expect(r.quadro.y2).toBeLessThanOrEqual(curta.quadro.y1);
+});
+
+it("com espaço duplo, a última linha, curta, é do parágrafo de cima, e a legenda de duas linhas fica inteira", () => {
+  const aberto = (de: number, quantas: number) => Array.from({ length: quantas }, (_, i) => linha(frase, 40, de + i * 26, 560));
+  const p = pagina([...aberto(60, 4), linha("e pronto.", 40, 60 + 4 * 26, 100), linha("Figura 2. O regador da horta e a mangueira, vistos", 40, 330, 555), linha("de perto", 40, 356, 100), ...aberto(400, 6)], [{ x1: 150, y1: 200, x2: 450, y2: 310 }]);
+  const r = recortar({ ...p, alvo: { y: 200 }, texto: "Fig. 2" });
+  expect(r.nome).toBe("Figura 2");
+  expect(r.y1).toBeGreaterThanOrEqual(176); // O pé de "e pronto."
+  expect(r.y1).toBeLessThan(200);
+  expect(r.y2).toBeGreaterThanOrEqual(368);
+  expect(r.y2).toBeLessThan(400);
+});
+
 it("com duas colunas, a figura de uma não leva o texto da outra", () => {
   const p = pagina([...paragrafo(40, 280, 60, 40), ...paragrafo(320, 560, 60, 4), linha("Figura 2. O regador", 320, 300, 430), ...paragrafo(320, 560, 340, 10)], [{ x1: 350, y1: 150, x2: 530, y2: 280 }]);
   const r = recortar({ ...p, alvo: { x: 320, y: 145 }, texto: "Fig. 2" });

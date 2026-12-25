@@ -38,13 +38,14 @@ export const textoDaLinha = (l: Linha) => {
   let fim: number | null = null;
   for (const p of l.pedacos) {
     if (fim !== null && p.xs[0]! - fim > p.tamanho * 0.15 && !/\s$/.test(t)) t += " ";
-    t += p.texto;
+    t += p.formula?.palavras ?? p.texto;
     fim = p.xs[p.xs.length - 1]!;
   }
   return t.trim();
 };
 
 export function marcadorDa(l: Linha): Marcador | null {
+  if (l.pedacos[0]!.formula) return null;
   const t = textoDaLinha(l);
   const s = t.match(SINAL);
   if (s && t.length > s[0].length) return { tipo: "sinal", escrito: s[1]!, letras: s[0].length };
@@ -64,7 +65,7 @@ export function marcadorDa(l: Linha): Marcador | null {
 /** A linha abre uma nota de rodapé: um número pequeno, no alto, e o texto. */
 export function abreNota(l: Linha): boolean {
   const p = l.pedacos[0]!;
-  return l.pedacos.length > 1 && /^\d{1,3}$/.test(p.texto.trim()) && p.tamanho <= l.tamanho * 0.85 && p.base < l.base - l.tamanho * 0.1;
+  return l.pedacos.length > 1 && !p.deFormula && /^\d{1,3}$/.test(p.texto.trim()) && p.tamanho <= l.tamanho * 0.85 && p.base < l.base - l.tamanho * 0.1;
 }
 
 /** Onde começa o texto depois do marcador. */
@@ -88,8 +89,11 @@ const larguraDaPrimeira = (l: Linha) => {
   return n < 0 ? (p.xs[p.xs.length - 1]! - p.xs[0]!) : p.xs[n]! - p.xs[0]!;
 };
 const negrito = (l: Linha) => {
-  const total = l.pedacos.reduce((s, p) => s + p.texto.length, 0);
-  return l.pedacos.reduce((s, p) => s + (p.letra.negrito ? p.texto.length : 0), 0) > total * 0.85;
+  // Num título em negrito, a fórmula costuma vir sem ele: quem diz são as palavras.
+  const palavras = l.pedacos.filter((p) => !p.formula && !p.deFormula);
+  const ps = palavras.length ? palavras : l.pedacos;
+  const total = ps.reduce((s, p) => s + p.texto.length, 0);
+  return ps.reduce((s, p) => s + (p.letra.negrito ? p.texto.length : 0), 0) > total * 0.85;
 };
 /** "Introdução ........ 5": cada linha de um sumário é um parágrafo. */
 const DE_SUMARIO = /(?:[.·…_]\s?){4,}\s*[\dIVXLCivxlc]{1,6}$/;

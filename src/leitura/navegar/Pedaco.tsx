@@ -31,7 +31,7 @@ export function Pedaco({ leitura, recorte, largura, nome }: { leitura: Leitura; 
     const tela = document.createElement("canvas");
     const parar = new AbortController();
     const desenho = pdf.desenhar(recorte.pagina, tela, escala * (devicePixelRatio || 1), parar.signal, recorte.quadro);
-    Promise.all([fotosDaPagina(pdf, recorte.pagina), desenho]).then(
+    Promise.all([fotosDaPagina(pdf, recorte.pagina, cor), desenho]).then(
       ([fotos]) => !parar.signal.aborted && setPronto({ tela, fotos }),
       (erro: unknown) => erro instanceof ErroDaPagina || console.error(erro),
     );
@@ -39,7 +39,7 @@ export function Pedaco({ leitura, recorte, largura, nome }: { leitura: Leitura; 
       parar.abort();
       tela.width = tela.height = 0;
     };
-  }, [pdf, recorte, escala]);
+  }, [pdf, recorte, escala, cor]);
 
   const vista = pagina && { ...pagina, origem: { x: recorte.quadro.x1, y: recorte.quadro.y1 }, largura: recorte.quadro.x2 - recorte.quadro.x1, altura: recorte.quadro.y2 - recorte.quadro.y1 };
   return (
