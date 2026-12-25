@@ -65,6 +65,17 @@ function Lista({ pdfs, ativa }: { pdfs: readonly AbaDePdf[]; ativa: string }) {
   const arrastou = useRef(false);
   usarAtalhos({ Esc: () => solta(false) }, !!arrasto);
 
+  /** A aba da frente fica à vista quando a janela muda de tamanho, a menos que a pessoa tenha rolado as abas para longe dela. */
+  const seguir = useRef(true);
+  const daFrente = () => rolo.current!.querySelector("[aria-selected=true]")?.parentElement;
+  const mostrarADaFrente = () => daFrente()?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  const estaAVista = () => {
+    const aba = daFrente()?.getBoundingClientRect();
+    const fila = rolo.current!.getBoundingClientRect();
+    // Um ponto de folga: ampliado, o Windows não dá medidas inteiras.
+    return !aba || (aba.left >= fila.left - 1 && aba.right <= fila.right + 1);
+  };
+
   // O que não cabe esmaece na beirada em que continua.
   useLayoutEffect(() => {
     const r = rolo.current!;
@@ -73,17 +84,30 @@ function Lista({ pdfs, ativa }: { pdfs: readonly AbaDePdf[]; ativa: string }) {
       r.toggleAttribute("data-depois", r.scrollLeft + r.clientWidth < r.scrollWidth - 1);
     };
     mede();
-    r.addEventListener("scroll", mede);
-    const tamanho = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(mede);
+    let largura = r.clientWidth;
+    const rolou = () => {
+      // Se a largura mudou, quem rolou foi a janela, e não a pessoa.
+      if (r.clientWidth === largura) seguir.current = estaAVista();
+      mede();
+    };
+    const mudouDeTamanho = () => {
+      largura = r.clientWidth;
+      if (seguir.current) mostrarADaFrente();
+      else seguir.current = estaAVista();
+      mede();
+    };
+    r.addEventListener("scroll", rolou);
+    const tamanho = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(mudouDeTamanho);
     tamanho?.observe(r);
     return () => {
-      r.removeEventListener("scroll", mede);
+      r.removeEventListener("scroll", rolou);
       tamanho?.disconnect();
     };
   }, [pdfs]);
 
   useEffect(() => {
-    document.getElementById(idDaAba(ativa))?.parentElement?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    seguir.current = true;
+    mostrarADaFrente();
   }, [ativa, pdfs.length]);
 
   const pega = (e: PointerEvent, id: string, de: number) => {
