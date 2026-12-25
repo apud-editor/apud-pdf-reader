@@ -1,0 +1,14 @@
+.lado {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-16);
+}
+.lado > span {
+  color: var(--texto-2);
+  font-variant-numeric: tabular-nums;
+}
+/* Na janela estreita, passa inteiro para a linha de baixo. */
+.inteiro {
+  white-space: nowrap;
+}

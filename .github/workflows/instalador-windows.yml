@@ -1,23 +1,35 @@
-# O instalador do Windows. Só roda quando pedido: em Actions › Instalador para Windows › Run workflow.
-# O .exe fica para baixar na página da rodada, embaixo, em "Artifacts", por 90 dias.
+# Monta o instalador do Apud PDF Reader para Windows (guia: documentos/consulta/atualizacoes.md).
+# - Em cada mudança que entra no main, menos as que só mexem em documentos/: monta, espera os testes daquele ponto
+#   (testes.yml) passarem, assina, publica o "teste-N" na aba "Releases" e avisa os programas que recebem versões de teste.
+#   Com os testes vermelhos, nada sai.
+# - À mão, em Actions › Instalador para Windows › Run workflow, com um ramo que não é o main: só monta. O .exe fica para baixar
+#   na página da rodada, embaixo, em "Artifacts", por 90 dias. Não é assinado nem publicado.
+#
+# A chave que assina só existe no trabalho "publicar". Quem monta roda centenas de peças de outros, e por isso não a vê.
+# O teste scripts/atualizacoes.test.ts confere estas regras.
 name: Instalador para Windows
 
 on:
+  push:
+    branches: [main]
+    paths-ignore: ["documentos/**"]
   workflow_dispatch:
 
-# Só ler o código. Guardar o .exe na rodada não pede permissão a mais, e a receita não publica nada.
 permissions:
   contents: read
 
+# No main, cada ponto tem a sua vez: uma montagem não cancela a outra no meio de publicar. Num ramo, a nova cancela a antiga.
 concurrency:
-  group: instalador-${{ github.ref }}
+  group: instalador-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  instalador:
+  montar:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -27,6 +39,7 @@ jobs:
         shell: bash
         run: echo "versao=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
       # Guarda o que já foi compilado. Muda a chave quando muda o Rust ou uma biblioteca.
+      # O main só lê o que o main guardou: o GitHub não deixa passar para ele o que veio de um ramo ou de um PR.
       - uses: actions/cache@v6
         with:
           path: |
@@ -36,19 +49,114 @@ jobs:
           key: instalador-${{ runner.os }}-${{ steps.rust.outputs.versao }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/**/Cargo.toml') }}
           restore-keys: instalador-${{ runner.os }}-${{ steps.rust.outputs.versao }}-
       - run: npm ci
-      # O programa mostra de qual commit veio (vite.config.ts).
+      # A versão é 0.1.N, com N o número desta montagem: no instalador, no Windows e em Sobre.
+      - name: Pôr o número da versão
+        shell: bash
+        run: node scripts/atualizacoes.ts versao "$GITHUB_RUN_NUMBER"
+      # Fora do main, o programa mostra também de qual commit veio (vite.config.ts): ele não está publicado em lugar nenhum.
       - name: Montar o instalador
         shell: bash
         run: |
-          export LEITOR_INSTALADOR="${GITHUB_SHA::7}"
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then export LEITOR_INSTALADOR="${GITHUB_SHA::7}"; fi
           # O que foi guardado traz o instalador da rodada passada; aqui só pode haver o de agora.
           rm -rf src-tauri/target/release/bundle
           npm run tauri build
-          cd src-tauri/target/release/bundle/nsis
-          for f in *-setup.exe; do mv "$f" "${f%-setup.exe}_${LEITOR_INSTALADOR}-setup.exe"; done
+          if [ -n "$LEITOR_INSTALADOR" ]; then
+            cd src-tauri/target/release/bundle/nsis
+            for f in *-setup.exe; do mv "$f" "${f%-setup.exe}_${LEITOR_INSTALADOR}-setup.exe"; done
+          fi
+      # Num ramo, o .exe se baixa direto. No main, ele vai num .zip chamado "instalador", para o trabalho "publicar".
       - uses: actions/upload-artifact@v7
         with:
+          name: instalador
           path: src-tauri/target/release/bundle/nsis/*-setup.exe
-          archive: false
+          archive: ${{ github.ref == 'refs/heads/main' }}
           if-no-files-found: error
           retention-days: 90
+
+  # Espera o check "Testes" deste mesmo ponto do main. Vermelho ou sem resposta: nada se publica.
+  # Para tentar de novo, rode de novo os testes e depois este trabalho.
+  esperar-os-testes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Ver o resultado dos testes (checks) pede uma permissão à parte, só de ler.
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Esperar os testes
+        run: node scripts/atualizacoes.ts esperar-os-testes "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Assina e publica o "teste-N". Só no main, e só com peças do GitHub e o assinador do Tauri.
+  publicar:
+    needs: [montar, esperar-os-testes]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # É só neste ambiente que a chave existe, e ele só aceita o main.
+    environment: atualizacoes
+    # Escrever: criar o "teste-N" na aba Releases.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: instalador
+          path: montado
+      - name: Preparar os arquivos
+        run: node scripts/atualizacoes.ts preparar "$GITHUB_RUN_NUMBER" montado pronto
+      # Só o @tauri-apps/cli do package-lock.json, sem rodar os scripts de instalação dele.
+      - name: Trazer o assinador
+        run: |
+          node scripts/atualizacoes.ts assinador assinador
+          npm ci --ignore-scripts --prefix assinador
+      # A assinatura leva o número da versão: um instalador antigo não passa por novo.
+      - name: Assinar
+        run: |
+          VERSAO="0.1.$GITHUB_RUN_NUMBER"
+          node assinador/node_modules/@tauri-apps/cli/tauri.js signer sign --app-version "$VERSAO" "pronto/Apud.PDF.Reader_${VERSAO}_x64-setup.exe"
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Publicar o teste
+        run: node scripts/atualizacoes.ts publicar "$GITHUB_RUN_NUMBER" pronto
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # O canal de teste passa a apontar para a versão mais nova, e a receita confere o que o programa vai baixar.
+  # Um por vez: duas montagens juntas não se atropelam.
+  canal:
+    needs: publicar
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: canal-de-teste
+      cancel-in-progress: false
+    # Escrever: trocar o arquivo do canal na aba Releases.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Atualizar o canal de teste e conferir
+        run: node scripts/atualizacoes.ts canal "$GITHUB_RUN_NUMBER"
+        env:
+          GH_TOKEN: ${{ github.token }}

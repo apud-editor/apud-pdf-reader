@@ -1,4 +1,5 @@
 // AS TRÊS SAÍDAS do menu "Exportar…". Nada aqui muda o PDF da pessoa: o que se salva é sempre um arquivo novo.
+import { impedeDeAtualizar } from "../../atualizacao/impede.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { tamanhoNaTela } from "../../leitura/medidas.ts";
 import { abrirPdf, semPdf } from "../../moldura/abas.ts";
@@ -31,6 +32,7 @@ export async function copiarTudo(leitura: Leitura): Promise<void> {
 
 /** Um de cada vez: enquanto um arquivo sai, o menu não oferece outro. */
 export const salvando = criarLoja(false);
+impedeDeAtualizar(() => (salvando.ler() ? "Um arquivo ainda está sendo salvo." : null));
 
 /** Antes disto, o trabalho acaba sem a pessoa precisar ler que ele começou. */
 const DEMORA = 600;

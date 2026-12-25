@@ -298,11 +298,16 @@ export const aJanelaFicou = new Set<() => void>();
 /** Quem tem algo escrito e ainda não tem loja: tenta gravar, e devolve se conseguiu. */
 export const semLojaAinda = new Set<() => Promise<boolean>>();
 
-/** Grava o que falta em todos os PDFs. Se algum não gravar, a janela não fecha; se a pessoa insistir, fecha. */
-export async function podeFecharAJanela(): Promise<boolean> {
+/** Grava o que falta em todos os PDFs, e devolve se não ficou nada de fora. */
+export function gravarTudo(): Promise<boolean> {
   const demorou = new Promise<boolean>((sim) => setTimeout(() => sim(false), ESPERA_AO_FECHAR));
   const gravou = Promise.all([...[...abertas.values()].map((l) => l.gravarJa()), ...[...semLojaAinda].map((tenta) => tenta())]).then((r) => r.every(Boolean));
-  const pode = (await Promise.race([gravou, demorou])) || jaTentou;
+  return Promise.race([gravou, demorou]);
+}
+
+/** Se algum PDF não gravar, a janela não fecha; se a pessoa insistir, fecha. */
+export async function podeFecharAJanela(): Promise<boolean> {
+  const pode = (await gravarTudo()) || jaTentou;
   jaTentou = !pode;
   if (!pode) for (const avisa of [...aJanelaFicou]) avisa();
   return pode;

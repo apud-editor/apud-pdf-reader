@@ -47,7 +47,8 @@ describe("a tela", () => {
     const secoes = [...document.querySelectorAll('section[aria-labelledby]:not([role])')].map((s) => document.getElementById(s.getAttribute("aria-labelledby")!)!.textContent);
     expect(secoes).toEqual(["No Windows", "Aparência", "Ao abrir um PDF", "Grifos e comentários", "Sobre"]);
     expect(document.body.textContent).toContain(`Versão ${__VERSAO__}`);
-    expect(document.body.textContent).not.toMatch(/Gravar os grifos|Procurar atualização/);
+    expect(document.body.textContent).not.toMatch(/Gravar os grifos|versões de teste/);
+    achar("button", "Procurar atualização");
   });
 
   it("cada escolha vale na hora e fica guardada", async () => {

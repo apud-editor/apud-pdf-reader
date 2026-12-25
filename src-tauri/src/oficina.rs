@@ -23,6 +23,10 @@ pub(crate) fn e_um_pdf(caminho: String) -> Result<PathBuf, Falha> {
 
 /// Fora da linha principal, que não pode parar enquanto o disco trabalha.
 pub(crate) async fn em_outra_linha<T: Send + 'static>(trabalho: impl FnOnce() -> Result<T, Falha> + Send + 'static) -> Result<T, Falha> {
+    let trabalho = move || {
+        let _andando = crate::atualizacao::trabalho();
+        trabalho()
+    };
     tauri::async_runtime::spawn_blocking(trabalho).await.unwrap_or_else(|e| Err(Falha::nova(Motivo::Outro, e.to_string())))
 }
 

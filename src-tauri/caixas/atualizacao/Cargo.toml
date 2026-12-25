@@ -1,0 +1,22 @@
+[workspace]
+
+[package]
+name = "leitor-atualizacao"
+version = "0.1.0"
+description = "As regras da atualização: de onde ela vem, o que é mais novo, o que é recusado e o que fazer com um PDF aberto no meio da instalação"
+edition = "2021"
+license = "MIT"
+
+# Sem o Tauri de propósito: esta caixa se testa sozinha (cargo test).
+# minisign-verify, semver e base64 são as mesmas peças que o tauri-plugin-updater usa.
+[dependencies]
+base64 = "0.22"
+minisign-verify = "0.3"
+semver = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+# Só nos testes: cria a chave de mentira e assina com ela.
+[dev-dependencies]
+minisign = "0.11"

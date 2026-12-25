@@ -1,6 +1,7 @@
 // FAZER UMA FERRAMENTA: `export default ferramenta(FICHAS["…"], { … })` num arquivo `.encaixe.tsx`. É tudo o que precisa
 // para ela aparecer na página Ferramentas e no menu "Mais" (veja documentos/estado/4a.md).
 import { useEffect, useState } from "react";
+import { impedeDeAtualizar } from "../atualizacao/impede.ts";
 import type { EncaixeDe } from "../encaixes/index.ts";
 import { motorDeTela } from "../leitura/motor/index.ts";
 import { senhaDe } from "../leitura/senhas.ts";
@@ -40,6 +41,12 @@ function numeroDo(lugar: Lugar) {
 }
 
 export function ferramenta<O extends object>(ficha: Ficha, molde: Molde<O>, apoio: Apoio = doPrograma): EncaixeDe<"ferramenta"> {
+  impedeDeAtualizar(() => {
+    const sessao = andando.get(ficha.id);
+    if (!sessao || sessao.estado.fase === "pronto" || !sessao.estado.arquivos.length) return null;
+    return sessao.estado.fase === "esperar" ? `“${ficha.nome}” ainda está trabalhando.` : `Falta terminar “${ficha.nome}”, ou sair dessa ferramenta.`;
+  });
+
   function Uma({ arquivo }: { arquivo?: string }) {
     const [sessao] = useState<QualquerSessao>(() => {
       const outra = andando.get(ficha.id);

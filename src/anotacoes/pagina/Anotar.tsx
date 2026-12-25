@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { impedeDeAtualizar } from "../../atualizacao/impede.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { mesaDe } from "../../leitura/mesa.ts";
 import { selecaoDe } from "../../leitura/texto/selecao.ts";
@@ -9,11 +10,12 @@ import { usarLoja } from "../../pecas/loja.ts";
 import { usarAtalhos } from "../../pecas/teclado.ts";
 import { BarrinhaDaArea } from "../area/BarrinhaDaArea.tsx";
 import { focoDe, SEM_FOCO } from "../foco.ts";
+import { rascunhoDe } from "../painel/rascunho.ts";
 import { Barrinha } from "./Barrinha.tsx";
 import { Cartao } from "./Cartao.tsx";
 import { FecharSemGravar } from "./FecharSemGravar.tsx";
 import { desfazer, eTextoNosso, fecharCartao, grifar, partesDe, refazer } from "./gestos.ts";
-import { gravandoAinda, oQueTirou, vigiarAGravacao } from "./gravacao.ts";
+import { gravandoAinda, oQueTirou, porqueNaoGravou, vigiarAGravacao } from "./gravacao.ts";
 import { foraDaImagem } from "./imagem.ts";
 import { LojaDaAba } from "./loja-da-aba.ts";
 import { marcaAtual } from "./marca.ts";
@@ -88,8 +90,14 @@ function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura:
   useEffect(() => {
     const nome = () => (abas().ativa === aba.id ? undefined : semPdf(aba.nome));
     const v = (vigia.current = vigiarAGravacao({ loja, nome, abrirDeNovo: () => deNovo.current(), salvarCopia }));
-    return v.parar;
+    const soltar = impedeDeAtualizar(() => (loja.falta() ? porqueNaoGravou(loja.motivo(), loja.oQueFalta(), nome()) : null));
+    return () => {
+      v.parar();
+      soltar();
+    };
   }, [loja, aba.id, aba.nome, salvarCopia]);
+  // O "+ Anotar" só entra no PDF quando a pessoa o salva.
+  useEffect(() => impedeDeAtualizar(() => (rascunhoDe(leitura).ler().texto.trim() ? `Falta salvar a anotação que você começou em “${semPdf(aba.nome)}”.` : null)), [leitura, aba.nome]);
   // Com a janela da cópia aberta, o aviso espera; se a pessoa desistiu dela, ele volta.
   const copiando = usarLoja(pedidoDeCopia) === leitura;
   useEffect(() => {

@@ -13,6 +13,16 @@
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 
+; Enquanto o instalador troca os arquivos, dois cliques num PDF abririam o programa antigo, que prenderia o arquivo dele no
+; meio da troca. Este sinal diz ao programa que espere: ele anota o PDF, sai, e o programa novo o abre
+; (src-tauri/caixas/atualizacao/src/instalando.rs, com o mesmo nome). Se o instalador cair, o Windows apaga o sinal.
+Var SinalDaInstalacao
+
+!macro NSIS_HOOK_PREINSTALL
+  System::Call 'kernel32::CreateMutex(p 0, i 0, t "app.apud.leitor.instalando") p .s'
+  Pop $SinalDaInstalacao
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   ; O tipo de arquivo do leitor: nome, ícone e como abrir.
   WriteRegStr SHCTX "Software\Classes\${PDF_PROGID}" "" "Documento PDF"
@@ -29,6 +39,9 @@
   WriteRegStr SHCTX "Software\RegisteredApplications" "${PRODUCTNAME}" "${MANUPRODUCTKEY}\Capabilities"
 
   !insertmacro PDF_AVISAR_O_WINDOWS
+
+  ; O programa novo já está inteiro no lugar, e o próprio instalador vai abri-lo.
+  System::Call 'kernel32::CloseHandle(p $SinalDaInstalacao)'
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

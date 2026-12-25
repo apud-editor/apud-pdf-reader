@@ -76,6 +76,4 @@ A 4e espera o "sim" porque um dado mal coberto é um dano que não se desfaz.
 Ficam fora do repositório: o Francisco cola o de cada parte na sessão. Os da onda 1 e o da 1g estão escritos. Os seguintes são escritos no Projeto do Claude depois da 1g, com o código já no `main`: escrever agora seria adivinhar.
 
 ## Em aberto (decide o Francisco)
-- O nome definitivo.
-- Quando o repositório vira público. A atualização automática e o site dependem disso; o prazo é a 5d.
 - O que acontece com as cores laranja, lilás e azul ao enviar uma anotação para o Apud Editor, que só tem três (3e).

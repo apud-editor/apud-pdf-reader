@@ -48,6 +48,7 @@ pub fn salvar_arquivo(request: Request<'_>, criados: State<'_, Criados>) -> Resu
     let (Some(Pedido { grupo, pasta, nome }), InvokeBody::Raw(conteudo)) = (ler_pedido(&request), request.body()) else {
         return Err("outro");
     };
+    let _andando = crate::atualizacao::trabalho();
     let novo = criar_novo(&pasta, &nome, conteudo).map_err(|e| {
         if let NaoCriou::Gravacao(g) = &e {
             eprintln!("salvar: {g}");

@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LojaDaAba } from "../anotacoes/pagina/loja-da-aba.ts";
+import { impedeDeAtualizar } from "../atualizacao/impede.ts";
 import type { Leitura } from "../encaixes/index.ts";
 import { comandosDe } from "../leitura/comandos.ts";
 import { semPdf } from "../moldura/abas.ts";
@@ -110,6 +111,7 @@ const folhasDePapel = (n: number) => (n === 1 ? "1 folha" : `${n} folhas`);
 function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
   const camada = usarCamada();
   const tela = useRef<HTMLElement>(null);
+  useEffect(() => impedeDeAtualizar(() => "Falta imprimir, ou sair da impressão."), []);
   const [aberta] = useState(() => comandosDe(leitura).vista().pagina);
   const { lista, escolhida, escolher, faz, papel, erro: erroDaImpressora, olharDeNovo } = usarImpressoras(impressao);
   const [previas] = useState(() => new Previas(impressao, { caminho: leitura.caminho, senha }));

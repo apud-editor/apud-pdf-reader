@@ -1,7 +1,6 @@
 // CONFIGURAÇÕES: uma tela só, e tudo vale na hora. Cada linha mexe na loja de quem usa a escolha; nada se copia para cá.
 import { useId, useState, type ReactNode } from "react";
 import { guardarMarca, usarMarcaAtual } from "../anotacoes/pagina/marca.ts";
-import { VERSAO } from "../moldura/versao.ts";
 import { Botao } from "../pecas/Botao.tsx";
 import { Campo } from "../pecas/Campo.tsx";
 import { Cartao } from "../pecas/Cartao.tsx";
@@ -12,6 +11,7 @@ import { CorDoGrifo } from "./CorDoGrifo.tsx";
 import { escolhas, mudarEscolhas } from "./escolhas.ts";
 import { LeitorPadrao } from "./LeitorPadrao.tsx";
 import { Licencas } from "./Licencas.tsx";
+import { Versao } from "./Versao.tsx";
 import css from "./Configuracoes.module.css";
 
 export function Configuracoes() {
@@ -89,7 +89,7 @@ export function Configuracoes() {
         </Assunto>
 
         <Assunto nome="Sobre">
-          <div>Versão {VERSAO}</div>
+          <Versao />
           <Linha nome="Programas de código aberto usados aqui" semGrupo>
             <Botao aria-haspopup="dialog" onClick={() => setLicencas(true)}>
               Ver as licenças

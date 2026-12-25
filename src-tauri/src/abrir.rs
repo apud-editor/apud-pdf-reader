@@ -6,7 +6,6 @@
 
 mod linha_de_comando;
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -27,20 +26,27 @@ impl From<PathBuf> for Arquivo {
 #[derive(Default)]
 pub struct Fila(Mutex<Vec<Arquivo>>);
 
+/// Os PDFs que vieram na linha de comando desta vez.
+pub fn da_linha_de_comando() -> Vec<PathBuf> {
+    linha_de_comando::arquivos(std::env::args_os().skip(1), &std::env::current_dir().unwrap_or_default())
+}
+
 impl Fila {
-    /// Já com o que veio na linha de comando desta vez.
-    pub fn da_abertura() -> Self {
+    pub fn com(pdfs: Vec<PathBuf>) -> Self {
         let fila = Fila::default();
-        let pasta = std::env::current_dir().unwrap_or_default();
-        fila.juntar(std::env::args_os().skip(1), &pasta);
+        fila.por(pdfs);
         fila
     }
 
-    fn juntar<A: Into<OsString>>(&self, args: impl IntoIterator<Item = A>, pasta: &Path) -> bool {
-        let novos = linha_de_comando::arquivos(args, pasta);
-        let chegou = !novos.is_empty();
-        self.abrir().extend(novos.into_iter().map(Arquivo::from));
+    /// Há algo novo para a interface buscar?
+    pub fn por(&self, pdfs: Vec<PathBuf>) -> bool {
+        let chegou = !pdfs.is_empty();
+        self.abrir().extend(pdfs.into_iter().map(Arquivo::from));
         chegou
+    }
+
+    pub fn tirar(&self) -> Vec<PathBuf> {
+        std::mem::take(&mut *self.abrir()).into_iter().map(|a| a.caminho.into()).collect()
     }
 
     fn abrir(&self) -> MutexGuard<'_, Vec<Arquivo>> {
@@ -50,7 +56,7 @@ impl Fila {
 
 /// Chamaram o programa com ele já aberto. `args` começa pelo nome do programa.
 pub fn chegou(app: &AppHandle, args: Vec<String>, pasta: String) {
-    if app.state::<Fila>().juntar(args.into_iter().skip(1), Path::new(&pasta)) {
+    if app.state::<Fila>().por(linha_de_comando::arquivos(args.into_iter().skip(1), Path::new(&pasta))) {
         // Sem quem ouça, o caminho fica na fila e sai na primeira busca.
         let _ = app.emit("abrir", ());
     }
