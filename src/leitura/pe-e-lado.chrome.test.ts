@@ -170,6 +170,9 @@ it("no fim do PDF, a janela cresce para baixo e volta: a pessoa continua no fim"
   await p.waitForTimeout(350);
   await p.setViewportSize({ width: 1280, height: 800 });
   await p.waitForTimeout(350);
-  expect(await deCima()).toEqual(antes);
+  // Com 2 px de folga: a conta passa por frações de ponto, e o Chrome arredonda. Sem o conserto, faltam 250.
+  const depois = await deCima();
+  expect(depois.fim).toBe(antes.fim);
+  expect(Math.abs(depois.rolou - antes.rolou)).toBeLessThanOrEqual(2);
   await p.context().close();
 });
