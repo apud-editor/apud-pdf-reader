@@ -5,7 +5,7 @@ import exemplo from "../../../testes/contratos/anotacoes.json";
 import type { Anotacao } from "../../contratos/anotacoes.ts";
 import type { PdfAberto } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
-import { Avisos } from "../../pecas/Aviso.tsx";
+import { Avisos, mudouDeLugar } from "../../pecas/Aviso.tsx";
 import { criarLoja, usarLoja } from "../../pecas/loja.ts";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco, procurar } from "../../pecas/para-testes.tsx";
 import { focoDe } from "../foco.ts";
@@ -162,6 +162,14 @@ it("apagar passa o foco à vizinha e oferece Desfazer, que põe a mesma de volta
   expect(document.activeElement?.closest<HTMLElement>("[data-nota]")?.dataset.nota).toBeTruthy();
   clicar(achar("button", "Desfazer"));
   expect(loja().lista()).toBe(antes);
+});
+
+it("o “Anotação apagada” não vai junto para outro PDF", () => {
+  mostrar(tela());
+  menuDe("a2");
+  clicar(achar("menuitem", "Apagar"));
+  fazer(() => void mudouDeLugar());
+  expect(procurar("button", "Desfazer")).toBeUndefined();
 });
 
 it("Desfazer devolve a apagada mesmo quando a pessoa já fez outra coisa depois", () => {

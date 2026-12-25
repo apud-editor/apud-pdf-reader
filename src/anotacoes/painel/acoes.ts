@@ -85,6 +85,7 @@ export function apagar(leitura: Leitura, a: Anotacao) {
   }));
   avisar({
     texto: "Anotação apagada",
+    passa: true,
     acoes: [
       {
         nome: "Desfazer",

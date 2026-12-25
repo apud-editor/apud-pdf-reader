@@ -187,6 +187,7 @@ export function apagar(leitura: Onde, id: string) {
   avisar({
     id: APAGADA,
     texto: "Anotação apagada",
+    passa: true,
     acoes: [
       {
         nome: "Desfazer",

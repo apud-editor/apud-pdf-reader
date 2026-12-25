@@ -65,5 +65,6 @@ export function tirarDoInicio(caminho: string, nome: string) {
   tirados.mudar((t) => ({ ...t, [chave]: new Date().toISOString() }));
   const desfazer = () =>
     tirados.mudar(({ [chave]: _este, ...outros }) => (antes === undefined ? outros : { ...outros, [chave]: antes }));
-  avisar({ id: "tirou-do-inicio", texto: `${nome} saiu do Início`, acoes: [{ nome: "Desfazer", icone: "desfazer", aoClicar: desfazer }] });
+  // Só vale onde apareceu: quem vai ler não fica com ele na frente da página.
+  avisar({ id: "tirou-do-inicio", texto: `${nome} saiu do Início`, passa: true, acoes: [{ nome: "Desfazer", icone: "desfazer", aoClicar: desfazer }] });
 }
