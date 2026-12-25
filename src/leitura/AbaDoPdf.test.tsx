@@ -2,6 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
+import { recebeTestes } from "../atualizacao/index.ts";
 import { ErroAoAbrir, type MotorDeTela, type PdfAberto } from "../contratos/pdf.ts";
 import { abas, abrirPdf, ativarAba, esvaziarAbas, fecharAba, INICIO } from "../moldura/abas.ts";
 import { abrirArrastados, abrirTodos } from "../moldura/abrir.ts";
@@ -182,10 +183,12 @@ it("o que se solta na janela: os PDFs abrem; um arquivo de outro tipo, sozinho, 
   expect(naFrente().querySelector("h1")?.textContent).toBe("foto.png não é um PDF");
 });
 
-it("o Mais tem o medidor", async () => {
+it("o Mais tem o medidor, só para quem recebe versões de teste", async () => {
   mostrar(<App />);
   await abrir("um.pdf");
   clicar(achar("button", "Mais"));
+  expect(procurar("menuitem", "Medir este PDF")).toBeUndefined();
+  act(() => recebeTestes.mudar(() => true));
   clicar(achar("menuitem", "Medir este PDF"));
   expect(naFrente().textContent).toContain("Abrindo…");
   clicar(achar("button", "Parar"));
