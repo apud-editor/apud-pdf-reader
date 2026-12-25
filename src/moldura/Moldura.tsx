@@ -25,6 +25,7 @@ import { Lateral, telas } from "./Lateral.tsx";
 import { usarLateralFina } from "./lateral-aberta.ts";
 import { telaCheia, usarTelaCheia } from "./tela-cheia.ts";
 import { idDaAba, idDoPainel, Tira } from "./Tira.tsx";
+import { travarOZoomDaJanela } from "./zoom-da-janela.ts";
 import css from "./Moldura.module.css";
 
 /** Com uma janela aberta pedindo resposta, estes atalhos esperam. */
@@ -63,6 +64,7 @@ export function Moldura({ pdf }: { pdf: (aba: AbaDePdf) => ReactNode }) {
   const fina = usarLateralFina();
   const semLateral = "ferramenta" in inicio;
   usarAtalhos(ATALHOS);
+  useEffect(travarOZoomDaJanela, []);
 
   // Só um PDF fica em tela cheia: quem vai ao Início, ou fecha o último, sai dela.
   const cheia = usarTelaCheia() && ativa !== INICIO;
