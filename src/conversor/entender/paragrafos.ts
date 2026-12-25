@@ -89,8 +89,11 @@ const larguraDaPrimeira = (l: Linha) => {
   return n < 0 ? (p.xs[p.xs.length - 1]! - p.xs[0]!) : p.xs[n]! - p.xs[0]!;
 };
 const negrito = (l: Linha) => {
-  const total = l.pedacos.reduce((s, p) => s + p.texto.length, 0);
-  return l.pedacos.reduce((s, p) => s + (p.letra.negrito ? p.texto.length : 0), 0) > total * 0.85;
+  // Num título em negrito, a fórmula costuma vir sem ele: quem diz são as palavras.
+  const palavras = l.pedacos.filter((p) => !p.formula && !p.deFormula);
+  const ps = palavras.length ? palavras : l.pedacos;
+  const total = ps.reduce((s, p) => s + p.texto.length, 0);
+  return ps.reduce((s, p) => s + (p.letra.negrito ? p.texto.length : 0), 0) > total * 0.85;
 };
 /** "Introdução ........ 5": cada linha de um sumário é um parágrafo. */
 const DE_SUMARIO = /(?:[.·…_]\s?){4,}\s*[\dIVXLCivxlc]{1,6}$/;

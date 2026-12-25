@@ -233,6 +233,10 @@ describe("formulas.pdf", () => {
     expect(conta.xml.match(/<w:drawing>/g)).toHaveLength(2);
   });
 
+  it("o título em negrito com uma fórmula sem negrito é um só", () => {
+    expect(comeca("A conta da horta").texto).toMatch(/canteiro de lado *= 2,76 m com pouca água$/);
+  });
+
   it("um pedaço de fórmula não é nota de rodapé nem chamada", () => {
     expect(w.xml()).not.toContain("<w:footnoteReference");
     expect(textoDo(w.xml("footnotes"))).toBe("");

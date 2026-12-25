@@ -105,6 +105,12 @@ describe("colunas", () => {
     expect(d.conferir).toEqual([]);
   });
 
+  it("com o vão da largura de uma letra, como nos artigos do LaTeX, as linhas de uma não emendam nas da outra", () => {
+    const estreita = (x: number, nome: string) => [0, 1, 2, 3].flatMap((i) => corrido([`${nome} ${i} começa aqui e segue adiante`, "por mais uma linha inteira de texto,", "e acaba."], 110 + i * 50, { x, ate: x + 226 }));
+    const d = entendidas([pagina(1, { textos: [...estreita(72, "Esquerda"), ...estreita(311, "Direita")] })]);
+    expect(textosDe(d).map((t) => t.split(" ").slice(0, 2).join(" "))).toEqual([0, 1, 2, 3].map((i) => `Esquerda ${i}`).concat([0, 1, 2, 3].map((i) => `Direita ${i}`)));
+  });
+
   it("o que desce mais por uma coluna, com título no meio, continua sendo dela", () => {
     const d = entendidas([pagina(1, { textos: [...coluna(72, "Esquerda", 110, 4), escrita("Mais", 72, 325, { tamanho: 13, negrito: true }), ...coluna(72, "Abaixo", 345, 2), ...coluna(310, "Direita", 110, 3)] })]);
     expect(textosDe(d).map((t) => t.split(" ")[0])).toEqual(["Esquerda", "Esquerda", "Esquerda", "Esquerda", "Mais", "Abaixo", "Abaixo", "Direita", "Direita", "Direita"]);
