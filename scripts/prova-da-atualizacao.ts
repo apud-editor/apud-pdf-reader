@@ -14,35 +14,14 @@ import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:https";
 import { basename, join, resolve } from "node:path";
-import { chromium, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { montarLatest, nomeDoInstalador, verificarAssinatura } from "./atualizacoes.ts";
+import { EXE, NOME, PORTA, ate, botao, conferir, entrar, espera, instalado, powershell, semFalhas } from "./programa-instalado.ts";
 
 const RAIZ = join(import.meta.dirname, "..");
 const [ANTIGA, NOVA] = [101, 102];
-const PORTA = 9333;
-const NOME = "Apud PDF Reader";
-const EXE = "apud-pdf-reader.exe";
 
 const rodar = (comando: string, argumentos: string[], mais: Record<string, unknown> = {}) => execFileSync(comando, argumentos, { cwd: RAIZ, stdio: "inherit", ...mais });
-/** No PowerShell que vem com o Windows, o do computador das pessoas. O GitHub usa outro, e o caminho dos módulos dele não serve aqui. */
-const powershell = (linhas: string) =>
-  execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"; ${linhas}`], { encoding: "utf8", env: { ...process.env, PSModulePath: undefined } }).trim();
-const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function ate<T>(oQue: string, f: () => T | Promise<T>, prazo = 60_000): Promise<NonNullable<T>> {
-  const fim = Date.now() + prazo;
-  let ultimo: unknown;
-  for (;;) {
-    try {
-      const v = await f();
-      if (v) return v;
-    } catch (e) {
-      ultimo = e;
-    }
-    if (Date.now() > fim) throw new Error(`não aconteceu a tempo: ${oQue}${ultimo instanceof Error ? ` (${ultimo.message})` : ""}`);
-    await espera(100);
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Montar
@@ -133,7 +112,6 @@ async function githubDeMentira(pasta: string) {
 // O programa instalado, visto por dentro
 
 const doRegistro = (chave: string) => (spawnSync("reg", ["query", chave, "/s"], { encoding: "utf8" }).stdout ?? "").trim();
-const instalado = () => join(process.env.LOCALAPPDATA!, NOME, EXE);
 /** Onde o Windows guarda o programa que a pessoa escolheu para os PDFs. */
 const ESCOLHA = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.pdf";
 const configuracao = () => join(process.env.APPDATA!, "app.apud.leitor");
@@ -154,21 +132,7 @@ function osInstalados(): { nome: string; versao: string }[] {
 }
 const versaoDoArquivo = () => powershell(`(Get-Item -LiteralPath '${instalado()}').VersionInfo.ProductVersion`);
 
-async function entrar(): Promise<Page> {
-  const navegador = await ate("a janela do programa responder", () => chromium.connectOverCDP(`http://127.0.0.1:${PORTA}`));
-  const pagina = await ate("a página do programa", () => navegador.contexts().flatMap((c) => c.pages())[0]);
-  pagina.setDefaultTimeout(30_000);
-  await pagina.waitForSelector("[role=tab]");
-  return pagina;
-}
-const botao = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" }).first();
 const abas = (p: Page) => p.getByRole("tab").allInnerTexts().then((t) => t.map((x) => x.trim()));
-
-let falhas = 0;
-function conferir(oQue: string, certo: boolean, porque = "") {
-  console.log(`  ${certo ? "ok     " : "FALHOU "} ${oQue}${certo || !porque ? "" : `\n          ${porque}`}`);
-  if (!certo) falhas++;
-}
 
 async function provar(pasta: string): Promise<void> {
   const fotos = resolve("fotos");
@@ -336,7 +300,7 @@ async function provar(pasta: string): Promise<void> {
   conferir("e sem nada que diga quem é: nenhum cookie, nenhum código", github.pedidos.every((x) => Object.entries(x.cabecalhos).every(([nome, valor]) => deTodos(nome, valor))));
 
   for (const c of processos) c.kill();
-  if (falhas) throw new Error(`${falhas} conferência(s) falharam`);
+  semFalhas();
   console.log("\nTudo certo.");
 }
 
@@ -356,7 +320,7 @@ function provarOGuia(pasta: string): void {
   const arquivo = join(pasta, "qualquer.exe");
   writeFileSync(arquivo, "instalador");
   conferir("a chave assina, e a pública confere", verificarAssinatura(readFileSync(arquivo), assinar(arquivo, "0.1.7", chave), publica, "0.1.7") === null);
-  if (falhas) throw new Error(`${falhas} conferência(s) falharam`);
+  semFalhas();
 }
 
 const [comando, pasta] = process.argv.slice(2);

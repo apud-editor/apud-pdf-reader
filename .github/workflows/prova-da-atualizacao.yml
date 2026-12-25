@@ -10,13 +10,17 @@ on:
       - .github/workflows/prova-da-atualizacao.yml
       - documentos/consulta/atualizacoes.md
       - scripts/atualizacoes.ts
+      - scripts/programa-instalado.ts
       - scripts/prova-da-atualizacao.ts
+      - scripts/prova-da-janela.ts
       - src/atualizacao/**
       - src/ponte/atualizacao.ts
       - src-tauri/Cargo.lock
       - src-tauri/caixas/atualizacao/**
       - src-tauri/src/abrir.rs
       - src-tauri/src/atualizacao.rs
+      - src-tauri/src/janela.rs
+      - src-tauri/src/janela/**
       - src-tauri/src/lib.rs
       - src-tauri/tauri.conf.json
       - src-tauri/windows/**
@@ -76,6 +80,9 @@ jobs:
         run: node scripts/prova-da-atualizacao.ts guia guia
       - name: Instalar, atualizar e conferir
         run: node scripts/prova-da-atualizacao.ts provar provas
+      - name: A janela cabe em qualquer tela
+        if: ${{ !cancelled() }}
+        run: node scripts/prova-da-janela.ts provas
       - name: Guardar as fotos
         if: always()
         uses: actions/upload-artifact@v7

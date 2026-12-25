@@ -20,6 +20,7 @@ export const PASSOS = [
   { nome: "Montar a interface (build)", comando: "npm run build" },
   { nome: "Testes da interface", comando: "npm test" },
   { nome: "Buscar o PDFium", comando: "node scripts/pdfium.mjs" },
+  { nome: "A janela na tela (Rust)", comando: "node scripts/testar-rust.mjs src-tauri/src/janela/caber.rs" },
   { nome: "O leitor padrão (Rust)", comando: "node scripts/testar-rust.mjs src-tauri/src/leitor_padrao/endereco.rs" },
   { nome: "As pastas do Início (Rust)", comando: "node scripts/testar-rust.mjs src-tauri/src/pastas/disco.rs" },
   { nome: "A atualização (Rust)", comando: "cargo test --manifest-path src-tauri/caixas/atualizacao/Cargo.toml" },
