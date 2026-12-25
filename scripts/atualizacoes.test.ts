@@ -52,6 +52,15 @@ describe("a assinatura", () => {
     const trocada = Buffer.from(Buffer.from(boa, "base64").toString().replace("version:0.1.612", "version:0.1.700")).toString("base64");
     expect(verificarAssinatura(B("instalador"), trocada, nossa.publica, "0.1.700")).toMatch(/não confere/);
   });
+
+  // Uma letra perdida ao copiar a chave, e nenhum programa instalado aceitaria mais uma atualização.
+  it("a chave pública do código está inteira: uma chave do minisign, com o número que ela mesma diz", () => {
+    const { pubkey } = (JSON.parse(readFileSync(join(RAIZ, "src-tauri/tauri.conf.json"), "utf8")) as { plugins: { updater: { pubkey: string } } }).plugins.updater;
+    const [comentario = "", linha = ""] = Buffer.from(pubkey, "base64").toString("utf8").split("\n");
+    const chave = Buffer.from(linha, "base64");
+    expect([chave.length, chave.subarray(0, 2).toString(), chave.toString("base64")]).toEqual([42, "Ed", linha]);
+    expect(comentario).toBe(`untrusted comment: minisign public key: ${Buffer.from(chave.subarray(2, 10)).reverse().toString("hex").toUpperCase()}`);
+  });
 });
 
 /** Uma aba Releases de mentira. */
