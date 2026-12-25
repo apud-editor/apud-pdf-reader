@@ -56,6 +56,9 @@ export async function mandarImprimir(leitura: Leitura, senha: string, trabalho: 
     avisar({
       id: AVISO,
       texto: enviado(trabalho.impressora, situacao),
+      // Deu certo: o aviso fica onde apareceu. Com um problema na impressora, espera a pessoa fechar.
+      passa: !situacao,
+      fica: !!situacao,
       acoes: arquivo ? [{ nome: "Mostrar na pasta", icone: "pasta", aoClicar: () => void ponte.mostrarNaPasta(arquivo).catch(console.error) }] : undefined,
     });
   } catch (erro) {

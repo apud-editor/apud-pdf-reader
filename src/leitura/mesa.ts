@@ -534,6 +534,9 @@ export class Mesa {
 
   #rolou(x: number, y: number) {
     if (!this.#temJanela()) return;
+    // A janela mudou de tamanho e a mesa ainda não soube: o navegador encurtou a rolagem sozinho, e não foi a pessoa.
+    if (this.#el && Math.abs(this.#el.clientWidth - this.#janela.largura) > 1) x = this.#rolagem.x;
+    if (this.#el && Math.abs(this.#el.clientHeight - this.#janela.altura) > 1) y = this.#rolagem.y;
     const [dx, dy] = [x - this.#rolagem.x, y - this.#rolagem.y];
     // É só o eco do que a própria mesa mandou.
     if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) return;
