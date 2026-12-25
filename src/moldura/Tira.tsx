@@ -165,7 +165,10 @@ function Lista({ pdfs, ativa }: { pdfs: readonly AbaDePdf[]; ativa: string }) {
       <div
         ref={rolo}
         className={`${css.rolo} ${arrasto ? css.arrastando : ""}`}
-        onWheel={(e) => (rolo.current!.scrollLeft += e.deltaY)}
+        onWheel={(e) => {
+          // Com Ctrl é a pinça, ou o zoom: não move as abas.
+          if (!e.ctrlKey) rolo.current!.scrollLeft += e.deltaY;
+        }}
       >
         {pdfs.map((aba, i) => (
           <Aba
