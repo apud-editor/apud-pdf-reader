@@ -34,6 +34,7 @@ Os outros PDFs de `testes/pdfs` foram comparados com os de antes no Word, no "S�
 ## Ficou para depois
 - Equação do Word que se edita, e procurar dentro de uma fórmula.
 - Em PDFs do LaTeX antigo, a letra dos sinais grandes não diz que sinal é: a cópia de `∑` pode sair "P". No Word e no "Só o texto" ele sai certo.
+- **"Cobrir dados" num PDF do LaTeX transforma em imagem toda página com um sinal grande** (`∑`, `∫`, parêntese alto). Já era assim, e é seguro: nada escapa, mas o texto dessas páginas deixa de se copiar. A letra desses sinais não diz quais eles são, o PDFium lê um na página e outro na cópia, e a conferência desconfia. O conserto seria em `caixas/oficina/src/cobrir/letra.rs` (`sem_nome`, código por código), e mexer ali pede o "sim" do Francisco. A prova `cobre_palavras_dos_pdfs_de_prova` já registra o que acontece hoje.
 - Uma seta que sai exatamente pelo canto da foto, sem mais nada ligado a ela, não conta como parte da figura.
 - Uma fórmula dentro de uma caixa desenhada pode perder um dos lados da caixa.
 

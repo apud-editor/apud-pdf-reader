@@ -84,7 +84,8 @@ fn cobre_palavras_dos_pdfs_da_oficina() {
 
 #[test]
 fn cobre_palavras_dos_pdfs_de_prova() {
-    cobrir_palavras("../../../testes/pdfs", &["cortado", "estragado"], &[]);
+    // A letra dos sinais grandes do LaTeX não diz quais eles são: na dúvida, as duas páginas viram imagem, com a tarja.
+    cobrir_palavras("../../../testes/pdfs", &["cortado", "estragado"], &[("formulas", &[1, 2])]);
 }
 
 #[test]
