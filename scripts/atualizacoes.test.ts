@@ -247,7 +247,7 @@ describe("a segurança das receitas", () => {
     const usos = [...texto.matchAll(/^\s*(?:- )?uses:\s*(\S+)(.*)$/gm)];
     expect(usos.length).toBeGreaterThan(0);
     for (const [linha, uso, resto] of usos) {
-      if (/^actions\/[\w-]+@v\d+$/.test(uso)) continue; // as oficiais do GitHub
+      if (/^actions\/[\w/-]+@v\d+$/.test(uso)) continue; // as oficiais do GitHub
       expect(uso, linha).toMatch(/^[\w-]+\/[\w-]+@[0-9a-f]{40}$/);
       expect(resto, linha).toMatch(/# \S+/);
     }

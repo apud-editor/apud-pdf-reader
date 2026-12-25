@@ -67,13 +67,13 @@ Não precisa instalar nada. O programa que cria a chave é o do Tauri, a ferrame
 
 ### Guardar a chave no GitHub
 1. Abra https://github.com/apud-editor/apud-pdf-reader/settings/environments, clique em **New environment**, escreva `atualizacoes` e confirme. (Um "environment" é um cofre: só a receita que assina o abre.)
-2. Em **Deployment branches and tags**, troque para **Selected branches and tags**, clique em **Add deployment branch or tag rule**, escreva `main` e confirme. Assim, só o `main` abre o cofre.
+2. Em **Deployment branches and tags**, troque para **Selected branches and tags**, clique em **Add deployment branch or tag rule**, deixe **Branch**, escreva `main` e clique em **Add rule**. Assim, só o `main` abre o cofre.
 3. No Terminal, copie a chave secreta com esta linha:
 
    ```
    Get-Content "$HOME\chave-do-leitor\leitor.key" -Raw | Set-Clipboard
    ```
-4. No GitHub, em **Environment secrets**, clique em **Add environment secret**. Nome: `TAURI_SIGNING_PRIVATE_KEY`. No valor, cole (Ctrl+V).
+4. No GitHub, em **Environment secrets**, clique em **Add environment secret**. Nome: `TAURI_SIGNING_PRIVATE_KEY`. No valor, cole (Ctrl+V). Clique em **Add secret**.
 5. De novo **Add environment secret**. Nome: `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. No valor, a senha.
 6. Copie agora a pública, que é a única que se manda ao Claude:
 

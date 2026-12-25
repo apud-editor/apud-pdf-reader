@@ -24,7 +24,9 @@ const NOME = "Apud PDF Reader";
 const EXE = "apud-pdf-reader.exe";
 
 const rodar = (comando: string, argumentos: string[], mais: Record<string, unknown> = {}) => execFileSync(comando, argumentos, { cwd: RAIZ, stdio: "inherit", ...mais });
-const powershell = (linhas: string) => execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"; ${linhas}`], { encoding: "utf8" }).trim();
+/** No PowerShell que vem com o Windows, o do computador das pessoas. O GitHub usa outro, e o caminho dos módulos dele não serve aqui. */
+const powershell = (linhas: string) =>
+  execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"; ${linhas}`], { encoding: "utf8", env: { ...process.env, PSModulePath: undefined } }).trim();
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function ate<T>(oQue: string, f: () => T | Promise<T>, prazo = 60_000): Promise<NonNullable<T>> {

@@ -42,7 +42,7 @@ jobs:
       # As duas versões montadas voltam prontas se só mudou a prova ou um documento.
       - name: Procurar as versões já montadas
         id: pronto
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: provas
           key: provas-${{ hashFiles('src/**', 'src-tauri/**', 'public/**', 'testes/pdfs/**', 'index.html', 'package-lock.json', 'vite.config.ts', 'scripts/pdfium.mjs', '!**/*.test.ts', '!**/*.test.tsx') }}
@@ -68,6 +68,12 @@ jobs:
       - name: Montar duas versões
         if: steps.pronto.outputs.cache-hit != 'true'
         run: node scripts/prova-da-atualizacao.ts montar provas
+      - name: Guardar as versões montadas
+        if: steps.pronto.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: provas
+          key: ${{ steps.pronto.outputs.cache-primary-key }}
       - name: As linhas do guia que criam a chave
         run: node scripts/prova-da-atualizacao.ts guia guia
       - name: Instalar, atualizar e conferir
