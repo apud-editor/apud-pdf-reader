@@ -11,6 +11,7 @@ mod imagens;
 mod imagens_em_pdf;
 mod imprimir;
 mod informacoes;
+mod janela;
 mod leitor_padrao;
 mod montar;
 mod mudou_de_pasta;
@@ -45,6 +46,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            if let Some(principal) = app.get_webview_window("main") {
+                janela::cabe_na_tela(&principal)?;
+            }
+            Ok(())
+        })
         .on_window_event(salvar::ao_fechar)
         .invoke_handler(tauri::generate_handler![
             abrir::arquivos_para_abrir,
