@@ -19,6 +19,8 @@ interface Medida {
   /** A tela sem a barra de tarefas. */
   area: Retangulo;
   tela: Retangulo;
+  /** O menor tamanho que o Windows deixa a pessoa dar à janela, com as bordas. */
+  minimo: [largura: number, altura: number];
   escala: number;
   maximizada: boolean;
 }
@@ -41,6 +43,8 @@ public static class Prova {
   [DllImport("user32")] static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32")] static extern IntPtr MonitorFromWindow(IntPtr h, int f);
   [DllImport("user32")] static extern bool GetMonitorInfoW(IntPtr m, ref Monitor i);
+  [StructLayout(LayoutKind.Sequential)] struct Medidas { public Ponto a, b, c, menor, maior; }
+  [DllImport("user32")] static extern IntPtr SendMessageW(IntPtr h, uint r, IntPtr w, ref Medidas m);
   [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr d, int x, int y, int l, int a, uint f);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string n, int i, ref Modo m);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref Modo m, int f);
@@ -48,15 +52,17 @@ public static class Prova {
   [DllImport("user32")] static extern int QueryDisplayConfig(uint f, ref uint nc, byte[] c, ref uint nm, byte[] m, IntPtr t);
   [DllImport("user32")] static extern int DisplayConfigGetDeviceInfo(byte[] p);
   [DllImport("user32")] static extern int DisplayConfigSetDeviceInfo(byte[] p);
+  [DllImport("user32")] static extern bool SystemParametersInfoW(uint a, uint b, IntPtr c, uint d);
   static void EmPixels() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
   static string J(Ret r) { return "[" + r.e + "," + r.t + "," + r.d + "," + r.p + "]"; }
   public static string Medir(IntPtr h) {
     EmPixels(); Ret j, c; GetWindowRect(h, out j); GetClientRect(h, out c); Ponto o = new Ponto(); ClientToScreen(h, ref o);
     c.e += o.x; c.d += o.x; c.t += o.y; c.p += o.y;
+    Medidas x = new Medidas(); SendMessageW(h, 0x24, IntPtr.Zero, ref x);
     Monitor m = new Monitor(); m.cb = Marshal.SizeOf(m); GetMonitorInfoW(MonitorFromWindow(h, 2), ref m);
-    return "{\"janela\":" + J(j) + ",\"dentro\":" + J(c) + ",\"area\":" + J(m.area) + ",\"tela\":" + J(m.tela) + ",\"escala\":" + GetDpiForWindow(h) * 100 / 96 + ",\"maximizada\":" + (IsZoomed(h) ? "true" : "false") + "}";
+    return "{\"janela\":" + J(j) + ",\"dentro\":" + J(c) + ",\"area\":" + J(m.area) + ",\"tela\":" + J(m.tela) + ",\"minimo\":[" + x.menor.x + "," + x.menor.y + "],\"escala\":" + GetDpiForWindow(h) * 100 / 96 + ",\"maximizada\":" + (IsZoomed(h) ? "true" : "false") + "}";
   }
-  public static void Encolher(IntPtr h) { EmPixels(); SetWindowPos(h, IntPtr.Zero, 0, 0, 10, 10, 0x16); }
+  public static void ComoEmCasa() { SystemParametersInfoW(0x25, 1, IntPtr.Zero, 0); }
   public static void Levar(IntPtr h, int x, int y) { EmPixels(); SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, 0x15); }
   public static string Tela(int largura, int altura) {
     Modo m = new Modo(); m.tamanho = (short)Marshal.SizeOf(m); EnumDisplaySettingsW(null, -1, ref m);
@@ -116,9 +122,11 @@ const mudou = (m: Medida, l: number, a: number, escala: number) => conferir("o W
 execFileSync("reg", ["add", "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments", "/v", EXE, "/d", `--remote-debugging-port=${PORTA} --remote-allow-origins=*`, "/f"], { stdio: "ignore" });
 await fechar();
 execFileSync(join(resolve(pasta), "102.exe"), ["/S"]);
+// O Windows do GitHub vem com "Mostrar o conteúdo da janela ao arrastar" desligado, e aí ela não cresce com a escala.
+naProva("[Prova]::ComoEmCasa()");
 
-// Abrir em cada tela, e sair do maximizado pelo botão do programa.
-for (const [l, a, escala] of [[1920, 1080, 100], [1920, 1200, 150], [1366, 768, 100], [1366, 768, 150], [1280, 720, 125], [1024, 768, 100]] as const) {
+// Abrir em cada tela, e sair do maximizado pelo botão do programa. São as escalas que o Windows deixa em cada tamanho.
+for (const [l, a, escala] of [[1920, 1080, 100], [1920, 1080, 150], [1920, 1080, 175], [1366, 768, 100], [1366, 768, 125], [1280, 720, 100], [1024, 768, 100]] as const) {
   await porTela(l, a, escala);
   const p = await abrir();
   try {
@@ -133,11 +141,10 @@ for (const [l, a, escala] of [[1920, 1080, 100], [1920, 1200, 150], [1366, 768, 
     conferir("restaurada, cabe inteira na área livre", cabe(m), dizer(m));
     if (l === 1920 && escala === 100) conferir("numa tela grande, continua com 1280×840", largura(m.dentro) === 1280 && altura(m.dentro) === 840, dizer(m));
     tela(`janela-${l}x${a}-${escala}`);
-    naJanela("[Prova]::Encolher($h)");
-    const menor = medir();
-    console.log(`  (a menor que ela fica: ${dizer(menor)})`);
-    conferir("o tamanho mínimo também cabe", largura(menor.janela) <= largura(menor.area) && altura(menor.janela) <= altura(menor.area), dizer(menor));
-    if (l === 1920 && escala === 100) conferir("numa tela grande, o mínimo continua 800×600", largura(menor.dentro) === 800 && altura(menor.dentro) === 600, dizer(menor));
+    console.log(`  (tamanho mínimo: ${m.minimo.join("×")})`);
+    conferir("o tamanho mínimo também cabe", m.minimo[0] <= largura(m.area) && m.minimo[1] <= altura(m.area), dizer(m));
+    const bordas = [largura(m.janela) - largura(m.dentro), altura(m.janela) - altura(m.dentro)] as const;
+    if (l === 1920 && escala === 100) conferir("numa tela grande, o mínimo continua 800×600", m.minimo[0] === 800 + bordas[0] && m.minimo[1] === 600 + bordas[1], m.minimo.join("×"));
     await botao(p, "Maximizar").click();
     await ate("maximizar de novo", () => medir().maximizada, 15_000);
   } catch (e) {
@@ -149,9 +156,9 @@ for (const [l, a, escala] of [[1920, 1080, 100], [1920, 1200, 150], [1366, 768, 
 // Mudar a tela com o programa aberto: maximizado, e depois já restaurado.
 await porTela(1920, 1080, 100);
 const p = await abrir();
-await porTela(1280, 720, 125);
+await porTela(1366, 768, 125);
 const cheia = medir();
-mudou(cheia, 1280, 720, 125);
+mudou(cheia, 1366, 768, 125);
 conferir("continua maximizada, do tamanho da área livre", cheia.maximizada && largura(cheia.dentro) >= largura(cheia.area) - 2 && altura(cheia.dentro) >= altura(cheia.area) - 2, dizer(cheia));
 await botao(p, "Restaurar").click();
 await ate("a janela sair do maximizado", () => !medir().maximizada, 15_000);
@@ -178,7 +185,7 @@ await ate("maximizar", () => medir().maximizada, 15_000);
 await botao(outra, "Restaurar").click();
 await ate("a janela sair do maximizado", () => !medir().maximizada, 15_000);
 await espera(500);
-conferir("uma janela que a pessoa pôs meio para fora volta para onde estava", JSON.stringify(medir().janela) === JSON.stringify(posta.janela), `${dizer(posta)} / ${dizer(medir())}`);
+conferir("uma janela que a pessoa pôs meio para fora volta para onde estava", posta.janela[0] === 1400 && JSON.stringify(medir().janela) === JSON.stringify(posta.janela), `${dizer(posta)} / ${dizer(medir())}`);
 
 await fechar();
 semFalhas();
