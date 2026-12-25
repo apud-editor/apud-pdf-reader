@@ -1,6 +1,7 @@
 # Roda em todo pull request e no main. O resultado aparece no PR como um sinal verde ou vermelho.
-# O repositório é privado e os minutos são contados (o Windows gasta em dobro): por isso o que já foi compilado fica
-# guardado, um commit novo cancela a rodada antiga, e o Windows só roda se o Linux passou e mudou algo fora de documentos/.
+# Para o sinal chegar depressa, o que já foi compilado fica guardado, um commit novo cancela a rodada antiga do PR, e o Windows
+# só roda se o Linux passou e mudou algo fora de documentos/.
+# No main nada se cancela: a versão de teste de cada ponto só sai se os testes dele passaram (instalador-windows.yml).
 name: Testes
 
 on:
@@ -13,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: testes-${{ github.event.pull_request.number || github.ref }}
+  group: testes-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -50,6 +51,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
+            src-tauri/caixas/atualizacao/target
             src-tauri/caixas/guarda/target
             src-tauri/caixas/oficina/target
           key: caixas-${{ runner.os }}-${{ steps.rust.outputs.versao }}-${{ hashFiles('src-tauri/caixas/*/Cargo.toml') }}
@@ -61,6 +63,7 @@ jobs:
       - run: node scripts/pdfium.mjs
       - run: node scripts/testar-rust.mjs src-tauri/src/leitor_padrao/endereco.rs
       - run: node scripts/testar-rust.mjs src-tauri/src/pastas/disco.rs
+      - run: cargo test --manifest-path src-tauri/caixas/atualizacao/Cargo.toml
       - run: cargo test --manifest-path src-tauri/caixas/guarda/Cargo.toml
       - run: cargo test --manifest-path src-tauri/caixas/oficina/Cargo.toml
 
@@ -86,6 +89,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
+            src-tauri/caixas/atualizacao/target
             src-tauri/caixas/guarda/target
             src-tauri/caixas/oficina/target
           key: programa-${{ runner.os }}-${{ steps.rust.outputs.versao }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/**/Cargo.toml') }}
@@ -104,5 +108,6 @@ jobs:
       # Aqui é que valem os atributos do OneDrive, os atalhos e os caminhos compridos do Windows.
       - run: node scripts/testar-rust.mjs src-tauri/src/leitor_padrao/endereco.rs
       - run: node scripts/testar-rust.mjs src-tauri/src/pastas/disco.rs
+      - run: cargo test --manifest-path src-tauri/caixas/atualizacao/Cargo.toml
       - run: cargo test --manifest-path src-tauri/caixas/guarda/Cargo.toml
       - run: cargo test --manifest-path src-tauri/caixas/oficina/Cargo.toml

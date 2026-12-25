@@ -7,6 +7,7 @@ import { comandosDe } from "../../leitura/comandos.ts";
 import { motorDeTela } from "../../leitura/motor/index.ts";
 import { senhaDe as senhaSabida } from "../../leitura/senhas.ts";
 import { fecharAba, guardarAba, semPdf, type AbaDePdf } from "../../moldura/abas.ts";
+import { impedeDeAtualizar } from "../../atualizacao/impede.ts";
 import { avisar, mudouDeLugar } from "../../pecas/Aviso.tsx";
 import { Botao, BotaoDeBarra, BotaoDeIcone, FioEmPe } from "../../pecas/Botao.tsx";
 import { Camada, usarCamada } from "../../pecas/Camada.tsx";
@@ -301,10 +302,12 @@ const folhaNaTela = (grade: HTMLElement, id: string) => grade.querySelector<HTML
 
 /** Fechar a aba, ou a janela do programa, com páginas mudadas e não salvas: a pessoa fica sabendo antes. */
 function porGuardas(aba: AbaDePdf, mesa: Mesa, aoFechar: () => void) {
+  const falta = `Falta salvar as páginas que você organizou em “${semPdf(aba.nome)}”.`;
   const pode = async () => !mesa.mudou();
   const aoFicar = () => {
-    if (mesa.mudou()) avisar({ id: `organizar-${aba.id}`, naoGravou: true, texto: `Falta salvar as páginas que você organizou em “${semPdf(aba.nome)}”. Para sair assim mesmo, feche a janela de novo.` });
+    if (mesa.mudou()) avisar({ id: `organizar-${aba.id}`, naoGravou: true, texto: `${falta} Para sair assim mesmo, feche a janela de novo.` });
   };
+  const soltarAAtualizacao = impedeDeAtualizar(() => (mesa.mudou() ? falta : null));
   semLojaAinda.add(pode);
   aJanelaFicou.add(aoFicar);
   const soltar = guardarAba(aba.id, () => {
@@ -315,6 +318,7 @@ function porGuardas(aba: AbaDePdf, mesa: Mesa, aoFechar: () => void) {
   return () => {
     semLojaAinda.delete(pode);
     aJanelaFicou.delete(aoFicar);
+    soltarAAtualizacao();
     soltar();
   };
 }

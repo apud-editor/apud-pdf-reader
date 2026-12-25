@@ -6,6 +6,7 @@ const loja = criarLoja(false);
 
 export const usarTelaCheia = () => usarLoja(loja);
 export const emTelaCheia = loja.ler;
+export const ouvirTelaCheia = loja.ouvir;
 
 export function telaCheia(sim: boolean) {
   if (sim === loja.ler()) return;

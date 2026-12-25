@@ -1,6 +1,7 @@
 // IMPRIMIR: o que a tela pede ao programa (src-tauri/src/imprimir.rs). No navegador, entram as impressoras de mentira.
 import { Channel } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
+import { semInterromper } from "../atualizacao/impede.ts";
 import type { NoPapel, Papel, Tamanho } from "../imprimir/conta.ts";
 import { impressorasDeMentira } from "./imprimir-de-mentira.ts";
 import { ponte } from "./index.ts";
@@ -99,4 +100,5 @@ const doPrograma: Impressao = {
   fechar: () => chamar("fechar_impressao", {}),
 };
 
-export const impressao: Impressao = ponte.noPrograma ? doPrograma : impressorasDeMentira();
+const daVez = ponte.noPrograma ? doPrograma : impressorasDeMentira();
+export const impressao: Impressao = { ...daVez, imprimir: (...pedido) => semInterromper("A impressão ainda não terminou.", daVez.imprimir(...pedido)) };

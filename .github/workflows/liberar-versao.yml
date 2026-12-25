@@ -1,0 +1,40 @@
+# O botão de liberar uma versão para todos (guia: documentos/consulta/atualizacoes.md).
+# Aba Actions › "Liberar versão" › "Run workflow". Não monta nada: o que sai é o mesmo instalador que já foi testado.
+# Confere os quatro arquivos do "teste-N" e a assinatura; se algo faltar, para e diz o quê, sem mexer em nada.
+name: Liberar versão
+
+on:
+  workflow_dispatch:
+    inputs:
+      numero:
+        description: "O número do teste (por exemplo, 612). Vazio: o último."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  liberar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: liberar-versao
+      cancel-in-progress: false
+    # Escrever: marcar a versão como a das pessoas, na aba Releases.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Conferir e liberar
+        run: node scripts/atualizacoes.ts liberar
+        env:
+          NUMERO: ${{ inputs.numero }}
+          GH_TOKEN: ${{ github.token }}

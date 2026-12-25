@@ -41,5 +41,12 @@
         "installerHooks": "windows/instalador.nsh"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY0NkI4QzQzOTI5MkJDMkIKUldRcnZKS1NRNHhyWkt5V2MyNit0TXo4a0VkaTVZWCszaSs4M0ZTZXVqdCt3WUVkZG1BRm1wQncK",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
   }
 }

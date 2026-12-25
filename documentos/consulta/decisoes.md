@@ -1,11 +1,12 @@
 # O que já foi decidido
 
-Decisões do Francisco até 23/12/2026, salvo onde diz "proposta". O desenho está em [desenho.md](desenho.md); o motor, em [motor.md](motor.md).
+Decisões do Francisco até 24/12/2026, salvo onde diz "proposta". O desenho está em [desenho.md](desenho.md); o motor, em [motor.md](motor.md).
 
 ## O programa
-- Separado do Apud Editor, com nome e logo próprios. Nome provisório: **Apud PDF Reader**.
+- Separado do Apud Editor, com nome e logo próprios: **Apud PDF Reader**.
 - Projetado para qualquer pessoa. Do Apud vêm só o visual e uma ligação: "Enviar para o Apud Editor…", no menu "Exportar…" das anotações, e só quando o Apud está instalado.
 - O centro: ler com conforto, grifar e anotar, organizar os PDFs.
+- **A atualização** é como a do Apud Editor: o computador do Francisco recebe cada versão de teste; as pessoas, só as que ele libera. Nenhuma tela liga o canal de teste. O guia é [atualizacoes.md](atualizacoes.md).
 
 ## O que entra na primeira versão
 - **Ler:** formulário; área em PDF escaneado; copiar uma área como imagem; caixa de texto e sublinhado; desfazer; teclado e leitor de tela; PDF com senha; leitor padrão do Windows; só o texto.

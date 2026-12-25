@@ -110,7 +110,8 @@ fn atacar(copia: &[u8], dados: &[&str]) -> Vec<String> {
     let doc = Document::load_mem(copia).unwrap();
     doc.objects.values().for_each(|o| em_objeto(o, dados, &mut onde));
     em_objeto(&Object::Dictionary(doc.trailer.clone()), dados, &mut onde);
-    onde.extend(achado(copia, dados).map(|d| format!("{d:?} nos bytes")));
+    // A identidade já foi olhada acima, com o fim do arquivo. Aqui ela sai: é sorteada, e um número curto se forma sozinho nela.
+    onde.extend(achado(&sem_identidade(copia), dados).map(|d| format!("{d:?} nos bytes")));
     let vezes = |t: &[u8]| copia.windows(t.len()).filter(|j| *j == t).count();
     if vezes(b"startxref") != 1 || !copia.trim_ascii_end().ends_with(b"%%EOF") {
         onde.push("há mais de uma versão no arquivo".into());
@@ -252,16 +253,27 @@ fn o_que_estava_numa_foto_nao_fica_no_sumario() {
     assert!(!copia_tem(&doc, b"exemplo.com.br"));
 }
 
-/// Cada cópia ganha uma identidade sorteada.
+/// Cada cópia ganha uma identidade sorteada. Um PDF que não saiu daqui pode não ter.
 fn sem_identidade(copia: &[u8]) -> Vec<u8> {
     let mut b = copia.to_vec();
-    let i = b.windows(4).rposition(|j| j == b"/ID[").expect("toda cópia tem identidade");
-    b[i..i + 72].fill(0);
+    if let Some(i) = b.windows(5).rposition(|j| j == b"/ID[<") {
+        b[i..i + 72].fill(0);
+    }
     b
 }
 
 fn copia_tem(doc: &Document, texto: &[u8]) -> bool {
     doc.objects.values().any(|o| format!("{o:?}").as_bytes().windows(texto.len()).any(|j| j == texto))
+}
+
+#[test]
+fn um_numero_curto_que_o_sorteio_da_identidade_forma_nao_e_um_dado() {
+    let (_, mut copia) = cobrir(ler("cobrir/marta/versao-antiga"), "", |l| cada_vez(l, &MARTA)).unwrap();
+    let i = copia.windows(5).rposition(|j| j == b"/ID[<").unwrap();
+    copia[i + 7..i + 12].copy_from_slice(b"94444");
+    assert_eq!(atacar(&copia, &MARTA), [""; 0]);
+    copia.extend(b"\n%94444\n%%EOF");
+    assert_eq!(atacar(&copia, &MARTA), ["\"94444\" nos bytes"], "fora da identidade, continua sendo");
 }
 
 #[test]

@@ -1,0 +1,85 @@
+# A prova da atualização num Windows de verdade (scripts/prova-da-atualizacao.ts): instala uma versão, deixa ela se atualizar
+# sozinha para a seguinte e confere que nada se perdeu. A chave é de mentira, criada na hora, e o GitHub de onde o programa
+# baixa também: aqui nada é publicado, e a chave de verdade não aparece.
+# Roda no PR que mexe na atualização ou no instalador, ou à mão: Actions › Prova da atualização › Run workflow.
+name: Prova da atualização
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/prova-da-atualizacao.yml
+      - documentos/consulta/atualizacoes.md
+      - scripts/atualizacoes.ts
+      - scripts/prova-da-atualizacao.ts
+      - src/atualizacao/**
+      - src/ponte/atualizacao.ts
+      - src-tauri/Cargo.lock
+      - src-tauri/caixas/atualizacao/**
+      - src-tauri/src/abrir.rs
+      - src-tauri/src/atualizacao.rs
+      - src-tauri/src/lib.rs
+      - src-tauri/tauri.conf.json
+      - src-tauri/windows/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prova-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prova:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # As duas versões montadas voltam prontas se só mudou a prova ou um documento.
+      - name: Procurar as versões já montadas
+        id: pronto
+        uses: actions/cache/restore@v6
+        with:
+          path: provas
+          key: provas-${{ hashFiles('src/**', 'src-tauri/**', 'public/**', 'testes/pdfs/**', 'index.html', 'package-lock.json', 'vite.config.ts', 'scripts/pdfium.mjs', '!**/*.test.ts', '!**/*.test.tsx') }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Versão do Rust
+        id: rust
+        shell: bash
+        run: echo "versao=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # O que já foi compilado para o instalador (instalador-windows.yml) serve aqui.
+      - uses: actions/cache@v6
+        if: steps.pronto.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target/release
+          key: instalador-${{ runner.os }}-${{ steps.rust.outputs.versao }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/**/Cargo.toml') }}
+          restore-keys: instalador-${{ runner.os }}-${{ steps.rust.outputs.versao }}-
+      - run: npm ci
+      - name: Montar duas versões
+        if: steps.pronto.outputs.cache-hit != 'true'
+        run: node scripts/prova-da-atualizacao.ts montar provas
+      - name: Guardar as versões montadas
+        if: steps.pronto.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: provas
+          key: ${{ steps.pronto.outputs.cache-primary-key }}
+      - name: As linhas do guia que criam a chave
+        run: node scripts/prova-da-atualizacao.ts guia guia
+      - name: Instalar, atualizar e conferir
+        run: node scripts/prova-da-atualizacao.ts provar provas
+      - name: Guardar as fotos
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fotos-da-prova
+          path: fotos
+          if-no-files-found: ignore

@@ -61,6 +61,18 @@ const TELAS: Record<string, () => Promise<Page>> = {
     await botao(p, "Tornar o leitor padrão…").waitFor();
     return p;
   },
+  "as Configurações, com a versão nova achada": async () => {
+    const p = await telas.abrir("atualizacao=nova&testes=sim");
+    await botao(p, "Configurações").click();
+    await botao(p, "Procurar atualização").click();
+    await botao(p, "Atualizar para a 0.1.700").waitFor();
+    return p;
+  },
+  "o aviso de versão nova": async () => {
+    const p = await telas.abrir("estante=cheia&atualizacao=nova");
+    await p.locator("[data-aviso]").getByRole("button", { name: "Atualizar" }).waitFor();
+    return p;
+  },
   "a leitura": () => ler(),
   "a leitura com os dois painéis": async () => {
     const p = await ler();

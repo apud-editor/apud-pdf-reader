@@ -3,6 +3,7 @@
 
 mod abrir;
 mod arquivos;
+mod atualizacao;
 mod cobrir;
 mod copia;
 mod diminuir;
@@ -22,8 +23,16 @@ mod senhas;
 use tauri::Manager;
 
 pub fn run() {
+    let contexto = tauri::generate_context!();
+    let identificador = contexto.config().identifier.clone();
+    if atualizacao::no_meio_da_troca(&identificador) {
+        return;
+    }
+    let mut para_abrir = atualizacao::chegaram_na_troca(&identificador);
+    para_abrir.extend(abrir::da_linha_de_comando());
     tauri::Builder::default()
-        .manage(abrir::Fila::da_abertura())
+        .manage(abrir::Fila::com(para_abrir))
+        .manage(atualizacao::Atualizacao::default())
         .manage(salvar::Criados::default())
         // Abrir de novo traz para a frente a janela que já existe. Tem de ser o primeiro plugin.
         .plugin(tauri_plugin_single_instance::init(|app, args, pasta| {
@@ -35,10 +44,15 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(salvar::ao_fechar)
         .invoke_handler(tauri::generate_handler![
             abrir::arquivos_para_abrir,
             arquivos::ler_arquivo,
+            atualizacao::baixar_atualizacao,
+            atualizacao::instalar_atualizacao,
+            atualizacao::procurar_atualizacao,
+            atualizacao::recebe_versoes_de_teste,
             cobrir::abrir_para_cobrir,
             cobrir::cobrir_pdf,
             cobrir::largar_cobrir,
@@ -87,6 +101,6 @@ pub fn run() {
             senhas::colocar_senha,
             senhas::tirar_senha,
         ])
-        .run(tauri::generate_context!())
+        .run(contexto)
         .expect("o programa não abriu");
 }

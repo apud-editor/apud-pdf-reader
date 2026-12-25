@@ -28,6 +28,11 @@ impl Grupos {
         segurar(&self.abertos).remove(grupo);
     }
 
+    /// Um grupo ainda está chegando?
+    pub fn ha_aberto(&self) -> bool {
+        !segurar(&self.abertos).is_empty()
+    }
+
     pub fn guardar(&self, grupo: String, novo: Novo) {
         segurar(&self.criados).push((grupo, novo));
     }

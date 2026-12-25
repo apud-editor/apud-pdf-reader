@@ -40,6 +40,10 @@ export const mudouDeLugar = () => loja.mudar((agora) => (agora.some((a) => a.pas
 /** O aviso ainda está na tela, ou espera a vez de voltar a ela. */
 export const estaAvisando = (id: string) => loja.ler().some((a) => a.id === id);
 
+/** Para quem espera a vez, em vez de tomar o lugar do aviso que está na tela. */
+export const haAviso = () => loja.ler().length > 0;
+export const ouvirAvisos = loja.ouvir;
+
 /** Quem oferece uma escolha, diz que algo não foi gravado ou pede para ficar espera a pessoa. O resto some sozinho. */
 export const someSozinho = (a: Aviso) => !a.naoGravou && !a.fica && !a.acoes?.length;
 

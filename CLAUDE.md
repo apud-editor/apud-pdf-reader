@@ -33,7 +33,7 @@ As partes de uma onda são feitas em sessões paralelas, sem se falarem. Para n�
 
 ## As regras que não se quebram
 1. **Nunca perder nem estragar o PDF da pessoa.** Toda gravação passa pela caixa `guarda`. As ferramentas salvam uma cópia nova, nunca por cima. Se uma anotação não pôde ser gravada, a pessoa fica sabendo na hora.
-2. **Nada sai do computador.** O programa não tem internet: sem telemetria, sem fonte ou peça baixada na hora. A única saída é a pessoa clicar num link.
+2. **Nada da pessoa sai do computador.** A única conversa do programa com a internet é a da atualização, com o GitHub: pergunta qual é a versão mais nova e, só depois do clique, baixa o instalador. Ela não leva nada dos PDFs, nem nomes de arquivo, nem quem é a pessoa. Quem fala com a internet é o Rust (`src-tauri/src/atualizacao.rs`): a CSP e `capabilities/` não se afrouxam. Sem telemetria, sem fonte ou peça baixada na hora. Fora disso, só a pessoa clicando num link.
 3. **O PDF é de fora e pode ser malicioso.** Nunca rode JavaScript de dentro dele, nunca abra sozinho um endereço ou arquivo que ele pede, e mostre o endereço inteiro antes de abrir um link.
 4. **Nenhum documento de pessoa de verdade entra no repositório.** Os PDFs de prova são inventados (`testes/pdfs/LEIA-ME.md`).
 5. **Licenças:** só bibliotecas livres sem condições (MIT, Apache-2.0, BSD, ISC e parecidas; nas letras, OFL). Nada de GPL ou AGPL (o MuPDF e o PyMuPDF são AGPL). Toda biblioteca nova é dita no PR com a licença dela.
@@ -57,7 +57,9 @@ As partes de uma onda são feitas em sessões paralelas, sem se falarem. Para n�
 - Na nuvem, abra com `gh api repos/{dono}/{repo}/pulls`.
 - **Faça o merge sozinho** quando o `conferir-tudo` passou e o check "Testes" está verde.
 - **Espere o "sim" do Francisco** quando a parte grava, apaga ou move arquivo da pessoa (o plano marca quais). Deixe o PR pronto e diga, em linguagem simples, o que poderia se perder, o que foi testado e o que falta.
-- Mudança em `.github/workflows` vai em destaque, com o motivo.
+- Mudança em `.github/workflows` vai em destaque, com o motivo. As regras de segurança das receitas estão em `documentos/consulta/atualizacoes.md`, e um teste as vigia.
+- **O que entra no `main` vira versão de teste** e chega ao computador do Francisco (menos o que só mexe em `documentos/`). Quem libera para as pessoas é só ele.
+- **O repositório é público.** Nada pessoal em arquivo, commit, PR ou comentário.
 - Achou outra coisa para melhorar? Escreva em "Ficou para depois", no seu registro. Não faça nesta parte.
 
 ## O registro da parte
@@ -70,8 +72,10 @@ As partes de uma onda são feitas em sessões paralelas, sem se falarem. Para n�
 | `src/encaixes/` | Como uma parte se liga ao programa |
 | `src/ponte/` | A interface falando com o programa |
 | `src/leitura/`, `src/anotacoes/`, `src/inicio/`, `src/ferramentas/`, `src/conversor/`, `src/reconhecer/` | As telas e o miolo de cada assunto |
+| `src/atualizacao/` | Quando procurar uma versão nova, e gravar tudo antes de instalar |
 | `src/pecas/`, `src/tema/`, `src/marca/`, `src/moldura/` | O que é comum a todas |
 | `src-tauri/caixas/guarda` | A gravação segura |
+| `src-tauri/caixas/atualizacao` | As regras da atualização: de onde vem, o que é mais novo, o que se recusa |
 | `src-tauri/caixas/oficina` | O que mexe no PDF (PDFium), em processo separado |
 | `src-tauri/src/` | O programa: um arquivo por assunto |
 | `testes/pdfs/`, `testes/contratos/` | PDFs de prova e exemplos lidos pelos dois lados |

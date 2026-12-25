@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { ligarAAtualizacao } from "./atualizacao/index.ts";
 import { trazerDaUltimaVez } from "./configuracoes/ultima-vez.ts";
 import { AbaDoPdf } from "./leitura/AbaDoPdf.tsx";
 import type { AbaDePdf } from "./moldura/abas.ts";
@@ -24,6 +25,7 @@ export function App() {
     };
   }, []);
   useEffect(() => aoArrastarArquivos(abrirArrastados), []);
+  useEffect(() => ligarAAtualizacao(), []);
   useEffect(() => (ponte.noPrograma ? calarONavegador() : undefined), []);
   return <Moldura pdf={pdf} />;
 }

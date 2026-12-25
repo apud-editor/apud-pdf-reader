@@ -646,8 +646,9 @@ fn fechar_o_programa_tira_so_o_grupo_que_nao_se_completou() {
     salvar("de uma vez", "b.pdf");
     grupos.abrir("no meio".into());
     salvar("no meio", "c 1.pdf");
-    assert!(grupos.criou(&p.0.join("c 1.pdf")));
+    assert!(grupos.criou(&p.0.join("c 1.pdf")) && grupos.ha_aberto());
     grupos.fechar();
+    assert!(!grupos.ha_aberto());
     assert_eq!(p.nomes(), ["a 1.pdf", "a 2.pdf", "b.pdf"]);
     grupos.fechar();
     assert_eq!(p.nomes(), ["a 1.pdf", "a 2.pdf", "b.pdf"]);
