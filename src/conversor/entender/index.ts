@@ -83,6 +83,8 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
   // ---- Uma fila só, com o que atravessa a página emendado ----
   const fila: NaFila[] = [];
   const emendadas = new Set<number>(); // Páginas que começam no meio de um parágrafo da anterior.
+  const pontas = new Map<Colocado, Ponta>();
+  const depoisDoQueSaiu = new Set<Colocado>(); // O texto que ficava logo acima destes foi para a página anterior.
   const recuaPrimeira = usaRecuo(emBlocos);
   emBlocos.forEach((pg, i) => {
     const cs = [...pg.colocados];
@@ -96,11 +98,13 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
           antes.c.cru.linhas = [...antes.c.cru.linhas, ...c.cru.linhas];
           antes.c.cru.cheio = c.cru.cheio;
           antes.c.caixa = { ...antes.c.caixa };
+          pontas.set(antes.c, { c, pagina: i });
           if (k === 0 && u!.pagina !== i) emendadas.add(i);
           continue;
         }
         if (k === 0 && u && u.c.tipo === "tabela" && c.tipo === "tabela" && u.pagina !== i && seguidas(u, i, paginas) && mesmasColunas(u.c.tabela, c.tabela)) {
           emendarTabela(u.c.tabela, c.tabela);
+          pontas.set(u.c, { c, pagina: i });
           emendadas.add(i);
           continue;
         }
@@ -113,7 +117,9 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
         if (j > 0 && j <= 3 && t?.tipo === "texto" && antes?.c.tipo === "texto" && seguidas(antes, i, paginas) && continua(antes.c, t, recuaPrimeira, true)) {
           antes.c.cru.linhas = [...antes.c.cru.linhas, ...t.cru.linhas];
           antes.c.cru.cheio = t.cru.cheio;
+          pontas.set(antes.c, { c: t, pagina: i });
           cs.splice(j, 1);
+          if (cs[j]) depoisDoQueSaiu.add(cs[j]);
           k--;
           continue;
         }
@@ -220,11 +226,11 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
         if (comPagina) abriu = false;
       }
       const anterior = medidos[medidos.length - 1];
-      const mesmaFolha = !!anterior && k > 0 && anterior.pagina === i && anterior.c.lugar.indice === c.lugar.indice && anterior.c.lugar.colunas === c.lugar.colunas;
+      const mesmaFolha = !!anterior && k > 0 && !depoisDoQueSaiu.has(c) && anterior.pagina === i && anterior.c.lugar.indice === c.lugar.indice && anterior.c.lugar.colunas === c.lugar.colunas;
       // O texto que passa de uma coluna para duas, ou de volta, mede o espaço até o que estiver logo acima.
       const mudouDeColunas = !!anterior && k > 0 && anterior.pagina === i && anterior.c.lugar.colunas !== c.lugar.colunas;
       const acima = mudouDeColunas ? medidos.filter((o) => o.pagina === i && o.c.lugar.colunas === anterior.c.lugar.colunas && o.c.caixa.y1 < c.caixa.y1) : [];
-      const noAlto = k === 0 && !emendadas.has(i) && (abriu || secaoDaPagina().blocos.every((b) => b.tipo === "figura" && b.solta) || novaPagina);
+      const noAlto = k === 0 && !emendadas.has(i) && (abriu || novaPagina || (!secaoDaPagina().continua && secaoDaPagina().blocos.every((b) => b.tipo === "figura" && b.solta)));
       if (c.tipo === "regua" && !c.assinar) {
         const p = secaoDaPagina().blocos.at(-1);
         if (p?.tipo === "paragrafo" && mesmaFolha && c.regua.x2 - c.regua.x1 > (c.lugar.x2 - c.lugar.x1) * 0.5) p.tracoAbaixo = { cor: c.regua.cor, grossura: c.regua.grossura, vao: Math.max(1, Math.min(30, c.regua.y1 - anterior!.c.caixa.y2)) };
@@ -247,6 +253,7 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
   });
 
   porAncoras(medidos, paginas);
+  medirNaVirada(medidos, new Set(secoes.filter((s) => !s.continua).map((s) => s.blocos[0])), pontas, passoDoTexto, corpo);
   // O espaço em volta de uma assinatura não é o do texto.
   const estilos = acharEstilos(medidos.filter(({ c }) => c.tipo !== "regua" && !(c.tipo === "texto" && c.assina)), corpo);
   // Quem não se sabe de que lado está, está à esquerda: não herda o meio nem a direita dos títulos vizinhos.
@@ -674,6 +681,44 @@ function distanciaEntre(a: Colocado, b: Colocado, passoDoTexto: number, traco = 
     fundo = l.base + ((a.cru.passo ?? (a.papel === "titulo" ? 1.15 : passoDoTexto)) - SOBE) * l.tamanho;
   }
   return Math.max(0, topo - fundo - traco);
+}
+
+/** Onde acaba, mais adiante, o bloco que se emendou com o começo de outra página ou coluna. */
+interface Ponta {
+  c: Colocado;
+  pagina: number;
+}
+
+/** O que há entre dois blocos, para achar outros dois iguais. */
+const especie = ({ c, bloco }: Medido) => (bloco.tipo === "paragrafo" ? (bloco.papel === "legenda" || bloco.papel === "titulo" ? bloco.papel : "texto") : ehFormula(c) ? "formula" : bloco.tipo);
+
+/** Entre dois parágrafos, o espaço que a virada da página escondeu é o do estilo. Uma fórmula, uma figura e uma tabela não
+ * têm espaço de estilo: sem isto, quando o Word põe os dois na mesma página, um encosta no outro. */
+function medirNaVirada(medidos: Medido[], primeiros: ReadonlySet<Bloco | undefined>, pontas: ReadonlyMap<Colocado, Ponta>, passoDoTexto: number, corpo: number): void {
+  const vistos = new Map<string, number[]>();
+  medidos.forEach((m, k) => {
+    if (m.vao === null || m.noAlto || !m.anterior || m.anterior !== medidos[k - 1]?.bloco) return;
+    const par = `${especie(medidos[k - 1]!)} ${especie(m)}`;
+    vistos.set(par, [...(vistos.get(par) ?? []), m.vao]);
+  });
+  medidos.forEach((m, k) => {
+    const a = medidos[k - 1];
+    if (!a || m.vao !== null || m.bloco.novaPagina || m.bloco.novaColuna || primeiros.has(m.bloco)) return;
+    if (a.bloco.tipo === "paragrafo" && m.bloco.tipo === "paragrafo") return;
+    m.anterior = a.bloco;
+    const p = pontas.get(a.c);
+    // O de cima acaba nesta mesma página: a distância está nela.
+    if (p && p.pagina === m.pagina && p.c.lugar.indice === m.c.lugar.indice && p.c.lugar.colunas === m.c.lugar.colunas && m.c.caixa.y1 > p.c.caixa.y2 - 2) {
+      const fim = p.c.tipo === "texto" && a.c.tipo === "texto" ? { ...p.c, cru: { ...p.c.cru, passo: a.c.cru.passo } } : p.c;
+      m.vao = distanciaEntre(fim, m.c, passoDoTexto);
+      return;
+    }
+    // Senão, o espaço que o mesmo par tem no resto do documento; o do par ao contrário; ou quase uma linha.
+    const [x, y] = [especie(a), especie(m)];
+    if (x === "titulo" || y === "titulo") return; // O título tem o espaço dele no estilo.
+    const iguais = vistos.get(`${x} ${y}`) ?? vistos.get(`${y} ${x}`);
+    m.vao = iguais ? Math.min(mediana(iguais), corpo * 2) : corpo * 0.8;
+  });
 }
 
 type Estilos = Pick<Documento, "normal" | "titulos" | "legenda" | "lista">;

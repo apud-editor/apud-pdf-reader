@@ -280,6 +280,15 @@ describe("fracoes.pdf", () => {
     expect(contas().map((p) => [p.texto, p.xml.match(/<w:drawing>/g)?.length])).toEqual([1, 2, 3, 4, 5, 6].map((n) => [`(1.${n})`, 1]));
   });
 
+  it("a frase do alto da página seguinte não encosta na fórmula (1.3), que fica no pé da outra", () => {
+    const ps = w.paragrafos();
+    const antesDe = (p: (typeof ps)[number]) => Number(p.xml.match(/<w:spacing [^>]*w:before="(\d+)"/)?.[1] ?? 0) / 20;
+    const depoisDa = (n: string) => ps[ps.findIndex((p) => p.texto === n) + 1]!;
+    expect(depoisDa("(1.3)").texto).toMatch(/^Cada canteiro/);
+    expect(antesDe(depoisDa("(1.3)"))).toBeGreaterThan(4);
+    expect(Math.abs(antesDe(depoisDa("(1.3)")) - antesDe(depoisDa("(1.2)")))).toBeLessThan(1);
+  });
+
   it("a fórmula larga e o número dela cabem numa linha", () => {
     const { xml } = contas().at(-1)!;
     const pagina = [...w.xml().matchAll(/<w:pgSz w:w="(\d+)".*?<w:pgMar [^>]*w:right="(\d+)"[^>]*w:left="(\d+)"/gs)].at(-1)!.slice(1).map(Number);
