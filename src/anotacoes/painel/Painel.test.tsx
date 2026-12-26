@@ -2,6 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import exemplo from "../../../testes/contratos/anotacoes.json";
+import conversas from "../../../testes/contratos/respostas.json";
 import type { Anotacao } from "../../contratos/anotacoes.ts";
 import type { PdfAberto } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
@@ -26,9 +27,11 @@ const colado = vi.fn(async (_: string) => {});
 const A1 = "Grifo verde: anote a que horas o sol entra e a que horas ele sai";
 const A2 = "Trecho comentado: Escolha primeiro o lugar";
 const A3 = "Sublinhado: gire um pouco a cada semana";
+const A7 = "Resposta de Ana: A minha pega sol à tarde. Dá no mesmo?";
 const loja = () => leitura.anotacoes;
 const a = (id: string) => loja().lista().find((x) => x.id === id) as (Anotacao & { comentario: string; texto: string; cor: string }) | undefined;
 const nota = (id: string) => document.querySelector<HTMLElement>(`[data-nota="${id}"]`)!;
+const cod = (n: number) => `0f3c2a10-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
 const nomes = () => [...document.querySelectorAll<HTMLElement>("[data-nota]")].map((x) => x.dataset.nota);
 const assenta = (ms = 0) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
 const caixa = () => document.activeElement as HTMLTextAreaElement;
@@ -124,7 +127,7 @@ it("em + Anotar, Enter pula linha e Ctrl+Enter salva, na página ou no PDF todo"
   clicar(achar("button", "Anotar"));
   escrever("Uma");
   expect(apertar("Enter").defaultPrevented).toBe(false);
-  expect(loja().lista()).toHaveLength(6);
+  expect(loja().lista()).toHaveLength(exemplo.length);
   escrever("Uma\nduas ");
   apertar("Ctrl+Enter");
   await assenta();
@@ -196,7 +199,7 @@ it("os três pontos trocam a cor, sublinham, mudam o comentário e copiam", asyn
   menuDe("a1");
   clicar(achar("menuitem", "Copiar"));
   await assenta();
-  expect(colado).toHaveBeenCalledWith("anote a que horas o sol entra e a que horas ele sai\nA varanda da cozinha pega sol das 7h às 11h.");
+  expect(colado).toHaveBeenCalledWith("anote a que horas o sol entra e a que horas ele sai\nA varanda da cozinha pega sol das 7h às 11h.\nAna: A minha pega sol à tarde. Dá no mesmo?");
   menuDe("a1");
   clicar(achar("menuitem", "Mudar o comentário"));
   expect(nomeDoFoco()).toBe("Comentário");
@@ -227,11 +230,11 @@ it("o filtro esconde o resto, e volta a todas quando trocar a cor faria a anota�
   clicar(achar("button", "Mostrar: Todas"));
   expect(linhasDoMenu()).toEqual(["Todas6", "Lilás1", "Verde1", "Sublinhado1", "Com comentário3", "Só o que escrevi2"]);
   clicar([...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((x) => x.textContent === "Verde1")!);
-  expect(nomes()).toEqual(["a1"]);
+  expect(nomes()).toEqual(["a1", "a7"]);
   menuDe("a1");
   clicar(achar("menuitemradio", "Rosa"));
   expect(filtroDe(leitura).ler()).toBe("todas");
-  expect(nomes()).toHaveLength(6);
+  expect(nomes()).toHaveLength(exemplo.length);
 });
 
 it("as setas andam de uma anotação para a outra, e Esc apaga a escolha", () => {
@@ -239,8 +242,12 @@ it("as setas andam de uma anotação para a outra, e Esc apaga a escolha", () =>
   clicar(achar("button", A1));
   achar("button", A1).focus();
   apertar("ArrowDown");
+  expect(nomeDoFoco()).toBe(A7);
+  apertar("ArrowDown");
   expect(nomeDoFoco()).toBe(A2);
   apertar("ArrowUp");
+  apertar("ArrowUp");
+  expect(nomeDoFoco()).toBe(A1);
   apertar("Escape");
   expect(focoDe(leitura).ler().escolhida).toBeNull();
 });
@@ -296,4 +303,60 @@ it("o trecho que atravessa páginas: a cor, o comentário e o apagar valem para 
   expect([nomes(), a("x~2")!.cor]).toEqual([["x~1", "x~2"], "azul"]);
   fazer(() => loja().desfazer());
   expect([a("x~1")!.cor, a("x~2")!.cor]).toEqual([(base as { cor?: string }).cor, (base as { cor?: string }).cor]);
+});
+
+it("as respostas vêm embaixo do comentário, da mais antiga para a mais nova, com o nome, e não contam", async () => {
+  leitura.anotacoes = new LojaNaMemoria(conversas as Anotacao[]);
+  mostrar(tela());
+  await assenta();
+  expect(document.querySelector("h2")?.parentElement?.textContent).toContain("8");
+  const primeira = nota(cod(1));
+  expect([...primeira.querySelectorAll("[data-nota] [data-nota] > [data-principal]")].map((b) => [b.getAttribute("aria-label"), ...[...b.children].map((x) => x.textContent)])).toEqual([
+    ["Resposta de Ana Prado: A rúcula. A minha fica na janela da cozinha.", "Ana Prado", "A rúcula. A minha fica na janela da cozinha."],
+    ["Resposta de Rui Torres: A alface também, se pegar o sol da manhã.", "Rui Torres", "A alface também, se pegar o sol da manhã."],
+  ]);
+  expect(nota(cod(9)).textContent).toBe("Sem nomeCaco de telha também serve.");
+  // Nenhuma aparece também como nota solta.
+  expect(nomes()).toHaveLength(conversas.length);
+});
+
+it("clicar na resposta leva ao trecho e o acende; os três pontos dela copiam e apagam só ela", async () => {
+  mostrar(tela());
+  clicar(achar("button", A7));
+  await assenta();
+  expect([pagina.loja.ler(), focoDe(leitura).ler().escolhida]).toEqual([2, "a1"]);
+  menuDe("a7");
+  expect(linhasDoMenu()).toEqual(["Copiar", "Apagar"]);
+  clicar(achar("menuitem", "Copiar"));
+  await assenta();
+  expect(colado).toHaveBeenLastCalledWith("Ana: A minha pega sol à tarde. Dá no mesmo?");
+  menuDe("a7");
+  clicar(achar("menuitem", "Apagar"));
+  expect(nomes()).toEqual(["a6", "a1", "a2", "a5", "a4", "a3"]);
+  expect(document.body.textContent).toContain("Resposta apagada");
+  // O foco não se perde.
+  expect(document.activeElement?.closest("[data-nota]")).toBeTruthy();
+  clicar(achar("button", "Desfazer"));
+  expect([a("a7"), focoDe(leitura).ler().escolhida]).toEqual([exemplo[6], "a1"]);
+});
+
+it("apagar o comentário apaga as respostas, e o aviso conta quantas", () => {
+  leitura.anotacoes = new LojaNaMemoria(conversas as Anotacao[]);
+  mostrar(tela());
+  const antes = loja().lista();
+  menuDe(cod(1));
+  clicar(achar("menuitem", "Apagar"));
+  expect(document.body.textContent).toContain("Comentário e 2 respostas apagados");
+  expect(loja().lista()).toHaveLength(antes.length - 3);
+  clicar(achar("button", "Desfazer"));
+  expect(loja().lista()).toBe(antes);
+});
+
+it("o trecho que só tem resposta pode perder a cor, e continua no painel", () => {
+  leitura.anotacoes = new LojaNaMemoria([{ ...exemplo[0], comentario: "" }, exemplo[6]] as Anotacao[]);
+  mostrar(tela());
+  menuDe("a1");
+  clicar(achar("menuitemradio", "Verde"));
+  expect(a("a1")!.cor).toBeNull();
+  expect(nomes()).toEqual(["a1", "a7"]);
 });

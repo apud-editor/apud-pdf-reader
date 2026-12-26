@@ -9,6 +9,8 @@ import { emendar } from "../../leitura/texto/copiar.ts";
 import { avisar, tirarAviso } from "../../pecas/Aviso.tsx";
 import { falar } from "../../pecas/falar.tsx";
 import { focoDe, SEM_FOCO } from "../foco.ts";
+import { apagarDaLoja } from "../apagar.ts";
+import { conversasDe } from "../conversas.ts";
 import { marcaDe, type Marca } from "./marca.ts";
 import { contem, tocam } from "./quadros.ts";
 import { sessaoDe } from "./sessao.ts";
@@ -26,6 +28,12 @@ export function partesDe({ pdf, anotacoes }: Onde, id: string): readonly Anotaca
   if (a) return irmas(anotacoes.lista(), a);
   const { aberta } = sessaoDe({ pdf }).ler();
   return aberta.some((x) => x.id === id) && aberta.every(ficouVazia) ? aberta : [];
+}
+
+/** As respostas ao trecho inteiro. */
+export function respostasDe({ anotacoes }: Pick<Leitura, "anotacoes">, id: string) {
+  const a = anotacoes.lista().find((x) => x.id === id);
+  return a ? conversasDe(anotacoes.lista()).doTrecho(a) : [];
 }
 
 export const comentarioDe = (a: Anotacao) => ("comentario" in a ? a.comentario : a.texto);
@@ -72,8 +80,15 @@ export function grifar({ anotacoes: loja }: Onde, partes: readonly ParteDoTrecho
     // Trocar a cor de quem já comentou não troca de quem é o comentário.
     const autores = new Set([...trechos.values()].filter((t) => comentarioDe(t[0]!).trim()).map((t) => t[0]!.autor));
     const deQuem = autores.size === 1 ? { autor: [...autores][0]! } : null;
-    for (const t of trechos.values()) for (const a of t) loja.apagar(a.id);
-    guardar(loja, comoAnotacao(partes, marca, comentarios.join("\n")).map((a) => ({ ...a, ...deQuem })));
+    const novas = comoAnotacao(partes, marca, comentarios.join("\n")).map((a) => ({ ...a, ...deQuem }));
+    guardar(loja, novas);
+    const { respostas } = conversasDe(lista);
+    for (const a of [...trechos.values()].flat()) {
+      // As respostas ao que sai passam para o novo antes, para não saírem com ele.
+      const nova = novas.find((n) => n.pagina === a.pagina) ?? novas[0]!;
+      for (const r of respostas(a.id)) loja.mudar({ ...r, respondeA: nova.id });
+      loja.apagar(a.id);
+    }
   });
   falar(ditoDa(marca));
 }
@@ -159,7 +174,7 @@ export function pintar(leitura: Onde, id: string, marca: Marca) {
   const primeira = antes[0];
   if (!primeira || primeira.deFora || !("comentario" in primeira)) return;
   const tira = marcaDe(primeira) === marca;
-  if (tira && !primeira.comentario.trim()) return;
+  if (tira && !primeira.comentario.trim() && !respostasDe(leitura, id).length) return;
   const mudadaEm = agora();
   const partes = antes.map((a): Anotacao => {
     if (a.tipo === "area") return marca === "sublinhado" ? a : { ...a, cor: tira ? null : marca, mudadaEm };
@@ -178,25 +193,9 @@ const APAGADA = "anotacao-apagada";
 
 /** Apaga, e oferece desfazer. */
 export function apagar(leitura: Onde, id: string) {
-  const { anotacoes: loja } = leitura;
-  const partes = partesDe(leitura, id).filter((p) => loja.lista().some((a) => a.id === p.id));
   fecharCartao(leitura);
-  if (!partes.length) return;
-  juntar(loja, () => partes.forEach((a) => loja.apagar(a.id)));
-  const [depois, campos] = [loja.lista(), loja.campos?.()];
-  avisar({
-    id: APAGADA,
-    texto: "Anotação apagada",
-    passa: true,
-    acoes: [
-      {
-        nome: "Desfazer",
-        icone: "desfazer",
-        // Se a pessoa já fez outra coisa, o último passo não é este: põe de volta só o que se apagou.
-        aoClicar: () => (loja.lista() === depois && loja.campos?.() === campos ? loja.desfazer() : juntar(loja, () => guardar(loja, partes))),
-      },
-    ],
-  });
+  const apagado = apagarDaLoja(leitura.anotacoes, id);
+  if (apagado) avisar({ id: APAGADA, texto: apagado.aviso, passa: true, acoes: [{ nome: "Desfazer", icone: "desfazer", aoClicar: apagado.desfazer }] });
 }
 
 export const desfazer = (leitura: Onde) => voltarUmPasso(leitura, "desfazer", "Desfeito");

@@ -1,6 +1,7 @@
 // "SÓ AS ANOTAÇÕES, EM WORD": o nome do PDF no alto, uma parte por página com o capítulo como título de verdade, o
-// trecho na cor do grifo e o comentário embaixo. Só recebe dados prontos: roda num trabalhador à parte.
+// trecho na cor do grifo, o comentário embaixo e as respostas depois dele, com o nome de quem escreveu. Só recebe dados prontos: roda num trabalhador à parte.
 import { BorderStyle, Document, HeadingLevel, ImageRun, Packer, Paragraph, ShadingType, TabStopType, TextRun, UnderlineType } from "docx";
+import { quemEscreveu } from "../conversas.ts";
 import { GRIFO, TRACO } from "./cores.ts";
 import { escrito, type Item, type Parte } from "./escolhidas.ts";
 
@@ -39,8 +40,10 @@ const traco = (cor: string) => ({ left: { style: BorderStyle.SINGLE, size: 18, c
 function paragrafos(item: Item, imagens: ParaOWord["imagens"]): Paragraph[] {
   const a = item.anotacao;
   const { principal, comentario } = escrito(item);
-  if (a.tipo === "nota" || a.tipo === "texto") return [new Paragraph({ style: "Anotacao", children: linhas(principal) })];
-  const juntos = comentario !== "";
+  const respostas = item.respostas.map((r) => new Paragraph({ style: "Resposta", children: [new TextRun({ text: `${limpar(quemEscreveu(r))}: `, bold: true }), ...linhas(r.texto.trim())] }));
+  const respondida = respostas.length > 0;
+  if (a.tipo === "nota" || a.tipo === "texto") return [new Paragraph({ style: "Anotacao", keepNext: respondida, children: linhas(principal) }), ...respostas];
+  const juntos = comentario !== "" || respondida;
   let marcado: Paragraph;
   if (a.tipo === "area") {
     const imagem = imagens.get(a.id);
@@ -71,7 +74,7 @@ function paragrafos(item: Item, imagens: ParaOWord["imagens"]): Paragraph[] {
           : {};
     marcado = new Paragraph({ style: "Trecho", keepNext: juntos, children: [new TextRun({ text: limpar(principal), ...cara })] });
   }
-  return juntos ? [marcado, new Paragraph({ style: "Comentario", children: linhas(comentario) })] : [marcado];
+  return [marcado, ...(comentario ? [new Paragraph({ style: "Comentario", keepNext: respondida, children: linhas(comentario) })] : []), ...respostas];
 }
 
 /** Os mesmos títulos do painel, com a página à direita. Sem sumário, a página é o título. */
@@ -102,6 +105,7 @@ export function montarWord({ titulo: nome, partes, imagens }: ParaOWord): Promis
       paragraphStyles: [
         { id: "Trecho", name: "Trecho", basedOn: "Normal", next: "Normal", quickFormat: true, run: { font: "Georgia" }, paragraph: { spacing: { before: 160, after: 80, line: 276, lineRule: "auto" } } },
         { id: "Comentario", name: "Comentário", basedOn: "Normal", next: "Normal", quickFormat: true, run: { size: 20 }, paragraph: { indent: { left: 360 }, shading: { type: ShadingType.CLEAR, fill: "f2f2f2", color: "auto" }, spacing: { after: 120 } } },
+        { id: "Resposta", name: "Resposta", basedOn: "Comentario", next: "Normal", quickFormat: true, paragraph: { indent: { left: 720 } } },
         { id: "Anotacao", name: "Anotação", basedOn: "Normal", next: "Normal", quickFormat: true, paragraph: { spacing: { before: 160, after: 80 } } },
       ],
       characterStyles: [{ id: "NumeroDaPagina", name: "Número da página", run: { size: 20, bold: false, color: "545454" } }],

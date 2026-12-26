@@ -3,6 +3,7 @@ import type { Anotacao } from "../../contratos/anotacoes.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { usarLoja } from "../../pecas/loja.ts";
 import { Menu } from "../../pecas/Menu.tsx";
+import { conversasDe } from "../conversas.ts";
 import { passa, type Filtro } from "../painel/filtro.ts";
 import { copiarTudo, exportarPdf, exportarWord, salvando } from "./saidas.ts";
 import css from "./Exportar.module.css";
@@ -16,7 +17,9 @@ interface Props {
 
 export function Exportar({ leitura, todas, filtro }: Props) {
   const ocupado = usarLoja(salvando);
-  const vao = filtro === "todas" ? todas : todas.filter((a) => passa(a, filtro));
+  // As respostas não se contam: vão com o comentário delas.
+  const conversas = conversasDe(todas);
+  const vao = conversas.comecam.filter((a) => passa(a, filtro, conversas));
   const quais = filtro === "todas" ? "Todas" : vao.length === 1 ? "Só a que está aparecendo" : `Só as ${vao.length} que estão aparecendo`;
   return (
     <Menu

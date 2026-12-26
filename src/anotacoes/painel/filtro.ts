@@ -3,6 +3,7 @@
 import { CORES, type Anotacao, type Cor } from "../../contratos/anotacoes.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { criarLoja, type Loja } from "../../pecas/loja.ts";
+import { conversasDe, type Conversas } from "../conversas.ts";
 
 export type Filtro = "todas" | Cor | "sublinhado" | "comentadas" | "escrevi";
 
@@ -27,14 +28,15 @@ export function filtroDe(leitura: Pick<Leitura, "pdf">): Loja<Filtro> {
   return loja;
 }
 
-export function passa(a: Anotacao, filtro: Filtro): boolean {
+/** De uma conversa, pergunta-se só pela anotação que a começou: ela aparece, ou some, inteira. */
+export function passa(a: Anotacao, filtro: Filtro, conversas: Conversas): boolean {
   switch (filtro) {
     case "todas":
       return true;
     case "sublinhado":
       return a.tipo === "sublinhado";
     case "comentadas":
-      return "comentario" in a && a.comentario.trim() !== "";
+      return "comentario" in a && (a.comentario.trim() !== "" || conversas.doTrecho(a).length > 0);
     case "escrevi":
       // O recado de outra pessoa, que veio no arquivo, não foi "eu" quem escreveu.
       return (a.tipo === "nota" || a.tipo === "texto") && !a.deFora;
@@ -44,17 +46,23 @@ export function passa(a: Anotacao, filtro: Filtro): boolean {
 }
 
 /** Um filtro que ficou sem nada (a última amarela foi apagada) volta a mostrar todas. */
-export const filtroQueVale = (lista: readonly Anotacao[], filtro: Filtro): Filtro => (lista.some((a) => passa(a, filtro)) ? filtro : "todas");
-
-/** Quantas há de cada, na ordem do menu. Só entram os filtros que têm algo. */
-export function contar(lista: readonly Anotacao[]) {
-  const linhas = (quais: readonly Filtro[]) => quais.map((filtro) => ({ filtro, quantas: lista.filter((a) => passa(a, filtro)).length })).filter((l) => l.quantas > 0);
-  return { todas: lista.length, cores: linhas(CORES), jeitos: linhas(["sublinhado", "comentadas", "escrevi"]) };
+export function filtroQueVale(lista: readonly Anotacao[], filtro: Filtro): Filtro {
+  const conversas = conversasDe(lista);
+  return conversas.comecam.some((a) => passa(a, filtro, conversas)) ? filtro : "todas";
 }
 
-/** As anotações que o painel está mostrando (ou mostraria, se estivesse aberto). */
+/** Quantas há de cada, na ordem do menu. Só entram os filtros que têm algo. As respostas não contam. */
+export function contar(lista: readonly Anotacao[]) {
+  const conversas = conversasDe(lista);
+  const { comecam } = conversas;
+  const linhas = (quais: readonly Filtro[]) => quais.map((filtro) => ({ filtro, quantas: comecam.filter((a) => passa(a, filtro, conversas)).length })).filter((l) => l.quantas > 0);
+  return { todas: comecam.length, cores: linhas(CORES), jeitos: linhas(["sublinhado", "comentadas", "escrevi"]) };
+}
+
+/** As anotações que o painel está mostrando (ou mostraria, se estivesse aberto), sem as respostas a elas. */
 export function queAparecem(leitura: Pick<Leitura, "pdf" | "anotacoes">): Anotacao[] {
   const lista = leitura.anotacoes.lista();
+  const conversas = conversasDe(lista);
   const filtro = filtroQueVale(lista, filtroDe(leitura).ler());
-  return lista.filter((a) => passa(a, filtro));
+  return conversas.comecam.filter((a) => passa(a, filtro, conversas));
 }

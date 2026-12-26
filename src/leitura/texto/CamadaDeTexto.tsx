@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { conversasDe } from "../../anotacoes/conversas.ts";
 import type { Anotacao } from "../../contratos/anotacoes.ts";
 import type { Estrutura, Pagina } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
@@ -68,11 +69,15 @@ function usarMarcados({ anotacoes }: Leitura, numero: number, texto: TextoDaPagi
     if (agora.length !== guardada.current.length || agora.some((a, i) => a !== guardada.current[i])) guardada.current = agora;
     return guardada.current;
   });
+  const respondidas = useSyncExternalStore(anotacoes.ouvir, () => {
+    const { doTrecho } = conversasDe(anotacoes.lista());
+    return daPagina.filter((a) => doTrecho(a).length).map((a) => a.id).join("\n");
+  });
   return useMemo(() => {
-    const grifados = texto ? marcados(texto, daPagina, regua) : [];
+    const grifados = texto ? marcados(texto, daPagina, regua, new Set(respondidas.split("\n"))) : [];
     const cortes = grifados.flatMap((g) => [g.de, g.ate]);
     return { grifados, corta: (p: Parte) => partir(p, cortes, regua) };
-  }, [texto, daPagina]);
+  }, [texto, daPagina, respondidas]);
 }
 
 interface DaOrdem {

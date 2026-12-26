@@ -24,5 +24,9 @@
   {
     "tipo": "nota", "id": "a6", "autor": "Joana", "criadaEm": "2026-12-23T18:06:00Z", "mudadaEm": "2026-12-23T18:06:00Z", "deFora": false,
     "pagina": null, "texto": "Levar este guia para a Ana."
+  },
+  {
+    "tipo": "nota", "id": "a7", "autor": "Ana", "criadaEm": "2026-12-24T09:00:00Z", "mudadaEm": "2026-12-24T09:00:00Z", "deFora": true,
+    "pagina": 2, "texto": "A minha pega sol à tarde. Dá no mesmo?", "respondeA": "a1"
   }
 ]

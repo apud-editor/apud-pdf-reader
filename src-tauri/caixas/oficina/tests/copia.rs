@@ -191,6 +191,49 @@ fn so_as_escolhidas() {
 }
 
 #[test]
+fn as_respostas_vao_com_o_comentario_ou_ficam_com_ele() {
+    let antes = prova("testes", "respostas.pdf");
+    let todas = ler(&antes, "").unwrap().anotacoes;
+    let que_diz = |texto: &str| todas.iter().find(|a| escrito(a).starts_with(texto)).unwrap();
+    let responde_a = |a: &Anotacao| serde_json::to_value(a).unwrap()["respondeA"].as_str().map(String::from);
+    let comentario = id(que_diz("Qual das duas"));
+    let da_conversa = |a: &&Anotacao| id(a) == comentario || responde_a(a).as_ref() == Some(&comentario);
+
+    // Pede-se só o comentário; as respostas dele vão, também a que faltava gravar.
+    let mudada = {
+        let mut v = serde_json::to_value(que_diz("Regar de manhã.")).unwrap();
+        (v["id"], v["respondeA"], v["texto"]) = ("nova".into(), comentario.clone().into(), "uma que faltava gravar".into());
+        serde_json::from_value::<Anotacao>(v).unwrap()
+    };
+    let copia = copiar(&antes, "", &Levar::Estas(vec![comentario.clone()]), &[por(&mudada)]).unwrap().pdf;
+    guardar("respostas-escolhidas.pdf", &copia);
+    let foram = ler(&copia, "").unwrap().anotacoes;
+    let mut certas: Vec<Anotacao> = todas.iter().filter(da_conversa).cloned().chain([mudada.clone()]).collect();
+    // A página dela é a do comentário só na tela: aqui, a que o pedido disse.
+    certas.sort_by_key(id);
+    let mut achadas = foram.clone();
+    achadas.sort_by_key(id);
+    assert_eq!(achadas, certas);
+    let dentro = por_dentro(&copia, "");
+    for ficou in todas.iter().filter(|a| !da_conversa(a)).map(escrito).filter(|t| !t.is_empty()) {
+        assert!(!dentro.contains(&ficou), "sobrou {ficou:?}");
+    }
+
+    // Todas menos ela: nem o comentário, nem as respostas, nem a que faltava.
+    let outras: Vec<String> = todas.iter().filter(|a| !da_conversa(a) && responde_a(a).is_none()).map(id).collect();
+    let copia = copiar(&antes, "", &Levar::Estas(outras), &[por(&mudada)]).unwrap().pdf;
+    let mut achadas = ler(&copia, "").unwrap().anotacoes;
+    let mut certas: Vec<Anotacao> = todas.iter().filter(|a| !da_conversa(a)).cloned().collect();
+    achadas.sort_by_key(id);
+    certas.sort_by_key(id);
+    assert_eq!(achadas, certas);
+    let dentro = por_dentro(&copia, "");
+    for ficou in todas.iter().filter(da_conversa).map(escrito).chain(["uma que faltava gravar".into()]) {
+        assert!(!dentro.contains(&ficou), "sobrou {ficou:?}");
+    }
+}
+
+#[test]
 fn a_senha_e_as_outras_proibicoes_continuam() {
     for (nome, senha) in [("so-o-dono-anota.pdf", "vaso"), ("cifra-40.pdf", "vaso"), ("cifra-sem-numero.pdf", "vaso")] {
         for levar in [Levar::Todas, Levar::Nenhuma] {

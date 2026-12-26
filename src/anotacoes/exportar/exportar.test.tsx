@@ -78,7 +78,7 @@ it("Copiar tudo: o trecho, a página e o comentário, na ordem do painel", async
   expect(comoTexto(await paraExportar(lendo()))).toBe(
     [
       "Levar este guia para a Ana.",
-      "anote a que horas o sol entra e a que horas ele sai (p. 2)\nA varanda da cozinha pega sol das 7h às 11h.",
+      "anote a que horas o sol entra e a que horas ele sai (p. 2)\nA varanda da cozinha pega sol das 7h às 11h.\nAna: A minha pega sol à tarde. Dá no mesmo?",
       "Escolha primeiro o lugar (p. 2)\nSó comentado:\nsem marca-texto.",
       "comprar terra (p. 2)",
       "Área marcada (p. 3)\nMostrar para a Ana.",
@@ -121,6 +121,7 @@ it("o Word: o nome no alto, um título de verdade por página, a cor do grifo, o
     "Antes de plantar\tp. 2",
     "anote a que horas o sol entra e a que horas ele sai",
     "A varanda da cozinha pega sol das 7h às 11h.",
+    "Ana: A minha pega sol à tarde. Dá no mesmo?",
     "Escolha primeiro o lugar",
     "Só comentado:\nsem marca-texto.".split("\n")[0],
     "sem marca-texto.",
@@ -141,6 +142,24 @@ it("o Word: o nome no alto, um título de verdade por página, a cor do grifo, o
   const [, cx, cy] = /<wp:extent cx="(\d+)" cy="(\d+)"/.exec(xml)!;
   expect(Number(cx) / 9525).toBeCloseTo(591.5, 0);
   expect(Number(cx) / Number(cy)).toBeCloseTo(2, 2);
+});
+
+it("as respostas vão embaixo do comentário, com o nome de quem escreveu, ao copiar e no Word", async () => {
+  const [a, r] = [exemplo[0] as Grifo, exemplo[6] as Nota];
+  const respostas = [r, { ...r, id: "outra", autor: "", criadaEm: "2026-12-30T10:00:00Z", texto: "<b>Nem</b> uma\nnem outra." }];
+  const partes = await paraExportar(lendo([...respostas.reverse(), a]));
+  expect(partes.flatMap((p) => p.itens)).toHaveLength(1);
+  expect(comoTexto(partes)).toBe(`${a.trecho} (p. 2)\n${a.comentario}\nAna: ${r.texto}\nSem nome: <b>Nem</b> uma\nnem outra.`);
+  expect(comoHtml(partes)).toContain(`<p style="margin:2pt 0 0 36pt"><b>Ana:</b> ${r.texto}</p><p style="margin:2pt 0 0 36pt"><b>Sem nome:</b> &lt;b&gt;Nem&lt;/b&gt; uma<br>nem outra.</p>`);
+  const { xml } = textoDoWord(new Uint8Array(await montarWord({ titulo: "x", partes, imagens: new Map() })));
+  const estilos = [...xml.matchAll(/<w:pStyle w:val="(\w+)"\/>/g)].map((m) => m[1]);
+  expect(estilos).toEqual(["Title", "Heading1", "Trecho", "Comentario", "Resposta", "Resposta"]);
+  expect(xml).toMatch(/<w:b\/>.*?Ana: /);
+
+  // Quem não leva o comentário não leva as respostas.
+  const leitura = lendo();
+  filtroDe(leitura).mudar(() => "sublinhado");
+  expect(comoTexto(await paraExportar(leitura))).toBe("gire um pouco a cada semana (p. 6)");
 });
 
 it("letras fora do comum chegam inteiras, e o que o Word não aceita sai", async () => {

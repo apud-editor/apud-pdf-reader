@@ -8,6 +8,7 @@ import { usarDica } from "../../pecas/Dica.tsx";
 import { Icone } from "../../pecas/icones.tsx";
 import { criarLoja, usarLoja } from "../../pecas/loja.ts";
 import { Menu, type ItemDeMenu } from "../../pecas/Menu.tsx";
+import { conversasDe } from "../conversas.ts";
 import { focoDe } from "../foco.ts";
 import { abrir } from "../pagina/gestos.ts";
 import { rolar, usarAcompanhar } from "./acompanhar.ts";
@@ -49,7 +50,7 @@ export function Painel({ leitura, fechar }: { leitura: Leitura; fechar: () => vo
     <div role="complementary" aria-label="Anotações" className={css.painel}>
       <div className={css.alto}>
         <h2>Anotações</h2>
-        {todas.length > 0 && <span className={css.quantas}>{todas.length}</span>}
+        {todas.length > 0 && <span className={css.quantas}>{conversasDe(todas).comecam.length}</span>}
         {todas.length > 0 && <Exportar leitura={leitura} todas={todas} filtro={filtro} />}
         <BotaoDeIcone nome="Fechar as anotações" icone="fechar" onClick={fechar} />
       </div>
@@ -119,7 +120,8 @@ function Lista({ leitura, filtro, lista }: { leitura: Leitura; filtro: Filtro; l
 
   // A que está sendo escrita não some no meio da frase, mesmo que deixe de passar no filtro.
   const escrevendo = foco.escrevendo?.id;
-  const grupos = useMemo(() => porPagina(todas.filter((a) => passa(a, filtro) || a.id === escrevendo)), [todas, filtro, escrevendo]);
+  const conversas = conversasDe(todas);
+  const grupos = useMemo(() => porPagina(conversas.comecam.filter((a) => passa(a, filtro, conversas) || a.id === escrevendo)), [conversas, filtro, escrevendo]);
 
   const [abertura] = useState(() => Math.max(0, grupos.findIndex((g) => (g.pagina ?? 0) >= pagina)));
   useEffect(() => (vigia ? vigia.ligar(lista.current!) : undefined), [vigia, lista]);
@@ -175,6 +177,7 @@ function Lista({ leitura, filtro, lista }: { leitura: Leitura; filtro: Filtro; l
             pagina={g.pagina}
             capitulo={g.pagina === null ? null : capituloDa(capitulos, g.pagina)}
             anotacoes={g.anotacoes}
+            respostas={conversas.respostas}
             aqui={g.pagina === pagina}
             comeca={i >= abertura - 1 && i < abertura + AO_ABRIR}
             alvo={g.anotacoes.some((a) => a.id === mostrar) ? mostrar : null}

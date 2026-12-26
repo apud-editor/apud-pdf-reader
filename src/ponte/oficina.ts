@@ -134,7 +134,7 @@ type LidoDeMentira = PdfLido["formulario"];
  * No navegador e nos testes: guarda na memória, com as mesmas regras. Recarregar a página esquece tudo. `formulario` diz
  * os campos de cada PDF: quem os lê de verdade é a oficina, que o navegador não tem.
  */
-export function oficinaDeMentira(inicio: Record<string, readonly Anotacao[]> = {}, formulario: (caminho: string) => Promise<LidoDeMentira> = async () => undefined): Oficina {
+export function oficinaDeMentira(inicio: Record<string, readonly Anotacao[]> | ((caminho: string) => Promise<readonly Anotacao[]>) = {}, formulario: (caminho: string) => Promise<LidoDeMentira> = async () => undefined): Oficina {
   interface Arquivo {
     vez: number;
     anotacoes: Anotacao[];
@@ -142,7 +142,7 @@ export function oficinaDeMentira(inicio: Record<string, readonly Anotacao[]> = {
   }
   const arquivos = new Map<string, Promise<Arquivo>>();
   const arquivo = (caminho: string) => {
-    const novo = async (): Promise<Arquivo> => ({ vez: 0, anotacoes: [...(inicio[caminho] ?? [])], formulario: await formulario(caminho) });
+    const novo = async (): Promise<Arquivo> => ({ vez: 0, anotacoes: [...(typeof inicio === "function" ? await inicio(caminho) : (inicio[caminho] ?? []))], formulario: await formulario(caminho) });
     const a = arquivos.get(caminho) ?? novo();
     arquivos.set(caminho, a);
     return a;
@@ -174,4 +174,8 @@ export function oficinaDeMentira(inicio: Record<string, readonly Anotacao[]> = {
 const daFicha = async (caminho: string): Promise<LidoDeMentira> =>
   caminho.endsWith("/ficha.pdf") ? ((await import("../../testes/contratos/formulario.json")).default as LidoDeMentira) : undefined;
 
-export const oficina: Oficina = ponte.noPrograma ? doPrograma : oficinaDeMentira({}, daFicha);
+/** Só este PDF de prova já vem anotado: com as conversas que a oficina leu nele. */
+const dasRespostas = async (caminho: string): Promise<readonly Anotacao[]> =>
+  caminho.endsWith("/respostas.pdf") ? ((await import("../../testes/contratos/respostas.json")).default as Anotacao[]) : [];
+
+export const oficina: Oficina = ponte.noPrograma ? doPrograma : oficinaDeMentira(dasRespostas, daFicha);

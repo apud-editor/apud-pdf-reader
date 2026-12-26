@@ -152,12 +152,17 @@ fn codigos_repetidos_janelinha_e_resposta() {
     // A janelinha e o "Aceita" não são anotações da pessoa.
     assert_eq!(na_3, ["com janelinha", "mesmo código", "uma resposta"]);
     let ids: Vec<_> = serde_json::to_value(ler(&original, "").unwrap().anotacoes).unwrap().as_array().unwrap().iter().map(|a| a["id"].clone()).collect();
+    // Ela responde à de janelinha. Entre duas do mesmo código, quem diz a qual é o número no arquivo.
+    let respondem = |pdf: &[u8]| -> Vec<Value> { serde_json::to_value(ler(pdf, "").unwrap().anotacoes).unwrap().as_array().unwrap().iter().map(|a| a["respondeA"].clone()).filter(|r| !r.is_null()).collect() };
+    assert_eq!(respondem(&original), ["igual"]);
     assert_eq!(ids.len(), ids.iter().map(Value::to_string).collect::<std::collections::HashSet<_>>().len(), "{ids:?}");
 
     // Apagar a primeira das duas de mesmo código leva a janelinha dela e deixa a outra.
     let sem = com(&original, "", &[apagar("igual")]);
     let na_3: Vec<_> = textos(&sem, "").into_iter().filter(|(p, _)| *p == 3).map(|(_, t)| t).collect();
     assert_eq!(na_3, ["mesmo código", "uma resposta"]);
+    // Agora é da "mesmo código" que o código se diz "igual", e a resposta não é a ela: fica solta.
+    assert!(respondem(&sem).is_empty());
     let lista = String::from_utf8_lossy(&sem[original.len()..]).into_owned();
     assert_eq!(lista.lines().find(|l| l.starts_with('[')).unwrap().matches(" R").count(), 3, "{lista}");
 }

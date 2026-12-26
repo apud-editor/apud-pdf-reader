@@ -97,7 +97,8 @@ export async function examinar(p: Page): Promise<string[]> {
       };
       const erros: string[] = [];
       for (const e of document.querySelectorAll<HTMLElement>("[data-exame]")) {
-        if (e.closest("[inert]") || !seVe(e)) continue;
+        // O balão de um comentário é só do mouse: quem chega à anotação de outro jeito tem a peça dela.
+        if (e.closest("[inert]") || !seVe(e) || (e.tabIndex < 0 && e.closest("[aria-hidden=true]"))) continue;
         const nome = nomes[e.dataset.exame!] ?? "";
         const quem = `${e.getAttribute("role") ?? e.tagName.toLowerCase()} "${nome.slice(0, 60)}"`;
         if (!nome.trim()) erros.push(`sem nome: ${e.outerHTML.slice(0, 120)}`);
@@ -219,10 +220,14 @@ export async function percorrer(p: Page, maximo = 90): Promise<{ nomes: string[]
         this.vistos.add(e);
         const r = e.getBoundingClientRect();
         const rotulos = [...((e as HTMLInputElement).labels ?? [])];
+        // A peça que o mouse atravessa (a de uma anotação, em cima do texto) só se acha assim.
+        const doMouse = e.style.pointerEvents;
+        if (getComputedStyle(e).pointerEvents === "none") e.style.pointerEvents = "auto";
         const seVe = [0.5, 0.1, 0.9].flatMap((a) => [0.5, 0.1, 0.9].map((b) => [r.left + r.width * a, r.top + r.height * b] as const)).some(([x, y]) => {
           const em = document.elementFromPoint(x, y);
           return !!em && (e.contains(em) || rotulos.some((l) => l.contains(em)));
         });
+        e.style.pointerEvents = doMouse;
         const antes = this.sinais.get(e);
         // No campo de procurar, quem diz o foco é só o cursor de escrita, como no protótipo.
         const temSinal = antes === undefined || antes !== sinal(e) || e.matches("[role=dialog] input[type=text]");

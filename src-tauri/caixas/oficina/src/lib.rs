@@ -87,7 +87,12 @@ pub enum Anotacao {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         giro: Option<i64>,
     },
-    Nota { id: String, autor: String, criada_em: String, mudada_em: String, de_fora: bool, pagina: Option<u32>, texto: String },
+    Nota {
+        id: String, autor: String, criada_em: String, mudada_em: String, de_fora: bool, pagina: Option<u32>, texto: String,
+        /// Numa resposta: o id da anotação que começou a conversa.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        responde_a: Option<String>,
+    },
 }
 
 /// O que toda anotação tem.
@@ -114,6 +119,20 @@ impl Anotacao {
         };
         Comum { id, autor, criada_em, mudada_em, de_fora: *de_fora, pagina }
     }
+
+    /// O id da anotação a que esta responde. Só uma nota responde.
+    pub(crate) fn responde_a(&self) -> Option<&str> {
+        match self {
+            Self::Nota { responde_a, .. } => responde_a.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn responder_a(&mut self, quem: Option<String>) {
+        if let Self::Nota { responde_a, .. } = self {
+            *responde_a = quem;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -125,7 +144,7 @@ mod testes {
     #[test]
     fn le_e_devolve_o_exemplo_sem_perder_nada() {
         let lista: Vec<Anotacao> = serde_json::from_str(EXEMPLO).expect("o contrato mudou só de um lado?");
-        assert_eq!(lista.len(), 6);
+        assert_eq!(lista.len(), 7);
         let ida: serde_json::Value = serde_json::from_str(EXEMPLO).unwrap();
         let volta = serde_json::to_value(&lista).unwrap();
         // 640 e 640.0 são o mesmo número: compara depois de passar os dois pelo mesmo caminho.

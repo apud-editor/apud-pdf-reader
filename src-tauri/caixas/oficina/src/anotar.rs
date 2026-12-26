@@ -13,7 +13,7 @@ use crate::pdfium::{CampoVisto, Motor, Pdf};
 use crate::{aparencia, cores, datas, letra, Anotacao, Quadro};
 use lopdf::{dictionary, text_string, Dictionary, Object, ObjectId, Stream};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Repetir a mesma mudança não muda nada: se o leitor não souber se a gravação chegou ao fim, pode pedi-la de novo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -72,6 +72,7 @@ pub fn anotar(motor: &Motor, pdf: &Pdf, doc: &Documento, senha: &str, mudancas: 
             Mudanca::Preencher { campo, valor } => mesa.preencher(campo, valor)?,
         }
     }
+    mesa.ligar();
     if mesa.mudados.is_empty() && mesa.listas.is_empty() {
         return Ok(Vec::new());
     }
@@ -90,6 +91,8 @@ pub(crate) struct Mesa<'d, 'b> {
     /// A lista de anotações de cada página tocada. Um lugar vazio é uma anotação apagada.
     listas: BTreeMap<usize, Vec<Option<Object>>>,
     mudados: BTreeMap<ObjectId, Object>,
+    /// As que saíram da lista da página.
+    apagadas: BTreeSet<ObjectId>,
     /// A dos textos escritos na página, assim que um deles precisou dela.
     letra: Option<ObjectId>,
     proximo: u32,
@@ -102,7 +105,7 @@ pub(crate) struct Mesa<'d, 'b> {
 impl<'d, 'b> Mesa<'d, 'b> {
     fn nova(doc: &'d Documento<'b>, pdf: &'d Pdf<'b>) -> Result<Self, Falha> {
         let (listas, mudados) = (BTreeMap::new(), BTreeMap::new());
-        Ok(Self { achadas: ler::ler(doc), listas, mudados, letra: None, proximo: doc.proximo_numero()?, doc, pdf, formulario: None, preenchidos: BTreeSet::new() })
+        Ok(Self { achadas: ler::ler(doc), listas, mudados, apagadas: BTreeSet::new(), letra: None, proximo: doc.proximo_numero()?, doc, pdf, formulario: None, preenchidos: BTreeSet::new() })
     }
 
     fn lista(&mut self, indice: usize) -> &mut Vec<Option<Object>> {
@@ -151,6 +154,8 @@ impl<'d, 'b> Mesa<'d, 'b> {
         };
         let velha = self.achadas[i].clone();
         if iguais(&velha.anotacao, a) {
+            // Passou a responder a outra: quem escreve isso é o `ligar`, também numa de outro programa.
+            self.achadas[i].anotacao.responder_a(a.responde_a().map(Into::into));
             return Ok(());
         }
         if velha.anotacao.comum().de_fora {
@@ -187,6 +192,9 @@ impl<'d, 'b> Mesa<'d, 'b> {
         };
         let posicao = self.lista(indice).len();
         self.lista(indice).push(Some(Object::Reference(objeto)));
+        if let Some(janelinha) = voltou.and_then(|o| self.janelinha_de(o)) {
+            self.lista(indice).push(Some(Object::Reference(janelinha)));
+        }
         let outro_codigo = format!("fora-{}-{}", objeto.0, objeto.1);
         self.achadas.push(Achada { anotacao: a.clone(), indice, objeto: Some(objeto), posicao, outro_codigo });
         Ok(())
@@ -208,9 +216,80 @@ impl<'d, 'b> Mesa<'d, 'b> {
         (!self.achadas.iter().any(|x| x.objeto == Some(objeto))).then_some(objeto)
     }
 
+    /// A que saiu da lista junto com ela.
+    fn janelinha_de(&self, anotacao: ObjectId) -> Option<ObjectId> {
+        let janelinha = self.doc.objeto(anotacao)?.as_dict().ok()?.get(b"Popup").ok()?.as_reference().ok()?;
+        let d = self.doc.objeto(janelinha)?.as_dict().ok()?;
+        let dela = d.get(b"Parent").and_then(Object::as_reference).is_ok_and(|a| a == anotacao);
+        (dela && matches!(self.doc.campo(d, "Subtype"), Some(Object::Name(n)) if n == b"Popup")).then_some(janelinha)
+    }
+
+    /// Põe no arquivo a quem cada nota responde. Só se escreve de novo a que mudou: a que passou para outro trecho, a que
+    /// respondia a uma resposta que se apagou (ela continua na conversa), a que ficou sem ter a quem responder.
+    fn ligar(&mut self) {
+        let querem = {
+            let mut onde: HashMap<&str, usize> = self.achadas.iter().enumerate().map(|(i, a)| (&a.outro_codigo[..], i)).collect();
+            onde.extend(self.achadas.iter().enumerate().map(|(i, a)| (a.anotacao.comum().id, i)));
+            ler::primeiras(self.achadas.iter().map(|a| onde.get(a.anotacao.responde_a()?).copied()).collect())
+        };
+        // Mudar uma pode mudar a conversa das que respondiam a ela: confere de novo até não haver o que mudar.
+        for _ in 0..=self.achadas.len() {
+            let estao = ler::primeiras(ler::a_quem_respondem(&self.achadas, |a| self.escrita(a)));
+            // Quem ficou sem o comentário não continua apontando para ele: outro programa poderia não a mostrar.
+            let sobrou = |i: usize| {
+                let a = &self.achadas[i];
+                matches!(a.anotacao, Anotacao::Nota { .. }) && self.escrita(a).and_then(ler::aponta_para).is_some_and(|o| self.apagadas.contains(&o))
+            };
+            let mudam: Vec<usize> = (0..estao.len()).filter(|i| estao[*i] != querem[*i] || sobrou(*i)).collect();
+            if mudam.is_empty() {
+                break;
+            }
+            for i in mudam {
+                let a_quem = querem[i].map(|p| self.com_numero(p));
+                let objeto = self.com_numero(i);
+                let Some(mut d) = self.escrita(&self.achadas[i]).cloned() else { continue };
+                d.remove(b"IRT");
+                d.remove(b"RT");
+                if let Some(a_quem) = a_quem {
+                    d.set("IRT", a_quem);
+                }
+                self.mudados.insert(objeto, Object::Dictionary(d));
+            }
+        }
+        for (i, primeira) in querem.into_iter().enumerate() {
+            let quem = primeira.map(|p| self.achadas[p].anotacao.comum().id.to_string());
+            self.achadas[i].anotacao.responder_a(quem);
+        }
+    }
+
+    /// Como ela está agora, já com o que mudou.
+    fn escrita(&self, a: &Achada) -> Option<&Dictionary> {
+        match a.objeto.and_then(|o| self.mudados.get(&o)) {
+            Some(o) => o.as_dict().ok(),
+            None => ler::dicionario_de(self.doc, a),
+        }
+    }
+
+    /// A que está escrita dentro da lista da página não tem número, e ninguém pode responder a ela: ganha um.
+    fn com_numero(&mut self, i: usize) -> ObjectId {
+        if let Some(o) = self.achadas[i].objeto {
+            return o;
+        }
+        let mut d = self.escrita(&self.achadas[i]).cloned().unwrap_or_default();
+        // O código dela vinha de não ter número.
+        d.set("NM", text_string(self.achadas[i].anotacao.comum().id));
+        let objeto = self.numero_novo();
+        self.mudados.insert(objeto, Object::Dictionary(d));
+        let (indice, posicao) = (self.achadas[i].indice, self.achadas[i].posicao);
+        self.lista(indice)[posicao] = Some(Object::Reference(objeto));
+        self.achadas[i].objeto = Some(objeto);
+        objeto
+    }
+
     fn apagar(&mut self, id: &str) {
         let Some(i) = self.achadas.iter().position(|x| x.atende_por(id)) else { return };
         let achada = self.achadas.remove(i);
+        self.apagadas.extend(achada.objeto);
         let doc = self.doc;
         // A janelinha que alguns programas penduram na anotação vai junto.
         let janelinha = |item: &Object| {
@@ -471,10 +550,27 @@ impl<'d, 'b> Mesa<'d, 'b> {
                 return errado(&format!("a página {} mudou", indice + 1));
             }
         }
+        // De uma anotação de outro programa, só muda a quem ela responde.
+        for objeto in self.achadas.iter().filter(|a| a.anotacao.comum().de_fora).filter_map(|a| a.objeto) {
+            let sem_a_ligacao = |o: &Object| {
+                let mut d = o.as_dict().cloned().unwrap_or_default();
+                [b"IRT", &b"RT"[..]].iter().for_each(|c| drop(d.remove(c)));
+                d
+            };
+            if let (Some(antes), Some(agora)) = (self.doc.objeto(objeto), self.mudados.get(&objeto)) {
+                if sem_a_ligacao(antes) != sem_a_ligacao(agora) {
+                    return errado(&format!("a anotação {} mudou mais do que devia", objeto.0));
+                }
+            }
+        }
         let lidas = ler::ler(&depois);
+        let (pedidos, lidos) = (ler::numeros_por_id(&self.achadas), ler::numeros_por_id(&lidas));
         let achou = |a: &Achada| {
             let lida = lidas.iter().find(|l| l.indice == a.indice && l.atende_por(a.anotacao.comum().id));
-            lida.is_some_and(|l| iguais(&l.anotacao, &com_a_pagina(&a.anotacao, a.indice)))
+            lida.is_some_and(|l| {
+                let responde = |x: &Achada, numeros: &HashMap<&str, ObjectId>| x.anotacao.responde_a().map(|q| numeros.get(q).copied());
+                iguais(&l.anotacao, &com_a_pagina(&a.anotacao, a.indice)) && responde(l, &lidos) == responde(a, &pedidos)
+            })
         };
         if lidas.len() != self.achadas.len() || !self.achadas.iter().all(achou) {
             return errado("as anotações não são as que se pediram");
@@ -489,7 +585,9 @@ impl<'d, 'b> Mesa<'d, 'b> {
             let Some(pagina) = pdf.pagina(indice) else { return errado("o PDFium não abre a página anotada") };
             let vistos: BTreeSet<String> = pagina.codigos().into_iter().collect();
             let quantas = lista.iter().flatten().count();
-            let faltou = self.achadas.iter().filter(|a| a.indice == indice && a.objeto.is_some_and(|o| self.mudados.contains_key(&o)));
+            // As de outro programa, que já estavam lá, podem não ter código escrito: já se conferiram acima.
+            let nossa = |a: &Achada| !(a.anotacao.comum().de_fora && a.objeto.is_some_and(|o| self.doc.objeto(o).is_some()));
+            let faltou = self.achadas.iter().filter(|a| a.indice == indice && nossa(a) && a.objeto.is_some_and(|o| self.mudados.contains_key(&o)));
             if pagina.codigos().len() != quantas || !faltou.into_iter().all(|a| vistos.contains(a.anotacao.comum().id)) {
                 return errado("o PDFium vê outras anotações");
             }
@@ -652,7 +750,8 @@ fn arrumada(a: &Anotacao) -> Result<Anotacao, Falha> {
     Ok(a)
 }
 
-/// Sem olhar o id (quem chama já o conferiu) nem o trecho das de fora, que não está escrito nelas.
+/// Sem olhar o id (quem chama já o conferiu), o trecho das de fora, que não está escrito nelas, nem a quem ela responde: o
+/// código da outra pode ter mudado, e isso se confere pelo número dela no arquivo.
 pub fn iguais(a: &Anotacao, b: &Anotacao) -> bool {
     let sem = |a: &Anotacao| {
         let mut a = a.clone();
@@ -663,7 +762,11 @@ pub fn iguais(a: &Anotacao, b: &Anotacao) -> bool {
                     trecho.clear();
                 }
             }
-            Anotacao::Area { id, .. } | Anotacao::Texto { id, .. } | Anotacao::Nota { id, .. } => id.clear(),
+            Anotacao::Area { id, .. } | Anotacao::Texto { id, .. } => id.clear(),
+            Anotacao::Nota { id, responde_a, .. } => {
+                id.clear();
+                *responde_a = None;
+            }
         }
         a
     };

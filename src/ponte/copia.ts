@@ -82,7 +82,8 @@ const noPrograma: Montar = async (pedido, pdf, parar) => {
   }
 };
 
-const vai = (levar: Quais, id: string) => levar === "todas" || (levar !== "nenhuma" && levar.includes(id));
+/** Como na oficina: a resposta vai com o comentário, ou fica com ele. */
+const vai = (levar: Quais, a: Anotacao) => levar === "todas" || (levar !== "nenhuma" && levar.includes((a.tipo === "nota" && a.respondeA) || a.id));
 
 /** No navegador não há quem escreva num PDF: a cópia sai igual ao original, e a oficina de mentira lembra as anotações. */
 const deMentira: Montar = async ({ caminho }, pdf) => ({ pdf: new Uint8Array(pdf ? pdf.slice() : await ponte.lerArquivo(caminho)), paginas: 0, ficaram: [] });
@@ -93,7 +94,7 @@ async function lembrarAsDeMentira({ caminho, senha, levar, faltam }: Pedido, cop
     if (m.fazer === "por") lista.set(m.anotacao.id, m.anotacao);
     else if (m.fazer === "apagar") lista.delete(m.id);
   }
-  const vao: Mudanca[] = [...lista.values()].filter((a: Anotacao) => vai(levar, a.id)).map((anotacao) => ({ fazer: "por", anotacao }));
+  const vao: Mudanca[] = [...lista.values()].filter((a: Anotacao) => vai(levar, a)).map((anotacao) => ({ fazer: "por", anotacao }));
   await oficina.gravar(copia, senha, (await oficina.ler(copia, senha)).marca, vao);
 }
 

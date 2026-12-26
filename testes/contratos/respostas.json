@@ -1,0 +1,178 @@
+[
+  {
+    "tipo": "grifo",
+    "id": "0f3c2a10-0000-4000-8000-000000000001",
+    "autor": "Marta Lemos",
+    "criadaEm": "2026-12-01T10:00:00Z",
+    "mudadaEm": "2026-12-01T10:00:00Z",
+    "deFora": true,
+    "pagina": 2,
+    "cor": "amarelo",
+    "quadros": [
+      {
+        "x1": 70.8,
+        "y1": 621.5,
+        "x2": 311.6,
+        "y2": 636.4
+      }
+    ],
+    "trecho": "Hortaliças de folha, como a alface e a rúcula",
+    "comentario": "Qual das duas aguenta mais sombra?"
+  },
+  {
+    "tipo": "nota",
+    "id": "0f3c2a10-0000-4000-8000-000000000002",
+    "autor": "Rui Torres",
+    "criadaEm": "2026-12-03T10:00:00Z",
+    "mudadaEm": "2026-12-03T10:00:00Z",
+    "deFora": true,
+    "pagina": 2,
+    "texto": "A alface também, se pegar o sol da manhã.",
+    "respondeA": "0f3c2a10-0000-4000-8000-000000000001"
+  },
+  {
+    "tipo": "nota",
+    "id": "0f3c2a10-0000-4000-8000-000000000003",
+    "autor": "Ana Prado",
+    "criadaEm": "2026-12-02T10:00:00Z",
+    "mudadaEm": "2026-12-02T10:00:00Z",
+    "deFora": true,
+    "pagina": 2,
+    "texto": "A rúcula. A minha fica na janela da cozinha.",
+    "respondeA": "0f3c2a10-0000-4000-8000-000000000001"
+  },
+  {
+    "tipo": "grifo",
+    "id": "0f3c2a10-0000-4000-8000-000000000004",
+    "autor": "Marta Lemos",
+    "criadaEm": "2026-12-04T10:00:00Z",
+    "mudadaEm": "2026-12-04T10:00:00Z",
+    "deFora": true,
+    "pagina": 2,
+    "cor": "amarelo",
+    "quadros": [
+      {
+        "x1": 70.8,
+        "y1": 503.7,
+        "x2": 324.0,
+        "y2": 518.7
+      }
+    ],
+    "trecho": "Encoste os vasos na parede e agrupe as plantas",
+    "comentario": ""
+  },
+  {
+    "tipo": "nota",
+    "id": "0f3c2a10-0000-4000-8000-000000000005",
+    "autor": "Ana Prado",
+    "criadaEm": "2026-12-05T10:00:00Z",
+    "mudadaEm": "2026-12-05T10:00:00Z",
+    "deFora": true,
+    "pagina": 2,
+    "texto": "Fiz isso, e o vento parou de derrubar os vasos.",
+    "respondeA": "0f3c2a10-0000-4000-8000-000000000004"
+  },
+  {
+    "tipo": "nota",
+    "id": "0f3c2a10-0000-4000-8000-000000000006",
+    "autor": "Rui Torres",
+    "criadaEm": "2026-12-06T10:00:00Z",
+    "mudadaEm": "2026-12-06T10:00:00Z",
+    "deFora": true,
+    "pagina": 3,
+    "texto": "Argila ou brita?"
+  },
+  {
+    "tipo": "nota",
+    "id": "0f3c2a10-0000-4000-8000-000000000007",
+    "autor": "Ana Prado",
+    "criadaEm": "2026-12-07T10:00:00Z",
+    "mudadaEm": "2026-12-07T10:00:00Z",
+    "deFora": true,
+    "pagina": 3,
+    "texto": "Argila, que pesa menos.",
+    "respondeA": "0f3c2a10-0000-4000-8000-000000000006"
+  },
+  {
+    "tipo": "nota",
+    "id": "0f3c2a10-0000-4000-8000-000000000008",
+    "autor": "Marta Lemos",
+    "criadaEm": "2026-12-08T10:00:00Z",
+    "mudadaEm": "2026-12-08T10:00:00Z",
+    "deFora": true,
+    "pagina": 3,
+    "texto": "Então compro argila.",
+    "respondeA": "0f3c2a10-0000-4000-8000-000000000006"
+  },
+  {
+    "tipo": "nota",
+    "id": "0f3c2a10-0000-4000-8000-000000000009",
+    "autor": "",
+    "criadaEm": "2026-12-09T10:00:00Z",
+    "mudadaEm": "2026-12-09T10:00:00Z",
+    "deFora": true,
+    "pagina": 3,
+    "texto": "Caco de telha também serve.",
+    "respondeA": "0f3c2a10-0000-4000-8000-000000000006"
+  },
+  {
+    "tipo": "nota",
+    "id": "0f3c2a10-0000-4000-8000-000000000012",
+    "autor": "Ana Prado",
+    "criadaEm": "2026-12-12T10:00:00Z",
+    "mudadaEm": "2026-12-12T10:00:00Z",
+    "deFora": true,
+    "pagina": 4,
+    "texto": "Respondi a uma nota escondida."
+  },
+  {
+    "tipo": "grifo",
+    "id": "0f3c2a10-0000-4000-8000-000000000013",
+    "autor": "Marta Lemos",
+    "criadaEm": "2026-12-13T10:00:00Z",
+    "mudadaEm": "2026-12-13T10:00:00Z",
+    "deFora": true,
+    "pagina": 4,
+    "cor": "amarelo",
+    "quadros": [
+      {
+        "x1": 70.8,
+        "y1": 698.0,
+        "x2": 264.3,
+        "y2": 713.0
+      }
+    ],
+    "trecho": "Comece com três ou quatro plantas.",
+    "comentario": "Três já está bom."
+  },
+  {
+    "tipo": "nota",
+    "id": "0f3c2a10-0000-4000-8000-000000000014",
+    "autor": "Marta Lemos",
+    "criadaEm": "2026-12-13T10:00:00Z",
+    "mudadaEm": "2026-12-13T10:00:00Z",
+    "deFora": true,
+    "pagina": 4,
+    "texto": "A outra parte do grupo."
+  },
+  {
+    "tipo": "nota",
+    "id": "0f3c2a10-0000-4000-8000-000000000015",
+    "autor": "Ana Prado",
+    "criadaEm": "2026-12-14T10:00:00Z",
+    "mudadaEm": "2026-12-14T10:00:00Z",
+    "deFora": true,
+    "pagina": 5,
+    "texto": "Regar de manhã."
+  },
+  {
+    "tipo": "nota",
+    "id": "0f3c2a10-0000-4000-8000-000000000016",
+    "autor": "Rui Torres",
+    "criadaEm": "2026-12-15T10:00:00Z",
+    "mudadaEm": "2026-12-15T10:00:00Z",
+    "deFora": true,
+    "pagina": 5,
+    "texto": "Ou no fim da tarde."
+  }
+]

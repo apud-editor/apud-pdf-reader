@@ -9,7 +9,7 @@ use crate::folha::Folha;
 use crate::{cores, datas, Anotacao, Cor, Quadro};
 use lopdf::{decode_text_string, Dictionary, Object, ObjectId};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub const NOSSA: &str = "APUDLeitor";
 
@@ -68,7 +68,82 @@ pub fn ler(doc: &Documento) -> Vec<Achada> {
             achadas.push(Achada { anotacao, indice, objeto, posicao, outro_codigo });
         }
     }
+    let primeiras = primeiras(a_quem_respondem(&achadas, |a| dicionario_de(doc, a)));
+    for (i, primeira) in primeiras.into_iter().enumerate() {
+        let quem = primeira.map(|p| achadas[p].anotacao.comum().id.to_string());
+        achadas[i].anotacao.responder_a(quem);
+    }
     achadas
+}
+
+/// Como ela está escrita no arquivo.
+pub fn dicionario_de<'d>(doc: &'d Documento, a: &Achada) -> Option<&'d Dictionary> {
+    match a.objeto {
+        Some(o) => doc.objeto(o)?.as_dict().ok(),
+        None => {
+            let Some(Object::Array(lista)) = doc.campo(doc.pagina(a.indice)?, "Annots") else { return None };
+            lista.get(a.posicao)?.as_dict().ok()
+        }
+    }
+}
+
+/// A posição da anotação a que cada uma responde. Só uma nota responde, e só a uma que também se mostra: a resposta a uma
+/// escondida ou apagada é uma nota solta, para nunca sumir com ela.
+pub fn a_quem_respondem<'d>(achadas: &[Achada], dicionario: impl Fn(&Achada) -> Option<&'d Dictionary>) -> Vec<Option<usize>> {
+    let onde: HashMap<ObjectId, usize> = achadas.iter().enumerate().filter_map(|(i, a)| Some((a.objeto?, i))).collect();
+    let de = |a: &Achada| {
+        if !matches!(a.anotacao, Anotacao::Nota { .. }) {
+            return None;
+        }
+        onde.get(&aponta_para(dicionario(a)?)?).copied()
+    };
+    achadas.iter().map(de).collect()
+}
+
+/// A que esta diz responder. Num grupo, o mesmo campo junta as partes de uma anotação só, e não é resposta.
+pub fn aponta_para(d: &Dictionary) -> Option<ObjectId> {
+    let grupo = matches!(d.get(b"RT"), Ok(Object::Name(n)) if n == b"Group");
+    d.get(b"IRT").ok()?.as_reference().ok().filter(|_| !grupo)
+}
+
+/// Os objetos das que começaram uma conversa, pelo id: é por eles, e não pelo id, que se sabe se uma ligação é a mesma.
+pub fn numeros_por_id(achadas: &[Achada]) -> HashMap<&str, ObjectId> {
+    achadas.iter().filter_map(|a| Some((a.anotacao.comum().id, a.objeto?))).collect()
+}
+
+/// De cada uma, a que começou a conversa. Quem está numa volta sem fim (uma responde à outra, que responde à primeira)
+/// não responde a ninguém.
+pub fn primeiras(mut respondem: Vec<Option<usize>>) -> Vec<Option<usize>> {
+    let mut vista_na_subida_de = vec![None; respondem.len()];
+    for i in 0..respondem.len() {
+        let mut aqui = i;
+        while vista_na_subida_de[aqui].is_none() {
+            vista_na_subida_de[aqui] = Some(i);
+            match respondem[aqui] {
+                Some(acima) => aqui = acima,
+                None => break,
+            }
+        }
+        if vista_na_subida_de[aqui] == Some(i) {
+            // Voltou a uma desta mesma subida. Quem não responde a ninguém passa por aqui sem mudar.
+            while let Some(acima) = respondem[aqui].take() {
+                aqui = acima;
+            }
+        }
+    }
+    for i in 0..respondem.len() {
+        let mut primeira = i;
+        while let Some(acima) = respondem[primeira] {
+            primeira = acima;
+        }
+        // Quem estava no caminho passa a apontar direto: uma conversa de milhares não se sobe duas vezes.
+        let mut aqui = i;
+        while let Some(acima) = respondem[aqui].filter(|_| aqui != primeira) {
+            respondem[aqui] = Some(primeira);
+            aqui = acima;
+        }
+    }
+    respondem
 }
 
 fn sem_repetir(codigos: &HashSet<String>, codigo: String) -> String {
@@ -142,7 +217,8 @@ pub fn entender(doc: &Documento, d: &Dictionary, pagina: u32, id: String) -> Opt
         (_, b"Text" | b"FileAttachment") => {
             let do_pdf_todo = matches!(nossa.and_then(|n| doc.campo(n, "PdfTodo")), Some(Object::Boolean(true)));
             let pagina = (!do_pdf_todo).then_some(pagina);
-            Anotacao::Nota { id, autor, criada_em, mudada_em, de_fora, pagina, texto: comentario }
+            // A quem ela responde só se sabe com todas lidas (`ler`).
+            Anotacao::Nota { id, autor, criada_em, mudada_em, de_fora, pagina, texto: comentario, responde_a: None }
         }
         _ => return None,
     })
@@ -224,5 +300,36 @@ fn cor(doc: &Documento, d: &Dictionary) -> Option<[f32; 3]> {
         [r, g, b] => Some([r, g, b]),
         [c, m, y, k] => Some([c, m, y].map(|t| (1.0 - t) * (1.0 - k))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn a_primeira_da_conversa() {
+        // 0 ← 1 ← 2, e 3 também responde à 0.
+        assert_eq!(primeiras(vec![None, Some(0), Some(1), Some(0)]), [None, Some(0), Some(0), Some(0)]);
+        // Do fim para o começo dá no mesmo.
+        assert_eq!(primeiras(vec![Some(1), Some(2), None]), [Some(2), Some(2), None]);
+        assert_eq!(primeiras(vec![]), []);
+    }
+
+    #[test]
+    fn a_volta_sem_fim_se_desfaz_e_quem_responde_a_ela_continua_respondendo() {
+        assert_eq!(primeiras(vec![Some(1), Some(0)]), [None, None]);
+        assert_eq!(primeiras(vec![Some(0)]), [None]);
+        assert_eq!(primeiras(vec![Some(1), Some(2), Some(0), Some(1), Some(3)]), [None, None, None, Some(1), Some(1)]);
+        assert_eq!(primeiras(vec![Some(3), Some(0), Some(1), Some(1)]), [None, None, Some(1), None]);
+    }
+
+    #[test]
+    fn uma_conversa_enorme_nao_demora() {
+        let n = 300_000;
+        let fila: Vec<_> = (0..n).map(|i| (i + 1 < n).then_some(i + 1)).collect();
+        assert!(primeiras(fila)[..n - 1].iter().all(|p| *p == Some(n - 1)));
+        let volta: Vec<_> = (0..n).map(|i| Some((i + 1) % n)).collect();
+        assert!(primeiras(volta).iter().all(Option::is_none));
     }
 }

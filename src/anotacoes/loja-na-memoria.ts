@@ -1,7 +1,8 @@
 // Uma loja completa que não grava nada. Serve para fazer e testar as telas sem o programa (no Chrome) e é a base
 // da loja de verdade, que acrescenta a gravação pela oficina.
-import { ficouVazia, type Anotacao, type EstadoDaGravacao, type LojaDeAnotacoes } from "../contratos/anotacoes.ts";
+import { ficouVazia, irmas, type Anotacao, type EstadoDaGravacao, type LojaDeAnotacoes } from "../contratos/anotacoes.ts";
 import { mesmoValor, type Campo } from "../contratos/formulario.ts";
+import { conversasDe } from "./conversas.ts";
 
 /** O que o desfazer guarda de cada passo: as anotações e os campos juntos, para voltarem na ordem em que foram feitos. */
 interface Tudo {
@@ -44,11 +45,23 @@ export class LojaNaMemoria implements LojaDeAnotacoes {
   mudar(a: Anotacao) {
     const lista = this.lista();
     if (!lista.some((x) => x.id === a.id)) return;
-    this.#trocaALista(ficouVazia(a) ? lista.filter((x) => x.id !== a.id) : lista.map((x) => (x.id === a.id ? a : x)));
+    // A que tem resposta fica, mesmo sem cor e sem comentário: sem ela, a resposta não seria a nada.
+    this.#trocaALista(ficouVazia(a) && !a.deFora && !conversasDe(lista).doTrecho(a).length ? lista.filter((x) => x.id !== a.id) : lista.map((x) => (x.id === a.id ? a : x)));
   }
 
+  /** As respostas vão junto. */
   apagar(id: string) {
-    if (this.lista().some((x) => x.id === id)) this.#trocaALista(this.lista().filter((x) => x.id !== id));
+    const lista = this.lista();
+    const a = lista.find((x) => x.id === id);
+    if (!a) return;
+    const conversas = conversasDe(lista);
+    const saem = new Set([a, ...conversas.respostas(id)]);
+    const resta = lista.filter((x) => !saem.has(x));
+    // O trecho sem cor e sem comentário só estava lá pela resposta.
+    const comeco = conversas.comeco(id);
+    const vazio = comeco && !comeco.deFora && ficouVazia(comeco) && !conversasDe(resta).doTrecho(comeco).length;
+    const partes = new Set(vazio ? irmas(resta, comeco) : []);
+    this.#trocaALista(vazio ? resta.filter((x) => !partes.has(x)) : resta);
   }
 
   preencher(id: string, valor: readonly string[], chave?: string) {

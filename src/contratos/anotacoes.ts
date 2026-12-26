@@ -64,6 +64,11 @@ export interface Nota extends Comum {
   tipo: "nota";
   pagina: number | null;
   texto: string;
+  /**
+   * Numa resposta, o código da anotação que começou a conversa: é embaixo dela que a resposta aparece. A resposta a uma
+   * resposta também diz a primeira. Quem lê a lista usa `conversasDe` (src/anotacoes/conversas.ts).
+   */
+  respondeA?: string;
 }
 
 export type Anotacao = Grifo | Sublinhado | Area | TextoNaPagina | Nota;

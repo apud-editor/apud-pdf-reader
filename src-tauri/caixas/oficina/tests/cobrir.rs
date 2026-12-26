@@ -2,7 +2,7 @@
 //! src/cobrir/ataque.rs; aqui, a conversa: ler, cobrir, cobrir outra vez, cancelar e a senha.
 
 use leitor_oficina::cobrir::{Coberto, Onde, Trecho};
-use leitor_oficina::{Motivo, Oficina};
+use leitor_oficina::{Anotacao, Motivo, Oficina};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -91,6 +91,49 @@ fn cancelar_para_no_meio() {
     let antes = textos(&oficina, paginas);
     let falha = oficina.cobrir(vec![palavra(&antes, 1, "varanda")], &parar, |_| parar.store(true, Ordering::Relaxed)).unwrap_err();
     assert_eq!(falha.motivo, Motivo::Cancelou);
+}
+
+/// Tudo o que está escrito nos objetos do PDF, fora o desenho das páginas.
+fn escrito_dentro(pdf: &[u8]) -> Vec<String> {
+    fn junta(o: &lopdf::Object, em: &mut Vec<String>) {
+        match o {
+            lopdf::Object::String(..) => em.extend(lopdf::decode_text_string(o)),
+            lopdf::Object::Array(v) => v.iter().for_each(|o| junta(o, em)),
+            lopdf::Object::Dictionary(d) => d.iter().for_each(|(_, o)| junta(o, em)),
+            lopdf::Object::Stream(s) => s.dict.iter().for_each(|(_, o)| junta(o, em)),
+            _ => {}
+        }
+    }
+    let mut em = Vec::new();
+    lopdf::Document::load_mem(pdf).unwrap().objects.values().for_each(|o| junta(o, &mut em));
+    em
+}
+
+/// As respostas são comentários como os outros: contam, e nem o texto nem o nome de quem escreveu ficam na cópia.
+#[test]
+fn as_respostas_saem_com_os_comentarios() {
+    let (oficina, segue, pdf) = (oficina(), AtomicBool::new(false), prova("respostas.pdf"));
+    let paginas = oficina.abrir_para_cobrir(&pdf, "", &segue).unwrap();
+    let antes = textos(&oficina, paginas);
+    let (coberto, copia) = oficina.cobrir(vec![palavra(&antes, 1, "varanda")], &segue, |_| {}).unwrap();
+    let lidas = |pdf: &[u8]| self::oficina().ler_da_memoria(pdf, "").unwrap().lido.anotacoes;
+    let respostas: Vec<[String; 2]> = lidas(&pdf)
+        .into_iter()
+        .filter_map(|a| match a {
+            Anotacao::Nota { texto, autor, responde_a: Some(_), .. } => Some([texto, autor]),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(respostas.len(), 6);
+    assert!(coberto.ficou.comentarios > respostas.len(), "{coberto:?}");
+    let (no_original, na_copia) = (escrito_dentro(&pdf), escrito_dentro(&copia));
+    for r in respostas {
+        for texto in r.into_iter().filter(|t| !t.is_empty()) {
+            assert!(no_original.contains(&texto), "a prova não acha {texto:?} nem no original");
+            assert!(!na_copia.iter().any(|t| t.contains(&texto)), "{texto:?} ficou na cópia");
+        }
+    }
+    assert!(lidas(&copia).is_empty());
 }
 
 /// Os nomes que a interface usa, lidos também por src/ponte/cobrir.test.ts.
