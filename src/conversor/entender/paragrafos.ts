@@ -88,7 +88,7 @@ const larguraDaPrimeira = (l: Linha) => {
   const n = p.texto.search(/\s/);
   return n < 0 ? (p.xs[p.xs.length - 1]! - p.xs[0]!) : p.xs[n]! - p.xs[0]!;
 };
-const negrito = (l: Linha) => {
+export const negrito = (l: Linha) => {
   // Num título em negrito, a fórmula costuma vir sem ele: quem diz são as palavras.
   const palavras = l.pedacos.filter((p) => !p.formula && !p.deFormula);
   const ps = palavras.length ? palavras : l.pedacos;
@@ -167,6 +167,12 @@ function centradasNaColuna(linhas: Linha[], limites: Limites, folgaMinima = Math
   return Math.max(...linhas.map((l) => l.x1)) - esq > 2 || (folga > largura * 0.15 && linhas.every((l) => COMECA_DE_NOVO.test(textoDaLinha(l))));
 }
 
+/** O título de uma linha só no meio da coluna, mesmo comprido: a sobra dos lados pode ser menor que a que se pede ao texto. */
+function tituloNoMeio(l: Linha, limites: Limites): boolean {
+  const largura = limites.x2 - limites.x1;
+  return Math.min(l.x1 - limites.x1, limites.x2 - l.x2) >= 6 && Math.abs((l.x1 + l.x2) / 2 - (limites.x1 + limites.x2) / 2) < Math.max(3, largura * 0.012);
+}
+
 /** Num sumário, as linhas de um nome comprido que continua embaixo de onde ele começou, até a dos pontinhos. */
 function continuaNoSumario(primeira: Linha, bloco: Linha[], i: number): boolean {
   const comeca = (x: number) => Math.abs(bloco[i]!.x1 - x) < 1.5;
@@ -185,7 +191,7 @@ function partirBloco(bloco: Linha[], limites: Limites, corpo: number): Paragrafo
   const pendente = bloco.length >= 2 && bloco[0]!.x1 - esq < em * 0.6 && bloco.length - naEsquerda >= naEsquerda && !marcadores[0];
   const titulo = em > corpo * 1.15 || (bloco.length <= 3 && bloco.every(negrito));
   // Um título não tem recuo na primeira linha: sem número na frente, centrado é centrado, mesmo que encoste na margem.
-  const tituloCentrado = titulo && !marcadores[0] && !/^\d/.test(textoDaLinha(bloco[0]!)) && centradasNaColuna(bloco, limites, -1);
+  const tituloCentrado = titulo && !marcadores[0] && !/^\d/.test(textoDaLinha(bloco[0]!)) && (bloco.length === 1 ? tituloNoMeio(bloco[0]!, limites) : centradasNaColuna(bloco, limites, -1));
   const centrado = tituloCentrado || centradasNaColuna(bloco, limites) || (bloco.length > 1 && bloco.some((l) => l.x1 - esq > em) && bloco.every((l) => Math.abs((l.x1 + l.x2) / 2 - (bloco[0]!.x1 + bloco[0]!.x2) / 2) < 2.5));
   const soltas = !titulo && !centrado && saoLinhasSoltas(bloco);
   const quebradas = new Set<Linha>();
@@ -268,7 +274,7 @@ export function medir(linhas: Linha[], limites: Limites, dirDoBloco = limites.x2
     const l = linhas[0]!;
     const sobraE = l.x1 - limites.x1;
     const sobraD = limites.x2 - l.x2;
-    if (sobraE > em * 1.5 && sobraD > em * 1.5 && noMeio) alinhamento = "centro";
+    if (centrado || (sobraE > em * 1.5 && sobraD > em * 1.5 && noMeio)) alinhamento = "centro";
     else if (sobraE > largura * 0.3 && sobraD < 2) alinhamento = "direita";
     else if (sobraD > em * 1.5) alinhamento = null;
   } else if (!junto(lefts.slice(1), 1.5) && junto(meios, 2.5) && !junto(rights, 2.5)) alinhamento = "centro";

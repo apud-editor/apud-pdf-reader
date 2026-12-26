@@ -88,6 +88,13 @@ describe("linhas centradas de larguras parecidas", () => {
     expect([escrito(q), q.alinhamento]).toEqual([`${c} ${d}`, "centro"]);
   });
 
+  it("o título comprido de uma linha fica no meio com pouca sobra dos lados; o de número na frente e o texto comum, não", () => {
+    const t = "Crescimento das hortaliças em um canteiro largo e raso"; // 432 dos 448 pontos da coluna, no tamanho 16.
+    expect(com(noMeio(t, 100, { tamanho: 16, negrito: true }))[0]).toMatchObject({ alinhamento: "centro", recuo: { esquerda: 0, primeira: 0 } });
+    expect(com(noMeio(`1.2 ${t.slice(4)}`, 100, { tamanho: 16, negrito: true }))[0]!.alinhamento).not.toBe("centro");
+    expect(com(noMeio("Uma frase comum de uma linha só, que começa com um recuo pequeno e quase chega à margem.", 100))[0]!.alinhamento).not.toBe("centro");
+  });
+
   it("a citação com as duas margens para dentro e o recuo da primeira linha continuam como eram", () => {
     const citacao = com(...corrido(["A luz da manhã é a que mais ajuda a planta nova, e a", "Da tarde é a que mais seca a terra do vaso pequeno."], 100, { x: 112, ate: 480 }).map((p) => ({ ...p, xs: p.xs.map((_, i) => 112 + (i * 368) / p.texto.length) })))[0]!;
     expect([citacao.alinhamento, citacao.recuo.esquerda, textoDo(citacao)]).toEqual([null, 40, expect.stringContaining("e a Da tarde")]);
