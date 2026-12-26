@@ -32,6 +32,7 @@ Seis defeitos achados em 26/12/2026 no Windows, com a 0.1.41 e o Word de verdade
 | Antes | 1,3 | 1,5 | 1,8 | 1,4 (as outras opções) |
 | Depois | 11,3 | 9,8 | 6,8 | 11,3 (a menor de todas) |
 
+- **"Cobrir dados" no `fracoes.pdf`:** 44 palavras das frases cobertas, e nenhuma página virou imagem. Cobrir um pedaço de dentro das contas das páginas 4 e 5 as transforma em imagem, de propósito (`cobrir-formulas.md`); a prova da oficina (`cobrir/provas.rs`) passou a dizer isso.
 - **Converter 700 páginas**, neste computador (a volta do meio):
 
 | | Antes | Depois |

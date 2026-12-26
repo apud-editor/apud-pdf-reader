@@ -84,8 +84,8 @@ fn cobre_palavras_dos_pdfs_da_oficina() {
 
 #[test]
 fn cobre_palavras_dos_pdfs_de_prova() {
-    // Na segunda página de "formulas" uma das palavras é um pedaço de dentro de um colchete alto.
-    cobrir_palavras("../../../testes/pdfs", &["cortado", "estragado"], &[("formulas", &[2])]);
+    // Na segunda página de "formulas" uma das palavras é um pedaço de dentro de um colchete alto; em "fracoes", das contas com raiz e integral.
+    cobrir_palavras("../../../testes/pdfs", &["cortado", "estragado"], &[("formulas", &[2]), ("fracoes", &[4, 5])]);
 }
 
 #[test]
