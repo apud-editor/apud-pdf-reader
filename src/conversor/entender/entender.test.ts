@@ -1,7 +1,9 @@
 // O "entender", com páginas pequenas montadas à mão.
 import { describe, expect, it } from "vitest";
 import { blocosDe, celulasDe, corrido, deitado, emPe, entendidas, escrita, pagina, paragrafosDe, tabelasDe, textosDe } from "../para-testes.ts";
-import { textoDo } from "./documento.ts";
+import { textoDo, type Paragrafo } from "./documento.ts";
+import { fazerLinha } from "./linhas.ts";
+import { escreverLinhas, Vocabulario } from "./trechos.ts";
 import type { Fundo, No, Pedaco, Traco } from "../ler/tipos.ts";
 
 const L1 = "Uma horta em casa começa pela luz e não pela planta que se quer ter nela, porque";
@@ -62,6 +64,55 @@ describe("parágrafos", () => {
     const d = entendidas([pagina(1, { textos: [...linha("1.1", "Tipos de fonte", 100, "20"), ...linha("1.2", "A luz da manhã", 114, "21"), ...linha("1.3", "A água", 128, "24")] })]);
     expect(paragrafosDe(d).map((p) => p.trechos.map((t) => (t.tipo === "texto" ? t.texto : `<${t.tipo}>`)).join(""))).toEqual(["1.1<tab>Tipos de fonte<tab>20", "1.2<tab>A luz da manhã<tab>21", "1.3<tab>A água<tab>24"]);
     for (const p of paragrafosDe(d)) expect(p.paradas).toEqual([{ x: 48, pontilhada: false }, { x: expect.closeTo(448, 0), pontilhada: true }]);
+  });
+});
+
+describe("linhas centradas de larguras parecidas", () => {
+  /** A coluna vai de 72 a 520: o meio é 296. */
+  const noMeio = (t: string, y: number, como: { tamanho?: number; negrito?: boolean } = {}) => escrita(t, 296 - (t.length * (como.tamanho ?? 10)) / 4, y, como);
+  const com = (...textos: Pedaco[]) => paragrafosDe(entendidas([pagina(1, { textos: [...textos, ...cheia(300, 700)] })]));
+  const escrito = (p: ReturnType<typeof com>[number]) => p.trechos.map((t) => (t.tipo === "texto" ? t.texto : "|")).join("");
+
+  it.each([["Orientador: Rui Campos Leal", "Orientadora: Joana Dias Melo"], ["Coordenadora: Lia Souza Reis", "Professor: Davi Rocha Lima"], ["Orientador: Rui Campos Leal", "Professora: Bia Nunes Prado"]])("cada uma continua na sua linha, no meio: %s / %s", (a, b) => {
+    const ps = com(noMeio(a, 100), noMeio(b, 113)).slice(0, 2);
+    expect(ps.map((p) => [escrito(p), p.alinhamento, p.recuo])).toEqual([a, b].map((t) => [t, "centro", { esquerda: 0, primeira: 0 }]));
+  });
+
+  it("o título de duas linhas fica no meio e guarda a quebra, mesmo com pouca sobra dos lados", () => {
+    const [a, b] = ["Crescimento das hortaliças em canteiro largo", "medido de lado a lado e regado só pela manhã."];
+    const p = com(noMeio(a, 100, { tamanho: 16, negrito: true }), noMeio(b, 119, { tamanho: 16, negrito: true }))[0]!;
+    expect([escrito(p), p.alinhamento]).toEqual([`${a}|${b}`, "centro"]);
+    // Aqui a segunda linha só desceu porque a palavra não cabia em cima.
+    const [c, d] = ["Crescimento das hortaliças de folha em um canteiro largo", "extraordinariamente bem regado, sempre e só pela manhã"];
+    const q = com(noMeio(c, 100, { tamanho: 16, negrito: true }), noMeio(d, 119, { tamanho: 16, negrito: true }))[0]!;
+    expect([escrito(q), q.alinhamento]).toEqual([`${c} ${d}`, "centro"]);
+  });
+
+  it("a citação com as duas margens para dentro e o recuo da primeira linha continuam como eram", () => {
+    const citacao = com(...corrido(["A luz da manhã é a que mais ajuda a planta nova, e a", "Da tarde é a que mais seca a terra do vaso pequeno."], 100, { x: 112, ate: 480 }).map((p) => ({ ...p, xs: p.xs.map((_, i) => 112 + (i * 368) / p.texto.length) })))[0]!;
+    expect([citacao.alinhamento, citacao.recuo.esquerda, textoDo(citacao)]).toEqual([null, 40, expect.stringContaining("e a Da tarde")]);
+    const recuado = com(...corrido([L1, L2], 100, { recuo: 9, ate: 520 }))[0]!;
+    expect(recuado.alinhamento).not.toBe("centro");
+    expect(recuado.recuo.primeira).toBeCloseTo(9);
+  });
+});
+
+describe("a palavra partida em maiúsculas", () => {
+  it.each([
+    ["A ÁGUA E O CRESCIMEN-", "TO DAS PLANTAS", "A ÁGUA E O CRESCIMENTO DAS PLANTAS"],
+    ["OS CANTEIROS DE HORTA-", "LIÇAS", "OS CANTEIROS DE HORTALIÇAS"],
+    ["O CURSO DA PUC-", "SP NA HORTA", "O CURSO DA PUC-SP NA HORTA"],
+    ["O caminho Norte-", "Sul da horta", "O caminho Norte-Sul da horta"],
+    ["O GUARDA-", "CHUVA", "O GUARDA-CHUVA"],
+  ])("%s %s", (a, b, certo) => {
+    const vocabulario = new Vocabulario();
+    vocabulario.juntar("o crescimento das plantas debaixo do guarda-chuva");
+    expect(textoDo({ trechos: escreverLinhas([a, b].map((t, i) => fazerLinha([escrita(t, 72, 100 + i * 13)])), { vocabulario }) } as Paragrafo)).toBe(certo);
+  });
+
+  it("no sumário, o nome de duas linhas é um item só", () => {
+    const linhas = [escrita("1.1", 72, 100), escrita("O que se mede no canteiro e como se anota o crescimento de", 120, 100), escrita(`cada folha ${".".repeat(50)} 2`, 120, 114, { ate: 520 }), escrita("1.2", 72, 128), escrita(`A água ${".".repeat(54)} 3`, 120, 128, { ate: 520 })];
+    expect(paragrafosDe(entendidas([pagina(1, { textos: linhas })])).map((p) => p.trechos.map((t) => (t.tipo === "texto" ? t.texto : `<${t.tipo}>`)).join(""))).toEqual(["1.1<tab>O que se mede no canteiro e como se anota o crescimento de cada folha<tab>2", "1.2<tab>A água<tab>3"]);
   });
 });
 

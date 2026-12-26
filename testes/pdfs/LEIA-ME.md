@@ -18,6 +18,7 @@ Todos inventados por `scripts/pdfs-de-prova.py` (as fichas, por `scripts/pdfs-de
 | `cores.pdf` | Foto no meio do texto, tabela de fundo colorido, nota na margem, foto de página inteira e folha deitada. Pede a primeira página sozinha |
 | `formulas.pdf` | Duas páginas feitas em LaTeX: fórmulas na frase e em linha própria, raiz e somatório, a mesma citação várias vezes e uma figura feita de foto com setas e nomes por cima. Inventado por `scripts/pdf-de-formulas.py`, que pede o LaTeX |
 | `fracoes.pdf` | Seis páginas feitas em LaTeX, com cara de trabalho entregue: capa com dois logotipos fora da margem, folha de aprovação com linhas de assinar, sumário e contas cheias de frações, raízes e integrais. Inventado por `scripts/pdf-de-fracoes.py`, que pede o LaTeX |
+| `centrado.pdf` | Seis páginas feitas em LaTeX: linhas centradas de larguras parecidas na folha de rosto e na de aprovação, um título com raiz no começo da segunda linha e um sumário com nomes de duas linhas, um deles com a palavra partida em maiúsculas. Inventado por `scripts/pdf-de-centrado.py`, que pede o LaTeX |
 | `giradas.pdf` | Páginas giradas em 90, 180 e 270 graus |
 | `pagina-estragada.pdf` | O objeto da página 4 virou lixo. As outras cinco têm de abrir |
 | `conteudo-estragado.pdf` | A página 4 existe, mas o desenho dela não se lê |

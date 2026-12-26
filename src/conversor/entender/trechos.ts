@@ -18,6 +18,9 @@ export class Vocabulario {
 const HIFEN = /[-\u2010\u00ad]$/;
 const PRONOMES = /^(?:me|te|se|lhe|lhes|nos|vos|o|a|os|as|lo|la|los|las|no|na|nas)$/iu;
 
+const emMaiusculas = (t: string) => t === t.toUpperCase();
+const SILABA = /[AEIOUÁÉÍÓÚÂÊÔÃÕÀÜY]/;
+
 /** Como emendar uma palavra cortada no fim da linha: com hífen ou sem. */
 export function emendar(antes: string, depois: string, vocabulario: Vocabulario): string {
   const a = antes.match(/([\p{L}\p{M}\d]+)[-\u2010\u00ad]$/u)?.[1];
@@ -28,7 +31,9 @@ export function emendar(antes: string, depois: string, vocabulario: Vocabulario)
   const b = d[1]!;
   // O hífen discreto (U+2010) e o invisível (U+00AD) só existem para cortar palavras.
   if (/[\u2010\u00ad]$/.test(antes)) return vocabulario.tem(`${a}-${b}`) && !vocabulario.tem(a + b) ? com : sem;
-  if (/\d$/.test(a) || /^\d/.test(b) || /^\p{Lu}/u.test(b)) return com;
+  if (/\d$/.test(a) || /^\d/.test(b)) return com;
+  // Num título todo em maiúsculas, "CRESCIMEN-" e "TO" são uma palavra; em "PUC-SP" e "Norte-Sul", o hífen é de quem escreveu.
+  if (/^\p{Lu}/u.test(b) && !(emMaiusculas(a) && emMaiusculas(b) && (vocabulario.tem(a + b) || (SILABA.test(a) && SILABA.test(b) && b.length > 2)))) return com;
   if (vocabulario.tem(a + b)) return sem;
   if (vocabulario.tem(`${a}-${b}`)) return com;
   if (/^feiras?$/iu.test(b) || /^(?:pré|pós|pró|recém|além|aquém|vice)$/iu.test(a)) return com;

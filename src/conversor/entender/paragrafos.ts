@@ -151,6 +151,30 @@ export function saoLinhasSoltas(linhas: Linha[]): boolean {
   return Math.max(...fins) - Math.min(...fins) > linhas[0]!.tamanho * 1.5 && textos.every((t) => /^["“(]?[\p{Lu}\d]/u.test(t) && !/[-\u2010\u00ad]$/.test(t)) && !textos.every((t) => t === t.toUpperCase());
 }
 
+const COMECA_DE_NOVO = /^["“(]?[\p{Lu}\d]/u;
+
+/** Linhas centradas de larguras parecidas: nenhuma chega à margem, e o meio de todas é o da coluna. Sem olhar isto, a
+ * diferença de começo entre elas passaria por recuo da primeira linha. */
+function centradasNaColuna(linhas: Linha[], limites: Limites, folgaMinima = Math.max(6, linhas[0]!.tamanho * 0.5)): boolean {
+  if (linhas.length < 2) return false;
+  const largura = limites.x2 - limites.x1;
+  const meio = (limites.x1 + limites.x2) / 2;
+  const [esq, dir] = [Math.min(...linhas.map((l) => l.x1)), Math.max(...linhas.map((l) => l.x2))];
+  const folga = Math.min(esq - limites.x1, limites.x2 - dir);
+  const meios = linhas.map((l) => (l.x1 + l.x2) / 2);
+  if (folga < folgaMinima || Math.max(...meios) - Math.min(...meios) > 2.5 || Math.abs(meios[0]! - meio) > Math.max(3, largura * 0.012)) return false;
+  // Do mesmo tamanho, podem ser uma citação com as duas margens para dentro: só com muita folga, e cada linha com uma coisa.
+  return Math.max(...linhas.map((l) => l.x1)) - esq > 2 || (folga > largura * 0.15 && linhas.every((l) => COMECA_DE_NOVO.test(textoDaLinha(l))));
+}
+
+/** Num sumário, as linhas de um nome comprido que continua embaixo de onde ele começou, até a dos pontinhos. */
+function continuaNoSumario(primeira: Linha, bloco: Linha[], i: number): boolean {
+  const comeca = (x: number) => Math.abs(bloco[i]!.x1 - x) < 1.5;
+  if (!primeira.pedacos.some((p, k) => k > 0 && comeca(p.xs[0]!))) return false;
+  for (let k = i; k < bloco.length && comeca(bloco[k]!.x1); k++) if (DE_SUMARIO.test(textoDaLinha(bloco[k]!))) return true;
+  return false;
+}
+
 function partirBloco(bloco: Linha[], limites: Limites, corpo: number): ParagrafoCru[] {
   const esq = Math.min(...bloco.map((l) => l.x1));
   const direitas = bloco.map((l) => l.x2);
@@ -159,8 +183,10 @@ function partirBloco(bloco: Linha[], limites: Limites, corpo: number): Paragrafo
   const naEsquerda = bloco.filter((l) => l.x1 - esq < em * 0.6).length;
   const marcadores = bloco.map(marcadorDa);
   const pendente = bloco.length >= 2 && bloco[0]!.x1 - esq < em * 0.6 && bloco.length - naEsquerda >= naEsquerda && !marcadores[0];
-  const centrado = bloco.length > 1 && bloco.some((l) => l.x1 - esq > em) && bloco.every((l) => Math.abs((l.x1 + l.x2) / 2 - (bloco[0]!.x1 + bloco[0]!.x2) / 2) < 2.5);
   const titulo = em > corpo * 1.15 || (bloco.length <= 3 && bloco.every(negrito));
+  // Um título não tem recuo na primeira linha: sem número na frente, centrado é centrado, mesmo que encoste na margem.
+  const tituloCentrado = titulo && !marcadores[0] && !/^\d/.test(textoDaLinha(bloco[0]!)) && centradasNaColuna(bloco, limites, -1);
+  const centrado = tituloCentrado || centradasNaColuna(bloco, limites) || (bloco.length > 1 && bloco.some((l) => l.x1 - esq > em) && bloco.every((l) => Math.abs((l.x1 + l.x2) / 2 - (bloco[0]!.x1 + bloco[0]!.x2) / 2) < 2.5));
   const soltas = !titulo && !centrado && saoLinhasSoltas(bloco);
   const quebradas = new Set<Linha>();
   /** Havia muito espaço para a palavra seguinte, e ela desceu: quem escreveu quis outra linha. */
@@ -169,9 +195,9 @@ function partirBloco(bloco: Linha[], limites: Limites, corpo: number): Paragrafo
     const sobra = centrado ? total - (a.x2 - a.x1) : limites.x2 - a.x2;
     // Duas ou três linhas curtas, cada uma com uma coisa: um curso e o ano, a cidade.
     if (bloco.length <= 3 && sobra > larguraDaPrimeira(b) + em && /\d$/.test(textoDaLinha(a)) && /^\p{Lu}/u.test(textoDaLinha(b))) return true;
-    if (sobra < larguraDaPrimeira(b) + em * 3) return false;
-    // O título de uma capa se quebra onde quem escreveu quis, mesmo no meio da frase.
-    if (centrado) return titulo || bloco.every((l) => /^["“(]?[\p{Lu}\d]/u.test(textoDaLinha(l)));
+    // O título de uma capa se quebra onde quem escreveu quis, mesmo no meio da frase: basta que a palavra coubesse em cima.
+    if (sobra < larguraDaPrimeira(b) + em * (centrado && titulo ? 0.5 : 3)) return false;
+    if (centrado) return titulo || bloco.every((l) => COMECA_DE_NOVO.test(textoDaLinha(l)));
     // Num bloco comprido, as outras linhas já dizem onde é a margem; menos quando esta é a única que passa delas.
     const semProva = bloco.length <= 3 || direitas.filter((x) => x > a.x2 - em * 3).length === 1;
     return semProva && sobra > (FIM_DE_FRASE.test(textoDaLinha(a)) && !/^\p{Ll}/u.test(textoDaLinha(b)) ? em * 5 : Math.max(em * 6, total * 0.35));
@@ -191,6 +217,10 @@ function partirBloco(bloco: Linha[], limites: Limites, corpo: number): Paragrafo
       if (/[-–]/.test(m.escrito) && !itemAberto && !cabe && !FIM_DE_FRASE.test(textoDaLinha(a))) abre = false;
     }
     if (soltas) abre = true;
+    if (!abre && !DE_SUMARIO.test(textoDaLinha(a)) && continuaNoSumario(saida[saida.length - 1]![0]!, bloco, i)) {
+      saida[saida.length - 1]!.push(b);
+      continue;
+    }
     if (!abre && !cortada && forcada(a, b)) {
       if (titulo) quebradas.add(a);
       else abre = true;
@@ -207,7 +237,7 @@ function partirBloco(bloco: Linha[], limites: Limites, corpo: number): Paragrafo
     } else saida[saida.length - 1]!.push(b);
   }
   return saida.map((ls) => {
-    const cru = medir(ls, limites, dir);
+    const cru = medir(ls, limites, dir, tituloCentrado);
     const quebras = ls.flatMap((l, i) => (quebradas.has(l) && i < ls.length - 1 ? [i] : []));
     return quebras.length ? { ...cru, quebras } : cru;
   });
@@ -221,7 +251,7 @@ function espacosEsticados(a: Linha, b: Linha): boolean {
 }
 
 /** O alinhamento e os recuos de um parágrafo já formado. */
-export function medir(linhas: Linha[], limites: Limites, dirDoBloco = limites.x2): ParagrafoCru {
+export function medir(linhas: Linha[], limites: Limites, dirDoBloco = limites.x2, centrado = false): ParagrafoCru {
   const em = linhas[0]!.tamanho;
   const marcador = marcadorDa(linhas[0]!);
   const doMeio = linhas.slice(1);
@@ -243,6 +273,7 @@ export function medir(linhas: Linha[], limites: Limites, dirDoBloco = limites.x2
     else if (sobraD > em * 1.5) alinhamento = null;
   } else if (!junto(lefts.slice(1), 1.5) && junto(meios, 2.5) && !junto(rights, 2.5)) alinhamento = "centro";
   else if (linhas.length === 2 && Math.abs(lefts[0]! - lefts[1]!) > em && junto(meios, 2) && noMeio) alinhamento = "centro";
+  else if (centrado || centradasNaColuna(linhas, limites)) alinhamento = "centro";
   else if (!junto(lefts, em) && junto(rights, 1.5) && linhas.length > 2 && !junto(lefts.slice(1), 2)) alinhamento = "direita";
   else if (linhas.length >= 3 && junto(rights.slice(0, -1), 1.6) && rights[rights.length - 1]! <= rights[0]! + 1.6 && (linhas.length > 3 || espacosEsticados(linhas[0]!, linhas[1]!))) alinhamento = "justificado";
   else if (linhas.length === 2 && Math.abs(rights[0]! - limites.x2) < 1.2) alinhamento = null;
