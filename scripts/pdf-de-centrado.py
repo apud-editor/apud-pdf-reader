@@ -23,7 +23,7 @@ TEXTO = r"""
 \renewcommand*{\l@chapter}[2]{\addvspace{1em}{\bfseries\@dottedtocline{0}{0em}{4em}{#1}{#2}}}\makeatother
 \begin{document}
 \begin{titlepage}\centering{\large Marina da Horta Inventada\par}\vspace{4cm}
-{\Large\bfseries TITULO\par}\vspace{3cm}
+{\linespread{1.7}\Large\bfseries TITULO\par}\vspace{3cm}
 {\large Orientador: Rui Campos Leal\\Coorientadora: Joana Dias Melo\par}\vspace{3cm}
 Professor: Davi Rocha Lima\\Professora: Lia Souza Reis\par\vspace{3cm}Serra Clara\\2026\end{titlepage}
 \begin{titlepage}\centering{\large Marina da Horta Inventada\par}\vspace{2cm}{\linespread{1}\Large\bfseries TITULO\par}\vspace{2cm}

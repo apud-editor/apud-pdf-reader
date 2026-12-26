@@ -23,6 +23,13 @@ Três defeitos vistos em 26/12/2026 no Word de verdade, com a 0.1.44, num trabal
 ## Ficou para depois
 - **A fórmula muito alta que não cabe no resto da página** vai inteira para a seguinte e deixa um branco (visto no apêndice do mesmo trabalho). A fórmula de várias linhas com um número só é uma imagem só, e o Word não parte uma imagem. No PDF ela cabia; no Word, o que vem antes ocupa um pouco mais. Partir a imagem entre as linhas da conta resolveria, mas muda como a pessoa a move e edita, e o número dela teria de ir para um dos pedaços. Não foi repetido aqui.
 
+## A segunda linha do título (depois da 0.1.45)
+No Word de verdade, com a 0.1.45, tudo acima saiu certo. Sobrou um caso da mesma família, que já existia na 0.1.44: na folha de rosto, com a entrelinha grande, as duas linhas do título são dois parágrafos, e a segunda saía uns 25 pontos à esquerda do centro.
+- **Causa:** uma linha sozinha só contava como centrada com uma sobra de cada lado de 1,5 vez a letra, e a segunda linha, mais comprida, tinha menos. E a letra da raiz, que não é negrito, punha a linha num nível de título abaixo.
+- **Conserto:** o título de uma linha, sem número na frente, está no meio se o meio dele é o da coluna e sobram 6 pontos de cada lado (`tituloNoMeio`). Para o negrito do título, a fórmula não conta (`titulos.ts`).
+- O título da página 1 do `centrado.pdf` ganhou essa entrelinha, e o arquivo repete o defeito.
+- **Os outros 28 PDFs de `testes/pdfs`:** só muda o "QTD" do cabeçalho da `nota-fiscal.pdf`, que passa a ser centrado de verdade, com a mesma cara.
+- As duas linhas continuam sendo dois parágrafos: com essa distância, não dá para saber se são um título só ou dois nomes seguidos.
+
 ## Falta ver no Windows
-- No Word de verdade, `centrado.pdf`: páginas 1 e 2 (as linhas e o título no meio) e 3 (o sumário sem hífen no meio da palavra).
-- O mesmo trabalho em que apareceram: páginas 2, 3 e 10.
+- No Word de verdade: a segunda linha do título, na página 1 do `centrado.pdf` e na página 2 do trabalho em que apareceu.

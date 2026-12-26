@@ -349,9 +349,12 @@ describe("centrado.pdf", () => {
     for (const p of ps) expect(p.xml).not.toContain("<w:ind ");
   });
 
-  it("o título com a raiz no começo da segunda linha fica no meio, com a quebra dele, nas duas folhas", () => {
-    const ps = w.paragrafos().filter((p) => p.texto.startsWith("Crescimento das hortaliças"));
-    expect(ps.map((p) => [escrito(p.xml).replace(/\s/g, " "), alinhamento(p)])).toEqual(Array(2).fill(["Crescimento das hortaliças em canteiro largo|√ = 2,76 m de lado e regados só pela manhã", "center"]));
+  it("o título com a raiz no começo da segunda linha fica no meio, com a quebra dele", () => {
+    const ps = w.paragrafos().filter((p) => /^Crescimento das hortaliças|regados só pela manhã$/.test(p.texto));
+    const [a, b] = ["Crescimento das hortaliças em canteiro largo", "√ = 2,76 m de lado e regados só pela manhã"];
+    // Na folha de rosto, com a entrelinha grande, são dois parágrafos, do mesmo nível.
+    expect(ps.map((p) => [escrito(p.xml).replace(/\s/g, " "), alinhamento(p)])).toEqual([a, b, `${a}|${b}`].map((t) => [t, "center"]));
+    expect(new Set(ps.map((p) => p.estilo)).size).toBe(1);
     for (const p of ps) expect(p.xml).not.toContain("<w:ind ");
   });
 

@@ -2,16 +2,12 @@
 import type { ItemDoSumarioLido } from "../ler/tipos.ts";
 import type { PaginaEmBlocos, TextoColocado } from "./blocos.ts";
 import { maisComum, meio } from "./linhas.ts";
-import { textoDaLinha } from "./paragrafos.ts";
+import { negrito, textoDaLinha } from "./paragrafos.ts";
 
 const chaveDoTexto = (t: string) => t.toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "");
 const textoInteiro = (t: TextoColocado) => t.cru.linhas.map(textoDaLinha).join(" ");
 
-const ehNegrito = (t: TextoColocado) => {
-  const ps = t.cru.linhas.flatMap((l) => l.pedacos);
-  const total = ps.reduce((s, p) => s + p.texto.length, 0);
-  return ps.reduce((s, p) => s + (p.letra.negrito ? p.texto.length : 0), 0) > total * 0.85;
-};
+const ehNegrito = (t: TextoColocado) => negrito({ ...t.cru.linhas[0]!, pedacos: t.cru.linhas.flatMap((l) => l.pedacos) });
 
 export function acharTitulos(paginas: PaginaEmBlocos[], corpo: number, sumario: ItemDoSumarioLido[]): void {
   const textos = paginas.flatMap((p) => p.colocados.filter((c): c is TextoColocado => c.tipo === "texto"));
