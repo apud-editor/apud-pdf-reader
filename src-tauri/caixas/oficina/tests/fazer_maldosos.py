@@ -485,6 +485,13 @@ def letras():
     claro, dentro, fim = em_tipo1(pequena)
     simples(f, f.fluxo(claro + dentro + fim, Length1=len(claro), Length2=len(dentro), Length3=len(fim)), "FontFile", "Type1")
     f.guardar("letra-tipo1")
+    # Uma que não vem no arquivo. Depois do ponto, o nome de um sinal pode dizer qualquer coisa: aqui, em que ordem ele veio.
+    f = Folha()
+    sinais = list(dict.fromkeys(texto))
+    nomes = Array([33] + [Name(f"/{mapa[ord(s)]}.{i}") for i, s in enumerate(sinais)])
+    f.recursos.Font = Dictionary(F2=f.ind(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica, FirstChar=33, LastChar=32 + len(sinais), Widths=Array([round(stringWidth(s, "Helvetica", 1000)) for s in sinais]), Encoding=Dictionary(Type=Name.Encoding, Differences=nomes))))
+    f.pagina(latino("".join(f"BT /F2 {c} Tf {x} {y} Td <{''.join(f'{sinais.index(s) + 33:02x}' for s in t)}> Tj ET\n" for x, y, c, t in LINHAS)))
+    f.guardar("letra-de-fora")
 
     def desenhada(inicio):
         """Cada letra é um desenho, e um deles é o nome inteiro, escrito com outra letra."""

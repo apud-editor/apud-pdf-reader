@@ -20,6 +20,9 @@ use std::sync::OnceLock;
 
 /// Quanto a cor de um pedaço da página pode mudar, de 0 a 255, sem ser outra coisa: uma foto escrita de novo.
 const PARECIDO: f64 = 4.0;
+/// O maior lado de cada desenho em que se compara a página. O PDFium põe cada letra num ponto inteiro do desenho, e a que
+/// andou um fio pode pular para o do lado. Noutro tamanho quem pula é outra; o que mudou de verdade aparece em todos.
+const LADOS: [f64; 5] = [LADO, LADO * 1.05, LADO * 1.1, LADO * 1.15, LADO * 1.2];
 /// Quanto uma letra pode estar longe de onde se mandou, em pontos.
 const LONGE: f64 = 0.6;
 
@@ -47,23 +50,34 @@ pub fn pagina(antes: &Pdf, depois: &Pdf, indice: usize, lugar: Matriz, esperada:
     let na_imagem = |(l, a): (i32, i32)| volta.depois(Matriz([f64::from(l), 0.0, 0.0, -f64::from(a), 0.0, f64::from(a)]));
     let tarja_ruim = Cell::new(false);
     let vez = Cell::new(0);
+    let mudou = |lado: f64| {
+        vez.set(0);
+        let d = diferenca_fora_de(antes, depois, indice, lado, |desenho, medidas| {
+            let m = na_imagem(medidas);
+            // O segundo desenho é o da cópia.
+            vez.set(vez.get() + 1);
+            if vez.get() == 2 && !esperada.tarjas.iter().all(|t| esta_escura(desenho, medidas, m, t)) {
+                tarja_ruim.set(true);
+            }
+            // Na foto a tarja passa um pouco do lugar dela.
+            for c in esperada.tarjas.iter().map(|t| t.caixa().folgada(if esperada.imagem { 1.0 } else { 0.0 })).chain(fora.iter().copied()) {
+                tapar(desenho, medidas, m, c);
+            }
+        })?;
+        Ok::<_, Falha>(d.is_some_and(|d| d.pedaco > PARECIDO))
+    };
     // Uma página que virou imagem se compara no tamanho dela: encolhida, as linhas finas sairiam mais claras.
-    let d = diferenca_fora_de(antes, depois, indice, if esperada.imagem { lado(antes, indice) } else { LADO }, |desenho, medidas| {
-        let m = na_imagem(medidas);
-        // O segundo desenho é o da cópia.
-        vez.set(vez.get() + 1);
-        if vez.get() == 2 && !esperada.tarjas.iter().all(|t| esta_escura(desenho, medidas, m, t)) {
-            tarja_ruim.set(true);
+    let do_tamanho_dela = [lado(antes, indice)];
+    for lado in if esperada.imagem { &do_tamanho_dela[..] } else { &LADOS[..] } {
+        let mudou = mudou(*lado)?;
+        if tarja_ruim.get() {
+            return Ok(Some("a tarja não está no lugar"));
         }
-        // Na foto a tarja passa um pouco do lugar dela.
-        for c in esperada.tarjas.iter().map(|t| t.caixa().folgada(if esperada.imagem { 1.0 } else { 0.0 })).chain(fora.iter().copied()) {
-            tapar(desenho, medidas, m, c);
+        if !mudou {
+            return Ok(None);
         }
-    })?;
-    if tarja_ruim.get() {
-        return Ok(Some("a tarja não está no lugar"));
     }
-    Ok(d.is_some_and(|d| d.pedaco > PARECIDO).then_some("o resto da página mudou"))
+    Ok(Some("o resto da página mudou"))
 }
 
 /// As letras que se leem na cópia são as que se esperava, e cada uma está no seu lugar.

@@ -75,6 +75,10 @@ fn arrumar_linha(pagina: &Pagina, chapa: &mut Chapa, glifos: &[Glifo], destinos:
         (ini, fim, *i)
     }).collect();
     letras.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Uma fração, um expoente: o que passa da altura da linha não se recorta com ela.
+    if f.tem_altos() {
+        return Ok(false);
+    }
     let altura = f.altura();
     let quadro = |ini: f64, fim: f64| Tarja { m: Matriz([1.0, 0.0, 0.0, 1.0 + 2.0 * FOLGA[1], 0.0, -FOLGA[1]]).depois(f.pedaco(ini, fim).m) };
 

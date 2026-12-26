@@ -6,7 +6,7 @@
 use super::leitura::NaTela;
 use super::trabalho::{Coberto, Cobrindo, Onde, Trecho};
 use crate::falha::Falha;
-use crate::pdfium::motor;
+use crate::pdfium::{motor, LetraLida};
 use crate::Quadro;
 use lopdf::{Document, Object};
 
@@ -187,6 +187,8 @@ enum Iguais {
     NosBytes,
     /// Na página que virou imagem, uma cor pode sair um tom diferente quando a letra vem de outro lugar.
     NaVista,
+    /// As mesmas letras, e cada uma quase no mesmo lugar: quem fez o PDF arredondou cada uma a seu jeito.
+    PorPouco,
     /// Numa página escaneada nada sai do lugar, e o espaço que o dado ocupava se vê.
     Nao,
 }
@@ -203,6 +205,19 @@ fn na_vista(a: &[u8], b: &[u8]) -> u8 {
     (0..a.paginas()).map(|i| crate::conferir::diferenca_fora_de(&a, &b, i, 1600.0, |_, _| {}).unwrap().unwrap().maior).max().unwrap()
 }
 
+fn lidas(copia: &[u8]) -> Vec<Vec<LetraLida>> {
+    let motor = motor().unwrap();
+    let pdf = motor.abrir(copia, None).unwrap();
+    (0..pdf.paginas()).map(|i| pdf.pagina(i).unwrap().letras_lidas().unwrap_or_default().into_iter().filter(|l| !l.suposta && (l.sem_nome || !l.sinal.is_whitespace())).collect()).collect()
+}
+
+/// A maior distância entre uma letra e a mesma da outra cópia, em pontos. `None`: não são as mesmas.
+fn mais_longe(a: &[u8], b: &[u8]) -> Option<f64> {
+    let (a, b): (Vec<_>, Vec<_>) = (lidas(a).concat(), lidas(b).concat());
+    let iguais = a.len() == b.len() && a.iter().zip(&b).all(|(a, b)| a.sinal == b.sinal);
+    iguais.then(|| a.iter().zip(&b).map(|(a, b)| (a.origem[0] - b.origem[0]).hypot(a.origem[1] - b.origem[1])).fold(0.0, f64::max))
+}
+
 fn cobrir_cada_uma(nome: &str, iguais: Iguais, o_que: impl Fn(&str, &[Vec<NaTela>], &[&str]) -> Vec<Trecho>) -> (Coberto, Vec<u8>) {
     let feitas = [("marta", MARTA), ("diana", DIANA)].map(|(pessoa, dados)| {
         let (coberto, copia) = cobrir(ler(&format!("cobrir/{pessoa}/{nome}")), "", |l| o_que(pessoa, l, &dados)).unwrap_or_else(|e| panic!("{pessoa}/{nome}: {e}"));
@@ -215,6 +230,7 @@ fn cobrir_cada_uma(nome: &str, iguais: Iguais, o_que: impl Fn(&str, &[Vec<NaTela
     let difere = match iguais {
         Iguais::NosBytes => sem_identidade(&a.1) != sem_identidade(&b.1),
         Iguais::NaVista => na_vista(&a.1, &b.1) > 2,
+        Iguais::PorPouco => mais_longe(&a.1, &b.1).is_none_or(|longe| longe > 2.5),
         Iguais::Nao => false,
     };
     if difere {
@@ -287,7 +303,7 @@ fn nada_sobra_no_texto_nem_nas_versoes_antigas() {
 
 #[test]
 fn nada_sobra_nas_letras() {
-    for nome in ["letra-ttf-com-tabela", "letra-ttf-simples", "letra-cff", "letra-cff-simples", "letra-tipo1", "letra-desenhada"] {
+    for nome in ["letra-ttf-com-tabela", "letra-ttf-simples", "letra-cff", "letra-cff-simples", "letra-tipo1", "letra-desenhada", "letra-de-fora"] {
         let (coberto, _) = cobrir_as_duas(nome, |_, l, d| cada_vez(l, d));
         assert_eq!(coberto.imagens, [0; 0], "{nome}");
     }
@@ -421,4 +437,45 @@ fn a_pagina_que_nao_da_para_limpar_vira_imagem() {
     // Letras feitas de desenhos, numa página escrita de lado.
     let (coberto, _) = cobrir_cada_uma("letra-colorida", Iguais::NaVista, |_, l, d| cada_vez(l, d));
     assert_eq!(coberto.imagens, [2]);
+}
+
+/// Nas fórmulas do LaTeX há sinais que nenhuma tabela diz que letra são, e os grandes se penduram longe de onde estão
+/// escritos.
+#[test]
+fn nada_sobra_nas_formulas() {
+    for (nome, iguais) in [("formulas-de-sempre", Iguais::NosBytes), ("formulas-novas", Iguais::NosBytes), ("formulas-ps", Iguais::PorPouco)] {
+        let ficam = std::cell::RefCell::new(Vec::new());
+        let (coberto, copia) = cobrir_cada_uma(nome, iguais, |_, letras, d| {
+            let trechos = cada_vez(letras, d);
+            let some = |pagina: usize, i: usize| trechos.iter().any(|t| t.pagina == pagina && matches!(t.onde, Onde::Letras(de, ate) if (de..ate).contains(&i)));
+            *ficam.borrow_mut() = letras.iter().enumerate().map(|(p, l)| l.iter().enumerate().filter(|(i, l)| !l.suposta && (l.so_o_codigo.is_some() || !l.sinal.is_whitespace()) && !some(p, *i)).count()).collect::<Vec<_>>();
+            trechos
+        });
+        assert_eq!((coberto.imagens, coberto.continuam), (vec![], vec![]), "{nome}");
+        assert_eq!(lidas(&copia).iter().map(Vec::len).collect::<Vec<_>>(), ficam.into_inner(), "{nome}: só saem as letras cobertas");
+    }
+}
+
+/// O lugar das outras linhas de uma chave ou de uma matriz diz a largura do que se cobriu.
+#[test]
+fn a_linha_abracada_com_outras_vira_imagem() {
+    let (coberto, _) = cobrir_cada_uma("formulas-abracadas", Iguais::Nao, |_, l, d| cada_vez(l, d));
+    assert_eq!(coberto.imagens, [1, 2]);
+}
+
+/// A tinta do ∑ fica toda abaixo do lugar em que ele está escrito. Quem desenha a área em volta dela cobre o ∑, e só ele.
+#[test]
+fn a_area_em_volta_de_um_sinal_grande_o_cobre() {
+    for nome in ["formulas-de-sempre", "formulas-novas", "formulas-ps"] {
+        let original = ler(&format!("cobrir/marta/{nome}"));
+        let antes = lidas(&original);
+        let tinta = antes[2].iter().rfind(|l| l.tinta.is_some_and(|t| t.y2 - t.y1 > 12.0 && t.x2 - t.x1 > 12.0)).and_then(|l| l.tinta).unwrap();
+        let (coberto, copia) = cobrir(original, "", |_| vec![area(2, [tinta.x1 - 0.5, tinta.y1 - 0.5, tinta.x2 + 0.5, tinta.y2 + 0.5])]).unwrap();
+        assert_eq!(coberto.imagens, [0; 0], "{nome}");
+        let depois = lidas(&copia);
+        assert_eq!(depois[2].len() + 1, antes[2].len(), "{nome}");
+        assert_eq!(depois[2].iter().filter(|l| l.sinal == '∑').count(), 1, "{nome}: o do texto continua");
+        let (tarjas, ruins) = embaixo_das_tarjas(&copia);
+        assert!(tarjas == 1 && ruins.is_empty(), "{nome}: {ruins:?}");
+    }
 }

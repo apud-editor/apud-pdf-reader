@@ -5,7 +5,7 @@
 //! ganha outros números, na ordem do que ficou, e o texto se escreve com eles.
 
 use super::enxuto;
-use super::letra::{nomes_dos_sinais, unicode_do_nome, Letra};
+use super::letra::{nomes_da_letra, nomes_dos_sinais, unicode_do_nome, Letra};
 use super::limpo::{aberto, nome, numeros};
 use super::mapa::Mapa;
 use super::tipo1;
@@ -85,6 +85,20 @@ fn arquivo<'a>(pdf: &'a Inteiro, medidas: &'a Dictionary) -> Option<(&'a Diction
         _ => return None,
     };
     Some((medidas, a))
+}
+
+/// O nome do sinal de cada código, como o arquivo da letra diz. `None`: a letra não veio no PDF.
+pub fn nomes_do_arquivo(pdf: &Inteiro, medidas: &Dictionary) -> Option<Vec<Vec<u8>>> {
+    Some(match arquivo(pdf, medidas)?.1 {
+        Arquivo::Type1(s) => tipo1::Tipo1::ler(&s.content).map(|t| t.tabela).unwrap_or_default(),
+        Arquivo::Cff(b) => {
+            let t = cff::Table::parse(b);
+            let de = |c: u8| Some(t.as_ref()?.glyph_name(t.as_ref()?.glyph_index(c)?)?.as_bytes().to_vec());
+            (0..=255).map(|c| de(c).unwrap_or_default()).collect()
+        }
+        // Aqui o código leva ao desenho sem passar por um nome.
+        Arquivo::TrueType(_) => Vec::new(),
+    })
 }
 
 fn u16_em(b: &[u8], i: usize) -> Option<u16> {
@@ -448,15 +462,8 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
     }
 
     /// O texto de cada código, para copiar e procurar.
-    fn textos(&self, nomes: &[Vec<u8>]) -> BTreeMap<u32, Vec<u16>> {
-        self.usados.iter().filter_map(|c| {
-            let dito = self.letra.textos.as_ref().and_then(|m| m.letras.get(c).cloned());
-            let do_nome = || {
-                let mut par = [0; 2];
-                Some(unicode_do_nome(std::str::from_utf8(nomes.get(*c as usize)?).ok()?)?.encode_utf16(&mut par).to_vec())
-            };
-            Some((*c, dito.or_else(do_nome)?))
-        }).collect()
+    fn textos(&self) -> BTreeMap<u32, Vec<u16>> {
+        self.usados.iter().filter_map(|c| Some((*c, self.letra.texto(*c)?.to_vec()))).collect()
     }
 
     /// Uma letra de códigos largos, em que o código é o número do desenho. `desenhos`: o número antigo de cada código.
@@ -582,7 +589,7 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
             Arquivo::Type1(_) => return None,
         };
         let base = self.nome_novo(f, "BaseFont");
-        let textos = self.textos(&[]);
+        let textos = self.textos();
         self.larga(m, base, arquivo, &desenhos, &textos)
     }
 
@@ -606,17 +613,7 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
             Arquivo::Type1(_) => return None,
         };
         let base = self.nome_novo(f, "BaseFont");
-        // Sem nomes no PDF, os do próprio arquivo dizem que letra é.
-        let mut completos = nomes;
-        if let Arquivo::Cff(b) = &arquivo {
-            let t = cff::Table::parse(b)?;
-            for (c, g) in self.usados.iter().zip(&desenhos) {
-                if completos[*c as usize & 255].is_empty() {
-                    completos[*c as usize & 255] = t.glyph_name(ttf_parser::GlyphId(*g)).unwrap_or_default().as_bytes().to_vec();
-                }
-            }
-        }
-        let textos = self.textos(&completos);
+        let textos = self.textos();
         self.larga(m, base, arquivo, &desenhos, &textos)
     }
 
@@ -672,17 +669,14 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
         // Quatro zeros: "não se sabe". A caixa contaria um sinal que saiu.
         d.set("FontBBox", vec![Object::Integer(0); 4]);
         self.por_larguras(&mut d, &codigos, escala);
-        let textos = self.textos(&nomes);
+        let textos = self.textos();
         self.por_textos(&mut d, &textos, &codigos, 1);
         Some(Nova { largo: 1, codigos, objeto: d.into(), outros: std::mem::take(&mut self.outros) })
     }
 
     fn tipo1(&mut self, f: &Dictionary, m: &Dictionary, s: &Stream) -> Option<Nova> {
         let lido = tipo1::Tipo1::ler(&s.content)?;
-        let mut nomes = nomes_dos_sinais(self.pdf, f, None);
-        for (n, da_letra) in nomes.iter_mut().zip(&lido.tabela).filter(|(n, _)| n.is_empty()) {
-            n.clone_from(da_letra);
-        }
+        let nomes = nomes_da_letra(self.pdf, f);
         let codigos = self.codigos_curtos()?;
         let mut lista = vec![Object::Integer(33)];
         let mut ficam: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
@@ -710,7 +704,7 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
         d.set("FontDescriptor", medidas);
         d.set("Encoding", tabela_nova(lista));
         self.por_larguras(&mut d, &codigos, 1000.0);
-        let textos = self.textos(&nomes);
+        let textos = self.textos();
         self.por_textos(&mut d, &textos, &codigos, 1);
         Some(Nova { largo: 1, codigos, objeto: d.into(), outros: std::mem::take(&mut self.outros) })
     }
@@ -724,13 +718,16 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
         if let Some(Object::Dictionary(e)) = e.filter(|e| matches!(e, Object::Dictionary(e) if e.has(b"Differences"))) {
             let nomes = nomes_dos_sinais(pdf, f, Some("StandardEncoding"));
             let codigos = self.codigos_curtos()?;
+            let enfeites = nome(pdf, f, "BaseFont") == b"ZapfDingbats";
             let mut lista = vec![Object::Integer(33)];
             for c in self.usados {
-                let n = &nomes[*c as usize & 255];
-                if n.is_empty() {
-                    return None;
+                // Só um nome conhecido, e sem o que vem depois do ponto, que pode ser um número na ordem do texto.
+                let n = std::str::from_utf8(&nomes[*c as usize & 255]).ok()?.split('.').next()?;
+                let de_enfeite = enfeites && n.strip_prefix('a').is_some_and(|c| c.len() <= 3 && c.bytes().all(|b| b.is_ascii_digit()));
+                if !de_enfeite {
+                    unicode_do_nome(n)?;
                 }
-                lista.push(Object::Name(n.clone()));
+                lista.push(Object::Name(n.as_bytes().to_vec()));
             }
             let mut tabela = e.clone();
             tabela.set("Differences", lista);
@@ -738,7 +735,7 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
             if com_larguras {
                 self.por_larguras(&mut d, &codigos, 1000.0);
             }
-            let textos = self.textos(&nomes);
+            let textos = self.textos();
             self.por_textos(&mut d, &textos, &codigos, 1);
             return Some(Refeita::Outra(Nova { largo: 1, codigos, objeto: d.into(), outros: std::mem::take(&mut self.outros) }));
         }
@@ -749,8 +746,8 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
             d.set("FirstChar", i64::from(*de));
             d.set("LastChar", i64::from(*ate));
         }
-        if self.letra.textos.is_some() {
-            let textos = self.textos(&[]);
+        if let Some(m) = &self.letra.textos {
+            let textos = m.letras.iter().filter(|(c, _)| self.usados.contains(c)).map(|(c, t)| (*c, t.clone())).collect();
             self.por_textos(&mut d, &textos, &self.usados.iter().map(|c| (*c, *c)).collect(), 1);
         }
         Some(Refeita::Mesma { objeto: d.into(), outros: std::mem::take(&mut self.outros) })
