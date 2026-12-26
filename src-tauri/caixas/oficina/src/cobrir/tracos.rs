@@ -79,18 +79,18 @@ impl Caminho {
         Caixa::de(pontos.map(|p| m.ponto(p)))
     }
 
-    /// Cada contorno em que `vale`, com os pontos levados a outro lugar. `None` quando nenhum.
-    pub fn levado(&self, vale: impl Fn(&[Ponto]) -> bool, levar: impl Fn(Ponto) -> Ponto) -> Option<Self> {
+    /// Cada contorno que é de alguém, com os pontos levados a outro lugar por ele, e os outros, com os pontos em `parado`.
+    /// `None` quando nenhum é.
+    pub fn levado<Q>(&self, de_quem: impl Fn(&[Ponto]) -> Option<Q>, levar: impl Fn(&Q, Ponto) -> Ponto, parado: impl Fn(Ponto) -> Ponto) -> Option<Self> {
         let mut mudou = false;
         let novos = self.0.iter().map(|c| {
             let pontos: Vec<Ponto> = std::iter::once(c.inicio).chain(c.trechos.iter().flat_map(|t| match *t {
                 Trecho::Reta(p) => vec![p],
                 Trecho::Curva(a, b, c) => vec![a, b, c],
             })).collect();
-            if !vale(&pontos) {
-                return c.clone();
-            }
-            mudou = true;
+            let quem = de_quem(&pontos);
+            let levar = |p| quem.as_ref().map_or_else(|| parado(p), |q| levar(q, p));
+            mudou |= quem.is_some();
             let trechos = c.trechos.iter().map(|t| match *t {
                 Trecho::Reta(p) => Trecho::Reta(levar(p)),
                 Trecho::Curva(a, b, c) => Trecho::Curva(levar(a), levar(b), levar(c)),
@@ -123,7 +123,7 @@ impl Caminho {
         }
     }
 
-    fn mudado(&self, m: Matriz) -> Self {
+    pub fn mudado(&self, m: Matriz) -> Self {
         Self(self.0.iter().map(|c| Contorno { inicio: m.ponto(c.inicio), trechos: c.trechos.iter().map(|t| t.mudado(m)).collect(), fechado: c.fechado }).collect())
     }
 

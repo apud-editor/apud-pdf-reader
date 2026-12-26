@@ -1,6 +1,7 @@
 //! O que é preciso saber de uma letra do PDF para dizer onde cada sinal cai: quantos bytes tem cada código e quanto ele
 //! anda. A letra que não se entende por inteiro devolve `None`, e a página dela não se mexe por dentro.
 
+use super::fontes::nomes_do_arquivo;
 use super::limpo::{nome, numeros};
 use super::mapa::Mapa;
 use crate::inteiro::Inteiro;
@@ -12,14 +13,18 @@ pub struct Letra {
     pub id: ObjectId,
     /// Quantos bytes tem cada código.
     pub largo: usize,
+    /// O código é o número de um desenho, e só a tabela diz que letra ele é.
+    pub composta: bool,
     larguras: HashMap<u32, f64>,
     comum: f64,
     /// Até onde a linha vai, para cima e para baixo, em tamanhos da letra.
     pub alto: f64,
     pub pe: f64,
     pub textos: Option<Mapa>,
-    /// O código é o número de um desenho, e só a tabela diz que letra ele é.
-    muda: bool,
+    /// O que o nome do sinal diz, nos códigos de que a tabela não fala.
+    pelos_nomes: HashMap<u32, Vec<u16>>,
+    /// Das línguas do Oriente, em que uma lista de fora do PDF diz que letra é cada código.
+    do_oriente: bool,
 }
 
 /// Uma tarja mais alta que isto invadiria a linha de cima; mais baixa, deixaria acentos e pernas de fora.
@@ -40,13 +45,19 @@ impl Letra {
         saida.extend_from_slice(&codigo.to_be_bytes()[4 - self.largo..]);
     }
 
+    /// Que letra é esta: pela tabela do PDF ou, sem ela, pelo nome do sinal.
+    pub fn texto(&self, codigo: u32) -> Option<&[u16]> {
+        let dito = self.textos.as_ref().and_then(|m| m.letras.get(&codigo));
+        dito.or_else(|| self.pelos_nomes.get(&codigo)).map(|t| &t[..])
+    }
+
     /// O PDF não diz que letra é esta: cada leitor lê uma.
     pub fn sem_nome(&self, codigo: u32) -> bool {
-        self.muda && !self.textos.as_ref().is_some_and(|m| m.letras.contains_key(&codigo))
+        !self.do_oriente && self.texto(codigo).is_none()
     }
 
     pub fn e_espaco(&self, codigo: u32) -> bool {
-        match self.textos.as_ref().and_then(|m| m.letras.get(&codigo)) {
+        match self.texto(codigo) {
             Some(t) => t.iter().all(|u| matches!(u, 0x20 | 0xa0 | 0x3000 | 0x2000..=0x200b)),
             None => codigo == 32 && self.largo == 1,
         }
@@ -126,7 +137,7 @@ fn composta(pdf: &Inteiro, f: &Dictionary, id: ObjectId, textos: Option<Mapa>) -
     let (alto, pe) = alto_e_pe(pdf, pdf.dicionario(filha, "FontDescriptor"));
     // As listas do Oriente dão nome aos desenhos.
     let do_oriente = pdf.dicionario(filha, "CIDSystemInfo").and_then(|c| pdf.campo(c, "Ordering")).is_some_and(|o| matches!(o, Object::String(n, _) if n != b"Identity"));
-    Some(Letra { id, largo, larguras, comum, alto, pe, textos, muda: !do_oriente })
+    Some(Letra { id, largo, composta: true, larguras, comum, alto, pe, textos, pelos_nomes: HashMap::new(), do_oriente })
 }
 
 fn simples(pdf: &Inteiro, f: &Dictionary, id: ObjectId, textos: Option<Mapa>) -> Option<Letra> {
@@ -148,18 +159,21 @@ fn simples(pdf: &Inteiro, f: &Dictionary, id: ObjectId, textos: Option<Mapa>) ->
             }
         }
     }
+    let dito = |c: &u32| textos.as_ref().is_some_and(|m| m.letras.contains_key(c));
+    let nomes = nomes_da_letra(pdf, f);
+    let pelos_nomes = (0..).zip(&nomes).filter(|(c, _)| !dito(c)).filter_map(|(c, n)| Some((c, texto_do_nome(std::str::from_utf8(n).ok()?)?.encode_utf16().collect()))).collect();
     let ditas = numeros(pdf, f.get(b"Widths").ok());
     if !ditas.is_empty() {
         let primeira = numero(pdf, f, "FirstChar").unwrap_or(0.0).clamp(0.0, 255.0) as u32;
         let larguras = (primeira..256).zip(ditas).map(|(c, l)| (c, l * escala)).collect();
         let comum = medidas.and_then(|m| numero(pdf, m, "MissingWidth")).unwrap_or(0.0) * escala;
-        return Some(Letra { id, largo: 1, larguras, comum, alto, pe, textos, muda: false });
+        return Some(Letra { id, largo: 1, composta: false, larguras, comum, alto, pe, textos, pelos_nomes, do_oriente: false });
     }
     if desenhada {
         return None;
     }
     let larguras = de_sempre(pdf, f)?;
-    Some(Letra { id, largo: 1, larguras, comum: 0.0, alto, pe, textos, muda: false })
+    Some(Letra { id, largo: 1, composta: false, larguras, comum: 0.0, alto, pe, textos, pelos_nomes, do_oriente: false })
 }
 
 /// As letras que todo leitor tem, e que por isso podem vir sem as larguras.
@@ -199,14 +213,49 @@ fn lista_de_sempre() -> &'static DeSempre {
     })
 }
 
-/// O código Unicode do nome de um sinal ("eacute", "uni00E9").
+/// O que quer dizer cada nome de sinal, além dos das letras de sempre: as outras línguas, e as fórmulas.
+fn lista_dos_nomes() -> &'static HashMap<&'static str, String> {
+    static LISTA: OnceLock<HashMap<&'static str, String>> = OnceLock::new();
+    LISTA.get_or_init(|| {
+        let linhas = include_str!("nomes-dos-sinais.txt").lines().filter(|l| !l.starts_with('#'));
+        let codigo = |u| u32::from_str_radix(u, 16).ok().and_then(char::from_u32);
+        linhas.filter_map(|l| l.split_once(' ')).filter_map(|(n, us)| Some((n, us.split(' ').map(codigo).collect::<Option<String>>()?))).collect()
+    })
+}
+
+/// O texto do nome de um sinal ("eacute", "uni00E9", "summationtext", "f_f_i"), do jeito que a Adobe manda ler.
+fn texto_do_nome(nome: &str) -> Option<String> {
+    nome.split('.').next()?.split('_').map(|sinal| {
+        if let Some((Some(c), _)) = lista_de_sempre().sinais.get(sinal) {
+            return Some(c.to_string());
+        }
+        if let Some(t) = lista_dos_nomes().get(sinal) {
+            return Some(t.clone());
+        }
+        let hex = sinal.strip_prefix("uni").filter(|h| h.len() == 4).or_else(|| sinal.strip_prefix('u').filter(|h| (4..=6).contains(&h.len())))?;
+        u32::from_str_radix(hex, 16).ok().and_then(char::from_u32).map(String::from)
+    }).collect()
+}
+
+/// O código Unicode do nome de um sinal, quando ele é uma letra só.
 pub fn unicode_do_nome(nome: &str) -> Option<char> {
-    let sinal = nome.split('.').next().unwrap_or(nome);
-    if let Some((Some(c), _)) = lista_de_sempre().sinais.get(sinal) {
-        return Some(*c);
+    let texto = texto_do_nome(nome)?;
+    let mut letras = texto.chars();
+    letras.next().filter(|_| letras.next().is_none())
+}
+
+/// O nome do sinal de cada código de uma letra de códigos curtos, pelo que o PDF diz ou, sem isso, pelo arquivo da letra.
+pub fn nomes_da_letra(pdf: &Inteiro, f: &Dictionary) -> Vec<Vec<u8>> {
+    let desenhada = nome(pdf, f, "Subtype") == b"Type3";
+    let Some(do_arquivo) = pdf.dicionario(f, "FontDescriptor").filter(|_| !desenhada).and_then(|m| nomes_do_arquivo(pdf, m)) else {
+        // A que não veio no arquivo segue a tabela de sempre.
+        return nomes_dos_sinais(pdf, f, (!desenhada).then_some("StandardEncoding"));
+    };
+    let mut nomes = nomes_dos_sinais(pdf, f, None);
+    for (n, da_letra) in nomes.iter_mut().zip(do_arquivo).filter(|(n, _)| n.is_empty()) {
+        *n = da_letra;
     }
-    let hex = sinal.strip_prefix("uni").filter(|h| h.len() == 4).or_else(|| sinal.strip_prefix('u').filter(|h| (4..=6).contains(&h.len())))?;
-    u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
+    nomes
 }
 
 /// O nome do sinal de cada código de uma letra simples. Vazio onde não se sabe.
@@ -278,4 +327,24 @@ pub fn codigo_na_tabela(tabela: &str, sinal: &str) -> Option<u32> {
 /// O contrário: o sinal de um código.
 pub fn sinal_na_tabela(tabela: &str, codigo: u32) -> Option<&'static str> {
     lista_de_sempre().tabelas.get(tabela)?.get(codigo.checked_sub(32)? as usize).copied().filter(|n| *n != "-")
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn o_nome_de_um_sinal_diz_que_letra_ele_e() {
+        let casos = [
+            ("eacute", "é"), ("summationtext", "∑"), ("summationdisplay", "∑"), ("Psi", "Ψ"), ("radicalbig", "√"), ("afii10017", "А"),
+            ("uni00E9", "é"), ("u1D6FC", "\u{1d6fc}"), ("f_f_i", "ffi"), ("a.sc", "a"), ("parenleftbig.alt2", "("),
+        ];
+        for (nome, texto) in casos {
+            assert_eq!(texto_do_nome(nome).as_deref(), Some(texto), "{nome}");
+        }
+        for nome in ["", "g12", ".notdef", "MartaFreire", "uniD800", "uni00", "f_g12"] {
+            assert_eq!(texto_do_nome(nome), None, "{nome}");
+        }
+        assert_eq!((unicode_do_nome("summationtext"), unicode_do_nome("f_f_i")), (Some('∑'), None));
+    }
 }

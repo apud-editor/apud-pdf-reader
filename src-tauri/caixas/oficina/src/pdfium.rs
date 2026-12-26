@@ -679,11 +679,15 @@ impl Drop for Pagina<'_> {
 #[derive(Debug, Clone, Copy)]
 pub struct LetraLida {
     pub sinal: char,
+    /// O PDFium não soube que letra é, e o `sinal` é só o código dela.
+    pub sem_nome: bool,
     /// Um espaço ou um fim de linha que não está no PDF: o PDFium o supôs pelo lugar das outras.
     pub suposta: bool,
     /// O ponto em que ela se apoia.
     pub origem: [f64; 2],
     pub quadro: Quadro,
+    /// Onde está a tinta, que num sinal de fórmula pode cair longe do quadro. `None` quando ela não tem nenhuma.
+    pub tinta: Option<Quadro>,
     /// Para onde a linha corre, em radianos, no sentido dos ponteiros do relógio.
     pub angulo: f64,
     /// Só marca o lugar, sem tinta.
@@ -704,6 +708,8 @@ impl Pagina<'_> {
                     b.FPDFText_GetLooseCharBox(texto.cast(), i, (&raw mut caixa).cast());
                     b.FPDFText_GetCharOrigin(texto.cast(), i, &raw mut x, &raw mut y);
                     let [x1, y2, x2, y1] = caixa.map(f64::from);
+                    let mut t = Quadro { x1: 0.0, y1: 0.0, x2: 0.0, y2: 0.0 };
+                    b.FPDFText_GetCharBox(texto.cast(), i, &raw mut t.x1, &raw mut t.x2, &raw mut t.y1, &raw mut t.y2);
                     let sinal = match b.FPDFText_GetUnicode(texto.cast(), i) {
                         2 => '-', // o PDFium marca assim o hífen que parte uma palavra no fim da linha
                         outro => char::from_u32(outro).unwrap_or('\u{fffd}'),
@@ -711,9 +717,11 @@ impl Pagina<'_> {
                     let peca = b.FPDFText_GetTextObject(texto.cast(), i);
                     LetraLida {
                         sinal,
+                        sem_nome: b.FPDFText_HasUnicodeMapError(texto.cast(), i) == 1,
                         suposta: b.FPDFText_IsGenerated(texto.cast(), i) == 1,
                         origem: [x, y],
                         quadro: Quadro { x1, y1, x2, y2 },
+                        tinta: Some(t).filter(|t| [t.x1, t.y1, t.x2, t.y2].iter().all(|n| n.is_finite()) && t.x2 > t.x1 && t.y2 > t.y1),
                         angulo: b.FPDFText_GetCharAngle(texto.cast(), i).into(),
                         invisivel: !peca.is_null() && b.FPDFTextObj_GetTextRenderMode(peca) == SEM_TINTA,
                     }

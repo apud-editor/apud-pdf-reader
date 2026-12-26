@@ -12,9 +12,13 @@ const LONGE: f64 = 0.15;
 
 pub struct NaTela {
     pub sinal: char,
+    /// O que o PDFium leu ali, quando ele não sabe que letra é: o código dela.
+    pub so_o_codigo: Option<char>,
     /// Um espaço ou um fim de linha que não está escrito no PDF.
     pub suposta: bool,
     pub quadro: Caixa,
+    /// A tinta passa do lugar das outras letras, e o quadro vai até ela.
+    pub passa: bool,
     pub glifo: Option<usize>,
     /// O ponto em que ela se apoia, e para onde a linha corre, em radianos, como os ponteiros do relógio.
     pub origem: Ponto,
@@ -32,23 +36,44 @@ pub struct Lida {
 pub fn ler(motor: &Motor, pdf: &Pdf, base: &Inteiro, banca: &mut Banca, indice: usize) -> Lida {
     let lidas = pdf.pagina(indice).and_then(|p| p.letras_lidas()).unwrap_or_default();
     let mut olhada = olhar(motor, base, banca, indice);
+    let pares = casar(&lidas, olhada.as_ref().map_or(&[][..], |o| &o.glifos[..]));
+    // Onde o PDFium não sabe que letra é, o nome do sinal às vezes diz.
+    let sinais: Vec<char> = lidas.iter().zip(&pares).map(|(l, par)| {
+        let g = par.and_then(|g| Some(&olhada.as_ref().ok()?.glifos[g])).filter(|_| l.sem_nome);
+        let dito = g.and_then(|g| char::decode_utf16(banca.letra(base, g.letra)?.texto(g.codigo)?.iter().copied()).next()?.ok());
+        dito.unwrap_or(l.sinal)
+    }).collect();
+    if let Ok(o) = &mut olhada {
+        for ((l, par), sinal) in lidas.iter().zip(&pares).zip(&sinais) {
+            if let (Some(g), Some(t)) = (par, l.tinta) {
+                o.glifos[*g].medir(t.into(), *sinal);
+            }
+        }
+    }
     let glifos = olhada.as_ref().map_or(&[][..], |o| &o.glifos[..]);
-    let pares = casar(&lidas, glifos);
     let figuras = olhada.as_ref().map_or(&[][..], |o| &o.figuras[..]);
-    let letras: Vec<NaTela> = lidas.iter().zip(&pares).filter(|(_, par)| !par.is_some_and(|g| esconde(&glifos[g], figuras))).map(|(l, par)| NaTela {
-        sinal: l.sinal,
-        suposta: l.suposta,
-        quadro: par.map_or_else(|| Caixa::from(l.quadro), |g| glifos[g].quadro().caixa()),
-        glifo: *par,
-        origem: l.origem,
-        angulo: l.angulo,
-        invisivel: l.invisivel,
+    let letras: Vec<NaTela> = lidas.iter().zip(&pares).zip(sinais).filter(|((_, par), _)| !par.is_some_and(|g| esconde(&glifos[g], figuras))).map(|((l, par), sinal)| {
+        let lugar = par.map_or_else(|| Caixa::from(l.quadro), |g| glifos[g].quadro().caixa());
+        let (quadro, passa) = com_a_tinta(lugar, l, par.is_some_and(|g| glifos[g].grande));
+        NaTela { sinal, so_o_codigo: l.sem_nome.then_some(l.sinal), suposta: l.suposta, quadro, passa, glifo: *par, origem: l.origem, angulo: l.angulo, invisivel: l.invisivel }
     }).collect();
     // O PDFium leu uma letra onde aqui não há nenhuma: um dos dois entendeu errado.
     if olhada.is_ok() && letras.iter().any(|l| !l.suposta && l.glifo.is_none()) {
         olhada = Err(Duvida("as letras não estão onde deviam"));
     }
     Lida { letras, olhada }
+}
+
+/// O lugar de uma letra, aumentado até onde a tinta dela vai, para cima e para baixo.
+fn com_a_tinta(lugar: Caixa, l: &LetraLida, grande: bool) -> (Caixa, bool) {
+    let Some(t) = l.tinta.map(Caixa::from).filter(|_| !l.suposta && !l.invisivel) else { return (lugar, grande) };
+    let em_pe = l.angulo.sin().abs() > 0.7;
+    let (passa, altura) = if em_pe { ((lugar.x1 - t.x1).max(t.x2 - lugar.x2), lugar.x2 - lugar.x1) } else { ((lugar.y1 - t.y1).max(t.y2 - lugar.y2), lugar.y2 - lugar.y1) };
+    if passa <= 0.125 * altura {
+        return (lugar, grande);
+    }
+    let maior = if em_pe { Caixa { x1: lugar.x1.min(t.x1), x2: lugar.x2.max(t.x2), ..lugar } } else { Caixa { y1: lugar.y1.min(t.y1), y2: lugar.y2.max(t.y2), ..lugar } };
+    (maior, true)
 }
 
 /// Está no arquivo e ninguém vê: fora da folha, ou sem tinta e sem uma foto por baixo que a explique. Sai de toda cópia, e
@@ -58,14 +83,14 @@ pub fn esconde(g: &Glifo, figuras: &[Caixa]) -> bool {
 }
 
 /// As letras de uma página que virou imagem, montadas com o que se sabe do lugar delas, e a posição de cada uma na lista.
-/// Ficam de fora a que está inclinada e a que não tem tinta.
+/// Ficam de fora a que está inclinada, a que não tem tinta e a que não cabe na altura da linha.
 pub fn so_pelo_lugar(letras: &[NaTela]) -> (Vec<Glifo>, Vec<usize>) {
     let (mut glifos, mut quais) = (Vec::<Glifo>::new(), Vec::new());
     // Onde acabou a letra de antes, ao longo da linha e de través.
     let mut antes: Option<(Ponto, f64, f64)> = None;
     for (i, l) in letras.iter().enumerate() {
         let quartos = l.angulo / std::f64::consts::FRAC_PI_2;
-        if l.suposta || l.invisivel || (quartos - quartos.round()).abs() > 0.01 {
+        if l.suposta || l.invisivel || l.passa || (quartos - quartos.round()).abs() > 0.01 {
             antes = None;
             continue;
         }
@@ -84,13 +109,18 @@ pub fn so_pelo_lugar(letras: &[NaTela]) -> (Vec<Glifo>, Vec<usize>) {
             continue;
         }
         let v = if (q.y1..=q.y2).contains(&v) { v } else { q.y1 };
+        let (alto, pe) = ((q.y2 - v) / corpo, (q.y1 - v) / corpo);
         let novo = !antes.is_some_and(|(da, ua, va)| da == d && (va - v).abs() < 0.1 * corpo && (ini - ua).abs() < 0.5 * corpo);
         antes = Some((d, fim, v));
         glifos.push(Glifo {
             m: Matriz([corpo * d[0], corpo * d[1], -corpo * d[1], corpo * d[0], ini * d[0] - v * d[1], ini * d[1] + v * d[0]]),
             avanco: (fim - ini) / corpo,
-            alto: (q.y2 - v) / corpo,
-            pe: (q.y1 - v) / corpo,
+            alto,
+            pe,
+            altura: alto - pe,
+            desce: 0.0,
+            grande: false,
+            tinta: None,
             espaco: l.sinal.is_whitespace(),
             novo,
             invisivel: false,

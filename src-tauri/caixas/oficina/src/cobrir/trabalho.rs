@@ -12,7 +12,7 @@ use super::foto::{da_tela, Chapa};
 use super::geometria::{Caixa, Tarja};
 use super::leitura::{esconde, ler, usados, Lida, NaTela, Usados};
 use super::limpo::{faltam_desenhos, limpar, Ficou, Folha, Titulo};
-use super::linhas::{planejar, Faixa, Mudancas, Pedido};
+use super::linhas::{planejar, redondo, Faixa, Mudancas, Pedido};
 use super::pagina::{folha, refazer, Banca, Destino, Duvida, Glifo, Plano};
 use super::recortes::{arrumar, Arrumada};
 use crate::diminuir::em_paralelo;
@@ -30,6 +30,8 @@ use std::time::{Duration, Instant};
 const PASSO: Duration = Duration::from_millis(250);
 /// Quantas vezes se recomeça com mais páginas virando imagem.
 const VEZES: usize = 4;
+/// Os cantos da tarja são múltiplos disto, em pontos: mais certos que isto, contariam o arredondado de quem fez o PDF.
+const PASSO_DA_TARJA: f64 = 0.05;
 
 /// O que a pessoa cobriu numa página, que conta a partir de zero.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -86,6 +88,8 @@ pub struct Cobrindo {
     guardadas: Vec<Option<Guardada>>,
     /// As letras que o texto dos fundos repetidos e das letras desenhadas usa: nelas não se mexe.
     presas: BTreeSet<ObjectId>,
+    /// De cada letra, as que dividem com ela um pedaço do arquivo.
+    irmas: HashMap<ObjectId, Rc<BTreeSet<ObjectId>>>,
     tentativa: Option<Tentativa>,
 }
 
@@ -150,7 +154,7 @@ impl Cobrindo {
         };
         let base = limpo.pdf;
         let bytes = base.escrever(&BTreeMap::new(), None)?;
-        let presas = letras_presas(&base);
+        let (presas, irmas) = (letras_presas(&base), letras_irmas(&base));
         let (banca, quantas) = (Banca::nova(&base), base.paginas().len());
         // As duas leituras do mesmo arquivo têm de dar no mesmo.
         if motor.abrir(&bytes, None)?.paginas() != quantas {
@@ -168,6 +172,7 @@ impl Cobrindo {
             banca,
             guardadas: (0..quantas).map(|_| None).collect(),
             presas,
+            irmas,
             tentativa: None,
         })
     }
@@ -418,6 +423,24 @@ impl Cobrindo {
         self.banca.letra(&self.base, g.letra).is_some_and(|l| l.sem_nome(g.codigo))
     }
 
+    /// Como o PDFium tem de ler esta letra na cópia.
+    fn na_copia(&mut self, t: &Tentativa, g: &Glifo, l: &NaTela) -> Vec<Option<char>> {
+        // Quando ele não sabe que letra é, lê o código dela; feita de novo, ela ganhou outro código, e o que o nome diz.
+        let Some(letra) = self.banca.letra(&self.base, g.letra) else { return vec![Some(l.sinal)] };
+        let Some(codigo) = l.so_o_codigo else { return vec![(!letra.composta || !letra.sem_nome(g.codigo)).then_some(l.sinal)] };
+        match (t.novas.get(&g.letra), letra.texto(g.codigo)) {
+            (None, _) if !letra.composta => vec![Some(codigo)],
+            (Some(_), Some(texto)) => char::decode_utf16(texto.iter().copied()).map(|c| Some(c.unwrap_or('\u{fffd}'))).collect(),
+            (Some(nova), None) if !letra.composta && nova.largo == 1 => vec![nova.codigos.get(&g.codigo).and_then(|c| char::from_u32(*c))],
+            _ => vec![None],
+        }
+    }
+
+    /// Uma letra que esta página usa se fez de novo.
+    fn tem_letra_nova(&self, t: &Tentativa, i: usize) -> bool {
+        self.guardadas[i].as_ref().and_then(|g| g.usados.as_ref()).is_some_and(|u| u.iter().any(|(id, _)| t.novas.contains_key(id)))
+    }
+
     fn planejar_pagina(&mut self, motor: &Motor, pdf: &Pdf, t: &mut Tentativa, i: usize) {
         let guardada = self.guardadas[i].is_some();
         let trechos = t.trechos.get(&i).cloned().unwrap_or_default();
@@ -451,7 +474,10 @@ impl Cobrindo {
                     let area = Tarja::reta((*q).into());
                     let mut texto = String::new();
                     t.as_cegas |= match &lida.olhada {
-                        Ok(o) => o.figuras.iter().any(|f| f.toca(&(*q).into())) || !lida.letras.iter().zip(&legivel).any(|(l, legivel)| *legivel && !l.suposta && !l.sinal.is_whitespace() && area.tem(l.quadro.meio())),
+                        Ok(o) => o.figuras.iter().any(|f| f.toca(&(*q).into())) || {
+                            let mut embaixo = lida.letras.iter().zip(&legivel).filter(|(l, _)| !l.suposta && !l.sinal.is_whitespace() && area.tem(l.quadro.meio())).peekable();
+                            embaixo.peek().is_none() || embaixo.any(|(_, legivel)| !legivel)
+                        },
                         Err(_) => true,
                     };
                     for (l, coberta) in lida.letras.iter().zip(&mut coberta) {
@@ -475,7 +501,7 @@ impl Cobrindo {
         // Onde algo saiu fica uma marca, para o que sobrou de um lado não se juntar ao do outro.
         let resto = lida.letras.iter().zip(&coberta).map(|(l, c)| if *c || some(l.glifo) { '\u{1}' } else { l.sinal }).collect();
         match &lida.olhada {
-            Ok(o) if !self.folhas[i].duvida => {
+            Ok(o) if !self.folhas[i].duvida && !mudancas.duvida => {
                 for (g, _) in o.glifos.iter().zip(destinos).filter(|(_, d)| **d == Destino::Some) {
                     t.tocadas.insert(g.letra);
                 }
@@ -507,6 +533,10 @@ impl Cobrindo {
             (t.novas, t.trocas) = (HashMap::new(), BTreeMap::new());
             for i in t.imagens.keys() {
                 t.tocadas.extend(&das_paginas[*i]);
+            }
+            // O pedaço que duas letras dividem (o arquivo dos desenhos, a lista dos sinais) diz o que qualquer uma delas usava.
+            for id in t.tocadas.clone() {
+                t.tocadas.extend(self.irmas.get(&id).into_iter().flat_map(|irmas| irmas.iter()));
             }
             for (ordem, id) in t.tocadas.clone().into_iter().enumerate() {
                 let quem_usa = || (0..paginas).filter(|i| !t.imagens.contains_key(i) && das_paginas[*i].contains(&id));
@@ -559,12 +589,10 @@ impl Cobrindo {
         if t.imagens.contains_key(&i) {
             return Ok(());
         }
-        let mexida = t.depois.contains_key(&i);
-        let letra_nova = self.guardadas[i].as_ref().and_then(|g| g.usados.as_ref()).is_some_and(|u| u.iter().any(|(id, _)| t.novas.contains_key(id)));
         let id = self.folhas[i].id;
         let mut nova = None;
         let mut mudancas = Mudancas::default();
-        if mexida || letra_nova {
+        if t.depois.contains_key(&i) || self.tem_letra_nova(t, i) {
             let p = self.preparar(motor, pdf, t, i);
             mudancas = p.mudancas;
             let olhada = p.lida.olhada?;
@@ -647,21 +675,22 @@ impl Cobrindo {
         let mut fora: Vec<Caixa> = self.folhas[i].tirados.clone();
         let esperada = if imagem {
             let Arrumada { tarjas, faixas } = t.fotos.get(&i).cloned().unwrap_or_default();
-            fora.extend(faixas.iter().map(Faixa::caixa));
+            fora.extend(faixas.iter().flat_map(Faixa::caixas));
             Esperada { letras: Vec::new(), tarjas, imagem }
-        } else if t.depois.contains_key(&i) {
+        } else if t.depois.contains_key(&i) || self.tem_letra_nova(t, i) {
             let Preparada { lida, mudancas } = self.preparar(motor, base, t, i);
-            fora.extend(mudancas.faixas.iter().map(Faixa::caixa));
-            let letras = lida.letras.iter().filter_map(|l| {
-                let i = l.glifo?;
-                let g = &lida.olhada.as_ref().ok()?.glifos[i];
-                let para = match mudancas.destinos.get(i)? {
-                    Destino::Some => return None,
+            fora.extend(mudancas.faixas.iter().flat_map(Faixa::caixas));
+            let mut letras = Vec::new();
+            for (l, i) in lida.letras.iter().filter_map(|l| Some((l, l.glifo?))) {
+                let (Ok(o), Some(destino)) = (&lida.olhada, mudancas.destinos.get(i)) else { continue };
+                let g = &o.glifos[i];
+                let para = match destino {
+                    Destino::Some => continue,
                     Destino::Fica => g.origem(),
                     Destino::Vai { para, .. } => *para,
                 };
-                Some(((!self.sem_nome(g)).then_some(l.sinal), para))
-            }).collect();
+                letras.extend(self.na_copia(t, g, l).into_iter().map(|c| (c, para)));
+            }
             Esperada { letras, tarjas: mudancas.tarjas, imagem }
         } else {
             let lidas = base.pagina(i).and_then(|p| p.letras_lidas()).unwrap_or_default();
@@ -694,7 +723,7 @@ fn desenhar_tarjas(tarjas: &[Tarja], saida: &mut Vec<u8>) {
     for t in tarjas {
         for (i, p) in t.cantos().iter().enumerate() {
             for n in p {
-                super::desenho::escrever_numero((n * 1e3).round() / 1e3, saida);
+                super::desenho::escrever_numero(redondo(*n, PASSO_DA_TARJA), saida);
                 saida.push(b' ');
             }
             saida.extend_from_slice(if i == 0 { b"m\n" } else { b"l\n" });
@@ -729,6 +758,42 @@ fn e_letra(o: &Object) -> bool {
 
 fn letras_de(pdf: &Inteiro, id: ObjectId) -> BTreeSet<ObjectId> {
     alcance(pdf, id).into_iter().filter(|id| pdf.objetos().get(id).is_some_and(e_letra)).collect()
+}
+
+/// As letras que dividem algum pedaço, em grupos. As que uma letra desenhada chama por dentro não contam.
+fn letras_irmas(pdf: &Inteiro) -> HashMap<ObjectId, Rc<BTreeSet<ObjectId>>> {
+    #[derive(PartialEq, Eq, Hash)]
+    enum Pedaco {
+        Objeto(ObjectId),
+        /// Há programas que fazem uma lista só, com os sinais de todas as letras do texto.
+        Sinais(String),
+    }
+    let (mut grupos, mut de_qual): (Vec<BTreeSet<ObjectId>>, HashMap<Pedaco, usize>) = (Vec::new(), HashMap::new());
+    for (id, o) in pdf.objetos().iter().filter(|(_, o)| e_letra(o)) {
+        let Object::Dictionary(d) = o else { continue };
+        let mut dela = d.clone();
+        dela.remove(b"Resources");
+        let mut quais = Vec::new();
+        super::figuras::referencias(&dela.into(), &mut quais);
+        let com_algo = |p: &ObjectId| matches!(pdf.objetos().get(p), Some(Object::Dictionary(_) | Object::Array(_) | Object::Stream(_)));
+        let mut pedacos: Vec<Pedaco> = quais.into_iter().flat_map(|r| alcance(pdf, r)).filter(com_algo).map(Pedaco::Objeto).collect();
+        let sinais = pdf.dicionario(d, "Encoding").and_then(|e| pdf.campo(e, "Differences"));
+        pedacos.extend(sinais.map(|s| Pedaco::Sinais(format!("{s:?}"))));
+
+        let achados: BTreeSet<usize> = pedacos.iter().filter_map(|p| de_qual.get(p).copied()).collect();
+        let deste = achados.first().copied().unwrap_or_else(|| {
+            grupos.push(BTreeSet::new());
+            grupos.len() - 1
+        });
+        grupos[deste].insert(*id);
+        for outro in achados.into_iter().skip(1) {
+            let mut letras = std::mem::take(&mut grupos[outro]);
+            grupos[deste].append(&mut letras);
+            de_qual.values_mut().filter(|g| **g == outro).for_each(|g| *g = deste);
+        }
+        de_qual.extend(pedacos.into_iter().map(|p| (p, deste)));
+    }
+    grupos.into_iter().filter(|g| g.len() > 1).map(Rc::new).flat_map(|g| g.iter().map(|id| (*id, g.clone())).collect::<Vec<_>>()).collect()
 }
 
 fn letras_presas(pdf: &Inteiro) -> BTreeSet<ObjectId> {

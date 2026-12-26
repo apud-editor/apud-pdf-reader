@@ -3,12 +3,12 @@
 use super::ataque::{cobrir, ler};
 use super::fontes::Refeita;
 use super::pagina::{Banca, Destino, Plano};
-use super::{fechar, fontes, leitura, limpo, pagina, Onde, Trecho};
+use super::{conferencia, fechar, fontes, foto, geometria::Caixa, leitura, limpo, pagina, Onde, Trecho};
 use crate::conferir::{diferenca_fora_de, Diferenca, LADO};
 use crate::falha::Motivo;
 use crate::inteiro::Inteiro;
 use crate::pdfium::{motor, Pdf};
-use lopdf::{Object, ObjectId, Stream};
+use lopdf::{dictionary, Document, Object, ObjectId, Stream};
 use std::collections::{BTreeMap, HashMap};
 
 /// Quanto um pedaço da página pode mudar, de 0 a 255: a borda de um campo pode sair um fio mais clara.
@@ -84,8 +84,8 @@ fn cobre_palavras_dos_pdfs_da_oficina() {
 
 #[test]
 fn cobre_palavras_dos_pdfs_de_prova() {
-    // A letra dos sinais grandes do LaTeX não diz quais eles são: na dúvida, as duas páginas viram imagem, com a tarja.
-    cobrir_palavras("../../../testes/pdfs", &["cortado", "estragado"], &[("formulas", &[1, 2])]);
+    // Na segunda página de "formulas" uma das palavras é um pedaço de dentro de um colchete alto.
+    cobrir_palavras("../../../testes/pdfs", &["cortado", "estragado"], &[("formulas", &[2])]);
 }
 
 #[test]
@@ -167,5 +167,46 @@ fn o_pdf_limpo_desenha_igual() {
                 assert!(d.as_ref().is_none_or(|d| d.pedaco < IGUAL), "{nome}, página {}: {:?}", i + 1, d.map(|d| d.pedaco));
             }
         }
+    }
+}
+
+/// Uma página cheia de linhas de texto, cada uma `anda` pontos fora do lugar, com ou sem um risco fino.
+fn cheia_de_linhas(anda: f64, com_risco: bool) -> Vec<u8> {
+    let mut desenho = String::new();
+    for i in 0..70 {
+        let y = 800.0 - 10.7 * f64::from(i) + anda;
+        desenho += &format!("BT /F 10 Tf 1 0 0 1 40 {y:.3} Tm (mais uma linha comum, de um texto comprido que enche a folha de um lado ao outro, sem nada demais) Tj ET\n");
+    }
+    if com_risco {
+        desenho += "0.8 w 40 30 m 550 30 l S\n";
+    }
+    let mut pdf = Document::with_version("1.5");
+    let paginas = pdf.new_object_id();
+    let letra = pdf.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" });
+    let desenho = pdf.add_object(Stream::new(dictionary! {}, desenho.into_bytes()));
+    let pagina = pdf.add_object(dictionary! { "Type" => "Page", "Parent" => paginas, "Contents" => desenho, "Resources" => dictionary! { "Font" => dictionary! { "F" => letra } } });
+    pdf.set_object(paginas, dictionary! { "Type" => "Pages", "Kids" => vec![pagina.into()], "Count" => 1, "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()] });
+    let raiz = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => paginas });
+    pdf.trailer.set("Root", raiz);
+    let mut bytes = Vec::new();
+    pdf.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+/// Um fio de diferença no lugar das linhas não é uma página que mudou. Um risco que sumiu é.
+#[test]
+fn a_conferencia_nao_desconfia_de_um_fio() {
+    let motor = motor().unwrap();
+    let estranho = |anda: f64, com_risco: bool| {
+        let (a, b) = (cheia_de_linhas(0.0, true), cheia_de_linhas(anda, com_risco));
+        let (a, b) = (motor.abrir(&a, None).unwrap(), motor.abrir(&b, None).unwrap());
+        let letras = a.pagina(0).unwrap().letras_lidas().unwrap().iter().filter(|l| !l.suposta).map(|l| (Some(l.sinal), l.origem)).collect();
+        let lugar = foto::da_tela(Caixa { x1: 0.0, y1: 0.0, x2: 595.0, y2: 842.0 }, 0);
+        conferencia::pagina(&a, &b, 0, lugar, &conferencia::Esperada { letras, tarjas: Vec::new(), imagem: false }, &[]).unwrap()
+    };
+    // Num desenho só, a linha que pula um ponto parece uma mudança.
+    for anda in (-5..=5).map(|n| f64::from(n) * 0.01) {
+        assert_eq!(estranho(anda, true), None, "{anda}");
+        assert_eq!(estranho(anda, false), Some("o resto da página mudou"), "{anda}");
     }
 }

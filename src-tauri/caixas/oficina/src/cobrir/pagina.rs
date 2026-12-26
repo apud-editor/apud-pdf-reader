@@ -10,9 +10,9 @@ use super::enxuto::{chamados, enxugar};
 use super::desenho::{comandos, escrever_nome, escrever_numero, escrever_texto, Comando, Valor};
 use super::figuras::{self, Apagada};
 use super::fontes::Nova;
-use super::geometria::{Caixa, Matriz, Ponto, Tarja, IGUAL};
+use super::geometria::{tamanho, Caixa, Matriz, Ponto, Tarja, IGUAL};
 use super::letra::Letra;
-use super::linhas::Faixa;
+use super::linhas::{redondo, Faixa, PASSO_DO_LUGAR, PASSO_DO_TRACO};
 use super::limpo::{matriz, numeros};
 use super::tracos::{Caminho, Trecho};
 use crate::inteiro::Inteiro;
@@ -43,6 +43,14 @@ pub struct Glifo {
     pub avanco: f64,
     pub alto: f64,
     pub pe: f64,
+    /// A altura da linha dela, em tamanhos da letra.
+    pub altura: f64,
+    /// Quanto ela se pendura abaixo da linha do texto: os sinais grandes das fórmulas se escrevem a partir do alto deles.
+    pub desce: f64,
+    /// Um sinal de fórmula que não cabe na linha: um somatório, um parêntese alto ou um pedaço dele.
+    pub grande: bool,
+    /// Onde está a tinta, quando ela passa do lugar das outras letras.
+    pub tinta: Option<Caixa>,
     pub espaco: bool,
     /// O lugar dela foi dito de novo, e não vem da letra anterior.
     pub novo: bool,
@@ -62,6 +70,41 @@ impl Glifo {
     /// O espaço dela na linha.
     pub fn quadro(&self) -> Tarja {
         Tarja { m: Matriz([self.avanco.max(0.01), 0.0, 0.0, self.alto - self.pe, 0.0, self.pe]).depois(self.m) }
+    }
+
+    /// Onde a linha do texto passa por ela.
+    pub fn apoio(&self) -> Ponto {
+        self.m.ponto([0.0, self.desce])
+    }
+
+    /// Acerta o lugar dela pela tinta. Só numa linha deitada ou em pé: numa inclinada, a caixa da tinta não diz a altura.
+    pub fn medir(&mut self, tinta: Caixa, sinal: char) {
+        /// Quanto a tinta passa do lugar da letra, em tamanhos dela: um acento sobre uma maiúscula ainda cabe nele.
+        const PASSA: f64 = 0.15;
+        /// Isto já é outro lugar.
+        const LONGE: f64 = 0.5;
+        const PASSO: f64 = 0.25;
+        /// O meio de um sinal grande fica na altura do sinal de mais.
+        const EIXO: f64 = 0.25;
+        // Os parênteses e as chaves muito altos se montam com três ou mais sinais. O Unicode tem lugar para eles, e as
+        // letras antigas usam outros.
+        let de_montar = matches!(sinal, '\u{239b}'..='\u{23b3}' | '\u{f8e6}'..='\u{f8fe}' | '\u{f0e6}'..='\u{f0ef}' | '\u{f0f4}'..='\u{f0fe}');
+        let [a, b, c, d, ..] = self.m.0;
+        let reta = (b.abs() < 1e-3 * a.abs() && c.abs() < 1e-3 * d.abs()) || (a.abs() < 1e-3 * b.abs() && d.abs() < 1e-3 * c.abs());
+        let Some(volta) = self.m.inversa().filter(|_| reta && !self.invisivel) else { return };
+        let na_letra = Caixa::de(tinta.cantos().map(|p| volta.ponto(p))).expect("tem quatro cantos");
+        let passa = (na_letra.y2 - self.alto).max(self.pe - na_letra.y1);
+        if passa <= PASSA && !de_montar {
+            return;
+        }
+        self.tinta = Some(tinta);
+        // Numa palavra, a altura da tarja contaria que letras havia nela.
+        if de_montar || passa > LONGE && !sinal.is_alphanumeric() {
+            self.grande = true;
+            let ate = |n: f64| ((n + 0.02) / PASSO).ceil() * PASSO;
+            (self.alto, self.pe) = (ate(na_letra.y2), -ate(-na_letra.y1));
+            self.desce = ((na_letra.meio()[1] - EIXO) / 0.05).round() * 0.05;
+        }
     }
 }
 
@@ -285,7 +328,8 @@ impl<'a> Andar<'a> {
         }
         let trecho = self.comecar();
         // Num desenho mexido, o texto e os lugares se escrevem de novo; também quando o de fora deixou algo por escrever.
-        let refaz = self.mexido(trecho) || !inicio.escrita.parecida(inicio.ctm) || inicio.texto_escrito != inicio.texto;
+        let andou = |f: &Faixa| !f.parada() && inicio.corte.is_some_and(|c| f.caixas().iter().any(|f| f.toca(&c)));
+        let refaz = self.mexido(trecho) || self.plano.is_some_and(|pl| pl.faixas.iter().any(andou)) || !inicio.escrita.parecida(inicio.ctm) || inicio.texto_escrito != inicio.texto;
         let mut p = Passeio {
             chamados: Chamados { pdf: self.pdf, velhos: recursos, novos: Dictionary::new() },
             recursos,
@@ -528,16 +572,17 @@ impl<'a> Andar<'a> {
         if matches!(nome, b"s" | b"b" | b"b*") {
             caminho.fechar();
         }
-        let ctm = p.e.ctm;
+        let mut ctm = p.e.ctm;
         // O que acompanha uma linha que andou, anda com ela.
         let mut andou = false;
-        if let Some(volta) = ctm.inversa() {
-            for f in self.plano.map_or(&[][..], |pl| pl.faixas).iter().filter(|f| !f.parada()) {
-                let na_linha = |v: &[Ponto]| f.tem(&v.iter().map(|q| ctm.ponto(*q)).collect::<Vec<_>>(), NA_LINHA);
-                if let Some(novo) = caminho.levado(na_linha, |q| volta.ponto(f.levar(ctm.ponto(q)))) {
-                    (caminho, andou) = (novo, true);
-                }
-            }
+        let da_linha = |v: &[Ponto]| self.linha_de(&v.iter().map(|q| ctm.ponto(*q)).collect::<Vec<_>>());
+        if let Some(novo) = caminho.levado(da_linha, |f, q| f.levar(ctm.ponto(q)), |q| ctm.ponto(q)) {
+            // Muitos programas dizem primeiro o lugar do risco, e riscam a partir dele: escrito, contaria onde a linha estava.
+            let [.., x, y] = p.e.escrita.0;
+            let [a, b, c, d, ..] = ctm.0;
+            ctm = Matriz([a, b, c, d, x, y]);
+            let volta = ctm.inversa().ok_or(Duvida("uma medida sem tamanho"))?;
+            (caminho, andou) = (novo.mudado(volta), true);
         }
         let caixa = caminho.caixa(ctm);
         let por_dentro = matches!(nome, b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*");
@@ -577,7 +622,11 @@ impl<'a> Andar<'a> {
             }
         }
         if !escrito.is_empty() {
-            p.por_o_lugar();
+            if p.refaz {
+                let [a, b, c, d, x, y] = ctm.0;
+                ctm = Matriz([a, b, c, d, redondo(x, PASSO_DO_TRACO), redondo(y, PASSO_DO_TRACO)]);
+            }
+            p.por_lugar(ctm);
         }
         if miolo.is_none() && riscos.is_none() {
             p.saida.extend_from_slice(&escrito);
@@ -717,17 +766,17 @@ impl<'a> Andar<'a> {
             p.por_o_lugar();
             self.forma(id, p.recursos, p.e.clone(), p.fundo)?
         };
-        p.por_o_lugar();
-        // Uma figurinha no meio da linha anda com ela.
-        let anda = if e_figura { self.anda_na_linha(p.e.ctm) } else { None };
-        if let Some(m) = anda {
-            p.mudou = true;
-            p.saida.extend_from_slice(b"q ");
-            for n in m.0 {
-                escrever_numero_fino(n, &mut p.saida);
-                p.saida.push(b' ');
+        // Uma figurinha no meio da linha anda com ela, e o lugar em que estava não se escreve.
+        let anda = if e_figura { self.na_linha_nova(p.e.ctm) } else { None };
+        match anda {
+            Some(m) => {
+                p.mudou = true;
+                p.saida.extend_from_slice(b"q ");
+                let ja = p.e.escrita;
+                p.por_lugar(m);
+                p.e.escrita = ja;
             }
-            p.saida.extend_from_slice(b"cm\n");
+            None => p.por_o_lugar(),
         }
         match nova {
             Some(id) => {
@@ -746,13 +795,19 @@ impl<'a> Andar<'a> {
         Ok(())
     }
 
-    /// Quanto uma figura, desenhada com esta medida, tem de andar para seguir a linha em que está.
-    fn anda_na_linha(&self, ctm: Matriz) -> Option<Matriz> {
+    /// A linha, das que andaram, em que está o que tem estes cantos. As de uma fórmula podem ser duas: vale a mais perto.
+    fn linha_de(&self, cantos: &[Ponto]) -> Option<&'a Faixa> {
+        let daqui = self.plano?.faixas.iter().filter(|f| f.tem(cantos, NA_LINHA));
+        daqui.min_by(|a, b| a.longe(cantos).total_cmp(&b.longe(cantos))).filter(|f| !f.parada())
+    }
+
+    /// A medida nova de uma figura desenhada com esta, para ela seguir a linha em que está.
+    fn na_linha_nova(&self, ctm: Matriz) -> Option<Matriz> {
         let quadro = Tarja { m: ctm };
-        let f = self.plano?.faixas.iter().find(|f| !f.parada() && f.tem(&quadro.cantos(), NA_LINHA))?;
+        let f = self.linha_de(&quadro.cantos())?;
         let meio = ctm.ponto([0.5, 0.5]);
         let para = f.levar(meio);
-        Some(ctm.movida([para[0] - meio[0], para[1] - meio[1]]).depois(ctm.inversa()?))
+        Some(ctm.movida([para[0] - meio[0], para[1] - meio[1]]))
     }
 
     fn figura(&mut self, s: &Stream, m: Matriz, corte: Option<Caixa>) -> Lido<Troca> {
@@ -817,7 +872,7 @@ impl<'a> Andar<'a> {
         let mut recorte_novo = false;
         if let (&[x1, y1, x2, y2], Some(volta)) = (&numeros(pdf, s.dict.get(b"BBox").ok())[..], e.ctm.inversa()) {
             let cantos = Caixa { x1, y1, x2, y2 }.cantos().map(|p| e.ctm.ponto(p));
-            if let Some(f) = self.plano.and_then(|pl| pl.faixas.iter().find(|f| !f.parada() && f.tem(&cantos, NA_LINHA))) {
+            if let Some(f) = self.linha_de(&cantos) {
                 let c = Caixa::de(cantos.map(|p| volta.ponto(f.levar(p)))).expect("tem quatro cantos");
                 d.set("BBox", Object::Array([c.x1, c.y1, c.x2, c.y2].map(Object::Real).to_vec()));
                 recorte_novo = true;
@@ -881,7 +936,7 @@ impl<'a> Andar<'a> {
                             return Err(Duvida("uma medida sem tamanho"));
                         }
                         lugares.push(p.tm);
-                        let mut g = Glifo { m, avanco, alto: letra.alto, pe: letra.pe, espaco: letra.e_espaco(codigo), novo: std::mem::take(&mut p.novo), invisivel: matches!(t.tr, 3 | 7), fora: false, letra: *id, codigo };
+                        let mut g = Glifo { m, avanco, alto: letra.alto, pe: letra.pe, altura: letra.alto - letra.pe, desce: 0.0, grande: false, tinta: None, espaco: letra.e_espaco(codigo), novo: std::mem::take(&mut p.novo), invisivel: matches!(t.tr, 3 | 7), fora: false, letra: *id, codigo };
                         g.fora = !p.e.corte.is_some_and(|c| c.toca(&g.quadro().caixa()));
                         self.glifos.push(g);
                         let palavra = if letra.largo == 1 && codigo == 32 { t.tw } else { 0.0 };
@@ -918,8 +973,9 @@ impl<'a> Andar<'a> {
             // Igual ao que era, com o lugar inteiro escrito.
             p.por_o_lugar_se_risca();
             p.escrever_texto(&t);
-            let m = comeco.depois(p.e.ctm);
-            p.escrever_tm(m)?;
+            let g = &self.glifos[primeiro];
+            let (de, para) = (g.origem(), lugar_redondo(g.origem(), g.m));
+            p.escrever_tm(comeco.depois(p.e.ctm).movida([para[0] - de[0], para[1] - de[1]]))?;
             return escrever_itens(&itens, &letra, nova, &t, &mut p.saida);
         }
         if !destinos.iter().all(|d| *d == Destino::Some) {
@@ -936,6 +992,8 @@ impl<'a> Andar<'a> {
         let mut aberto = false;
         // Onde a próxima letra cairia sozinha.
         let mut ponta: Option<Ponto> = None;
+        // Quanto o trecho saiu do lugar, para começar num redondo.
+        let mut sobra = [0.0, 0.0];
         let fechar = |p: &mut Passeio, juntas: &mut Vec<u8>, aberto: &mut bool| {
             if std::mem::take(aberto) {
                 escrever_texto(juntas, &mut p.saida);
@@ -945,7 +1003,7 @@ impl<'a> Andar<'a> {
         };
         for (i, (&destino, &tm)) in destinos.iter().zip(lugares).enumerate() {
             let g = &self.glifos[primeiro + i];
-            let (para, comeca) = match destino {
+            let (certo, comeca) = match destino {
                 Destino::Some => {
                     fechar(p, &mut juntas, &mut aberto);
                     ponta = None;
@@ -959,10 +1017,11 @@ impl<'a> Andar<'a> {
             if quadrado <= 0.0 {
                 return Err(Duvida("uma letra sem tamanho"));
             }
+            let para = [certo[0] + sobra[0], certo[1] + sobra[1]];
             // Quanto falta, em milésimos da letra, para a ponta chegar ao lugar dela.
             let falta = ponta.map(|q| ((para[0] - q[0]) * eixo[0] + (para[1] - q[1]) * eixo[1]) / quadrado * 1000.0);
             let segue = !comeca && aberto && falta.is_some_and(|f| f.abs() < 20_000.0);
-            let mut onde = para;
+            let onde;
             if segue {
                 let ajuste = falta.unwrap_or(0.0).round();
                 if ajuste != 0.0 {
@@ -975,8 +1034,11 @@ impl<'a> Andar<'a> {
                 onde = [para[0] - eixo[0] * resto, para[1] - eixo[1] * resto];
             } else {
                 fechar(p, &mut juntas, &mut aberto);
+                // As que andaram já têm um lugar redondo.
+                onde = if destino == Destino::Fica { lugar_redondo(certo, g.m) } else { certo };
+                sobra = [onde[0] - certo[0], onde[1] - certo[1]];
                 let de = g.origem();
-                p.escrever_tm(tm.depois(p.e.ctm).movida([para[0] - de[0], para[1] - de[1]]))?;
+                p.escrever_tm(tm.depois(p.e.ctm).movida([onde[0] - de[0], onde[1] - de[1]]))?;
                 p.saida.push(b'[');
                 aberto = true;
             }
@@ -986,6 +1048,13 @@ impl<'a> Andar<'a> {
         fechar(p, &mut juntas, &mut aberto);
         Ok(())
     }
+}
+
+/// Um trecho começa sempre num lugar redondo. O que sobra da conta que cada programa faz depende do que veio antes na
+/// página, e com uma lista de nomes daria para conferir qual era.
+fn lugar_redondo(p: Ponto, da_letra: Matriz) -> Ponto {
+    let passo = PASSO_DO_LUGAR * tamanho(da_letra.vetor([0.0, 1.0]));
+    if passo > 0.0 { p.map(|n| redondo(n, passo)) } else { p }
 }
 
 fn por_codigo(letra: &Letra, nova: Option<&Nova>, codigo: u32, saida: &mut Vec<u8>) -> Lido<()> {
@@ -1062,16 +1131,20 @@ impl Passeio<'_> {
 
     /// Escreve o que faltava para o lugar das coisas ser o de verdade.
     fn por_o_lugar(&mut self) {
-        if self.e.escrita.parecida(self.e.ctm) {
+        self.por_lugar(self.e.ctm);
+    }
+
+    fn por_lugar(&mut self, lugar: Matriz) {
+        if self.e.escrita.parecida(lugar) {
             return;
         }
         if let Some(volta) = self.e.escrita.inversa() {
-            self.e.ctm.depois(volta).0.iter().for_each(|n| {
+            lugar.depois(volta).0.iter().for_each(|n| {
                 escrever_numero_fino(*n, &mut self.saida);
                 self.saida.push(b' ');
             });
             self.saida.extend_from_slice(b"cm\n");
-            self.e.escrita = self.e.ctm;
+            self.e.escrita = lugar;
         }
     }
 

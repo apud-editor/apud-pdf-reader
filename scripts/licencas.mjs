@@ -49,6 +49,8 @@ const NO_PDFJS = (nome) => `node_modules/pdfjs-dist/${nome}`;
 const AVULSAS = [
   { nome: "Iconoir", licenca: "MIT", texto: DAQUI("iconoir") },
   { nome: "Archivo", licenca: "OFL-1.1", texto: "src-tauri/caixas/oficina/letra/OFL.txt" },
+  // Os nomes dos sinais, em src-tauri/caixas/oficina/src/cobrir/nomes-dos-sinais.txt.
+  { nome: "Adobe Glyph List", versao: "2.0", licenca: "Apache-2.0", texto: DAQUI("lista-da-adobe") },
   { nome: "Rust, a biblioteca padrão", licenca: "MIT OR Apache-2.0", texto: DAQUI("rust") },
   { nome: "Microsoft Edge WebView2 Loader", licenca: "BSD-3-Clause", texto: DAQUI("webview2") },
   // Dentro do docx, que já vem pronto.
