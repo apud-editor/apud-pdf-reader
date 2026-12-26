@@ -5,6 +5,8 @@ import { acharIdioma } from "../../reconhecer/idiomas.ts";
 import { semNome } from "../ler/letras.ts";
 import type { Caixa, Comentario, SobreOPdf } from "../ler/tipos.ts";
 import { altura, caixaDo } from "../ler/tipos.ts";
+import { comPoucoTexto, folhasDeAbertura, LINHAS_DE_PAGINA, prenderLogotipos } from "./abertura.ts";
+import { acharAssinaturas, linhaDeAssinar } from "./assinaturas.ts";
 import { blocosDaPagina, type Colocado, type PaginaEmBlocos, type TextoColocado } from "./blocos.ts";
 import type { Bloco, Documento, Estilo, EstiloDoParagrafo, Figura, Margem, Paragrafo, Secao, Tabela } from "./documento.ts";
 import { temEstilo, textoDo } from "./documento.ts";
@@ -42,7 +44,9 @@ interface NaFila {
 export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: Materia): Documento {
   for (const pg of paginas) if (pg.textos.some((p) => semNome(p.texto))) conferir.push({ pagina: pg.numero, motivo: "letra-trocada" });
   prenderComentarios(paginas, comentarios);
-  const margens = acharMargens(paginas, totalDoPdf);
+  const poucas = comPoucoTexto(paginas);
+  const abertura = folhasDeAbertura(poucas);
+  const margens = acharMargens(paginas, totalDoPdf, abertura);
 
   const corpo = maisComum(paginas.flatMap((pg) => pg.textos.map((p) => [meio(p.tamanho), p.texto.length] as [number, number]))) ?? 11;
   const vocabulario = new Vocabulario();
@@ -53,7 +57,8 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
       vocabulario.juntar(linha);
       linhas.push(linha);
     }
-  const limites = acharLimites(paginas);
+  const limites = acharLimites(paginas, abertura);
+  for (const i of abertura) prenderLogotipos(paginas[i]!, limites[i]!);
 
   // A estrutura do PDF só vale se servir para o documento inteiro.
   const ditos = paginas.map((pg): Dito[] | null => (pg.estrutura && !pg.reconhecida && pg.textos.length ? lerEstrutura(pg.estrutura, pg.textos) : null));
@@ -71,6 +76,7 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
     if (imagensDa(paginas[i]!).some((f) => f.formula && f.imagem)) conferir.push({ pagina: paginas[i]!.numero, motivo: "formula-virou-imagem" });
     if (paginas[i]!.figuras.some((f) => f.avisa)) conferir.push({ pagina: paginas[i]!.numero, motivo: "desenho-virou-imagem" });
   });
+  acharAssinaturas(emBlocos, corpo);
   acharTitulos(emBlocos, corpo, sobre.sumario);
   const notas = acharNotas(emBlocos, corpo);
 
@@ -118,9 +124,27 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
 
   // ---- As seções: onde muda a folha, a numeração, o cabeçalho ou o número de colunas ----
   const corpos = paginas.map((pg, i) => corpoDaPagina(pg, emBlocos[i]!));
-  const grupos = agruparPaginas(paginas, margens);
+  const molduraDe = (is: number[]) => moldura(is.map((i) => paginas[i]!), is.map((i) => corpos[i]!), is.map((i) => limites[i]!), is.map((i) => margens[i]!));
+  // A folha de abertura que não começa na altura das outras tem a seção dela, e a margem de cima é que dá o lugar. O espaço
+  // antes do parágrafo não serve: no alto de uma página que não seja a primeira, o Word 2013 em diante o joga fora.
+  const sozinhas = new Set<number>();
+  for (const { de, ate } of agruparPaginas(paginas, margens)) {
+    const delas = intervalo(de, ate);
+    const resto = delas.filter((i) => !abertura.has(i));
+    const { cima } = molduraDe(resto.length ? resto : delas).margens;
+    for (const i of delas) {
+      const desce = abertura.has(i) && corpos[i] && !emendadas.has(i) ? corpos[i].y1 - cima : 0;
+      if (desce < -8 || (desce > 8 && i > 0)) sozinhas.add(i);
+    }
+  }
+  const grupos = agruparPaginas(paginas, margens, sozinhas);
   const doGrupo = paginas.map((_, i) => grupos.findIndex((g) => i >= g.de && i <= g.ate));
-  const molduras = grupos.map((g) => moldura(paginas.slice(g.de, g.ate + 1), corpos.slice(g.de, g.ate + 1), limites.slice(g.de, g.ate + 1), margens.slice(g.de, g.ate + 1)));
+  const molduras = grupos.map((g) => molduraDe(intervalo(g.de, g.ate)));
+  // Numa capa que começa bem no alto, a linha vazia do cabeçalho sobe: embaixo dela, o texto desceria.
+  grupos.forEach((g, k) => {
+    const { margens: m } = molduras[k]!;
+    if (abertura.has(g.ate) && !g.cabecalho) m.cabecalho = Math.max(0, Math.min(m.cabecalho, m.cima - corpo * 2.2));
+  });
 
   const listas = new Listas();
   const cxDe = (i: number): Contexto => ({ pagina: paginas[i]!.numero, corpo, passo: 1.2, vocabulario });
@@ -161,7 +185,9 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
       const sobrou = m.fundo - Math.max(corpos[i - 1]?.y2 ?? 0, m.margens.cima);
       const vazia = !daPagina.length && !emendadas.has(i);
       const separada = paginas[i]!.numero !== paginas[i - 1]!.numero + 1;
-      if (vazia || forcar || separada || (!emendadas.has(i) && primeiro && sobrou > precisa(primeiro, corpo) + corpo * 1.5) || soltas.length) novaPagina = !emendadas.has(i) || vazia;
+      // De uma página de pouco texto para outra, a folha muda sempre, mesmo que a última linha dela esteja no pé.
+      const deUmaFolhaSo = !emendadas.has(i) && poucas[i - 1]! && !paginas[i - 1]!.figuras.some((f) => !f.solta && !f.formula);
+      if (vazia || forcar || separada || deUmaFolhaSo || (!emendadas.has(i) && primeiro && sobrou > precisa(primeiro, corpo) + corpo * 1.5) || soltas.length) novaPagina = !emendadas.has(i) || vazia;
     }
     forcar = false;
     const secaoDaPagina = () => secoes[secoes.length - 1]!;
@@ -199,14 +225,15 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
       const mudouDeColunas = !!anterior && k > 0 && anterior.pagina === i && anterior.c.lugar.colunas !== c.lugar.colunas;
       const acima = mudouDeColunas ? medidos.filter((o) => o.pagina === i && o.c.lugar.colunas === anterior.c.lugar.colunas && o.c.caixa.y1 < c.caixa.y1) : [];
       const noAlto = k === 0 && !emendadas.has(i) && (abriu || secaoDaPagina().blocos.every((b) => b.tipo === "figura" && b.solta) || novaPagina);
-      if (c.tipo === "regua") {
+      if (c.tipo === "regua" && !c.assinar) {
         const p = secaoDaPagina().blocos.at(-1);
         if (p?.tipo === "paragrafo" && mesmaFolha && c.regua.x2 - c.regua.x1 > (c.lugar.x2 - c.lugar.x1) * 0.5) p.tracoAbaixo = { cor: c.regua.cor, grossura: c.regua.grossura, vao: Math.max(1, Math.min(30, c.regua.y1 - anterior!.c.caixa.y2)) };
         return;
       }
       let bloco: Bloco | null;
-      if (c.tipo === "tabela") bloco = c.tabela;
-      else if (c.tipo === "figura") bloco = paraFigura(c.figura, c.lugar, pg.numero) ?? palavrasDaFigura(c.figura, corpo, pg.numero);
+      if (c.tipo === "regua") bloco = linhaDeAssinar(c.assinar!, c.lugar.x1, pg.numero);
+      else if (c.tipo === "tabela") bloco = c.tabela;
+      else if (c.tipo === "figura") bloco = paraFigura(c.figura, c.lugar, pg.numero, c.lugar.colunas === 1) ?? palavrasDaFigura(c.figura, corpo, pg.numero);
       else bloco = paraTexto(c, cxDe(i), limites[i]!, ehLista.has(c) ? listas : null, desdeOItem);
       if (!bloco) return;
       if (bloco.tipo === "paragrafo" && bloco.papel === "lista") desdeOItem = 0;
@@ -220,7 +247,8 @@ export function entender({ paginas, comentarios, sobre, totalDoPdf, conferir }: 
   });
 
   porAncoras(medidos, paginas);
-  const estilos = acharEstilos(medidos, corpo);
+  // O espaço em volta de uma assinatura não é o do texto.
+  const estilos = acharEstilos(medidos.filter(({ c }) => c.tipo !== "regua" && !(c.tipo === "texto" && c.assina)), corpo);
   // Quem não se sabe de que lado está, está à esquerda: não herda o meio nem a direita dos títulos vizinhos.
   for (const { bloco } of medidos) if (bloco.tipo === "paragrafo" && !bloco.alinhamento && ["centro", "direita"].includes(estiloDe(bloco, estilos).alinhamento)) bloco.alinhamento = "esquerda";
   espacar(medidos, estilos);
@@ -291,15 +319,18 @@ function prenderComentarios(paginas: PaginaSeparada[], comentarios: Comentario[]
 }
 
 /** De onde até onde vai o texto em cada página. */
-function acharLimites(paginas: PaginaSeparada[]): Limites[] {
-  const medidas = paginas.map((pg) => {
+function acharLimites(paginas: PaginaSeparada[], abertura: ReadonlySet<number>): Limites[] {
+  const daMesmaFolha = (pg: PaginaSeparada) => Math.abs(pg.largura - paginas[0]!.largura) < 3;
+  const medidas = paginas.map((pg, i) => {
     const segs = segmentar(pg.textos.filter((p) => !p.torto));
-    const doTexto = pg.figuras.filter((f) => !f.solta);
+    const cheia = segs.length >= LINHAS_DE_PAGINA && !abertura.has(i);
+    // Numa página de poucas linhas, quem diz a margem é o texto: o logotipo de uma capa passa dela.
+    const doTexto = pg.figuras.filter((f) => !f.solta && (f.formula || cheia || !segs.length || !daMesmaFolha(pg)));
     const caixas: Caixa[] = [...segs, ...pg.grades, ...doTexto, ...doTexto.flatMap((f) => (f.formula?.numero ?? []).map(caixaDo))];
     if (!caixas.length) return null;
-    return { x1: Math.min(...caixas.map((c) => c.x1)), x2: Math.max(...caixas.map((c) => c.x2)), linhas: segs.length };
+    return { x1: Math.min(...caixas.map((c) => c.x1)), x2: Math.max(...caixas.map((c) => c.x2)), cheia };
   });
-  const boas = medidas.filter((m) => m && m.linhas >= 8);
+  const boas = medidas.filter((m) => m?.cheia);
   const base = boas.length ? boas : medidas.filter((m) => m);
   const larguras = base.map((m) => m!.x2 - m!.x1).sort((a, b) => a - b);
   const comum = larguras[Math.round((larguras.length - 1) * 0.9)] ?? 400;
@@ -307,9 +338,8 @@ function acharLimites(paginas: PaginaSeparada[]): Limites[] {
   return paginas.map((pg, i) => {
     const m = medidas[i];
     // Uma página com pouco texto não diz sozinha onde é a margem.
-    const x1 = m && (m.linhas >= 8 || !boas.length) ? m.x1 : Math.min(m?.x1 ?? esquerda, esquerda);
-    const mesmaFolha = Math.abs(pg.largura - paginas[0]!.largura) < 3;
-    const x2 = Math.max(m?.x2 ?? 0, mesmaFolha ? Math.min(x1 + comum, pg.largura - 10) : (m?.x2 ?? pg.largura - x1));
+    const x1 = m && (m.cheia || !boas.length) ? m.x1 : Math.min(m?.x1 ?? esquerda, esquerda);
+    const x2 = Math.max(m?.x2 ?? 0, daMesmaFolha(pg) ? Math.min(x1 + comum, pg.largura - 10) : (m?.x2 ?? pg.largura - x1));
     return { x1, x2 };
   });
 }
@@ -365,7 +395,7 @@ function emendarTabela(a: Tabela, b: Tabela): void {
 }
 
 function corpoDaPagina(pg: PaginaSeparada, b: PaginaEmBlocos): { y1: number; y2: number } | null {
-  const cs = b.colocados.filter((c) => c.tipo !== "regua" && c.caixa.y2 < pg.altura - 0.9);
+  const cs = b.colocados.filter((c) => (c.tipo !== "regua" || c.assinar) && c.caixa.y2 < pg.altura - 0.9);
   return cs.length ? { y1: Math.min(...cs.map(topoDe)), y2: Math.max(...cs.map((c) => c.caixa.y2)) } : null;
 }
 
@@ -483,20 +513,24 @@ interface Grupo {
   rodape: Margem | null;
 }
 
-function agruparPaginas(paginas: PaginaSeparada[], margens: MargemDaPagina[]): Grupo[] {
+const intervalo = (de: number, ate: number) => Array.from({ length: ate - de + 1 }, (_, k) => de + k);
+
+/** `sozinhas`: as páginas que não se juntam a nenhuma outra. */
+function agruparPaginas(paginas: PaginaSeparada[], margens: MargemDaPagina[], sozinhas: ReadonlySet<number> = new Set()): Grupo[] {
   const chaves = margens.map((m) => `${chaveDaMargem(m.cabecalho)}\u0001${chaveDaMargem(m.rodape)}`);
   const par = (i: number) => (margens[i]!.numero ?? i + 1) % 2 === 0;
   const grupos: Grupo[] = [];
   const combina = (de: number, ate: number): boolean => {
+    if (sozinhas.has(de) || sozinhas.has(ate)) return false;
     const [p0, p] = [paginas[de]!, paginas[ate]!];
     if (Math.abs(p0.largura - p.largura) > 2 || Math.abs(p0.altura - p.altura) > 2) return false;
-    const comNumero = Array.from({ length: ate - de + 1 }, (_, k) => de + k).filter((i) => margens[i]!.numero !== null);
+    const comNumero = intervalo(de, ate).filter((i) => margens[i]!.numero !== null);
     const u = comNumero[0];
     if (u !== undefined) {
       const inicio = margens[u]!.numero! - (u - de);
       if (inicio < 0 || comNumero.some((i) => margens[i]!.numero! - (i - de) !== inicio || margens[i]!.formato !== margens[u]!.formato)) return false;
     }
-    const meio = Array.from({ length: ate - de }, (_, k) => de + 1 + k);
+    const meio = intervalo(de + 1, ate);
     if (new Set(meio.map((i) => chaves[i])).size <= 1) return true;
     const pares = new Set(meio.filter(par).map((i) => chaves[i]));
     const impares = new Set(meio.filter((i) => !par(i)).map((i) => chaves[i]));
@@ -507,7 +541,7 @@ function agruparPaginas(paginas: PaginaSeparada[], margens: MargemDaPagina[]): G
   for (let i = 1; i <= paginas.length; i++) {
     if (i < paginas.length && combina(de, i)) continue;
     const ate = i - 1;
-    const meio = Array.from({ length: ate - de }, (_, k) => de + 1 + k);
+    const meio = intervalo(de + 1, ate);
     const impar = meio.find((k) => !par(k)) ?? meio[0] ?? de;
     const oPar = meio.find((k) => par(k));
     const temPares = oPar !== undefined && chaves[oPar] !== chaves[impar];
@@ -517,7 +551,7 @@ function agruparPaginas(paginas: PaginaSeparada[], margens: MargemDaPagina[]): G
       const m: Margem = { todas: margens[impar]![qual], pares: temPares ? margens[oPar!]![qual] : null, primeira: primeira ? margens[de]![qual] : null };
       return m.todas.length || m.pares?.length || m.primeira?.length ? m : null;
     };
-    const u = Array.from({ length: ate - de + 1 }, (_, k) => de + k).find((k) => margens[k]!.numero !== null);
+    const u = intervalo(de, ate).find((k) => margens[k]!.numero !== null);
     const inicio = u === undefined ? null : margens[u]!.numero! - (u - de);
     grupos.push({ de, ate, numeracao: u === undefined ? null : { inicio, formato: margens[u]!.formato }, cabecalho: margem("cabecalho"), rodape: margem("rodape") });
     de = i;

@@ -49,8 +49,8 @@ afterEach(async () => {
 });
 
 const pdf = "ficha.pdf";
-async function abrir(aparencia: Partial<Aparencia> = {}) {
-  const contexto = await chrome.newContext({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" });
+async function abrir(aparencia: Partial<Aparencia> = {}, temaDeContraste = false) {
+  const contexto = await chrome.newContext({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce", ...(temaDeContraste ? { forcedColors: "active", colorScheme: "dark" } : {}) });
   p = await contexto.newPage();
   p.setDefaultTimeout(8000);
   p.on("pageerror", (e) => erros.push(`${pdf}: ${e}`));
@@ -212,4 +212,44 @@ it.each(["branca", "papel", "escura"] as const)("na página %s o campo se distin
   expect(folga).toBeGreaterThan(0);
   await p.mouse.click(x - folga + 0.5, meio);
   expect(await campo("Serrote").isChecked()).toBe(false);
+});
+
+/** O contraste entre a letra e o fundo como saem na tela: numa lista em uso, a cor do estilo e a que o Chrome pinta podem ser outras. */
+async function contrasteNaTela(onde: { x: number; y: number; width: number; height: number }) {
+  const foto = (await p.screenshot({ clip: onde })).toString("base64");
+  return p.evaluate(async (foto) => {
+    const imagem = await createImageBitmap(new Blob([Uint8Array.from(atob(foto), (c) => c.charCodeAt(0))]));
+    const tela = new OffscreenCanvas(imagem.width, imagem.height).getContext("2d")!;
+    tela.drawImage(imagem, 0, 0);
+    const { data } = tela.getImageData(0, 0, imagem.width, imagem.height);
+    const luzes = Array.from({ length: data.length / 4 }, (_, i) => {
+      const [r, g, b] = [...data.slice(i * 4, i * 4 + 3)].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    }).sort((a, b) => a - b);
+    // O fundo é o que mais há; a letra é o que está mais longe dele.
+    const fundo = luzes[Math.floor(luzes.length / 2)]!;
+    const razao = (l: number) => (Math.max(l, fundo) + 0.05) / (Math.min(l, fundo) + 0.05);
+    return Math.max(razao(luzes[0]!), razao(luzes[luzes.length - 1]!));
+  }, foto);
+}
+
+it.each([["branca", ""], ["papel", ""], ["escura", ""], ["branca", ", num tema de contraste do Windows"]] as const)("na página %s a lista se lê, com o campo em uso e fora dele%s", async (pagina, contraste) => {
+  await abrir({ pagina } as Partial<Aparencia>, !!contraste);
+  const lista = campo("Dias em que pode vir");
+  await p.locator("[aria-label^='Páginas de']").evaluate((el) => el.scrollBy(0, 1100));
+  await lista.scrollIntoViewIfNeeded();
+  const contrastes = async () => {
+    const vistos: Record<string, number> = {};
+    for (const nome of ["Terça", "Quinta"]) {
+      const { x, y, width, height } = (await lista.locator("option", { hasText: nome }).boundingBox())!;
+      vistos[nome] = await contrasteNaTela({ x: x + 2, y: y + 1, width: width - 4, height: height - 2 });
+    }
+    return vistos;
+  };
+  const fora = await contrastes();
+  await lista.focus();
+  await p.waitForTimeout(200);
+  expect(await foco()).toBe("Dias em que pode vir");
+  // "Terça" é a escolhida.
+  expect(Object.entries({ fora, emUso: await contrastes() }).flatMap(([quando, vistos]) => Object.entries(vistos).filter(([, c]) => c < 4.5).map(([nome, c]) => `${nome}, ${quando}: ${c.toFixed(1)}`))).toEqual([]);
 });

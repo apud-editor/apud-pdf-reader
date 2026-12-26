@@ -37,7 +37,7 @@ export function acharTitulos(paginas: PaginaEmBlocos[], corpo: number, sumario: 
   textos.forEach((t, i) => {
     if (t.papel !== "texto" && !(t.papel === "titulo" && t.nivel === 0)) return;
     const semNivel = t.papel === "titulo";
-    if (!semNivel && (!podeAdivinhar(t) || t.quadro)) return;
+    if (!semNivel && (!podeAdivinhar(t) || t.quadro || t.assina)) return;
     const texto = textoInteiro(t);
     const tamanho = meio(t.cru.linhas[0]!.tamanho);
     const negrito = ehNegrito(t);
