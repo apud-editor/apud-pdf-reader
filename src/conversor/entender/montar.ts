@@ -8,20 +8,42 @@ import { fundoDa } from "./grades.ts";
 import { emLinhas, fazerLinha, linhasNaOrdem, mediana, segmentar, type Linha } from "./linhas.ts";
 import { emParagrafos, medir, saoLinhasSoltas, textoDaLinha, xDepoisDoMarcador, type Limites, type Marcador, type ParagrafoCru } from "./paragrafos.ts";
 import type { FiguraPedida, PaginaSeparada } from "./separar.ts";
-import { escreverLinhas, pontilhar, Vocabulario } from "./trechos.ts";
+import { escreverLinhas, pontilhar, vaoDeTabulacao, Vocabulario } from "./trechos.ts";
 
-export function paraFigura(f: FiguraPedida, limites: Limites, pagina: number): Figura | null {
+/** `naFolha`: não está numa coluna nem numa célula, e pode passar da margem, como na página. */
+export function paraFigura(f: FiguraPedida, limites: Limites, pagina: number, naFolha = false): Figura | null {
   if (!f.imagem) return null;
   const [l, a] = [f.x2 - f.x1, f.y2 - f.y1];
   const total = limites.x2 - limites.x1;
-  const cabe = f.solta ? 1 : Math.min(1, total / l);
+  const fora = naFolha && !f.formula && (f.x1 < limites.x1 - 3 || f.x2 > limites.x2 + 3);
+  const cabe = f.solta || fora ? 1 : Math.min(1, total / l);
   const noMeio = Math.abs((f.x1 + f.x2) / 2 - (limites.x1 + limites.x2) / 2) < total * 0.03;
-  const alinhamento = f.solta || l > total * 0.94 ? "esquerda" : noMeio ? "centro" : f.x1 - limites.x1 > total * 0.3 && limites.x2 - f.x2 < 6 ? "direita" : "esquerda";
+  const alinhamento = f.solta || fora || l > total * 0.94 ? "esquerda" : noMeio ? "centro" : f.x1 - limites.x1 > total * 0.3 && limites.x2 - f.x2 < 6 ? "direita" : "esquerda";
   const alt = [f.alt, f.palavras].filter(Boolean).join(". ");
-  const recuo = alinhamento === "esquerda" && !f.solta ? Math.max(0, Math.min(f.x1 - limites.x1, total - l * cabe)) : 0;
+  const recuo = fora ? f.x1 - limites.x1 : alinhamento === "esquerda" && !f.solta ? Math.max(0, Math.min(f.x1 - limites.x1, total - l * cabe)) : 0;
   const n = f.formula?.numero && fazerLinha(f.formula.numero);
-  const numero = n && { trechos: escreverLinhas([n], { vocabulario: new Vocabulario() }), aEsquerda: n.x1 < f.x1, fim: Math.min(n.x2, limites.x2) - limites.x1, meio: (f.x1 + f.x2) / 2 - limites.x1, desce: f.y2 - n.base };
-  return { tipo: "figura", imagem: f.imagem, largura: l * cabe, altura: a * cabe, alinhamento, recuo: recuo < 3 ? 0 : recuo, alt, antes: null, pagina, ...(numero ? { numero } : {}), ...(f.solta ? { solta: { x: f.x1, y: f.y1, atras: f.solta === "atras" } } : {}), ...(f.comentarios ? { comentarios: f.comentarios } : {}) };
+  const lugar = { largura: l * cabe, altura: a * cabe, recuo: Math.abs(recuo) < 3 ? 0 : recuo, meio: (f.x1 + f.x2) / 2 - limites.x1, desce: n ? f.y2 - n.base : 0 };
+  if (n) caberComONumero(lugar, f.x1 - limites.x1, { de: n.x1 - limites.x1, ate: n.x2 - limites.x1 }, total);
+  const { largura, altura, meio, desce } = lugar;
+  const numero = n && { trechos: escreverLinhas([n], { vocabulario: new Vocabulario() }), aEsquerda: n.x1 < f.x1, fim: Math.min(n.x2, limites.x2) - limites.x1, meio, desce };
+  return { tipo: "figura", imagem: f.imagem, largura, altura, alinhamento, recuo: lugar.recuo, alt, antes: null, pagina, ...(numero ? { numero } : {}), ...(f.solta ? { solta: { x: f.x1, y: f.y1, atras: f.solta === "atras" } } : {}), ...(f.comentarios ? { comentarios: f.comentarios } : {}) };
+}
+
+/** Entre a fórmula e o número dela, no mínimo. */
+const VAO_DO_NUMERO = 6;
+
+/** A fórmula larga e o número dela dividem uma linha só no Word: se não couberem, ela anda para o lado livre e, se faltar, encolhe um pouco. */
+function caberComONumero(f: { largura: number; altura: number; recuo: number; meio: number; desce: number }, x: number, n: { de: number; ate: number }, total: number): void {
+  // Os algarismos da letra do Word podem ser um pouco mais largos.
+  const doNumero = (n.ate - n.de) * 1.06 + VAO_DO_NUMERO;
+  const [de, ate] = n.de < x ? [n.de + doNumero, total] : [0, Math.min(n.ate, total) - doNumero];
+  if (x >= de && x + f.largura <= ate) return;
+  const encolhe = Math.min(1, (ate - de) / f.largura);
+  f.largura *= encolhe;
+  f.altura *= encolhe;
+  f.desce *= encolhe;
+  f.recuo = Math.max(de, Math.min(x, ate - f.largura));
+  f.meio = f.recuo + f.largura / 2;
 }
 
 /** A figura não pôde ser desenhada: ao menos as palavras dela ficam. */
@@ -73,19 +95,19 @@ export function paraParagrafo(cru: ParagrafoCru, limites: Limites, cx: Contexto,
     entrelinha: cru.passo,
     pagina: cx.pagina,
   };
+  /** Onde começa o que vem depois de cada vão largo da primeira linha: é onde a tabulação para. */
+  const paradasDaLinha = (quantas: number) => {
+    const l = linhas[0]!;
+    const xs = l.pedacos.slice(1).filter((d, i) => d.xs[0]! - l.pedacos[i]!.xs[l.pedacos[i]!.xs.length - 1]! > vaoDeTabulacao(l)).map((d) => d.xs[0]!);
+    return xs.slice(0, quantas).map((x) => ({ x: x - limites.x1, pontilhada: false }));
+  };
   if (pontilhar(trechos)) {
-    p.paradas = [{ x: limites.x2 - limites.x1, pontilhada: true }];
+    // Em "1.1 [vão] Tipos de planta ..... 20", o vão do meio para no começo do nome: sem parada dele, iria até os pontinhos.
+    const doMeio = trechos.filter((t) => t.tipo === "tab").length - 1;
+    p.paradas = [...paradasDaLinha(doMeio), { x: limites.x2 - limites.x1, pontilhada: true }];
     p.alinhamento = "esquerda";
     if (p.papel === "texto") p.papel = "sumario";
-  } else if (trechos.some((t) => t.tipo === "tab")) {
-    const l = linhas[0]!;
-    p.paradas = [];
-    for (let i = 1; i < (justificado ? 2 : l.pedacos.length); i++) {
-      const de = l.pedacos[i - 1]!;
-      const x = l.pedacos[i]!.xs[0]!;
-      if (x - de.xs[de.xs.length - 1]! > Math.max(l.tamanho * 2.2, 18)) p.paradas.push({ x: x - limites.x1, pontilhada: false });
-    }
-  }
+  } else if (trechos.some((t) => t.tipo === "tab")) p.paradas = paradasDaLinha(justificado ? 1 : Infinity);
   return p;
 }
 

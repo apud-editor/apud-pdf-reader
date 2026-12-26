@@ -65,7 +65,7 @@ export interface Paragrafo {
   /** Há um traço de lado a lado logo abaixo. */
   tracoAbaixo?: Borda & { vao: number };
   /** Onde, a partir da margem, ficam as paradas da tabulação. */
-  paradas?: { x: number; pontilhada: boolean }[];
+  paradas?: { x: number; pontilhada: boolean; /** Até ela, um traço: é uma linha para assinar. */ riscada?: boolean }[];
   novaPagina?: boolean;
   novaColuna?: boolean;
   /** Os lugares para onde os links de dentro apontam. */

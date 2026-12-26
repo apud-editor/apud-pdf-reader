@@ -160,9 +160,11 @@ class Escritor {
       ...(Object.keys(espaco).length ? { spacing: espaco } : {}),
       ...(recuo && p.papel !== "lista" ? { indent: recuo } : {}),
       ...(p.novaPagina ? { pageBreakBefore: true } : {}),
+      // O nome não se separa da linha em que a pessoa assina.
+      ...(p.paradas?.some((t) => t.riscada) ? { keepNext: true } : {}),
       ...(p.fundo ? { shading: { type: ShadingType.CLEAR, fill: p.fundo, color: "auto" } } : {}),
       ...(emVolta ? { border: { top: bordaDe(emVolta, q?.cima ?? 1), bottom: bordaDe(emVolta, q?.baixo ?? 1), left: bordaDe(emVolta, q?.lado ?? 4), right: bordaDe(emVolta, q?.lado ?? 4) } } : p.tracoAbaixo ? { border: { bottom: bordaDe(p.tracoAbaixo, p.tracoAbaixo.vao) } } : {}),
-      ...(p.paradas?.length ? { tabStops: p.paradas.map((t) => (t.pontilhada ? { type: TabStopType.RIGHT, position: tw(t.x), leader: LeaderType.DOT } : { type: TabStopType.LEFT, position: tw(t.x) })) } : {}),
+      ...(p.paradas?.length ? { tabStops: p.paradas.map((t) => (t.riscada ? { type: TabStopType.LEFT, position: tw(t.x), leader: LeaderType.UNDERSCORE } : t.pontilhada ? { type: TabStopType.RIGHT, position: tw(t.x), leader: LeaderType.DOT } : { type: TabStopType.LEFT, position: tw(t.x) })) } : {}),
       children: [...colunaNova(p), ...this.#comAncoras(p.ancoras, this.#filhos(p, estilo.estilo))],
     };
     return new Paragraph(o);

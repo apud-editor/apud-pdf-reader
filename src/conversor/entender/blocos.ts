@@ -34,6 +34,8 @@ export interface TextoColocado extends NoLugar {
   rotulo: string | null;
   xRotulo: number | null;
   quadro: Quadro | null;
+  /** É o nome embaixo de uma linha de assinar. */
+  assina?: boolean;
 }
 export interface TabelaColocada extends NoLugar {
   tipo: "tabela";
@@ -46,6 +48,8 @@ export interface FiguraColocada extends NoLugar {
 export interface ReguaColocada extends NoLugar {
   tipo: "regua";
   regua: Traco;
+  /** É uma linha de assinar: os traços que estão nesta altura. */
+  assinar?: Traco[];
 }
 export type Colocado = TextoColocado | TabelaColocada | FiguraColocada | ReguaColocada;
 

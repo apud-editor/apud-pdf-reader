@@ -62,7 +62,8 @@ function candidata(pagina: number, linha: Linha, zona: "alto" | "pe", camada: nu
   return { pagina, linha, texto, zona, camada, numeros, chave, aceita: false, daPagina: null, total: null, seguinte, enfeite: linha.pedacos.every((p) => p.enfeite), colada: !!seguinte && Math.abs(seguinte.tamanho - linha.tamanho) < 0.5 && Math.abs(seguinte.base - linha.base) < linha.tamanho * 1.9 };
 }
 
-export function acharMargens(paginas: PaginaSeparada[], totalDoPdf: number): MargemDaPagina[] {
+/** `abertura`: as folhas de antes do texto. O que só se repete nelas, como o nome de quem escreveu na capa e na folha de rosto, é delas. */
+export function acharMargens(paginas: PaginaSeparada[], totalDoPdf: number, abertura: ReadonlySet<number> = new Set()): MargemDaPagina[] {
   const todas: Candidata[] = [];
   paginas.forEach((pg, i) => {
     if (pg.ehImagem) return;
@@ -92,7 +93,8 @@ export function acharMargens(paginas: PaginaSeparada[], totalDoPdf: number): Mar
     }
     const soNumero = /^[-–—\s]*(?:p[áa]?g?(?:ina|e)?\.?\s*)?#[-–—\s]*$/.test(g[0]!.chave);
     const letras = g[0]!.chave.replace(/[^\p{L}]/gu, "").length;
-    if (g.length >= 2 && (soNumero ? g[0]!.daPagina !== null : letras >= 2 || g[0]!.daPagina !== null)) for (const c of g) boas.add(c);
+    const soDaAbertura = g[0]!.daPagina === null && g.every((c) => abertura.has(c.pagina));
+    if (g.length >= 2 && !soDaAbertura && (soNumero ? g[0]!.daPagina !== null : letras >= 2 || g[0]!.daPagina !== null)) for (const c of g) boas.add(c);
     // O próprio PDF diz que é enfeite da página.
     else for (const c of g) if (c.enfeite && c.texto.length < 160 && c.linha.tamanho < 20) boas.add(c);
   }
@@ -110,7 +112,8 @@ export function acharMargens(paginas: PaginaSeparada[], totalDoPdf: number): Mar
       const juntas = dela.slice(0, fora + 1);
       if (!juntas.length || !juntas[juntas.length - 1]!.seguinte) continue;
       const soNumero = juntas.length === 1 && /^[-–—\s]*(?:p[áa]?g?(?:ina|e)?\.?\s*)?#(?:\s*(?:de|of|sur|\/)\s*#)?[-–—\s]*$/.test(juntas[0]!.chave) && juntas[0]!.numeros[0]?.valor === pg.numero;
-      if (!soNumero && !juntas.every((c) => c.linha.tamanho <= corpo * 0.92 && !/^[\d*†‡]/.test(c.texto))) continue;
+      // Numa capa, o nome em letra menor que a do título é dela: cabeçalho é o que está longe de um texto.
+      if (!soNumero && (abertura.has(i) || !juntas.every((c) => c.linha.tamanho <= corpo * 0.92 && !/^[\d*†‡]/.test(c.texto)))) continue;
       if (soNumero) {
         juntas[0]!.daPagina = 0;
         if (juntas[0]!.numeros[1]?.valor === totalDoPdf) juntas[0]!.total = 1;

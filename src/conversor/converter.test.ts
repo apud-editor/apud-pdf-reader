@@ -257,6 +257,76 @@ describe("formulas.pdf", () => {
   });
 });
 
+describe("fracoes.pdf", () => {
+  let w: Word;
+  beforeAll(async () => void (w = await emWord("fracoes.pdf")));
+  const contas = () => w.paragrafos().filter((p) => /^\(1\.\d\)$/.test(p.texto));
+  const descricao = (xml: string) => xml.match(/ descr="([^"]*)"/)?.[1]?.replace(/\s/g, "") ?? "";
+  const comeca = (t: string) => w.paragrafos().find((p) => p.texto.startsWith(t))!;
+
+  it("nenhum número se solta da fração: o 1 e o 2 estão na imagem da conta", () => {
+    expect(w.paragrafos().filter((p) => /^[12]$/.test(p.texto))).toEqual([]);
+    const [a, b, c, d, , f] = contas().map((p) => descricao(p.xml));
+    expect(a).toMatch(/=1√2\[/);
+    expect(b!.match(/1√2/g)).toHaveLength(2);
+    // Os expoentes estão em cima do traço, e o 2 embaixo.
+    expect(c).toMatch(/eiq·r\+e−iq·r2\]\.$/);
+    expect(d!.match(/q2/g)).toHaveLength(2);
+    // "½" no meio da conta, sem "=" ao lado.
+    expect(f).toMatch(/S\(p1,x2\)12\(eiqx1/);
+  });
+
+  it("cada número de fórmula sai uma vez só, ao lado de uma imagem", () => {
+    expect(contas().map((p) => [p.texto, p.xml.match(/<w:drawing>/g)?.length])).toEqual([1, 2, 3, 4, 5, 6].map((n) => [`(1.${n})`, 1]));
+  });
+
+  it("a fórmula larga e o número dela cabem numa linha", () => {
+    const { xml } = contas().at(-1)!;
+    const pagina = [...w.xml().matchAll(/<w:pgSz w:w="(\d+)".*?<w:pgMar [^>]*w:right="(\d+)"[^>]*w:left="(\d+)"/gs)].at(-1)!.slice(1).map(Number);
+    const util = (pagina[0]! - pagina[1]! - pagina[2]!) / 20;
+    const largura = Number(xml.match(/<wp:extent cx="(\d+)"/)![1]) / 12700;
+    const [meio] = [...xml.matchAll(/<w:tab w:val="(?:center|left)" w:pos="(\d+)"/g)].map((m) => Number(m[1]) / 20);
+    const comeco = xml.includes('w:val="center"') ? meio! - largura / 2 : (meio ?? 0);
+    expect(comeco).toBeGreaterThanOrEqual(0);
+    // "(1.6)" em Cambria 12 tem uns 27 pontos.
+    expect(comeco + largura + 27).toBeLessThan(util);
+  });
+
+  it("no sumário, os pontinhos vêm depois do nome", () => {
+    const { xml } = w.paragrafos().find((p) => /^1\.1 O que se mede 2$/.test(p.texto))!;
+    expect([...xml.matchAll(/<w:tab w:val="(\w+)" w:pos="(\d+)"( w:leader="dot")?\/>/g)].map((m) => [m[1], Math.round(Number(m[2]) / 20), !!m[3]])).toEqual([["left", 47, false], ["right", 454, true]]);
+  });
+
+  it("a capa: os logotipos no lugar deles na folha, e o título centrado, com a quebra dele", () => {
+    const logotipos = [...w.xml().matchAll(/<wp:positionH relativeFrom="page"><wp:posOffset>(\d+)<.*?<wp:positionV relativeFrom="page"><wp:posOffset>(\d+)<.*?<wp:extent cx="(\d+)"/gs)].map((m) => m.slice(1).map((n) => Math.round(Number(n) / 12700)));
+    expect(logotipos).toEqual([[30, 25, 115], [492, 39, 73]]);
+    const titulo = comeca("Quanto cresce");
+    // O meio está no estilo do título.
+    expect(w.xml("styles").split("<w:style ").find((e) => e.includes(`w:styleId="${titulo.estilo}"`))).toContain('<w:jc w:val="center"/>');
+    expect(titulo.xml).not.toContain("<w:jc ");
+    expect(titulo.xml.replace(/<w:br\/>/g, "|").replace(/<[^>]*>/g, "")).toMatch(/^Quanto cresce um canteiro\|de lado/);
+  });
+
+  it("a capa e a folha de aprovação não se misturam nem mudam a margem das outras", () => {
+    const margens = [...w.xml().matchAll(/<w:pgMar w:top="(\d+)"[^>]*w:left="(\d+)"/g)].map((m) => m.slice(1).map((n) => Math.round(Number(n) / 20)));
+    expect(margens).toEqual([[84, 85], [86, 85]]);
+    const nomes = w.paragrafos().filter((p) => p.texto === "Marina da Horta Inventada");
+    expect(nomes.map((p) => p.xml.includes("<w:pageBreakBefore/>"))).toEqual([false, true]);
+    expect([...w.partes.keys()].filter((n) => n.startsWith("word/header")).map((n) => textoDo(w.partes.get(n)!.toString())).join("")).toBe("");
+  });
+
+  it("na folha de aprovação, cada nome tem a linha de assinar em cima", () => {
+    const ps = w.paragrafos();
+    for (const nome of ["Rui Campos Leal", "Joana Dias Melo"]) {
+      const linha = ps[ps.findIndex((p) => p.texto === nome) - 1]!;
+      expect(linha.texto).toBe("");
+      expect([...linha.xml.matchAll(/<w:tab w:val="left" w:pos="(\d+)"( w:leader="underscore")?/g)].map((m) => [Math.round(Number(m[1]) / 20), !!m[2]])).toEqual([[113, false], [340, true]]);
+      expect(linha.xml).toContain("<w:keepNext/>");
+    }
+    expect(w.titulos().map(([, t]) => t)).not.toContain("Rui Campos Leal");
+  });
+});
+
 describe("o pedido", () => {
   it("só as páginas escolhidas, e conta cada uma", async () => {
     const andou: number[][] = [];

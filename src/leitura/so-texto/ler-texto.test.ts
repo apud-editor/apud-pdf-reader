@@ -73,6 +73,12 @@ it("a fórmula é uma imagem, na linha ou sozinha, e muda de cor com a página, 
   for (const f of [...naLinha, ...sozinhas]) expect(l.ehDesenho(f.imagem!)).toBe(true);
 });
 
+it("a fração sai inteira na imagem, sem deixar um “1” ou um “2” solto, e cada conta tem o número dela uma vez", async () => {
+  const blocos = (await ler("fracoes.pdf", 6)).flatMap((p) => p.pecas.flatMap((q) => (q.tipo === "bloco" ? [q.bloco] : [])));
+  expect(blocos.filter((b) => b.tipo === "paragrafo" && /^\s*[12]\s*$/.test(textoDo(b)))).toEqual([]);
+  expect(blocos.flatMap((b) => (b.tipo === "figura" && b.numero ? [textoDo(b.numero)] : []))).toEqual(["(1.1)", "(1.2)", "(1.3)", "(1.4)", "(1.5)", "(1.6)"]);
+});
+
 it("abre também o PDF com senha", async () => {
   expect(escrito((await ler("senha.pdf", 6, "vaso"))[0]!.pecas[0]!)).not.toBe("");
 });
