@@ -15,7 +15,7 @@ use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
 use lopdf::encryption::{EncryptionState, EncryptionVersion, Permissions};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 /// Na interface: "todas", "nenhuma" ou a lista dos ids.
@@ -86,7 +86,8 @@ fn vai(m: &Mudanca, levar: &Levar) -> bool {
         // O que se preencheu é do formulário, e não uma anotação: vai sempre.
         (Mudanca::Apagar { .. } | Mudanca::Preencher { .. }, _) | (_, Levar::Todas) => true,
         (_, Levar::Nenhuma) => false,
-        (Mudanca::Por { anotacao }, Levar::Estas(ids)) => ids.iter().any(|id| id == anotacao.comum().id),
+        // A resposta vai com o comentário, ou fica com ele.
+        (Mudanca::Por { anotacao }, Levar::Estas(ids)) => ids.iter().any(|id| id == anotacao.responde_a().unwrap_or(anotacao.comum().id)),
     }
 }
 
@@ -148,8 +149,12 @@ impl<'d, 'b> Obra<'d, 'b> {
             return;
         }
         let doc = self.doc;
-        let fica = |a: &Achada| matches!(levar, Levar::Estas(ids) if ids.iter().any(|id| a.atende_por(id)));
-        let (ficam, saem): (Vec<_>, Vec<_>) = std::mem::take(&mut self.ficam).into_iter().partition(fica);
+        let todas = std::mem::take(&mut self.ficam);
+        let escolhida = |a: &Achada| matches!(levar, Levar::Estas(ids) if ids.iter().any(|id| a.atende_por(id)));
+        let escolhidas: HashSet<String> = todas.iter().filter(|a| escolhida(a)).map(|a| a.anotacao.comum().id.to_string()).collect();
+        // A resposta vai com o comentário, ou fica com ele.
+        let fica = |a: &Achada| escolhidas.contains(a.anotacao.responde_a().unwrap_or(a.anotacao.comum().id));
+        let (ficam, saem): (Vec<_>, Vec<_>) = todas.into_iter().partition(fica);
         self.ficam = ficam;
         let lugares: HashSet<(usize, usize)> = saem.iter().map(|a| (a.indice, a.posicao)).collect();
         let mut numeros: BTreeSet<ObjectId> = saem.iter().filter_map(|a| a.objeto).collect();
@@ -362,7 +367,14 @@ fn conferir(motor: &Motor, original: &Pdf, copia: &[u8], senha: &str, esperadas:
         return errado("sobrou algo que devia ter saído".into());
     }
     let lidas = ler::ler(&doc);
-    let achou = |a: &Achada| lidas.iter().any(|l| l.indice == a.indice && iguais(&l.anotacao, &a.anotacao));
+    let por_id = |v: &'_ [Achada]| v.iter().enumerate().map(|(i, a)| (a.anotacao.comum().id.to_string(), i)).collect::<HashMap<_, _>>();
+    let (nas_esperadas, nas_lidas) = (por_id(esperadas), por_id(&lidas));
+    let mesma_conversa = |a: &Achada, l: &Achada| {
+        let a_quem = a.anotacao.responde_a().and_then(|q| nas_esperadas.get(q)).map(|i| &esperadas[*i].anotacao);
+        let lida = l.anotacao.responde_a().and_then(|q| nas_lidas.get(q)).map(|i| &lidas[*i].anotacao);
+        a_quem.is_some() == lida.is_some() && a_quem.zip(lida).is_none_or(|(a, l)| iguais(a, l))
+    };
+    let achou = |a: &Achada| lidas.iter().any(|l| l.indice == a.indice && iguais(&l.anotacao, &a.anotacao) && mesma_conversa(a, l));
     if lidas.len() != esperadas.len() || !esperadas.iter().all(achou) {
         return errado("as anotações não são as que se pediram".into());
     }

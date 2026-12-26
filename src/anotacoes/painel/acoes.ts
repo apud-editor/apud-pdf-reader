@@ -1,8 +1,10 @@
 // O que se faz com uma anotação a partir do painel. Só pede à loja: quem grava, e avisa quando não consegue, é ela.
-import { irmas, type Anotacao, type Cor, type LojaDeAnotacoes, type Nota } from "../../contratos/anotacoes.ts";
+import { ficouVazia, irmas, type Anotacao, type Cor, type LojaDeAnotacoes, type Nota } from "../../contratos/anotacoes.ts";
 import { autor } from "../../configuracoes/escolhas.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { avisar } from "../../pecas/Aviso.tsx";
+import { apagarDaLoja } from "../apagar.ts";
+import { comONome, conversasDe, type Conversas } from "../conversas.ts";
 import { focoDe } from "../foco.ts";
 import { filtroDe, passa } from "./filtro.ts";
 
@@ -18,12 +20,12 @@ export function comEscrito(a: Anotacao, texto: string): Anotacao {
   return "comentario" in a ? { ...a, comentario: texto } : { ...a, texto };
 }
 
-/** Nulo quando não há o que mudar. Clicar de novo na mesma cor tira o marca-texto, se sobra o comentário. */
-export function comCor(a: Anotacao, cor: Cor): Anotacao | null {
+/** Nulo quando não há o que mudar. Clicar de novo na mesma cor tira o marca-texto, se sobra o comentário ou uma resposta. */
+export function comCor(a: Anotacao, cor: Cor, respondida = false): Anotacao | null {
   if (a.tipo === "sublinhado") return { ...a, tipo: "grifo", cor };
   if (a.tipo !== "grifo" && a.tipo !== "area") return null;
   if (a.cor !== cor) return { ...a, cor };
-  return a.comentario.trim() ? { ...a, cor: null } : null;
+  return respondida || !ficouVazia({ ...a, cor: null }) ? { ...a, cor: null } : null;
 }
 
 export function sublinhada(a: Anotacao): Anotacao | null {
@@ -56,8 +58,9 @@ export function pintar(leitura: Leitura, id: string, como: (a: Anotacao) => Anot
 }
 
 function semEsconder(leitura: Leitura, id: string) {
-  const a = leitura.anotacoes.lista().find((x) => x.id === id);
-  if (a) filtroDe(leitura).mudar((f) => (passa(a, f) ? f : "todas"));
+  const lista = leitura.anotacoes.lista();
+  const a = lista.find((x) => x.id === id);
+  if (a) filtroDe(leitura).mudar((f) => (passa(a, f, conversasDe(lista)) ? f : "todas"));
 }
 
 export function escreverEm(leitura: Leitura, id: string) {
@@ -75,35 +78,40 @@ export function anotar(leitura: Leitura, texto: string, pagina: number | null): 
 
 export function apagar(leitura: Leitura, a: Anotacao) {
   const { anotacoes } = leitura;
-  const partes = irmas(anotacoes.lista(), a);
-  juntar(anotacoes, () => partes.forEach((p) => anotacoes.apagar(p.id)));
-  const depois = anotacoes.lista();
+  // A resposta não tem lugar seu: quem se acende é o trecho dela.
+  const comeco = conversasDe(anotacoes.lista()).comeco(a.id);
+  const apagado = apagarDaLoja(anotacoes, a.id);
+  if (!apagado) return;
   focoDe(leitura).mudar((f) => ({
     escolhida: f.escolhida === a.id ? null : f.escolhida,
     olhada: f.olhada === a.id ? null : f.olhada,
     escrevendo: f.escrevendo?.id === a.id ? null : f.escrevendo,
   }));
   avisar({
-    texto: "Anotação apagada",
+    texto: apagado.aviso,
     passa: true,
     acoes: [
       {
         nome: "Desfazer",
         aoClicar: () => {
-          // Se a pessoa já fez outra coisa depois, "desfazer" desfaria essa outra: aí a apagada é posta de volta.
-          if (anotacoes.lista() === depois) anotacoes.desfazer();
-          else juntar(anotacoes, () => partes.filter((p) => !anotacoes.lista().some((x) => x.id === p.id)).forEach((p) => anotacoes.criar(p)));
-          focoDe(leitura).mudar((f) => ({ ...f, escolhida: a.id }));
+          apagado.desfazer();
+          focoDe(leitura).mudar((f) => ({ ...f, escolhida: (comeco ?? a).id }));
         },
       },
     ],
   });
 }
 
-export async function copiar(a: Anotacao, trecho: string) {
+/** O trecho, o comentário e as respostas a ele. De uma resposta, só ela. */
+export function paraCopiar(a: Anotacao, trecho: string, conversas: Conversas): string {
+  if (a.tipo === "nota" && conversas.comeco(a.id)) return comONome(a);
   const dela = a.tipo === "area" ? `Área da p. ${a.pagina}` : trecho;
+  return [dela, escritoEm(a), ...conversas.doTrecho(a).map(comONome)].filter(Boolean).join("\n");
+}
+
+export async function copiar(leitura: Leitura, a: Anotacao, trecho: string) {
   try {
-    await navigator.clipboard.writeText([dela, escritoEm(a)].filter(Boolean).join("\n"));
+    await navigator.clipboard.writeText(paraCopiar(a, trecho, conversasDe(leitura.anotacoes.lista())));
     avisar({ texto: "Anotação copiada" });
   } catch {
     avisar({ texto: "Não consegui copiar" });

@@ -1,16 +1,18 @@
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { irmas, type Anotacao } from "../../contratos/anotacoes.ts";
+import { irmas, type Anotacao, type Nota } from "../../contratos/anotacoes.ts";
 import type { Pagina, Quadro } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { SoLer } from "../../leitura/ao-lado/so-ler.ts";
 import { quadroNaTela, tamanhoNaTela, type Caixa } from "../../leitura/medidas.ts";
 import { selecaoDe } from "../../leitura/texto/selecao.ts";
 import { Icone } from "../../pecas/icones.tsx";
+import { emFrases, emVoz } from "../conversas.ts";
 import { focoDe } from "../foco.ts";
+import { Resposta } from "../Respostas.tsx";
 import { abrir, comentarioDe, eTextoNosso, trechoDe } from "./gestos.ts";
 import { LojaDaAba } from "./loja-da-aba.ts";
 import { marcaDe, NOME_DA_MARCA } from "./marca.ts";
-import { lugarDaNota, quadrosDe, usarAcesas, usarDaPagina } from "./na-pagina.ts";
+import { lugarDaNota, quadrosDe, usarAcesas, usarDaPagina, usarRespostas } from "./na-pagina.ts";
 import { lugarDoBalao, lugarDoPontinho, separar, type Balao } from "./margem.ts";
 import { usarTexto } from "./usar-texto.ts";
 import css from "./Marcas.module.css";
@@ -34,7 +36,9 @@ const temComentario = (a: Anotacao) => a.tipo !== "nota" && a.tipo !== "texto" &
 function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: readonly Anotacao[] }) {
   const { numero } = pagina;
   const acesas = usarAcesas(leitura, numero);
-  const comentadas = anotacoes.filter(temComentario);
+  const respostas = usarRespostas(leitura, numero);
+  // O que alguém respondeu num grifo sem comentário também está escrito em algum lugar: ele se mostra como o comentado.
+  const comentadas = anotacoes.filter((a) => temComentario(a) || (a.tipo !== "nota" && a.tipo !== "texto" && respostas.has(a.id)));
   const notas = anotacoes.filter((a) => a.tipo === "nota");
   const texto = usarTexto(leitura, comentadas.length ? numero : null);
   const noArquivo = usarLugares(leitura, notas.length ? numero : null);
@@ -42,8 +46,8 @@ function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: r
 
   const baloes = useMemo(
     () => separar(comentadas.map((a) => lugarDoBalao(a, texto, pagina, escala))),
-    // As comentadas vêm da lista, que só muda quando algo nela muda.
-    [anotacoes, texto, pagina, escala],
+    // As comentadas vêm das duas listas, que só mudam quando algo nelas muda.
+    [anotacoes, respostas, texto, pagina, escala],
   );
   const noParagrafo = useNoParagrafo(baloes);
   const olhar = (id: string | null) => focoDe(leitura).mudar((f) => (f.olhada === id ? f : { ...f, olhada: id }));
@@ -73,7 +77,7 @@ function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: r
       )}
       {anotacoes.map((a) => {
         const q = quadrosDe(a)[0];
-        const comum = { className: css.peloTeclado, style: q && quadroNaTela(pagina, escala, q), "aria-label": nomeDe(a) };
+        const comum = { className: css.peloTeclado, style: q && quadroNaTela(pagina, escala, q), "aria-label": nomeDe(a, respostas.get(a.id)) };
         const foco = (tem: boolean) => () => {
           olhar(tem ? a.id : null);
           setLida(tem ? a.id : null);
@@ -90,7 +94,7 @@ function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: r
         return <i key={a.id} className={css.pontinho} style={{ ...lugarDoPontinho(a, pagina, escala), ...tracoDe(a) }} aria-hidden="true" />;
       })}
       {baloes.map((b) => (
-        <OBalao key={b.anotacao.id} {...b} folha={folha} aparece={noParagrafo.quais.has(b.anotacao.id) || acesas.has(b.anotacao.id)} lido={soLer && lida === b.anotacao.id} {...olhada(b.anotacao.id)} onClick={abre(b.anotacao.id)} />
+        <OBalao key={b.anotacao.id} {...b} respostas={respostas.get(b.anotacao.id)} folha={folha} aparece={noParagrafo.quais.has(b.anotacao.id) || acesas.has(b.anotacao.id)} lido={soLer && lida === b.anotacao.id} {...olhada(b.anotacao.id)} onClick={abre(b.anotacao.id)} />
       ))}
       {separar(
         notas.map((a, i) => {
@@ -99,7 +103,7 @@ function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: r
           return { anotacao: a, left, top, zona: { left, top, width: 0, height: 0 } };
         }),
       ).map((b) => (
-        <OBalao key={b.anotacao.id} {...b} folha={folha} aparece lido={soLer && lida === b.anotacao.id} {...olhada(b.anotacao.id)} onClick={abre(b.anotacao.id)} />
+        <OBalao key={b.anotacao.id} {...b} respostas={respostas.get(b.anotacao.id)} folha={folha} aparece lido={soLer && lida === b.anotacao.id} {...olhada(b.anotacao.id)} onClick={abre(b.anotacao.id)} />
       ))}
     </div>
   );
@@ -120,14 +124,14 @@ const tracoDe = (a: Anotacao) => {
   return { "--traco": marca ? `var(--traco-${marca})` : "var(--pg-texto-2)" } as CSSProperties;
 };
 
-/** O que o leitor de tela diz de cada uma. */
-function nomeDe(a: Anotacao): string {
+/** O que o leitor de tela diz de cada uma: ela e o que responderam. */
+function nomeDe(a: Anotacao, respostas: readonly Nota[] = []): string {
   const marca = marcaDe(a);
   const oque =
     a.tipo === "nota" ? "Nota" : a.tipo === "texto" ? "Texto na página" : a.tipo === "area" ? (marca ? `Área em ${NOME_DA_MARCA[marca].toLowerCase()}` : "Área") : marca === "sublinhado" ? NOME_DA_MARCA.sublinhado : marca ? `Grifo ${NOME_DA_MARCA[marca].toLowerCase()}` : "Trecho";
   const trecho = "trecho" in a ? trechoDe([a]) : "";
   const escrito = comentarioDe(a).trim();
-  return [trecho ? `${oque}: ${trecho}` : oque, escrito && (a.tipo === "nota" || a.tipo === "texto" ? escrito : `Comentário: ${escrito}`)].filter(Boolean).join(". ");
+  return emFrases([trecho ? `${oque}: ${trecho}` : oque, escrito && (a.tipo === "nota" || a.tipo === "texto" ? escrito : `Comentário: ${escrito}`), ...respostas.map(emVoz)]);
 }
 
 /** Que balões aparecem: os dos parágrafos em que o mouse está. Quem ouve é a folha, para nada cobrir o texto e os links. */
@@ -165,6 +169,7 @@ function useNoParagrafo(baloes: readonly Balao[]) {
 }
 
 interface DoBalao extends Balao {
+  respostas: readonly Nota[] | undefined;
   folha: { largura: number; altura: number };
   aparece: boolean;
   /** No lado a lado: o foco está na anotação dele, e o texto aparece. */
@@ -175,17 +180,25 @@ interface DoBalao extends Balao {
 }
 
 /** Parar nele mostra o que está escrito; o clique abre o cartão. O teclado chega à anotação pela peça dela. */
-function OBalao({ anotacao, left, top, folha, aparece, lido, ...mouse }: DoBalao) {
+function OBalao({ anotacao, respostas = [], left, top, folha, aparece, lido, ...mouse }: DoBalao) {
   const marca = marcaDe(anotacao);
   const nota = anotacao.tipo === "nota";
   const cor = nota ? "var(--grifo-amarelo)" : marca && marca !== "sublinhado" ? `var(--grifo-${marca})` : "var(--selecao)";
+  const escrito = comentarioDe(anotacao);
   const paraDentro = `${left > folha.largura / 2 ? css.paraEsquerda : css.paraDireita} ${top > folha.altura * 0.75 ? css.paraCima : ""}`;
   return (
     <div className={css.balao} data-nota={nota ? anotacao.id : undefined} data-aparece={aparece || lido || undefined} data-lido={lido || undefined} style={{ left, top }} aria-hidden="true" {...mouse}>
       <button type="button" tabIndex={-1} aria-label={nota ? "Ver a nota" : "Ver o comentário"} style={{ background: cor }}>
         <Icone nome="comentario" tamanho={16} />
       </button>
-      <span className={`${css.escrito} ${paraDentro}`}>{comentarioDe(anotacao)}</span>
+      <span className={`${css.escrito} ${paraDentro}`}>
+        {escrito && <span>{escrito}</span>}
+        {respostas.map((r) => (
+          <span key={r.id} className={css.resposta}>
+            <Resposta r={r} />
+          </span>
+        ))}
+      </span>
     </div>
   );
 }

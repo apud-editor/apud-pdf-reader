@@ -10,6 +10,7 @@ Todos inventados por `scripts/pdfs-de-prova.py` (as fichas, por `scripts/pdfs-de
 | `senha.pdf` | Pede senha para abrir: `vaso` |
 | `nao-aceita-mudancas.pdf` | Abre sem senha, mas não deixa anotar |
 | `anotado-em-outro.pdf` | Anotações com cara de outro programa: grifo comentado, sublinhado, nota e desenho |
+| `respostas.pdf` | Conversas como o Acrobat as grava: comentário com duas respostas, grifo sem comentário com resposta, resposta da resposta, resposta sem nome, resposta a uma nota escondida, um grupo e duas notas que respondem uma à outra |
 | `formulario.pdf` | Campos de texto, opções, caixa de marcar e lista |
 | `ficha.pdf` | A ficha da tela aprovada, com todos os tipos de campo: o mesmo nome em duas páginas, casas separadas, senha, só leitura, valores que já vêm escritos, botão de enviar e uma folha girada |
 | `ficha-com-senha.pdf` | A mesma ficha, que pede senha para abrir: `vaso` |

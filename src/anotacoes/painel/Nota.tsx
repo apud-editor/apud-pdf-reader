@@ -1,9 +1,11 @@
 import { memo, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
-import type { Anotacao } from "../../contratos/anotacoes.ts";
+import type { Anotacao, Nota as Resposta } from "../../contratos/anotacoes.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { Icone } from "../../pecas/icones.tsx";
 import type { Loja } from "../../pecas/loja.ts";
+import { emVoz } from "../conversas.ts";
 import { focoDe, type Foco } from "../foco.ts";
+import { Resposta as Dita } from "../Respostas.tsx";
 import { comEscrito, escreverEm, escritoEm, mudar, podeMudar } from "./acoes.ts";
 import { Escrever } from "./Escrever.tsx";
 import { NOME_DO_FILTRO } from "./filtro.ts";
@@ -25,6 +27,8 @@ export interface DaListaParaANota {
 interface Props {
   leitura: Leitura;
   a: Anotacao;
+  /** Vêm embaixo dela. A mesma lista enquanto nada muda nelas. */
+  respostas: readonly Resposta[];
   da: DaPagina | null;
   lista: DaListaParaANota;
 }
@@ -45,12 +49,13 @@ function nomeDoTraco(a: Anotacao): string {
   return a.tipo === "area" ? `Área marcada${cor && ` em${cor}`}` : cor ? `Grifo${cor}` : "Trecho comentado";
 }
 
-export const Nota = memo(function Nota({ leitura, a, da, lista }: Props) {
+export const Nota = memo(function Nota({ leitura, a, respostas, da, lista }: Props) {
   const escolhida = usarFoco(leitura, (f) => f.escolhida === a.id);
   const escrevendo = usarFoco(leitura, (f) => f.escrevendo?.id === a.id && f.escrevendo.onde === "painel") && podeMudar(a);
-  const comMenu = useSyncExternalStore(lista.menu.ouvir, () => lista.menu.ler()?.id === a.id);
   const peca = useRef<HTMLLIElement>(null);
   const voltar = useRef(false);
+
+  const comMenu = usarMenu(lista, a.id);
 
   // Terminou de escrever pelo teclado: o foco fica no que se escreveu, ou no trecho, se o comentário ficou vazio.
   useEffect(() => {
@@ -134,22 +139,48 @@ export const Nota = memo(function Nota({ leitura, a, da, lista }: Props) {
     >
       {principal}
       {comentario}
-      {!escrevendo && (
-        <button
-          type="button"
-          className={css.mais}
-          aria-label="Mais opções da anotação"
-          aria-haspopup="menu"
-          aria-expanded={comMenu}
-          {...lista.dica}
-          onClick={(e) => {
-            const ancora = e.currentTarget;
-            lista.menu.mudar((m) => (m?.id === a.id ? null : { id: a.id, trecho, ancora }));
-          }}
-        >
-          <Icone nome="mais" tamanho={18} />
-        </button>
+      {!escrevendo && <Mais nome="Mais opções da anotação" id={a.id} trecho={trecho} aberto={comMenu} lista={lista} />}
+      {respostas.length > 0 && (
+        <ul aria-label="Respostas" className={css.respostas} data-comentada={(!solta && !!escrito.trim()) || escrevendo || undefined}>
+          {respostas.map((r) => (
+            <DaConversa key={r.id} r={r} lista={lista} aoIr={ir} />
+          ))}
+        </ul>
       )}
     </li>
   );
 });
+
+const usarMenu = (lista: DaListaParaANota, id: string) => useSyncExternalStore(lista.menu.ouvir, () => lista.menu.ler()?.id === id);
+
+/** Uma resposta. Quem tem lugar na página é a anotação que começou a conversa: o clique leva a ela. */
+function DaConversa({ r, lista, aoIr }: { r: Resposta; lista: DaListaParaANota; aoIr: () => void }) {
+  const comMenu = usarMenu(lista, r.id);
+  return (
+    <li className={css.resposta} data-nota={r.id} data-acesa={comMenu || undefined}>
+      <button type="button" data-principal="" className={css.dita} aria-label={emVoz(r)} onClick={aoIr}>
+        <Dita r={r} />
+      </button>
+      <Mais nome="Mais opções da resposta" id={r.id} trecho="" aberto={comMenu} lista={lista} />
+    </li>
+  );
+}
+
+function Mais({ nome, id, trecho, aberto, lista }: { nome: string; id: string; trecho: string; aberto: boolean; lista: DaListaParaANota }) {
+  return (
+    <button
+      type="button"
+      className={css.mais}
+      aria-label={nome}
+      aria-haspopup="menu"
+      aria-expanded={aberto}
+      {...lista.dica}
+      onClick={(e) => {
+        const ancora = e.currentTarget;
+        lista.menu.mudar((m) => (m?.id === id ? null : { id, trecho, ancora }));
+      }}
+    >
+      <Icone nome="mais" tamanho={18} />
+    </button>
+  );
+}

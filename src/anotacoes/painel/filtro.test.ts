@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import exemplo from "../../../testes/contratos/anotacoes.json";
 import type { Anotacao } from "../../contratos/anotacoes.ts";
 import type { ItemDoSumario, PdfAberto } from "../../contratos/pdf.ts";
+import { conversasDe } from "../conversas.ts";
 import { LojaNaMemoria } from "../loja-na-memoria.ts";
 import { contar, filtroDe, filtroQueVale, queAparecem } from "./filtro.ts";
 import { capituloDa, capitulosDe, porPagina, queAparecemEmOrdem } from "./paginas.ts";
@@ -27,8 +28,20 @@ it("o que está aparecendo segue o filtro, e um filtro que ficou vazio volta a m
   expect(queAparecem(l)).toHaveLength(5);
 });
 
+it("“Com comentário” mostra também o trecho que só tem resposta, e a conversa aparece ou some inteira", () => {
+  const l = leitura();
+  const semComentario = lista.map((a) => (a.id === "a1" ? { ...a, comentario: "" } : a)) as Anotacao[];
+  l.anotacoes = new LojaNaMemoria(semComentario);
+  filtroDe(l).mudar(() => "comentadas");
+  expect(queAparecem(l).map((a) => a.id)).toEqual(["a1", "a2", "a4"]);
+  l.anotacoes.apagar("a7");
+  expect(queAparecem(l).map((a) => a.id)).toEqual(["a2", "a4"]);
+  // Uma resposta não é algo que a pessoa escreveu solto no PDF.
+  expect(contar(semComentario).jeitos.find((j) => j.filtro === "escrevi")?.quantas).toBe(2);
+});
+
 it("agrupa por página, com 'Sobre o PDF' primeiro", () => {
-  expect(porPagina(lista).map((g) => [g.pagina, g.anotacoes.length])).toEqual([[null, 1], [2, 3], [3, 1], [6, 1]]);
+  expect(porPagina(conversasDe(lista).comecam).map((g) => [g.pagina, g.anotacoes.length])).toEqual([[null, 1], [2, 3], [3, 1], [6, 1]]);
 });
 
 it("o capítulo é o que começa na página ou o que vinha de antes; antes do primeiro, nenhum", () => {

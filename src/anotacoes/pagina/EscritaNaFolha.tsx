@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
-import type { TextoNaPagina } from "../../contratos/anotacoes.ts";
+import type { Nota, TextoNaPagina } from "../../contratos/anotacoes.ts";
 import type { Pagina } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { SoLer } from "../../leitura/ao-lado/so-ler.ts";
@@ -7,11 +7,12 @@ import type { Caixa } from "../../leitura/medidas.ts";
 import { usarLoja } from "../../pecas/loja.ts";
 import { arrastar, pontoNaFolha } from "../area/arrastar.ts";
 import { mover, passoDaSeta } from "../area/quadro-novo.ts";
+import { emFrases, emVoz } from "../conversas.ts";
 import { focoDe } from "../foco.ts";
 import { alargar, caixaDoQuadro, caixaNova, comOTexto, deitadoEm, folhaEmPontos, giroNoCss, paginaDoTexto, passoDoTexto, quadroDaCaixa } from "./caixa-do-texto.ts";
 import { abrir, apagar, escrever, escreverNaPagina, eTextoNosso, fecharCartao, porNoLugar } from "./gestos.ts";
 import { arrumar, ENTRELINHA, MARGEM, PE_DA_LETRA } from "./linhas-do-texto.ts";
-import { usarAcesas, usarDaPagina } from "./na-pagina.ts";
+import { usarAcesas, usarDaPagina, usarRespostas } from "./na-pagina.ts";
 import { ligar, sessaoDe } from "./sessao.ts";
 import css from "./EscritaNaFolha.module.css";
 
@@ -25,6 +26,7 @@ interface Props {
 export function EscritaNaFolha({ leitura, pagina, escala }: Props) {
   const escrevendoNovo = usarLoja(sessaoDe(leitura)).ferramenta === "escrever";
   const textos = usarDaPagina(leitura, pagina.numero).filter(eTextoNosso);
+  const respostas = usarRespostas(leitura, pagina.numero);
   const acesas = usarAcesas(leitura, pagina.numero);
   const aberto = usarLoja(focoDe(leitura)).escrevendo;
   const porPonto = escala * (pagina.unidade ?? 1);
@@ -44,7 +46,7 @@ export function EscritaNaFolha({ leitura, pagina, escala }: Props) {
         />
       )}
       {textos.map((a) => {
-        const escrito = <Texto key={a.id} leitura={leitura} pagina={pagina} porPonto={porPonto} a={a} acesa={acesas.has(a.id)} aberto={aberto?.id === a.id && aberto.onde === "pagina"} />;
+        const escrito = <Texto key={a.id} leitura={leitura} pagina={pagina} porPonto={porPonto} a={a} respostas={respostas.get(a.id)} acesa={acesas.has(a.id)} aberto={aberto?.id === a.id && aberto.onde === "pagina"} />;
         const deitado = deitadoEm(pagina, a);
         if (!deitado) return escrito;
         const { largura, altura } = folhaEmPontos(paginaDoTexto(pagina, a));
@@ -64,6 +66,7 @@ interface DoTexto {
   /** Pixels por ponto. */
   porPonto: number;
   a: TextoNaPagina;
+  respostas: readonly Nota[] | undefined;
   acesa: boolean;
   /** A pessoa está escrevendo nele. */
   aberto: boolean;
@@ -73,7 +76,7 @@ interface DoTexto {
 const TREMEU = 4;
 const MEIA_ALCA = 4;
 
-function Texto({ leitura, pagina: comoAparece, porPonto, a, acesa, aberto }: DoTexto) {
+function Texto({ leitura, pagina: comoAparece, porPonto, a, respostas = [], acesa, aberto }: DoTexto) {
   // Daqui para baixo, tudo na folha em que o texto está em pé. Quem o deita com a página é o `transform` de fora.
   const deitado = deitadoEm(comoAparece, a);
   const pagina = paginaDoTexto(comoAparece, a);
@@ -151,9 +154,11 @@ function Texto({ leitura, pagina: comoAparece, porPonto, a, acesa, aberto }: DoT
   /** Quanto falta, em pixels, para a alça caber inteira entre a caixa e a beirada da folha. */
   const falta = (sobra: number) => Math.max(0, MEIA_ALCA - sobra * porPonto);
 
+  const nome = emFrases([`Texto na página: ${a.texto}`, ...respostas.map(emVoz)]);
+
   if (soLer)
     return (
-      <div role="note" className={`${css.escrito} ${css.soLido}`} style={{ ...naTela, ...daLetra }} aria-label={`Texto na página: ${a.texto}`}>
+      <div role="note" className={`${css.escrito} ${css.soLido}`} style={{ ...naTela, ...daLetra }} aria-label={nome}>
         {linhas.map((l, i) => (
           <span key={i}>{l}</span>
         ))}
@@ -186,7 +191,7 @@ function Texto({ leitura, pagina: comoAparece, porPonto, a, acesa, aberto }: DoT
       style={{ ...naTela, ...daLetra }}
       data-escrita=""
       data-acesa={acesa || puxada ? "" : undefined}
-      aria-label={`Texto na página: ${a.texto}`}
+      aria-label={nome}
       aria-description="Enter muda o texto, as setas movem, Shift com as setas estica, Delete apaga."
       onPointerDown={puxa(0)}
       onPointerEnter={() => focoDe(leitura).mudar((f) => ({ ...f, olhada: a.id }))}

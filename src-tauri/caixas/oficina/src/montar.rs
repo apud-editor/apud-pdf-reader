@@ -498,8 +498,12 @@ fn decidir_anotacoes(c: &mut Copia, do_todo: bool) -> Vec<(usize, Vec<Object>)> 
     let quantas = de.paginas().len();
     let da_pagina = |c: &Copia, i: usize| de.pagina(i).map(|p| c.lista(p, "Annots").to_vec()).unwrap_or_default();
     let e_do_todo = |a: &Object| {
-        let nossa = de.dicionario(a).and_then(|d| de.campo(d, NOSSA)).and_then(|n| de.dicionario(n));
-        matches!(nossa.and_then(|n| de.campo(n, "PdfTodo")), Some(Object::Boolean(true)))
+        // As respostas a ela moram na mesma página, e vão junto.
+        let mut conversa = std::iter::successors(de.dicionario(a), |d| de.dicionario(d.get(b"IRT").ok()?)).take(64);
+        conversa.any(|d| {
+            let nossa = de.campo(d, NOSSA).and_then(|n| de.dicionario(n));
+            matches!(nossa.and_then(|n| de.campo(n, "PdfTodo")), Some(Object::Boolean(true)))
+        })
     };
     let (mut ficam, mut saem, mut mudam) = (Vec::new(), HashSet::new(), Vec::new());
     for i in 0..quantas {
@@ -553,6 +557,7 @@ fn copiar_pagina(c: &mut Copia, d: &Dictionary, id: ObjectId, anotacoes: &[Objec
     nova.set("Resources", recursos.da_pagina(c, d));
     campos::acoes(c, d, &mut nova);
     let mut lista: Vec<Object> = Vec::new();
+    let mut daqui: Vec<(ObjectId, ObjectId)> = Vec::new();
     for a in anotacoes {
         let Some(velha) = de.dicionario(a) else { continue };
         let numero = match a.as_reference() {
@@ -577,6 +582,18 @@ fn copiar_pagina(c: &mut Copia, d: &Dictionary, id: ObjectId, anotacoes: &[Objec
         anotacao.set("P", id);
         c.novos.todos.insert(numero, anotacao.into());
         lista.push(numero.into());
+        daqui.extend(a.as_reference().ok().map(|velho| (velho, numero)));
+    }
+    // Na segunda vez da mesma página, a resposta e a janelinha são das anotações daqui, e não das da primeira.
+    let na_copia: HashMap<ObjectId, ObjectId> = daqui.iter().copied().collect();
+    for (velho, numero) in daqui {
+        let Some(velha) = de.objeto(velho).and_then(|o| o.as_dict().ok()) else { continue };
+        for chave in [&b"IRT"[..], b"Popup", b"Parent"] {
+            let outra = velha.get(chave).and_then(Object::as_reference).ok().and_then(|v| na_copia.get(&v));
+            if let (Some(outra), Some(Object::Dictionary(d))) = (outra, c.novos.todos.get_mut(&numero)) {
+                d.set(chave, *outra);
+            }
+        }
     }
     if !lista.is_empty() {
         nova.set("Annots", lista);

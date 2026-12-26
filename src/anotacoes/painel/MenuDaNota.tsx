@@ -4,6 +4,7 @@ import type { Leitura } from "../../encaixes/index.ts";
 import { usarDica } from "../../pecas/Dica.tsx";
 import { Icone } from "../../pecas/icones.tsx";
 import { Janelinha } from "../../pecas/Janelinha.tsx";
+import { conversasDe } from "../conversas.ts";
 import { apagar, comCor, copiar, escreverEm, escritoEm, pintar, podeMudar, sublinhada } from "./acoes.ts";
 import { Bolinha } from "./cores.tsx";
 import { NOME_DO_FILTRO } from "./filtro.ts";
@@ -24,7 +25,9 @@ interface Props {
 
 /** Os três pontos: as cores numa fileira e, embaixo, o que mais se faz com a anotação. */
 export function MenuDaNota({ leitura, a, trecho, ancora, aoFechar, aoEscreverNaPagina, aoApagar }: Props) {
-  const muda = podeMudar(a);
+  const conversas = conversasDe(leitura.anotacoes.lista());
+  const resposta = conversas.comeco(a.id) !== null;
+  const muda = podeMudar(a) && !resposta;
   const pinta = muda && (a.tipo === "grifo" || a.tipo === "sublinhado" || a.tipo === "area");
   const faz = (oque: () => void) => () => {
     ancora.focus({ preventScroll: true });
@@ -67,18 +70,18 @@ export function MenuDaNota({ leitura, a, trecho, ancora, aoFechar, aoEscreverNaP
 
   return (
     <Janelinha ancora={ancora} aoFechar={aoFechar} alinhar="fim" onKeyDown={tecla} className={css.menuDaNota}>
-      <div role="menu" aria-label="Opções da anotação" tabIndex={0} className={menu.lista}>
+      <div role="menu" aria-label={resposta ? "Opções da resposta" : "Opções da anotação"} tabIndex={0} className={menu.lista}>
         {pinta && (
           <>
             <div role="group" aria-label="Cor" data-fileira="" className={css.fileira}>
-              {CORES.map((c) => cor(NOME_DO_FILTRO[c], "cor" in a && a.cor === c, <Bolinha cor={c} />, (x) => comCor(x, c)))}
+              {CORES.map((c) => cor(NOME_DO_FILTRO[c], "cor" in a && a.cor === c, <Bolinha cor={c} />, (x) => comCor(x, c, conversas.doTrecho(a).length > 0)))}
               {a.tipo !== "area" && cor("Sublinhar", a.tipo === "sublinhado", <Icone nome="sublinhar" tamanho={18} />, sublinhada)}
             </div>
             <hr className={menu.fio} />
           </>
         )}
         {muda && linha(escrito, a.tipo === "texto" ? aoEscreverNaPagina : () => escreverEm(leitura, a.id))}
-        {linha("Copiar", () => void copiar(a, trecho))}
+        {linha("Copiar", () => void copiar(leitura, a, trecho))}
         {linha("Apagar", () => {
           aoApagar();
           apagar(leitura, a);

@@ -78,6 +78,67 @@ def anotado_por_outro():
         d.save(em("anotado-em-outro.pdf"))
 
 
+def respostas():
+    """Conversas nos comentários, como o Acrobat as grava, e os casos tortos: quem responde a quem não se vê, a um grupo, ou em volta."""
+    ESCONDIDA, DO_ACROBAT = 2, 28
+    with pikepdf.open(em("horta.pdf")) as d:
+        vez = iter(range(1, 99))
+
+        def poe(n, dia, subtipo, lugar, texto="", quem="", **campos):
+            """`dia` de dezembro de 2026. Devolve a anotação, para outra responder a ela."""
+            pg = d.pages[n]
+            if "/Annots" not in pg:
+                pg.Annots = d.make_indirect(Array([]))
+            x1, y1, x2, y2 = lugar
+            a = Dictionary(Type=Name.Annot, Subtype=subtipo, P=pg.obj, Rect=Array(lugar), F=4, NM=String(f"0f3c2a10-0000-4000-8000-{next(vez):012d}"), M=String(f"D:202612{dia:02d}100000Z"), CreationDate=String(f"D:202612{dia:02d}100000Z"))
+            if subtipo == Name.Highlight:
+                a.QuadPoints, a.C = Array([x1, y2, x2, y2, x1, y1, x2, y1]), Array([1, 0.82, 0])
+            if texto:
+                a.Contents = String(texto)
+            if quem:
+                a.T = String(quem)
+            for chave, valor in campos.items():
+                a[f"/{chave}"] = valor
+            a = d.make_indirect(a)
+            pg.Annots.append(a)
+            return a
+
+        def responde(n, dia, a, texto, quem=""):
+            """Com tudo o que o Acrobat põe: a janelinha, o texto com estilo, "Nota" no assunto, e sem /RT."""
+            rico = f'<?xml version="1.0"?><body xmlns="http://www.w3.org/1999/xhtml" xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/" xfa:APIVersion="Acrobat:25.1.0" xfa:spec="2.0.2"><p dir="ltr"><span dir="ltr" style="font-size:10.0pt;text-align:left;color:#000000;font-weight:normal;font-style:normal">{texto}</span></p></body>'
+            r = poe(n, dia, Name.Text, [24, 800, 48, 824], texto, quem, F=DO_ACROBAT, IRT=a, RC=String(rico), Subj=String("Nota"), Name=Name.Comment, C=Array([1, 0.82, 0]))
+            r.Popup = d.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Popup, Rect=Array([595, 700, 799, 814]), F=DO_ACROBAT, Parent=r, Open=False))
+            d.pages[n].Annots.append(r.Popup)
+            return r
+
+        # Um comentário com duas respostas. A mais nova vem antes no arquivo.
+        comentado = poe(1, 1, Name.Highlight, [70.8, 621.5, 311.6, 636.4], "Qual das duas aguenta mais sombra?", "Marta Lemos")
+        responde(1, 3, comentado, "A alface também, se pegar o sol da manhã.", "Rui Torres")
+        responde(1, 2, comentado, "A rúcula. A minha fica na janela da cozinha.", "Ana Prado")
+        # Um grifo sem comentário, com resposta.
+        so_grifado = poe(1, 4, Name.Highlight, [70.8, 503.7, 324, 518.7], quem="Marta Lemos")
+        responde(1, 5, so_grifado, "Fiz isso, e o vento parou de derrubar os vasos.", "Ana Prado")
+
+        # Uma nota, com resposta, resposta da resposta, resposta sem nome e um "Aceita", que não se mostra.
+        nota = poe(2, 6, Name.Text, [500, 700, 520, 720], "Argila ou brita?", "Rui Torres", Name=Name.Comment, C=Array([1, 0.82, 0]))
+        argila = responde(2, 7, nota, "Argila, que pesa menos.", "Ana Prado")
+        responde(2, 8, argila, "Então compro argila.", "Marta Lemos")
+        responde(2, 9, nota, "Caco de telha também serve.")
+        poe(2, 10, Name.Text, [500, 700, 520, 720], "Aceita definido por Marta Lemos", "Marta Lemos", F=30, IRT=nota, StateModel=String("Review"), State=String("Accepted"))
+
+        # A quem não se vê: fica solta. E um grupo, que é uma anotação só em duas partes.
+        escondida = poe(3, 11, Name.Text, [500, 640, 520, 660], "Esta não se vê.", "Rui Torres", F=ESCONDIDA)
+        responde(3, 12, escondida, "Respondi a uma nota escondida.", "Ana Prado")
+        do_grupo = poe(3, 13, Name.Highlight, [70.8, 698, 264.3, 713], "Três já está bom.", "Marta Lemos")
+        poe(3, 13, Name.Text, [500, 700, 520, 720], "A outra parte do grupo.", "Marta Lemos", IRT=do_grupo, RT=Name.Group)
+
+        # Uma responde à outra, em volta.
+        uma = poe(4, 14, Name.Text, [500, 700, 520, 720], "Regar de manhã.", "Ana Prado")
+        outra = poe(4, 15, Name.Text, [500, 660, 520, 680], "Ou no fim da tarde.", "Rui Torres", IRT=uma)
+        uma.IRT = outra
+        d.save(em("respostas.pdf"))
+
+
 def estragados():
     open(em("estragado.pdf"), "wb").write(b"%PDF-1.7\n" + os.urandom(6000))
     with pikepdf.open(em("horta.pdf")) as d:
@@ -217,7 +278,7 @@ def giradas():
         d.save(em("giradas.pdf"))
 
 
-for passo in (do_chrome, escaneado, com_senha, anotado_por_outro, estragados, formulario, cores, giradas):
+for passo in (do_chrome, escaneado, com_senha, anotado_por_outro, respostas, estragados, formulario, cores, giradas):
     passo()
 for n in sorted(os.listdir(SAIDA)):
     print(f"{os.path.getsize(em(n)) / 1000:8.0f} KB  {n}")

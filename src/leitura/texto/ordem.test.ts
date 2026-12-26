@@ -94,6 +94,8 @@ describe("o que está marcado se diz", () => {
     expect(diz({ tipo: "grifo", cor: null, comentario: "Ver isto" })).toEqual([["comentado", "fim do trecho comentado"]]);
     expect(diz({ tipo: "sublinhado" })).toEqual([["sublinhado", "fim do sublinhado"]]);
     expect(diz({ tipo: "nota" })).toEqual([]);
+    // Alguém respondeu a um grifo sem comentário: também há o que ler.
+    expect(marcados(t, [anotacao({ tipo: "grifo", cor: "verde" })], regua, new Set(["1"]))[0]!.comeca).toBe("grifo verde, comentado");
   });
 
   it("nas letras certas, também quando passa de uma linha para a outra", () => {

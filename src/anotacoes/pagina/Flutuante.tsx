@@ -90,5 +90,16 @@ export function Flutuante({ leitura, partes, passa, semLugar, className = "", ..
     if (pe > 0 && pe <= palco.clientHeight + ultima.height && falta > 0) mesa.rolarPor(0, falta);
   }, [mesa, linhas, passa, semLugar]);
 
-  return <div {...resto} ref={peca} className={`${css.peca} ${className}`} />;
+  // O Tab voltou a ela com as folhas já longe do trecho: elas voltam a ele, para o foco não ficar num lugar que não se vê.
+  const aoReceberOFoco = () => {
+    const p = peca.current!;
+    const [dela, janela] = [p.getBoundingClientRect(), p.parentElement!.getBoundingClientRect()];
+    const sumiu = p.style.opacity === "0" || dela.bottom < janela.top || dela.top > janela.bottom;
+    const ultima = partes.at(-1);
+    if (semLugar !== "segue" || !sumiu || !ultima) return;
+    const q = ultima.quadros.at(-1);
+    mesa.irPara({ pagina: ultima.pagina, ...(q && { x: q.x1, y: q.y2 }) }, { folga: 48 });
+  };
+
+  return <div {...resto} ref={peca} className={`${css.peca} ${className}`} onFocus={aoReceberOFoco} />;
 }

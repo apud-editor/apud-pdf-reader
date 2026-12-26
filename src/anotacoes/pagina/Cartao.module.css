@@ -31,13 +31,27 @@
 .lido {
   white-space: pre-line;
 }
+.respostas {
+  max-height: min(200px, 30vh);
+  margin: 0;
+  padding: var(--esp-4) var(--esp-10) var(--esp-8);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--canto-p);
+  line-height: 1.45;
+  list-style: none;
+}
+.respostas > li + li {
+  margin-top: var(--esp-8);
+}
 .pe {
   display: flex;
   align-items: center;
   gap: var(--esp-2);
 }
 .campo + .pe,
-.lido + .pe {
+.lido + .pe,
+.respostas + .pe {
   padding-top: var(--esp-4);
   border-top: 1px solid var(--linha-leve);
 }

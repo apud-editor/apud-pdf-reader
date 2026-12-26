@@ -1,40 +1,67 @@
 // O QUE CADA PÁGINA MOSTRA: as anotações dela, as que estão acesas e onde ficam as que não dizem o lugar.
 import { useSyncExternalStore } from "react";
-import type { Anotacao, LojaDeAnotacoes } from "../../contratos/anotacoes.ts";
+import type { Anotacao, LojaDeAnotacoes, Nota } from "../../contratos/anotacoes.ts";
 import type { Pagina, Quadro } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { quadroNaPagina, tamanhoNaTela } from "../../leitura/medidas.ts";
+import { conversasDe } from "../conversas.ts";
 import { focoDe } from "../foco.ts";
 import { partesDe } from "./gestos.ts";
 import { sessaoDe } from "./sessao.ts";
 
 const NENHUMA: readonly Anotacao[] = [];
+/** As respostas a cada anotação de uma página, pelo id dela. A que não tem nenhuma não está aqui. */
+export type Respostas = ReadonlyMap<string, readonly Nota[]>;
+const SEM_RESPOSTAS: Respostas = new Map();
 interface Arrumada {
   lista: readonly Anotacao[];
   porPagina: ReadonlyMap<number, readonly Anotacao[]>;
+  respostas: ReadonlyMap<number, Respostas>;
 }
 const arrumadas = new WeakMap<LojaDeAnotacoes, Arrumada>();
 
-/** As de uma página. Enquanto nada nela muda, é sempre a mesma lista, e a página não se redesenha. */
-export function daPagina(loja: LojaDeAnotacoes, numero: number): readonly Anotacao[] {
+/** O que cada página mostra. Enquanto nada nela muda, são sempre as mesmas listas, e a página não se redesenha. */
+function arrumada(loja: LojaDeAnotacoes): Arrumada {
   const lista = loja.lista();
   const antes = arrumadas.get(loja);
-  if (antes?.lista === lista) return antes.porPagina.get(numero) ?? NENHUMA;
+  if (antes?.lista === lista) return antes;
+  const conversas = conversasDe(lista);
   const porPagina = new Map<number, Anotacao[]>();
-  for (const a of lista) {
+  const respostas = new Map<number, Map<string, readonly Nota[]>>();
+  for (const a of conversas.comecam) {
     if (a.pagina === null) continue;
     const dela = porPagina.get(a.pagina);
     if (dela) dela.push(a);
     else porPagina.set(a.pagina, [a]);
+    const ditas = conversas.doTrecho(a);
+    if (!ditas.length) continue;
+    const daPagina = respostas.get(a.pagina);
+    if (daPagina) daPagina.set(a.id, ditas);
+    else respostas.set(a.pagina, new Map([[a.id, ditas]]));
   }
-  const mesmas = [...porPagina].map(([n, nova]): [number, readonly Anotacao[]] => {
-    const velha = antes?.porPagina.get(n);
-    return [n, velha?.length === nova.length && velha.every((a, i) => a === nova[i]) ? velha : nova];
-  });
-  const arrumada = { lista, porPagina: new Map(mesmas) };
-  arrumadas.set(loja, arrumada);
-  return arrumada.porPagina.get(numero) ?? NENHUMA;
+  const nova: Arrumada = {
+    lista,
+    porPagina: new Map(
+      [...porPagina].map(([n, nova]) => {
+        const velha = antes?.porPagina.get(n);
+        return [n, velha?.length === nova.length && velha.every((a, i) => a === nova[i]) ? velha : nova];
+      }),
+    ),
+    respostas: new Map(
+      [...respostas].map(([n, nova]) => {
+        const velha = antes?.respostas.get(n);
+        return [n, velha?.size === nova.size && [...nova].every(([id, r]) => velha.get(id) === r) ? velha : nova];
+      }),
+    ),
+  };
+  arrumadas.set(loja, nova);
+  return nova;
 }
+
+/** As de uma página, sem as respostas: elas não têm lugar nela. */
+export const daPagina = (loja: LojaDeAnotacoes, numero: number) => arrumada(loja).porPagina.get(numero) ?? NENHUMA;
+
+export const usarRespostas = ({ anotacoes }: Leitura, numero: number): Respostas => useSyncExternalStore(anotacoes.ouvir, () => arrumada(anotacoes).respostas.get(numero) ?? SEM_RESPOSTAS);
 
 export function usarDaPagina({ anotacoes, pdf }: Leitura, numero: number): readonly Anotacao[] {
   const dela = useSyncExternalStore(anotacoes.ouvir, () => daPagina(anotacoes, numero));

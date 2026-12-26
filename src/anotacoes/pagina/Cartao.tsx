@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type
 import type { Leitura } from "../../encaixes/index.ts";
 import { BotaoDeIcone } from "../../pecas/Botao.tsx";
 import { usarLoja } from "../../pecas/loja.ts";
+import { Resposta } from "../Respostas.tsx";
 import { Cores } from "./Cores.tsx";
 import { Flutuante } from "./Flutuante.tsx";
-import { apagar, comentarioDe, copiarTrecho, escrever, fecharCartao, partesDe, pintar } from "./gestos.ts";
+import { apagar, comentarioDe, copiarTrecho, escrever, fecharCartao, partesDe, pintar, respostasDe } from "./gestos.ts";
 import { marcaDe } from "./marca.ts";
 import { quadrosDe } from "./na-pagina.ts";
 import { sessaoDe } from "./sessao.ts";
@@ -56,6 +57,7 @@ export function Cartao({ leitura, id, aoSair }: Props) {
   if (!a) return null;
   const escrito = comentarioDe(a);
   const muda = !a.deFora;
+  const respostas = respostasDe(leitura, id);
 
   const sair = () => {
     if (cartao.current?.contains(document.activeElement)) aoSair();
@@ -85,6 +87,16 @@ export function Cartao({ leitura, id, aoSair }: Props) {
           />
         ) : (
           escrito.trim() && <p className={css.lido}>{escrito}</p>
+        )}
+        {respostas.length > 0 && (
+          // Com o foco nela, as setas rolam.
+          <ul className={css.respostas} aria-label="Respostas" tabIndex={0}>
+            {respostas.map((r) => (
+              <li key={r.id}>
+                <Resposta r={r} />
+              </li>
+            ))}
+          </ul>
         )}
         {/* O clique numa cor não tira o foco do comentário: o Enter que vem depois confirma. */}
         <div className={css.pe} onMouseDown={(e) => e.preventDefault()}>

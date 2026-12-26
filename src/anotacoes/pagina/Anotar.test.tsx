@@ -1,7 +1,7 @@
 // Grifar e comentar como a pessoa faz: selecionar, escolher na barrinha, escrever no cartão, e o teclado.
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Anotacao, Grifo, TextoNaPagina } from "../../contratos/anotacoes.ts";
+import type { Anotacao, Grifo, Nota, TextoNaPagina } from "../../contratos/anotacoes.ts";
 import type { AbaDePdf } from "../../moldura/abas.ts";
 import { Avisos, mudouDeLugar } from "../../pecas/Aviso.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco } from "../../pecas/para-testes.tsx";
@@ -136,6 +136,56 @@ it("o cartão de uma anotação de outro programa só lê, copia e apaga", async
   expect(cartao()!.querySelector("textarea")).toBeNull();
   expect(cartao()!.textContent).toContain("De fora");
   expect([...cartao()!.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Copiar o trecho", "Apagar"]);
+});
+
+const resposta = (id: string, dia: number, texto: string, respondeA: string, autor = "Ana Prado"): Nota => ({
+  tipo: "nota", id, autor, criadaEm: `2026-12-0${dia}T10:00:00Z`, mudadaEm: `2026-12-0${dia}T10:00:00Z`, deFora: true, pagina: 1, texto, respondeA,
+});
+const naFolha = (seletor: string) => [...document.querySelectorAll<HTMLElement>(`[data-folha='1'] ${seletor}`)];
+
+it("na página, a resposta não ganha balão nem parada do Tab: quem a diz é o comentário, no nome, no balão e no cartão", async () => {
+  await abre(grifo("a", { comentario: "Qual?" }), resposta("r2", 5, "A alface.", "a", ""), resposta("r1", 4, "A rúcula.", "a"));
+  expect(naFolha("[data-nota]")).toHaveLength(0);
+  expect(naFolha("button:not([tabindex='-1'])").map((b) => b.getAttribute("aria-label"))).toEqual([
+    "Grifo amarelo: A horta. Comentário: Qual? Resposta de Ana Prado: A rúcula. Resposta sem nome: A alface.",
+  ]);
+  const doBalao = naFolha("[aria-label='Ver o comentário'] + span");
+  expect(doBalao.map((b) => b.textContent)).toEqual(["Qual?Ana PradoA rúcula.Sem nomeA alface."]);
+  clicar(naFolha("button")[0]!);
+  const ditas = cartao()!.querySelector<HTMLElement>("ul[aria-label='Respostas']")!;
+  expect([...ditas.children].map((li) => [...li.children].map((x) => x.textContent))).toEqual([["Ana Prado", "A rúcula."], ["Sem nome", "A alface."]]);
+  // Só para ler, e o teclado chega nela para rolar.
+  expect([ditas.tabIndex, ditas.querySelectorAll("button, textarea").length]).toEqual([0, 0]);
+  expect(campo().value).toBe("Qual?");
+  clicar(botao(cartao()!, "Apagar"));
+  expect(document.body.textContent).toContain("Comentário e 2 respostas apagados");
+  expect(lista()).toEqual([]);
+  clicar(achar("button", "Desfazer"));
+  expect(lista()).toHaveLength(3);
+});
+
+it("o grifo que só tem resposta ganha o pontinho e o balão, como o comentado, e os perde com ela", async () => {
+  await abre(grifo("a"), grifo("mudo", { quadros: [{ x1: 72, y1: 660, x2: 200, y2: 672 }] }), resposta("r", 4, "A rúcula.", "a"));
+  const sinais = () => [naFolha("i[class*=pontinho]").length, naFolha("[aria-label='Ver o comentário']").length];
+  expect(sinais()).toEqual([1, 1]);
+  // Tirar a cor deixa o trecho, com a resposta.
+  clicar(naFolha("button")[0]!);
+  clicar(botao(cartao()!, "Amarelo"));
+  expect(lista()[0]).toMatchObject({ id: "a", cor: null });
+  expect(sinais()).toEqual([1, 1]);
+  fazer(() => l.anotacoes.desfazer());
+  fazer(() => l.anotacoes.apagar("r"));
+  expect(sinais()).toEqual([0, 0]);
+});
+
+it("no lado a lado, o balão mostra a conversa, e nada se abre", async () => {
+  l = leituraDeMentira(new LojaNaMemoria([grifo("a", { comentario: "Qual?" }), resposta("r", 4, "A rúcula.", "a")]));
+  mostrar(<Folhas leitura={l} aoLado />);
+  await assenta(200);
+  const notas = naFolha("[role=note]");
+  expect(notas.map((n) => n.getAttribute("aria-label"))).toEqual(["Grifo amarelo: A horta. Comentário: Qual? Resposta de Ana Prado: A rúcula."]);
+  fazer(() => notas[0]!.focus());
+  expect(naFolha("[data-lido] span").map((b) => b.textContent)[0]).toBe("Qual?Ana PradoA rúcula.");
 });
 
 it("Grifar: liga e desliga sem trecho; com trecho, grifa com a cor de agora", async () => {

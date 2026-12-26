@@ -25,12 +25,13 @@ function letrasEmbaixo(t: TextoDaPagina, l: Linha, q: Quadro, regua: Regua): [nu
   return b > a ? [a, b] : null;
 }
 
-export function marcados(t: TextoDaPagina, anotacoes: readonly Anotacao[], regua: Regua): Trechinho[] {
+/** `respondidas`: as que alguém respondeu. Mesmo sem comentário, há o que ler nelas. */
+export function marcados(t: TextoDaPagina, anotacoes: readonly Anotacao[], regua: Regua, respondidas: ReadonlySet<string> = new Set()): Trechinho[] {
   return anotacoes.flatMap((a) => {
     if (a.tipo !== "grifo" && a.tipo !== "sublinhado") return [];
     const letras = a.quadros.flatMap((q) => t.linhas.flatMap((l) => letrasEmbaixo(t, l, q, regua) ?? []));
     if (!letras.length) return [];
-    const comentado = !!a.comentario.trim();
+    const comentado = !!a.comentario.trim() || respondidas.has(a.id);
     const [oque, fim] = a.tipo === "sublinhado" ? ["sublinhado", "fim do sublinhado"] : a.cor ? [`grifo ${NOME_DA_COR[a.cor]}`, "fim do grifo"] : ["comentado", "fim do trecho comentado"];
     return [{ de: Math.min(...letras), ate: Math.max(...letras), comeca: comentado && oque !== "comentado" ? `${oque}, comentado` : oque, acaba: fim }];
   });

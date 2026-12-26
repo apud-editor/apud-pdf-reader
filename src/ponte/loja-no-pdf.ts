@@ -112,7 +112,8 @@ export class LojaNoPdf extends LojaNaMemoria {
   }
 
   override mudar(a: Anotacao) {
-    if (this.lista().some((x) => x.id === a.id && x.deFora)) throw new Error("Uma anotação de outro programa se apaga, mas não se muda");
+    const antes = this.lista().find((x) => x.id === a.id);
+    if (antes?.deFora && !soMudouDeConversa(antes, a)) throw new Error("Uma anotação de outro programa se apaga, mas não se muda");
     super.mudar(a);
   }
 
@@ -153,7 +154,7 @@ export class LojaNoPdf extends LojaNaMemoria {
         else if (m.fazer === "apagar") lista.delete(m.id);
         else campos.set(m.campo, { ...campos.get(m.campo)!, valor: m.valor });
       }
-      this.recomecar([...lista.values()], [...campos.values()]);
+      this.recomecar(comQuemResponder([...lista.values()]), [...campos.values()]);
       return this.#gravar();
     });
     this.#fila = vez;
@@ -250,6 +251,25 @@ export class LojaNoPdf extends LojaNaMemoria {
       else this.#camposNoArquivo.set(m.campo, m.valor);
     }
   }
+}
+
+/** A resposta que passou para o grifo novo: o que o outro programa escreveu nela continua igual. */
+function soMudouDeConversa(antes: Anotacao, depois: Anotacao): boolean {
+  if (antes.tipo !== "nota" || depois.tipo !== "nota") return false;
+  const { respondeA: _, ...a } = antes;
+  const { respondeA: __, ...b } = depois;
+  const campos = Object.keys(a) as (keyof typeof a)[];
+  return campos.length === Object.keys(b).length && campos.every((c) => a[c] === b[c]);
+}
+
+/** Alguém respondeu, no outro programa, ao comentário que a pessoa apagou aqui: a resposta fica, como nota solta. */
+function comQuemResponder(lista: readonly Anotacao[]): readonly Anotacao[] {
+  const codigos = new Set(lista.map((a) => a.id));
+  return lista.map((a) => {
+    if (a.tipo !== "nota" || a.respondeA === undefined || codigos.has(a.respondeA)) return a;
+    const { respondeA: _, ...solta } = a;
+    return solta;
+  });
 }
 
 /** As mudanças que levam de uma lista à outra. */

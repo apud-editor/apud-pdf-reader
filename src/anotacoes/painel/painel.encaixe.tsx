@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Encaixe, Leitura } from "../../encaixes/index.ts";
 import { usarPaineis } from "../../moldura/QuadroDaLeitura.tsx";
 import { BotaoDeBarra, FioEmPe } from "../../pecas/Botao.tsx";
+import { conversasDe } from "../conversas.ts";
 import { Painel, usarLista } from "./Painel.tsx";
 import css from "./Painel.module.css";
 
@@ -26,7 +27,7 @@ function BotaoDasAnotacoes({ leitura }: { leitura: Leitura }) {
         <FioEmPe />
       </span>
       <span ref={lugar}>
-        <BotaoDeBarra nome="Anotações" icone="anotacoes" conta={lista.length} importante ligado={aberto} onClick={() => paineis.alternar(ID)} />
+        <BotaoDeBarra nome="Anotações" icone="anotacoes" conta={conversasDe(lista).comecam.length} importante ligado={aberto} onClick={() => paineis.alternar(ID)} />
       </span>
     </>
   );

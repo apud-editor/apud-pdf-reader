@@ -1,0 +1,14 @@
+.quem,
+.dito {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quem {
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+  line-height: 1.4;
+}
+.dito {
+  white-space: pre-line;
+}

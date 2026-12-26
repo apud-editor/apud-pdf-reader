@@ -90,16 +90,37 @@
   pointer-events: none;
   transition: opacity 0.12s;
 }
+.escrito > * {
+  display: block;
+}
+.escrito > * + .resposta {
+  margin-top: 8px;
+}
 .balao:hover .escrito,
 .balao[data-lido] .escrito {
   opacity: 1;
   visibility: visible;
   transition-delay: 0.15s;
 }
-/* No lado a lado o balão não abre nada. */
+/* No lado a lado o balão não abre nada: uma conversa comprida se lê nele, e o mouse passa para dentro e rola. */
 [data-so-ler] .balao > button {
   cursor: default;
   transform: none;
+}
+[data-so-ler] .escrito {
+  max-height: min(320px, 40vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+[data-so-ler] .balao:hover .escrito {
+  pointer-events: auto;
+}
+/* O vão entre os dois: sem isto, o mouse sairia do balão no caminho. */
+[data-so-ler] .balao:hover::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+  z-index: -1;
 }
 .paraEsquerda {
   right: 0;

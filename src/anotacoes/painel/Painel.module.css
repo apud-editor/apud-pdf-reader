@@ -369,6 +369,41 @@
   margin: 8px 0 0 16px;
 }
 
+/* as respostas: a caixa do comentário, um degrau para dentro do que elas respondem */
+.respostas {
+  margin: 0 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.respostas[data-comentada] {
+  margin-left: 32px;
+}
+.solta ~ .respostas {
+  margin-left: 25px;
+}
+.resposta {
+  position: relative;
+  margin-top: 8px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--texto) 6.5%, transparent);
+}
+.dita {
+  display: block;
+  width: 100%;
+  padding: 7px 34px 9px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+}
+.resposta > .mais {
+  right: 4px;
+  top: 4px;
+}
+
 /* os três pontos */
 .mais {
   position: absolute;
@@ -387,9 +422,12 @@
   cursor: pointer;
   opacity: 0;
 }
-.nota:hover .mais,
-.nota[data-acesa] .mais,
-.nota:has(:focus-visible) .mais {
+.nota:hover > .mais,
+.nota[data-acesa] > .mais,
+.nota:has(> :focus-visible) > .mais,
+.resposta:hover > .mais,
+.resposta[data-acesa] > .mais,
+.resposta:has(:focus-visible) > .mais {
   opacity: 1;
 }
 .mais:hover,

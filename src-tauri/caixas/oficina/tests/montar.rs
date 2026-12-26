@@ -592,7 +592,12 @@ fn as_nossas_anotacoes_continuam_nossas() {
     // Sem o código, que não pode se repetir, e com a página contada desde o começo de cada um.
     let lidas = |pdf: &[u8]| -> Vec<serde_json::Value> { serde_json::to_value(ler(pdf, "").unwrap()).unwrap()["anotacoes"].as_array().unwrap().clone() };
     let sem_codigo = |lista: &[serde_json::Value], antes: u64| -> BTreeSet<String> {
+        // A resposta continua no trecho dela, que no segundo tem outro código.
+        let trecho_de = |id: &serde_json::Value| lista.iter().find(|a| a["id"] == *id).unwrap()["trecho"].clone();
         let limpa = |mut a: serde_json::Value| {
+            if a.get("respondeA").is_some() {
+                a["respondeA"] = trecho_de(&a["respondeA"]);
+            }
             a["id"] = "".into();
             if let Some(p) = a["pagina"].as_u64() {
                 a["pagina"] = (p - antes).into();
@@ -623,4 +628,58 @@ fn as_nossas_anotacoes_continuam_nossas() {
     let n = Document::load_mem(&novo).unwrap();
     let do_tamanho_dela = |o: &&Object| o.as_stream().is_ok_and(|s| matches!(s.dict.get(b"Length1"), Ok(Object::Integer(75228))));
     assert_eq!(n.objects.values().filter(do_tamanho_dela).count(), 1);
+}
+
+/// `respostas.pdf` com uma nota do PDF todo na primeira página, respondida, e a segunda página contada duas vezes.
+fn com_respostas(nome: &str) -> PathBuf {
+    let original = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../testes/pdfs/respostas.pdf")).unwrap();
+    let do_todo: Anotacao = serde_json::from_value(serde_json::json!({
+        "tipo": "nota", "id": "do todo", "autor": "", "criadaEm": "2026-12-26T10:00:00Z", "mudadaEm": "2026-12-26T10:00:00Z", "deFora": false,
+        "pagina": null, "texto": "Do PDF todo",
+    })).unwrap();
+    let pdf = [&original[..], &anotar(&original, "", &[Mudanca::Por { anotacao: do_todo }]).unwrap()].concat();
+    let mut doc = Document::load_mem(&pdf).unwrap();
+    let paginas = doc.get_pages();
+    let nota = doc.get_page_annotations(paginas[&1]).unwrap().len();
+    assert_eq!(nota, 1);
+    let lista = doc.get_dictionary(paginas[&1]).unwrap().get(b"Annots").unwrap().clone();
+    let lista = lista.as_array().cloned().unwrap_or_else(|_| doc.get_object(lista.as_reference().unwrap()).unwrap().as_array().unwrap().clone());
+    let mut resposta = doc.get_dictionary(lista[0].as_reference().unwrap()).unwrap().clone();
+    resposta.remove(b"APUDLeitor");
+    resposta.set("NM", lopdf::text_string("a resposta"));
+    resposta.set("Contents", lopdf::text_string("Respondida"));
+    resposta.set("IRT", lista[0].clone());
+    let resposta = doc.add_object(resposta);
+    doc.get_dictionary_mut(paginas[&1]).unwrap().set("Annots", vec![lista[0].clone(), resposta.into()]);
+    let pai = doc.get_dictionary(paginas[&2]).unwrap().get(b"Parent").unwrap().as_reference().unwrap();
+    let d = doc.get_dictionary_mut(pai).unwrap();
+    let quantas = d.get(b"Count").unwrap().as_i64().unwrap();
+    d.set("Count", quantas + 1);
+    d.get_mut(b"Kids").unwrap().as_array_mut().unwrap().push(paginas[&2].into());
+    let caminho = Path::new(env!("CARGO_TARGET_TMPDIR")).join(nome);
+    doc.save(&caminho).unwrap();
+    caminho
+}
+
+#[test]
+fn cada_resposta_continua_no_comentario_dela() {
+    let caminho = com_respostas("respostas-para-montar.pdf");
+    let total = ler(&std::fs::read(&caminho).unwrap(), "").unwrap().paginas;
+    let fonte = Origem { caminho, senha: String::new(), total, titulo: None, anexos: true };
+    // Sem a primeira página, e com a segunda duas vezes.
+    let paginas = (2..=total).map(|n| pagina(0, n)).collect();
+    let (_, novo) = montar(&Montagem { fontes: vec![fonte], paginas, numeros: vec![] }).unwrap();
+    let lidas = serde_json::to_value(ler(&novo, "").unwrap().anotacoes).unwrap();
+    let lidas = lidas.as_array().unwrap();
+    let ligadas: Vec<(String, String)> = lidas.iter().filter(|a| a.get("respondeA").is_some()).map(|a| {
+        let comeco = lidas.iter().find(|b| b["id"] == a["respondeA"]).unwrap();
+        if comeco["texto"] != "Do PDF todo" {
+            assert_eq!(comeco["pagina"], a["pagina"], "a resposta é da anotação da página dela: {a}");
+        }
+        let escrito = |a: &serde_json::Value| a.get("texto").or(a.get("trecho")).unwrap().as_str().unwrap().chars().take(8).collect::<String>();
+        (escrito(a), escrito(comeco))
+    }).collect();
+    let quantas = |resposta: &str| ligadas.iter().filter(|(r, _)| r == resposta).count();
+    assert_eq!(quantas("Respondi"), 1, "a da nota do PDF todo foi com ela: {ligadas:?}");
+    assert_eq!((quantas("Fiz isso"), quantas("Argila, ")), (2, 1), "{ligadas:?}");
 }

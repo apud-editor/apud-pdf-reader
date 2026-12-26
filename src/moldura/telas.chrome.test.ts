@@ -80,6 +80,16 @@ const TELAS: Record<string, () => Promise<Page>> = {
     await botao(p, /^Anotações/).click();
     return p;
   },
+  "as respostas, no painel e no cartão": async () => {
+    const p = await ler("respostas.pdf");
+    await botao(p, /^Anotações/).click();
+    await botao(p, /^Resposta de Rui Torres/).click();
+    // O trecho na página, e não a linha dele no painel.
+    await p.locator("[data-folha='2'] button[aria-label*='Resposta de Ana Prado']").first().focus();
+    await p.keyboard.press("Enter");
+    await p.getByRole("dialog", { name: "Anotação" }).getByRole("list", { name: "Respostas" }).waitFor();
+    return p;
+  },
   "Procurar": async () => {
     const p = await ler();
     await p.keyboard.press("Control+f");
