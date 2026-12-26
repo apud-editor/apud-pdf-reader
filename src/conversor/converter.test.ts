@@ -336,6 +336,31 @@ describe("fracoes.pdf", () => {
   });
 });
 
+describe("centrado.pdf", () => {
+  let w: Word;
+  beforeAll(async () => void (w = await emWord("centrado.pdf")));
+  const escrito = (xml: string) => xml.replace(/<w:tab\/>/g, "→").replace(/<w:br\/>/g, "|").replace(/<w:drawing>.*?<\/w:drawing>/gs, "√").replace(/<[^>]*>/g, "");
+  /** O alinhamento do parágrafo ou, se ele não diz, o do estilo. */
+  const alinhamento = (p: ReturnType<Word["paragrafos"]>[number]) => (p.xml.match(/<w:jc w:val="(\w+)"/) ?? w.xml("styles").split("<w:style ").find((e) => e.includes(`w:styleId="${p.estilo}"`))?.match(/<w:jc w:val="(\w+)"/))?.[1];
+
+  it("na folha de rosto, cada pessoa tem a sua linha, no meio", () => {
+    const ps = w.paragrafos().filter((p) => /Orientador:|Professor/.test(p.texto));
+    expect(ps.map((p) => [escrito(p.xml), alinhamento(p)])).toEqual([["Orientador: Rui Campos Leal|Coorientadora: Joana Dias Melo", "center"], ["Professor: Davi Rocha Lima", "center"], ["Professora: Lia Souza Reis", "center"]]);
+    for (const p of ps) expect(p.xml).not.toContain("<w:ind ");
+  });
+
+  it("o título com a raiz no começo da segunda linha fica no meio, com a quebra dele, nas duas folhas", () => {
+    const ps = w.paragrafos().filter((p) => p.texto.startsWith("Crescimento das hortaliças"));
+    expect(ps.map((p) => [escrito(p.xml).replace(/\s/g, " "), alinhamento(p)])).toEqual(Array(2).fill(["Crescimento das hortaliças em canteiro largo|√ = 2,76 m de lado e regados só pela manhã", "center"]));
+    for (const p of ps) expect(p.xml).not.toContain("<w:ind ");
+  });
+
+  it("no sumário, o nome de duas linhas é um item só, e a palavra partida se emenda", () => {
+    const itens = w.paragrafos().map((p) => escrito(p.xml)).filter((t) => /^1\.\d→/.test(t));
+    expect(itens).toEqual(["1.1→O que se mede no canteiro e como se anota o crescimento das plantas de folha→2", "1.2→A ÁGUA QUE CADA CANTEIRO RECEBE NA SEMANA E O CRESCIMENTO DE TODAS AS PLANTAS→2"]);
+  });
+});
+
 describe("o pedido", () => {
   it("só as páginas escolhidas, e conta cada uma", async () => {
     const andou: number[][] = [];
