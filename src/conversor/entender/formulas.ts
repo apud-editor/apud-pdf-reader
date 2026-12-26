@@ -104,6 +104,17 @@ function barrasDe(tracos: Traco[], fundos: Fundo[], larguraDaFolha: number): Bar
   ].filter((b) => b.x2 - b.x1 < larguraDaFolha * 0.75);
 }
 
+/** A raiz cujo traço começa onde ela acaba. */
+const raizDe = (b: Barra, sinais: Sinal[]) => sinais.find((s) => s.t === "√" && Math.abs(b.x1 - s.x2) <= s.tamanho * 0.15 + 0.5 && b.y > s.base - s.tamanho * 1.1 && b.y < s.base + s.tamanho * 0.3);
+
+/** A raiz pendurada se reconhece antes das frações: sem isto, a de "1/√2" ainda parece uma letra comum fora do lugar. */
+function pendurarRaizes(sinais: Sinal[], barras: Barra[]): void {
+  for (const b of barras) {
+    const r = raizDe(b, sinais);
+    if (r && !r.pendurado && Math.abs(r.base - b.y) < r.tamanho * 0.35) Object.assign(r, { pendurado: true, y1: b.y, y2: r.base + r.tamanho });
+  }
+}
+
 /** O que está em cima e embaixo do traço, quando ele é mesmo o de uma fração. */
 function fracao(b: Barra, sinais: Sinal[]): Sinal[] | null {
   const dentro = sinais.filter((s) => meioX(s) > b.x1 - 0.5 && meioX(s) < b.x2 + 0.5 && !s.pendurado);
@@ -112,9 +123,16 @@ function fracao(b: Barra, sinais: Sinal[]): Sinal[] | null {
   if (!cima.length || !baixo.length) return null;
   const l = b.x2 - b.x1;
   const larguras: number[] = [];
+  let temRaiz = false;
   for (const parte of [cima, baixo]) {
     const s = maior(parte);
-    const comGrandes = [...parte, ...sinais.filter((o) => o.pendurado && meioX(o) > b.x1 && meioX(o) < b.x2 && parte.some((k) => k.y1 < o.y2 && k.y2 > o.y1 && k.base - o.y1 < o.y2 - o.y1 + k.tamanho))];
+    const ladoCerto = (o: Sinal) => (parte === cima ? o.y2 <= b.y + s * 0.35 : o.y1 >= b.y - s * 0.35);
+    // O sinal grande é desta parte se o meio dele está na altura das letras dela: o da linha vizinha não entra.
+    const grandes = sinais.filter((o) => o.pendurado && meioX(o) > b.x1 && meioX(o) < b.x2 && ladoCerto(o) && parte.some((k) => Math.abs((o.y1 + o.y2) / 2 - eixo(k)) < k.tamanho * 0.6));
+    // O expoente e o índice também ocupam lugar: sem eles, a conta parece fora do meio, ou partida em colunas.
+    const indices = sinais.filter((o) => !o.pendurado && !parte.includes(o) && o.tamanho <= s * 0.86 && meioX(o) > b.x1 - 0.5 && meioX(o) < b.x2 + 0.5 && (parte === cima ? o.base < b.y : o.base > b.y) && parte.some((k) => o.base > k.base - k.tamanho * 0.95 && o.base < k.base + k.tamanho * 0.5));
+    const comGrandes = [...new Set([...parte, ...grandes, ...indices])];
+    temRaiz ||= grandes.some((o) => o.t === "√");
     const c = { x1: Math.min(...comGrandes.map((o) => o.x1)), x2: Math.max(...comGrandes.map((o) => o.x2)) };
     // Os dois ficam no meio do traço, e não passam dele.
     if (Math.abs(meioX(c) - meioX(b)) > l * 0.06 + s * 0.2 || c.x1 < b.x1 - s * 0.2 || c.x2 > b.x2 + s * 0.2) return null;
@@ -131,7 +149,9 @@ function fracao(b: Barra, sinais: Sinal[]): Sinal[] | null {
   }
   if (Math.max(...larguras) < l * 0.55) return null;
   const partes = [...cima, ...baixo];
-  if (partes.some((s) => s.semente)) return partes;
+  if (partes.some((s) => s.semente) || temRaiz) return partes;
+  // No meio de uma conta: há uma letra dela na mesma linha, bem perto.
+  if (sinais.some((o) => o.semente && !o.pendurado && !partes.includes(o) && Math.abs(eixo(o) - b.y) <= o.tamanho * 0.14 && vaoEntre(o, b) > -1 && vaoEntre(o, b) < o.tamanho * 3)) return partes;
   // Só números: vale se estiver na altura de uma linha de texto, no meio dela, em letra menor ou logo depois de um "=".
   const naLinha = sinais.filter((o) => !partes.includes(o) && !o.pendurado && Math.abs(eixo(o) - b.y) <= o.tamanho * 0.14 && vaoEntre(o, b) > -1);
   return naLinha.some((o) => (maior(partes) <= o.tamanho * 0.86 && (partes.length <= 6 || vaoEntre(o, b) < o.tamanho * 0.8)) || (o.opera && vaoEntre(o, b) < o.tamanho * 0.8)) ? partes : null;
@@ -163,9 +183,8 @@ function agrupar(sinais: Sinal[], barras: Barra[]): Grupo[] {
   for (const b of barras) {
     const antes = usadas.length;
     // A raiz: o sinal acaba onde o traço começa, e o que está debaixo dele é dela.
-    const r = sinais.find((s) => s.t === "√" && Math.abs(b.x1 - s.x2) <= s.tamanho * 0.15 + 0.5 && b.y > s.base - s.tamanho * 1.1 && b.y < s.base + s.tamanho * 0.3);
+    const r = raizDe(b, sinais);
     if (r) {
-      if (Math.abs(r.base - b.y) < r.tamanho * 0.35 && !r.pendurado) Object.assign(r, { pendurado: true, y1: b.y, y2: r.base + r.tamanho });
       endurecer(r, b);
       const debaixo = sinais.filter((s) => s !== r && meioX(s) > b.x1 && meioX(s) < b.x2 && (s.pendurado ? s.base >= b.y - 1 && s.base < b.y + s.tamanho : s.base > b.y + s.tamanho * 0.3 && s.base < b.y + s.tamanho * 1.7));
       for (const s of debaixo) ligar(s, b);
@@ -432,6 +451,7 @@ export function formulasNaLinha(textos: Pedaco[], tracos: Traco[], fundos: Fundo
   const barras = barrasDe(tracos, fundos, larguraDaFolha);
   if (!textos.some((p) => deMatematica(p.letra)) && !barras.length) return nada;
   const sinais = sinaisDe(textos);
+  pendurarRaizes(sinais, barras);
   if (!sinais.some((s) => s.semente) && !barras.some((b) => b.x2 - b.x1 < corpo * 12 && fracao(b, sinais))) return nada;
   const usados = new Set<Traco | Fundo>();
   const trocas: { sinais: Sinal[]; por: Pedaco | null }[] = [];
@@ -514,20 +534,22 @@ export function formulasSozinhas(textos: Pedaco[], fora: Caixa[], larguraDaFolha
     else contas.push([f]);
   }
   const partes = contas.flatMap((c) => {
-    const numeradas = c.filter((f) => f.numero.length).length;
+    // O número no meio da altura de duas linhas é das duas: elas são uma conta só.
+    const divide = (i: number) => i + 1 < c.length && c[i]!.numero.length > 0 && c[i + 1]!.numero.includes(c[i]!.numero[0]!);
+    const numeradas = c.filter((f, i) => f.numero.length && !divide(i)).length;
     if (numeradas < 2) return [c];
     const saida: Fileira[][] = [[]];
     let faltam = numeradas;
-    for (const f of c) {
+    for (const [i, f] of c.entries()) {
       saida[saida.length - 1]!.push(f);
-      if (f.numero.length && --faltam > 0) saida.push([]);
+      if (f.numero.length && !divide(i) && --faltam > 0) saida.push([]);
     }
     return saida;
   });
   const trocas: { sinais: Sinal[]; por: Pedaco | null }[] = [];
   const figuras = partes.map((c) => {
     const dela = c.flatMap((f) => f.sinais);
-    const numero = c.flatMap((f) => f.numero);
+    const numero = [...new Set(c.flatMap((f) => f.numero))];
     trocas.push({ sinais: [...dela, ...numero], por: null });
     const f = pedirImagem(dela, [], [...dela, ...numero]);
     if (numero.length) f.formula!.numero = [...new Set(numero.map((s) => s.p))];

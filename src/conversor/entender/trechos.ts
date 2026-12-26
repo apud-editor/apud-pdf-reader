@@ -85,6 +85,9 @@ export interface ComoEscrever {
   tabulacoes?: boolean | "numero";
 }
 
+/** O vão dentro da linha a partir do qual ele é uma tabulação, e não um espaço. */
+export const vaoDeTabulacao = (l: Linha) => Math.max(l.tamanho * 2.2, 18);
+
 export function escreverLinhas(linhas: Linha[], como: ComoEscrever, em: Trecho[] = []): Trecho[] {
   linhas.forEach((l, i) => {
     let fim: number | null = null;
@@ -106,7 +109,7 @@ export function escreverLinhas(linhas: Linha[], como: ComoEscrever, em: Trecho[]
         } else if (!terminaEmEspaco(em)) espaco(em, e);
       } else if (fim !== null) {
         const vao = p.xs[0]! - fim;
-        if ((como.tabulacoes === true || (como.tabulacoes === "numero" && i === 0 && k === 1 && /^[\d.()a-zA-Z]{1,6}\s*$/.test(l.pedacos[0]!.texto))) && vao > Math.max(l.tamanho * 2.2, 18)) {
+        if ((como.tabulacoes === true || (como.tabulacoes === "numero" && i === 0 && k === 1 && /^[\d.()a-zA-Z]{1,6}\s*$/.test(l.pedacos[0]!.texto))) && vao > vaoDeTabulacao(l)) {
           tirarEspaco(em);
           em.push({ tipo: "tab" });
         } else if (vao > Math.max(p.tamanho, l.tamanho * 0.7) * 0.15 && !terminaEmEspaco(em) && !/^\s/.test(texto)) espaco(em, e);

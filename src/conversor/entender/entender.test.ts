@@ -56,6 +56,13 @@ describe("parágrafos", () => {
     expect(paragrafosDe(d).map((p) => p.trechos.map((t) => (t.tipo === "texto" ? t.texto : `<${t.tipo}>`)).join(""))).toEqual(["Introdução<tab>1", "A feira<tab>2", "Conclusão<tab>3"]);
     expect(paragrafosDe(d).every((p) => p.papel === "sumario" && p.paradas?.[0]?.pontilhada)).toBe(true);
   });
+
+  it("no sumário, o vão largo entre o número e o nome para onde o nome começa, e os pontinhos vêm depois dele", () => {
+    const linha = (n: string, t: string, y: number, pagina: string) => [escrita(n, 72, y), escrita(`${t} ${".".repeat(66 - t.length)} ${pagina}`, 120, y, { ate: 520 })];
+    const d = entendidas([pagina(1, { textos: [...linha("1.1", "Tipos de fonte", 100, "20"), ...linha("1.2", "A luz da manhã", 114, "21"), ...linha("1.3", "A água", 128, "24")] })]);
+    expect(paragrafosDe(d).map((p) => p.trechos.map((t) => (t.tipo === "texto" ? t.texto : `<${t.tipo}>`)).join(""))).toEqual(["1.1<tab>Tipos de fonte<tab>20", "1.2<tab>A luz da manhã<tab>21", "1.3<tab>A água<tab>24"]);
+    for (const p of paragrafosDe(d)) expect(p.paradas).toEqual([{ x: 48, pontilhada: false }, { x: expect.closeTo(448, 0), pontilhada: true }]);
+  });
 });
 
 describe("títulos", () => {
@@ -268,6 +275,27 @@ describe("fórmulas", () => {
     expect(d.conferir).toEqual([]);
   });
 
+  it("o que só parece fração continua texto: um preço, uma data e um sublinhado com números embaixo, e uma soma numa tabela", () => {
+    const d = entendidas([pagina(1, { textos: [
+      escrita("A muda custa R$ 12,50 na feira e", 72, 100), escrita("o vaso de barro R$ 38,00 na loja.", 72, 113),
+      escrita("A rega de 25/12/2025 foi curta e", 72, 150), escrita("a outra de 26/12/2025 foi longa.", 72, 163),
+      escrita("Conta 24 vasos e", 72, 200), escrita("sobra 18 deles.", 72, 213),
+      ...[["Terra", "12,50"], ["Vaso", "38,00"], ["Total", "50,50"]].flatMap(([nome, valor], i) => [escrita(nome!, 72, 300 + i * 14), escrita(valor!, 300, 300 + i * 14)]),
+      ...[["Alface", "20", "4"], ["Rúcula", "15", "4"]].flatMap(([nome, a, b], i) => [escrita(nome!, 72, 400 + i * 14), escrita(a!, 200, 400 + i * 14), escrita(b!, 300, 400 + i * 14)]),
+    ], tracos: [barra(137, 177, 102), barra(122, 172, 152), barra(102, 112, 202), barra(298, 327, 317.5), barra(198, 212, 404), barra(298, 307, 404)] })]);
+    expect(formulasDe(d)).toEqual([]);
+    expect(blocosDe(d).some((b) => b.tipo === "figura")).toBe(false);
+    expect(d.conferir.filter((c) => c.motivo === "formula-virou-imagem")).toEqual([]);
+    const tudo = [...textosDe(d), ...tabelasDe(d).flatMap((t) => celulasDe(t).flat())].join(" ");
+    for (const t of ["R$ 12,50", "R$ 38,00", "25/12/2025", "26/12/2025", "24 vasos", "18 deles", "50,50"]) expect(tudo).toContain(t);
+  });
+
+  it("“½” no meio de uma conta, sem “=” ao lado, é uma fração", () => {
+    const d = entendidas([pagina(1, { textos: [escrita("A planta segue", 72, 100), escrita("f", 146, 100, conta("CMMI10")), escrita("1", 154, 93, conta("CMR10")), escrita("2", 154, 107, conta("CMR10")), escrita("g", 161, 100, conta("CMMI10")), escrita("durante o ano inteiro.", 171, 100)], tracos: [barra(153.5, 159.5, 97.5)] })]);
+    expect(textosDe(d)).toHaveLength(1);
+    expect(formulasDe(d).map((t) => t.alt.replace(/\s/g, ""))).toEqual(["f12g"]);
+  });
+
   it("o expoente não rouba a chamada da nota", () => {
     const d = entendidas([pagina(1, { textos: [
       escrita("O lado h", 72, 100, conta("CMMI10")), escrita("1", 112, 96, { tamanho: 6, ...conta("CMR6") }), escrita(" cresce 10", 115, 100), escrita("1", 165, 96, { tamanho: 6 }), escrita(" vezes na chuva", 168, 100), escrita("1", 243, 96, { tamanho: 6 }), escrita(" de verão.", 246, 100),
@@ -279,6 +307,91 @@ describe("fórmulas", () => {
     const primeiro = paragrafosDe(d)[0]!.trechos;
     const i = primeiro.findIndex((t) => t.tipo === "nota");
     expect(primeiro.slice(0, i).map((t) => (t.tipo === "texto" ? t.texto : "")).join("")).toBe("O lado h1 cresce 101 vezes na chuva");
+  });
+});
+
+describe("as folhas de antes do texto", () => {
+  const noMeio = (t: string, y: number, como: Parameters<typeof escrita>[3] = {}) => escrita(t, 296 - (t.length * (como.tamanho ?? 10)) / 4, y, como);
+  const logotipo = (x1: number, y1: number, lado: number) => ({ x1, y1, x2: x1 + lado, y2: y1 + lado, densidade: 2, op: 1, marca: null });
+  const nome = noMeio("Marina da Horta", 97, { tamanho: 14 });
+  const pe = [noMeio("Serra Clara", 760), noMeio("2026", 774)];
+  const capa = (mais: Partial<Parameters<typeof pagina>[1]> = {}) => pagina(1, { textos: [nome, noMeio("Quanto cresce um canteiro", 380, { tamanho: 20, negrito: true }), noMeio("de lado grande", 404, { tamanho: 20, negrito: true }), ...pe], ...mais });
+  const rosto = pagina(2, { textos: [nome, noMeio("Quanto cresce um canteiro", 300, { tamanho: 14, negrito: true }), noMeio("Orientador: Rui Campos", 420), ...pe] });
+  const texto = (n: number, mais: Pedaco[] = []) => pagina(n, { textos: [...cheia(80, 760), ...mais] });
+  /** As páginas do Word: quebra na folha ou na seção. */
+  const folhas = (d: ReturnType<typeof entendidas>) => {
+    const saida: string[][] = [];
+    for (const s of d.secoes) s.blocos.forEach((b, i) => {
+      if (i === 0 || b.novaPagina) saida.push([]);
+      if (b.tipo === "paragrafo") saida.at(-1)!.push(textoDo(b).trim());
+    });
+    return saida;
+  };
+
+  it("o logotipo que passa da margem não empurra a página: fica preso no lugar dele, no tamanho dele", () => {
+    const com = entendidas([capa({ imagens: [logotipo(20, 20, 110), logotipo(480, 30, 90)] }), rosto, texto(3), texto(4)]);
+    const sem = entendidas([capa(), rosto, texto(3), texto(4)]);
+    expect(blocosDe(com).flatMap((b) => (b.tipo === "figura" ? [{ ...b.solta, largura: b.largura }] : []))).toEqual([{ x: 19, y: 19, atras: false, largura: 112 }, { x: 479, y: 29, atras: false, largura: 92 }]);
+    expect(com.secoes.map((s) => s.margens)).toEqual(sem.secoes.map((s) => s.margens));
+    expect(com.secoes[0]!.margens.esquerda).toBeCloseTo(72, 0);
+  });
+
+  it("numa página de poucas linhas do meio do texto, a figura passa da margem como no PDF", () => {
+    const d = entendidas([texto(1), pagina(2, { textos: corrido([L1, L2, L3], 80), imagens: [logotipo(40, 200, 500)] }), texto(3)]);
+    expect(blocosDe(d).filter((b) => b.tipo === "figura")).toMatchObject([{ largura: 502, recuo: expect.closeTo(-33, 0) }]);
+    expect(d.secoes[0]!.margens.esquerda).toBeCloseTo(72, 0);
+  });
+
+  it("o nome que se repete na capa e na folha de rosto é delas, e não um cabeçalho", () => {
+    const d = entendidas([capa(), rosto, texto(3), texto(4)]);
+    expect(d.secoes.every((s) => s.cabecalho === null)).toBe(true);
+    expect(textosDe(d).filter((t) => t === "Marina da Horta")).toHaveLength(2);
+  });
+
+  it("cada uma continua sendo uma página, mesmo com a cidade e o ano no pé da folha", () => {
+    const d = entendidas([capa(), rosto, texto(3), texto(4)]);
+    expect(folhas(d).slice(0, 2)).toEqual([["Marina da Horta", "Quanto cresce um canteiro de lado grande", "Serra Clara", "2026"], ["Marina da Horta", "Quanto cresce um canteiro", "Orientador: Rui Campos", "Serra Clara", "2026"]]);
+  });
+
+  it("a que começa acima do texto das outras tem a margem dela, e as outras não sobem", () => {
+    const numero = (n: number) => escrita(String(n), 500, 60);
+    const alta = capa({ textos: [noMeio("UNIVERSIDADE INVENTADA", 40), ...capa().textos] });
+    const d = entendidas([alta, texto(2, [numero(2)]), texto(3, [numero(3)]), texto(4, [numero(4)])]);
+    expect(d.secoes.map((s) => Math.round(s.margens.cima))).toEqual([31, 71]);
+    expect(d.secoes[1]!.numeracao).toEqual({ inicio: 2, formato: "decimal" });
+  });
+
+  it("o que está no pé de uma delas, como uma dedicatória, continua no pé: é a margem que o põe lá, e não um espaço que o Word ignora", () => {
+    const d = entendidas([capa(), pagina(2, { textos: [escrita("Para quem rega a horta.", 400, 720)] }), texto(3), texto(4)]);
+    expect(d.secoes[1]!.margens.cima).toBeCloseTo(711, 0);
+    expect(folhas(d)[1]).toEqual(["Para quem rega a horta."]);
+  });
+
+  it("o título centrado em várias linhas continua centrado e com a mesma quebra", () => {
+    const p = paragrafosDe(entendidas([capa({ imagens: [logotipo(20, 20, 110)] }), rosto, texto(3), texto(4)])).find((o) => textoDo(o).startsWith("Quanto cresce"))!;
+    expect(p.alinhamento).toBe("centro");
+    expect(p.trechos.map((t) => (t.tipo === "texto" ? t.texto : `<${t.tipo}>`)).join("")).toBe("Quanto cresce um canteiro<quebra>de lado grande");
+  });
+});
+
+describe("as linhas de assinar", () => {
+  const riscadas = (d: ReturnType<typeof entendidas>) => paragrafosDe(d).filter((p) => p.paradas?.some((t) => t.riscada)).map((p) => p.paradas!.map((t) => [Math.round(t.x), !!t.riscada]));
+
+  it("um traço sozinho, com um nome logo embaixo, fica, e o nome não vira título", () => {
+    const d = entendidas([pagina(1, { textos: [...corrido([L1, L2, L3], 100), escrita("Rui Campos Leal", 260, 235, { negrito: true }), escrita("Orientador", 272, 248)], tracos: [deitado(200, 395, 220)] })]);
+    expect(riscadas(d)).toEqual([[[128, false], [323, true]]]);
+    expect(textosDe(d).slice(-3)).toEqual(["  ", "Rui Campos Leal", "Orientador"]);
+    expect(paragrafosDe(d).every((p) => p.papel === "texto")).toBe(true);
+  });
+
+  it("dois lado a lado são uma linha só, com os dois traços", () => {
+    const d = entendidas([pagina(1, { textos: [...corrido([L1, L2, L3], 100), escrita("Rui Campos Leal", 110, 235), escrita("Joana Dias Melo", 360, 235)], tracos: [deitado(72, 222, 220), deitado(322, 472, 220)] })]);
+    expect(riscadas(d)).toEqual([[[150, true], [250, false], [400, true]]]);
+  });
+
+  it("um traço de lado a lado, o de uma nota de rodapé e o que está colado no texto de cima não são para assinar", () => {
+    const d = entendidas([pagina(1, { textos: [...corrido([L1, L2, L3], 100), ...corrido([L1, L2, L3], 180), escrita("Um assunto", 72, 260), escrita("Outra coisa logo embaixo", 72, 290), ...cheia(330, 680), escrita("1 Medido pela vizinha com um balde.", 72, 760, { tamanho: 8 })], tracos: [deitado(72, 520, 160), deitado(72, 160, 266), deitado(72, 200, 745)] })]);
+    expect(riscadas(d)).toEqual([]);
   });
 });
 

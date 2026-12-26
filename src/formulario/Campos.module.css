@@ -138,6 +138,8 @@ button.seta:hover {
 .caixa[data-tipo="lista"] option:checked {
   /* O Chrome só obedece a um fundo desenhado: a cor simples ele troca pela do sistema. */
   background: linear-gradient(var(--campo-escolhido), var(--campo-escolhido));
+  /* E com o campo em uso ele pinta a letra de branco, diga o que disser o `color`: só este outro nome da cor da letra vale mais. */
+  -webkit-text-fill-color: var(--pg-texto);
 }
 
 .marca {
@@ -250,5 +252,15 @@ button.seta:hover {
   .caixa > *,
   .marca > input {
     transition: none;
+  }
+}
+
+/* Num tema de contraste do Windows, o Chrome pinta a lista com o fundo do sistema, e a letra é a da página: escuro no escuro. */
+@media (forced-colors: active) {
+  .caixa[data-tipo="lista"] > select {
+    background-image: linear-gradient(var(--campo-fundo), var(--campo-fundo));
+  }
+  .caixa[data-tipo="lista"] > select:focus {
+    background-image: linear-gradient(var(--campo-aberto), var(--campo-aberto));
   }
 }
