@@ -310,6 +310,85 @@ describe("fórmulas", () => {
   });
 });
 
+describe("o espaço que a virada da página esconde", () => {
+  const conta = (nome: string) => ({ letra: { nome, negrito: false, italico: true, serifa: true, mono: false } });
+  /** Uma conta em linha própria, de 22 pontos de altura. */
+  const daConta = (base: number): Pedaco[] => [escrita("f =", 250, base, conta("CMMI10")), escrita("1", 270, base - 7, conta("CMR10")), escrita("2", 270, base + 7, conta("CMR10"))];
+  const traco = (base: number) => deitado(269, 276, base - 2.5, 0.4);
+  const foto = (y: number, alto = 60) => ({ x1: 150, y1: y, x2: 450, y2: y + alto, op: 9200, marca: null, densidade: 2 });
+  const NOVO = "Quando chove, a conta";
+  const novo = (base: number) => corrido([`${NOVO} é outra e a pessoa não precisa regar nada naquele dia nem no seguinte, mas`, L2, L3], base);
+
+  it("a fórmula no pé e a frase no alto da outra: o mesmo espaço que as outras fórmulas têm", () => {
+    const d = entendidas([
+      pagina(1, { textos: [...cheia(60, 330), ...daConta(355), ...corrido([L1, L2, L3], 390), ...cheia(445, 720), ...daConta(740)], tracos: [traco(355), traco(740)] }),
+      pagina(2, { textos: [...novo(60), ...cheia(115, 740)] }),
+    ]);
+    const blocos = blocosDe(d);
+    const [meio, pe] = blocos.flatMap((b, i) => (b.tipo === "figura" ? [blocos[i + 1]!] : []));
+    expect(pe).toMatchObject({ tipo: "paragrafo" });
+    expect(textoDo(pe as never)).toContain(NOVO);
+    expect(pe!.novaPagina).toBeUndefined();
+    expect(meio!.antes).toBeGreaterThan(5);
+    expect(pe!.antes).toBeCloseTo(meio!.antes!, 1);
+  });
+
+  it("a frase no pé e a fórmula no alto da outra: o espaço de baixo dela, ou quase uma linha se não houver outro", () => {
+    const pe = pagina(1, { textos: [...cheia(60, 735), ...corrido([L1, L2, L3], 735)] });
+    const com = blocosDe(entendidas([pe, pagina(2, { textos: [...daConta(70), ...cheia(105, 740)], tracos: [traco(70)] })]));
+    const i = com.findIndex((b) => b.tipo === "figura");
+    expect(com[i]!.novaPagina).toBeUndefined();
+    expect(com[i]!.antes).toBeGreaterThan(5);
+    expect(com[i]!.antes).toBeCloseTo(com[i + 1]!.antes!);
+    const so = blocosDe(entendidas([pe, pagina(2, { textos: daConta(70), tracos: [traco(70)] })])).at(-1)!;
+    expect(so).toMatchObject({ tipo: "figura", antes: 8 });
+  });
+
+  it("o título no alto da outra página continua com o espaço dele, e não o da fórmula", () => {
+    const titulo = (t: string, base: number) => escrita(t, 72, base, { tamanho: 16, negrito: true });
+    const d = entendidas([
+      pagina(1, { textos: [titulo("A luz", 60), ...cheia(90, 330), ...daConta(355), ...corrido([L1, L2, L3], 390), titulo("A terra", 460), ...cheia(490, 720), ...daConta(740)], tracos: [traco(355), traco(740)] }),
+      pagina(2, { textos: [titulo("A rega", 70), ...cheia(100, 740)] }),
+    ]);
+    const rega = paragrafosDe(d).find((p) => textoDo(p) === "A rega")!;
+    expect(rega).toMatchObject({ papel: "titulo", antes: null });
+    expect(rega.novaPagina).toBeUndefined();
+    expect(d.titulos[rega.nivel - 1]!.antes).toBeGreaterThan(20);
+  });
+
+  it("depois do fim de uma frase que veio da outra página, vale a distância que está na página", () => {
+    const d = entendidas([pagina(1, { textos: [...cheia(60, 690), ...corrido([L1, L2, L1, L2, L1], 700).slice(0, 4)] }), pagina(2, { textos: [...corrido(["sem sol nenhuma muda cresce direito, e a pessoa desiste antes de colher a primeira", L3], 60), ...cheia(200, 740)], imagens: [foto(100)] })]);
+    const f = blocosDe(d).find((b) => b.tipo === "figura")!;
+    // Da última linha, em 73, até a foto, em 100.
+    expect(f.antes).toBeGreaterThan(18);
+    expect(f.antes).toBeLessThan(27);
+  });
+
+  it("a frase que passa pela figura do alto da página não deixa um buraco debaixo dela", () => {
+    const d = entendidas([
+      pagina(1, { textos: [...cheia(60, 690), ...corrido([L1, L2, L1, L2, L1], 700).slice(0, 4)] }),
+      pagina(2, { textos: [...corrido([L2, L1, L2, L1, L3], 140), ...novo(220), ...cheia(290, 740)], imagens: [foto(50)] }),
+    ]);
+    const blocos = blocosDe(d);
+    const i = blocos.findIndex((b) => b.tipo === "figura");
+    expect(textoDo(blocos[i + 1] as never)).toContain(NOVO);
+    expect(blocos[i + 1]!.antes).toBeLessThan(21);
+  });
+
+  it("o título que vem depois de duas colunas, na outra página, guarda o espaço de cima", () => {
+    const coluna = (x: number, ate: number) => Array.from({ length: 53 }, (_, i) => escrita("Uma linha da coluna que vai até o fim", x, 60 + i * 13, { ate }));
+    const titulo = (t: string, base: number) => escrita(t, 72, base, { tamanho: 16, negrito: true });
+    const d = entendidas([
+      pagina(1, { textos: [...coluna(72, 280), ...coluna(312, 520)] }),
+      pagina(2, { textos: [titulo("A rega", 72), ...corrido([L1, L2, L3], 100), titulo("O vaso", 170), ...corrido([L1, L2, L3], 198), ...cheia(250, 740)] }),
+    ]);
+    const [rega, vaso] = paragrafosDe(d).filter((p) => p.papel === "titulo");
+    expect(textoDo(rega!)).toBe("A rega");
+    expect(d.secoes.map((s) => [s.colunas.quantas, s.continua])).toEqual([[2, false], [1, true]]);
+    expect([rega!.novaPagina, rega!.antes]).toEqual([undefined, vaso!.antes]);
+  });
+});
+
 describe("as folhas de antes do texto", () => {
   const noMeio = (t: string, y: number, como: Parameters<typeof escrita>[3] = {}) => escrita(t, 296 - (t.length * (como.tamanho ?? 10)) / 4, y, como);
   const logotipo = (x1: number, y1: number, lado: number) => ({ x1, y1, x2: x1 + lado, y2: y1 + lado, densidade: 2, op: 1, marca: null });
