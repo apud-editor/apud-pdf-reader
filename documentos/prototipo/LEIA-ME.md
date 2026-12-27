@@ -47,5 +47,11 @@ Onde a foto e o CLAUDE.md discordarem, pergunte ao Francisco.
 | Ferramentas 17. Word em PDF | [foto](fotos/ferramentas-17-WordEmPdf.webp) | [WordEmPdf](fontes/WordEmPdf.dc.html) |
 | Ferramentas 18. Imagens em PDF | [foto](fotos/ferramentas-18-ImagensEmPdf.webp) | [ImagensEmPdf](fontes/ImagensEmPdf.dc.html) |
 | Ferramentas 19. PDF em Word: PDF escaneado | [foto](fotos/ferramentas-19-ConverterEscaneado.webp) | [ConverterEscaneado](fontes/ConverterEscaneado.dc.html) |
+| Assinar 1. Assinar na página | [foto](fotos/assinar-01-Assinar.webp) | [Assinar](fontes/Assinar.dc.html) |
+| Assinar 2a. Nova assinatura: desenhar | [foto](fotos/assinar-02a-Desenhar.webp) | [NovaAssinatura](fontes/NovaAssinatura.dc.html) |
+| Assinar 2b. Nova assinatura: digitar | [foto](fotos/assinar-02b-Digitar.webp) | [NovaAssinatura](fontes/NovaAssinatura.dc.html) |
+| Assinar 2c. Nova assinatura: usar uma foto | [foto](fotos/assinar-02c-UsarUmaFoto.webp) | [NovaAssinatura](fontes/NovaAssinatura.dc.html) |
+| Assinar 3. Pronto | [foto](fotos/assinar-03-AssinarPronto.webp) | [AssinarPronto](fontes/AssinarPronto.dc.html) |
+| Assinar 10. A primeira vez | [foto](fotos/assinar-10-SemAssinatura.webp) | [SemAssinatura](fontes/SemAssinatura.dc.html) |
 
 O tema escuro: [lendo](fotos/escuro-Main.webp) e [com as anotações](fotos/escuro-Anotar.webp).

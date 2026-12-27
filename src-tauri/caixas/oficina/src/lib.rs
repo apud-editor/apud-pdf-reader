@@ -49,7 +49,7 @@ pub use formulario::{Alinhar, Campo, LugarDoCampo, Opcao, TipoDeCampo};
 pub use imagens_em_pdf::{FolhaDeImagem, Retangulo};
 pub use impressora::{Impressora, OQueFaz, Papel, Situacao, Util};
 pub use imprimir::{Lado, NoPapel, ParaImprimir, Trabalho};
-pub use montar::{Aviso, Montagem, Numero, Origem, Pagina};
+pub use montar::{Aviso, Desenho, Imagem, Montagem, Numero, Origem, Pagina};
 pub use processo::servir;
 pub use reconhecido::PaginaLida;
 use serde::{Deserialize, Serialize};

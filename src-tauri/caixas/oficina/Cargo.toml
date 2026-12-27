@@ -14,6 +14,8 @@ path = "tests/prova/oficina.rs"
 test = false
 
 [dependencies]
+# A máscara de uma assinatura, dentro do pedido (montar/imagens.rs).
+base64 = "0.22"
 # As fotos do "Diminuir o tamanho" (fotos.rs): lê com a zune-jpeg, reduz com esta e escreve com a jpeg-encoder.
 fast_image_resize = "6.2"
 flate2 = "1.1"

@@ -12,6 +12,9 @@ export interface Montagem {
   /** As páginas do PDF novo, na ordem. */
   paginas: readonly PaginaEscolhida[];
   numeros?: readonly NumeroNaPagina[];
+  /** As imagens que `desenhos` põe nas páginas. Cada uma vai uma vez só para dentro do arquivo. */
+  imagens?: readonly ImagemNaMontagem[];
+  desenhos?: readonly DesenhoNaPagina[];
 }
 
 export interface Fonte {
@@ -43,6 +46,29 @@ export interface NumeroNaPagina {
   y: number;
   tamanho: number;
   /** Para onde o texto corre, em graus, no sentido contrário ao do relógio. */
+  giro: number;
+}
+
+/** Uma cor só, e quanto ela cobre em cada ponto. */
+export interface ImagemNaMontagem {
+  cor: readonly [vermelho: number, verde: number, azul: number];
+  largura: number;
+  altura: number;
+  /** Um byte por ponto, do alto para baixo, em base64. */
+  alfa: string;
+}
+
+export interface DesenhoNaPagina {
+  /** O lugar da página no PDF novo, a partir de 1. */
+  pagina: number;
+  /** A posição em `imagens`. */
+  imagem: number;
+  /** O canto de baixo, à esquerda de quem vê a página, em pontos do PDF. */
+  x: number;
+  y: number;
+  largura: number;
+  altura: number;
+  /** Para onde a imagem corre, em graus, no sentido contrário ao do relógio. */
   giro: number;
 }
 
