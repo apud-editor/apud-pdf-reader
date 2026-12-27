@@ -28,7 +28,7 @@ it("toda peça tem o texto da licença", () => {
 
 it("estão na lista os pacotes da interface, o que lê o PDF, o Tesseract com os idiomas, as letras e os ícones", () => {
   const nomes = lista.pecas.map((p) => p.nome);
-  for (const nome of ["react", "pdfjs-dist", "docx", "tauri", "PDFium", "Tesseract", "@tesseract.js-data/por", "@fontsource/ibm-plex-sans", "@fontsource/outfit", "@fontsource/source-serif-4", "Archivo", "Iconoir"])
+  for (const nome of ["react", "pdfjs-dist", "docx", "tauri", "PDFium", "Tesseract", "@tesseract.js-data/por", "@fontsource/caveat", "@fontsource/dancing-script", "@fontsource/ibm-plex-sans", "@fontsource/mrs-saint-delafield", "@fontsource/outfit", "@fontsource/source-serif-4", "Archivo", "Iconoir"])
     expect(nomes).toContain(nome);
   // O QuickJS, que rodaria o JavaScript de dentro do PDF, não vai no programa.
   expect(nomes.filter((n) => /quickjs/i.test(n))).toEqual([]);

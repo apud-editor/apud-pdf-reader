@@ -41,14 +41,26 @@ export function recortar(alfa: ArrayLike<number>, largura: number, altura: numbe
   return { cor, largura: l, altura: a, alfa: rente };
 }
 
+/** Desenha fora da tela, em pontos de `largura` por `altura`, e fica com o que foi pintado, seja de que cor for. */
+export function pintar(largura: number, altura: number, cor: Cor, desenhar: (pincel: CanvasRenderingContext2D) => void): Imagem | null {
+  const tela = document.createElement("canvas");
+  tela.width = Math.ceil(largura);
+  tela.height = Math.ceil(altura);
+  const pincel = tela.getContext("2d", { willReadFrequently: true });
+  if (!pincel) return null;
+  desenhar(pincel);
+  const { data } = pincel.getImageData(0, 0, tela.width, tela.height);
+  const alfa = new Uint8Array(tela.width * tela.height);
+  for (let i = 0; i < alfa.length; i++) alfa[i] = data[4 * i + 3]!;
+  return recortar(alfa, tela.width, tela.height, cor);
+}
+
 export const emBase64 = (bytes: Uint8Array) => {
   let texto = "";
   // De pedaço em pedaço: a lista inteira de uma vez não cabe nos argumentos de uma função.
   for (let i = 0; i < bytes.length; i += 0x8000) texto += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(texto);
 };
-
-
 
 /** Como ela fica guardada no computador. O alfa vai em pares: o valor, e quantas vezes ele se repete. */
 export interface Guardada {

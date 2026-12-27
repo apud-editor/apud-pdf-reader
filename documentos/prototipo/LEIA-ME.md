@@ -54,4 +54,6 @@ Onde a foto e o CLAUDE.md discordarem, pergunte ao Francisco.
 | Assinar 3. Pronto | [foto](fotos/assinar-03-AssinarPronto.webp) | [AssinarPronto](fontes/AssinarPronto.dc.html) |
 | Assinar 10. A primeira vez | [foto](fotos/assinar-10-SemAssinatura.webp) | [SemAssinatura](fontes/SemAssinatura.dc.html) |
 
+As palavras das telas de Assinar foram revistas em 27/12/2026: valem as das fontes. As fotos ainda mostram as antigas.
+
 O tema escuro: [lendo](fotos/escuro-Main.webp) e [com as anotações](fotos/escuro-Anotar.webp).

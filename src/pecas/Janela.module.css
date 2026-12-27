@@ -26,6 +26,9 @@
   outline: none;
   animation: surge 0.13s ease-out;
 }
+.larga {
+  width: var(--medida-janela-larga);
+}
 .alto {
   display: flex;
   align-items: center;

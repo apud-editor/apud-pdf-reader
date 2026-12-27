@@ -1,0 +1,200 @@
+/* Enche o meio da tela da ferramenta: aqui quem rola são as miniaturas e a página, cada uma por si. */
+.mesa {
+  flex: 1;
+  align-self: stretch;
+  position: relative;
+  margin: -68px -36px -36px;
+}
+.miniaturas {
+  position: absolute;
+  /* Começa embaixo do botão "Ferramentas". */
+  inset: 56px auto 0 0;
+  display: flex;
+  flex-direction: column;
+  width: 136px;
+}
+.miniaturas > span {
+  flex: none;
+  /* Sobe para cima do respiro da lista, que é da sombra da última folha. */
+  margin-top: -24px;
+  padding: var(--esp-12) 20px var(--esp-24) 32px;
+  pointer-events: none;
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+  text-align: center;
+}
+.lista {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  overflow: hidden auto;
+  padding: var(--esp-20) var(--esp-12) 30px 32px;
+}
+.lista button {
+  position: relative;
+  flex: none;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--canto-folha);
+  background: transparent;
+  cursor: pointer;
+}
+.lista button::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.lista button:hover::after {
+  box-shadow: 0 0 0 1px var(--texto-2);
+}
+.lista button[aria-current]::after {
+  /* A de dentro só aparece no programa escuro, onde a de fora é clara como a página. */
+  box-shadow:
+    0 0 0 2px var(--texto),
+    inset 0 0 0 2px var(--superficie);
+}
+.lista button:focus-visible {
+  outline-offset: 4px;
+}
+.lista img {
+  position: absolute;
+}
+
+.rola {
+  position: absolute;
+  inset: 0 0 0 128px;
+  overflow: auto;
+  padding: 60px var(--esp-24) 36px;
+}
+.rola > * {
+  width: fit-content;
+  margin: 0 auto;
+}
+.folha {
+  position: absolute;
+  inset: 0;
+}
+.posta {
+  position: absolute;
+}
+.posta > button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: move;
+  touch-action: none;
+}
+/* Uma rubrica pequena continua fácil de pegar. */
+.posta > button::before {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - 24px) / 2)) min(0px, calc((100% - 24px) / 2));
+}
+.posta img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* A página é sempre branca: a moldura e o foco não podem clarear com o tema. */
+.posta > button:focus-visible {
+  outline-color: var(--tarja);
+}
+.escolhida {
+  z-index: 1;
+}
+.escolhida::before {
+  content: "";
+  position: absolute;
+  inset: -6px -8px;
+  box-shadow: 0 0 0 1.5px var(--tarja);
+  pointer-events: none;
+}
+.escolhida > button:focus-visible {
+  outline: none;
+}
+.escolhida:has(> button:focus-visible) {
+  outline: 2px solid color-mix(in srgb, var(--tarja) 55%, transparent);
+  outline-offset: 11px;
+}
+.canto {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  touch-action: none;
+}
+.canto::before {
+  content: "";
+  position: absolute;
+  inset: 7.5px;
+  background: var(--papel);
+  box-shadow: 0 0 0 1.5px var(--tarja);
+}
+.canto[data-canto^="-1"] {
+  left: -20px;
+}
+.canto[data-canto^="1"] {
+  right: -20px;
+}
+.canto[data-canto$="-1"] {
+  top: -18px;
+}
+.canto[data-canto$=" 1"] {
+  bottom: -18px;
+}
+.canto:is([data-canto="-1 -1"], [data-canto="1 1"]) {
+  cursor: nwse-resize;
+}
+.canto:is([data-canto="1 -1"], [data-canto="-1 1"]) {
+  cursor: nesw-resize;
+}
+.barrinha {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-4);
+  border: 1px solid var(--linha);
+  border-radius: var(--canto-m);
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: var(--flutua);
+  white-space: nowrap;
+  user-select: none;
+}
+.barrinha > button {
+  height: 28px;
+}
+.barrinha > span {
+  height: 18px;
+  margin: 0 var(--esp-4);
+}
+
+/* Numa janela estreita as miniaturas encolhem, e a página ganha o lugar. */
+@container (max-width: 760px) {
+  .miniaturas {
+    width: 92px;
+  }
+  .miniaturas > span {
+    padding-inline: 20px 16px;
+  }
+  .lista {
+    gap: var(--esp-12);
+    padding-inline: 20px var(--esp-12);
+  }
+  .rola {
+    left: 84px;
+    padding-inline: var(--esp-16);
+  }
+}

@@ -52,7 +52,7 @@ a{color:#262626}a:hover{color:#262626}
 <div style="position: relative; height: 214px; border-radius: var(--canto-m); background: var(--sob); overflow: hidden">
 <i aria-hidden="true" style="position: absolute; left: 36px; right: 36px; top: 158px; height: 1px; background: var(--tracejado)"></i>
 <svg viewBox="0 0 524 214" width="524" height="214" role="img" aria-label="Lugar de desenhar a assinatura" onPointerDown="{{comeca}}" onPointerMove="{{risca}}" onPointerUp="{{acaba}}" fill="none" stroke="{{cor}}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; inset: 0; cursor: crosshair; touch-action: none"><path d="M0 0H524V214H0Z" stroke="none" fill="#fff" fill-opacity="0"></path><path d="{{exemplo}}" transform="translate(76 46) scale(1.26)" stroke-width="2.5"></path><path d="{{d}}"></path></svg>
-<sc-if value="{{vazio}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 0; right: 0; top: 174px; text-align: center; font-size: 13.5px; color: var(--texto-2); pointer-events: none">Assine aqui, com o mouse, o touchpad ou a caneta</span></sc-if>
+<sc-if value="{{vazio}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 0; right: 0; top: 174px; text-align: center; font-size: 13.5px; color: var(--texto-2); pointer-events: none">Assine aqui, com o mouse, o dedo ou uma caneta</span></sc-if>
 </div>
 <div style="display: flex; align-items: center; gap: 2px; margin-top: 10px"><button class="pr-cor" aria-label="Tinta azul" aria-pressed="{{azul}}" onClick="{{tintaAzul}}"><span style="background: #1d2f5c; border-color: #1d2f5c"></span></button><button class="pr-cor" aria-label="Tinta preta" aria-pressed="{{preta}}" onClick="{{tintaPreta}}"><span style="background: #262626; border-color: #262626"></span></button><span style="flex: 1"></span><button class="pr-barra-botao" onClick="{{limpar}}">Limpar</button></div>
 </sc-if>
@@ -66,13 +66,13 @@ a{color:#262626}a:hover{color:#262626}
 <sc-if value="{{foto}}" hint-placeholder-val="{{ false }}">
 <div style="height: 268px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; border-radius: var(--canto-m); background: var(--sob); outline: 1.5px dashed var(--tracejado); outline-offset: -12px; text-align: center">
 <span style="display: block; padding: 10px 18px; background: #fff; border-radius: var(--canto-folha); box-shadow: var(--folha); transform: rotate(-3deg)"><svg viewBox="0 0 296 94" width="140" fill="none" stroke="#1d2f5c" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M52 12C48 40 44 76 26 84C12 89 8 74 24 65C38 57 56 54 64 50C72 46 76 43 74 51C72 62 60 62 62 52C64 44 76 45 82 50C88 52 98 40 100 46C92 42 84 61 92 61C99 61 102 49 103 45C101 54 100 61 106 60C112 57 114 46 116 46C118 47 113 61 113 61C116 53 124 44 128 46C132 49 124 61 130 61C138 61 142 46 150 46C142 43 136 61 144 61C152 61 154 49 155 45C153 54 152 61 158 60C172 56 180 22 188 14C194 12 184 60 178 78M180 24C204 2 232 16 210 36C202 44 188 45 184 42M214 60C216 50 220 46 222 48C220 54 228 48 232 48C228 58 230 62 238 56C246 50 252 60 262 55C270 51 278 52 288 49"></path></svg></span>
-<span style="font-size: 14px; line-height: 1.45">Assine num papel branco e tire uma foto.<br>O fundo sai sozinho.</span>
+<span style="font-size: 14px; line-height: 1.45">Assine num papel branco e tire uma foto.<br>O papel some e fica só a assinatura.</span>
 <button class="pr-botao na-mesa">Escolher foto…</button>
 </div>
 </sc-if>
 </div>
 <button role="checkbox" aria-checked="{{gS}}" class="pr-caixa {{gC}}" onClick="{{guarda}}" style="margin-top: 16px; padding: 0; border: 0; background: transparent; text-align: left"><i><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13L9 17L19 7"></path></svg></i><span>Guardar neste computador para usar de novo</span></button>
-<div class="pr-pe"><a class="pr-botao medio" href="Main.dc.html">Cancelar</a><a class="pr-botao principal medio" href="Main.dc.html">Usar esta assinatura</a></div>
+<div class="pr-pe"><a class="pr-botao medio" href="Main.dc.html">Cancelar</a><a class="pr-botao principal medio" href="Main.dc.html">Pôr na página</a></div>
 </div>
 </div>
 </div>

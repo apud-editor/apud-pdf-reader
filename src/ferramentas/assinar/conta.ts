@@ -44,7 +44,8 @@ export function esticar(caixa: Caixa, { x, y }: { x: -1 | 1; y: -1 | 1 }, dx: nu
   const [direita, pe] = [caixa.left + caixa.width, caixa.top + caixa.height];
   // Até a beirada da folha, do lado para onde ela cresce.
   const cabe = Math.min(x > 0 ? folha.largura - caixa.left : direita, (y > 0 ? folha.altura - caixa.top : pe) * r);
-  const quer = Math.max(caixa.width + x * dx, (caixa.height + y * dy) * r);
+  // Os dois lados puxam: vale o quanto se andou na diagonal dela.
+  const quer = caixa.width * (1 + (x * dx * caixa.width + y * dy * caixa.height) / (caixa.width ** 2 + caixa.height ** 2));
   const width = Math.min(Math.max(quer, MENOR), Math.max(cabe, MENOR));
   const height = width / r;
   return { left: x > 0 ? caixa.left : direita - width, top: y > 0 ? caixa.top : pe - height, width, height };

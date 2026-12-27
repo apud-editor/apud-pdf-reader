@@ -19,6 +19,7 @@ export const FICHAS = {
   "colocar-senha": { id: "colocar-senha", ordem: 220, grupo: "proteger", nome: "Colocar senha", noMenu: "Colocar senha…", aparece: (l) => !l.pdf.temSenha },
   "tirar-senha": { id: "tirar-senha", ordem: 230, grupo: "proteger", nome: "Tirar a senha", noMenu: "Tirar a senha…", aparece: (l) => l.pdf.temSenha },
   reconhecer: { id: "reconhecer", ordem: 240, grupo: "proteger", nome: "Reconhecer o texto", noMenu: "Reconhecer o texto…", aparece: (l) => l.escaneado || !!textoLidoDe(l.pdf)?.temImagens, quandoMudar: aoAcharImagens },
+  assinar: { id: "assinar", ordem: 250, grupo: "proteger", nome: "Assinar", noMenu: "Assinar…" },
 } satisfies Record<string, Ficha>;
 
 export const GRUPOS = [

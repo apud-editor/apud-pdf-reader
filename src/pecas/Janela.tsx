@@ -11,6 +11,8 @@ interface Props {
   aoFechar: () => void;
   /** Quando é sobre um PDF, a capa dele, ao lado do título. */
   capa?: ReactNode;
+  /** Quando se faz algo dentro dela, e não só se responde (desenhar a assinatura). */
+  larga?: boolean;
   children?: ReactNode;
   /** Os botões, à direita: o neutro e, por último, o principal. */
   pe?: ReactNode;
@@ -22,7 +24,7 @@ interface Props {
  * Pede algo antes de continuar. Cobre só a área de trabalho da aba: a moldura continua valendo. Enquanto está aberta, o
  * que ficou atrás não recebe foco nem clique. Mostre com `{aberta && <Janela …/>}`.
  */
-export function Janela({ titulo, aoFechar, capa, children, pe, aoConfirmar }: Props) {
+export function Janela({ titulo, aoFechar, capa, larga, children, pe, aoConfirmar }: Props) {
   const camada = usarCamada();
   const janela = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -78,7 +80,7 @@ export function Janela({ titulo, aoFechar, capa, children, pe, aoConfirmar }: Pr
       onPointerDown={(e) => e.target === e.currentTarget && e.preventDefault()}
       onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
     >
-      <div ref={janela} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} className={css.janela} onKeyDown={tecla}>
+      <div ref={janela} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} className={`${css.janela} ${larga ? css.larga : ""}`} onKeyDown={tecla}>
         <form noValidate onSubmit={confirma}>
           <div className={css.alto}>
             {capa}

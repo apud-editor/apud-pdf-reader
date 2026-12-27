@@ -432,7 +432,7 @@ export class Sessao<O extends object> {
         const vieram = entrega ? entrega.salvos.length : feito.arquivos.length;
         if (vieram !== nomes.length) throw new Error(`Eram ${nomes.length} arquivos, vieram ${vieram}`);
         const prontos = entrega ? entrega.primeiros : feito.arquivos.slice(0, capasDosProntos);
-        this.#paraSalvar = { ...feito, capas: await ouParar(this.#desenharProntos(nomes, prontos, arquivos, leque === true), signal) };
+        this.#paraSalvar = { ...feito, capas: await ouParar(this.#desenharProntos(nomes, prontos, arquivos, leque === true, feito.mostrar), signal) };
       }
       const { arquivos: bytes, conferir = [], legenda, capas } = this.#paraSalvar;
       const [escrita] = await ouParar(Promise.all([this.apoio.salvador.escreverPasta(pasta), menorEspera]), signal);
@@ -480,8 +480,8 @@ export class Sessao<O extends object> {
     }
   }
 
-  /** A capa de cada arquivo novo, como ele ficou. O que não se desenha (um Word) fica com a capa do original. */
-  async #desenharProntos(nomes: readonly string[], prontos: Feito["arquivos"], originais: readonly ArquivoDaLista[], dosOriginais: boolean) {
+  /** A capa de cada arquivo novo (ou a página que mudou), como ele ficou. O que não se desenha (um Word) fica com a capa do original. */
+  async #desenharProntos(nomes: readonly string[], prontos: Feito["arquivos"], originais: readonly ArquivoDaLista[], dosOriginais: boolean, mostrar = 1) {
     const doOriginal = (i: number) => this.capa((originais[i] ?? originais[0]!).id);
     let capas: (HTMLCanvasElement | null)[];
     if (dosOriginais) capas = originais.map((_, i) => doOriginal(i));
@@ -494,7 +494,7 @@ export class Sessao<O extends object> {
           // Sem capa não se perde nada: um PDF que acabou de ganhar senha, por exemplo, não se abre.
           const prateleira = new Prateleira(abrirCom(tipo, this.apoio.motor, () => blob.arrayBuffer()));
           return prateleira
-            .com("", undefined, (aberto) => desenharPagina(aberto, 1, LARGURA_DA_CAPA))
+            .com("", undefined, (aberto) => desenharPagina(aberto, mostrar, LARGURA_DA_CAPA))
             .catch(() => doOriginal(i))
             .finally(() => prateleira.fechar());
         }),

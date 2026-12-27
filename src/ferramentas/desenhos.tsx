@@ -194,6 +194,14 @@ const DESENHOS = {
       </Quadrado>
     </>
   ),
+  assinar: (
+    <>
+      <Pagina />
+      <Quadrado>
+        <path d="M44 57C46.5 49 50 42.5 52.2 43.6C55 45 48.6 55.4 51 56C53.2 56.5 54.6 50.6 56.4 51.2C58 51.7 55.8 55.8 58 55.8C59.8 55.8 60.6 54.4 62.4 54.4" stroke={NA_TINTA} strokeWidth="2.6" {...traco} />
+      </Quadrado>
+    </>
+  ),
   reconhecer: (
     <>
       <Cera d={FOLHA} />
