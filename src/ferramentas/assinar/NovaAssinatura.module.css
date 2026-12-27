@@ -1,0 +1,144 @@
+.miolo {
+  height: 268px;
+  margin: 14px 0 var(--esp-16);
+}
+.papel {
+  position: relative;
+  border-radius: var(--canto-m);
+  background: var(--papel-cinza);
+  color: var(--papel-letra);
+  --foco: var(--papel-letra);
+}
+.lugar {
+  height: 214px;
+  overflow: hidden;
+}
+.lugar svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+.linha {
+  position: absolute;
+  left: 36px;
+  right: 36px;
+  top: 158px;
+  height: 1px;
+  background: var(--papel-linha);
+}
+.dica {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 174px;
+  color: var(--papel-letra-2);
+  text-align: center;
+  pointer-events: none;
+}
+.tintas,
+.tintas > div {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.tintas {
+  justify-content: space-between;
+  margin-top: var(--esp-10);
+}
+/* No programa escuro, a tinta escura precisa de um contorno. */
+.tinta {
+  border-color: transparent !important;
+}
+:global([data-tema="escuro"]) .tinta {
+  border-color: var(--borda) !important;
+}
+
+.letras {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--esp-8);
+  margin-top: 14px;
+}
+.letras label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 112px;
+  padding: var(--esp-8);
+  border-radius: var(--canto-m);
+  background: var(--papel);
+  cursor: pointer;
+}
+/* O próprio botão de escolher é a moldura do cartão. */
+.letras input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border: 1px solid var(--linha-forte);
+  border-radius: inherit;
+  cursor: inherit;
+}
+.letras label:hover input {
+  border-color: var(--borda);
+}
+/* A linha de dentro só aparece no programa escuro, onde a de fora é clara como o papel. */
+.letras label input:checked {
+  border: 2px solid var(--texto);
+  box-shadow: inset 0 0 0 2px var(--superficie);
+}
+/* Alguns computadores acertam as letras aos pontos da tela, e uma ponta passa um ponto da medida: sem corte. */
+.letras svg {
+  overflow: visible;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.foto {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-16);
+  padding: var(--esp-28);
+  text-align: center;
+}
+.convite {
+  outline: 1.5px dashed var(--papel-linha);
+  outline-offset: -12px;
+}
+.porCima {
+  outline: 1.5px dashed var(--andou);
+  outline-offset: -12px;
+}
+.foto p {
+  max-width: 340px;
+  margin: 0;
+  font: var(--letra-painel);
+  text-wrap: balance;
+}
+.foto p:empty {
+  display: none;
+}
+.foto img {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-width: 340px;
+  max-height: 150px;
+}
+.exemplo {
+  display: block;
+  padding: var(--esp-10) 18px;
+  border-radius: var(--canto-folha);
+  background: var(--papel);
+  box-shadow: var(--folha);
+  transform: rotate(-3deg);
+}
+.exemplo svg {
+  display: block;
+}

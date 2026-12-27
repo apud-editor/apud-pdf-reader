@@ -2074,6 +2074,7 @@ dependencies = [
 name = "leitor-oficina"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "fast_image_resize",
  "flate2",
  "getrandom 0.4.4",

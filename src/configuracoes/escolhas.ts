@@ -1,6 +1,6 @@
 // O QUE SE ESCOLHE NAS CONFIGURAÇÕES e não morava em lugar nenhum. O resto da tela mexe em lojas que já existiam: o tema, a
 // cor da página e uma ou duas páginas (src/tema/tema.ts, a mesma do "Aa") e a cor do grifo (src/anotacoes/pagina/marca.ts).
-import { guardado } from "../inicio/escolhas.ts";
+import { guardado } from "../pecas/guardado.ts";
 
 export interface Escolhas {
   /** Onde um PDF que já foi lido começa. */

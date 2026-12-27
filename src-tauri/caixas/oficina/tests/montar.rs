@@ -1,8 +1,8 @@
 //! Montar um PDF novo com páginas de outros: nada do que o original tinha se perde calado, e o que saiu saiu mesmo.
 
 use leitor_oficina::pedidos::{anotar, atender, ler, remontar, Jeito, Pedido};
-use leitor_oficina::{Anotacao, Aviso, Falha, Montagem, Motivo, Mudanca, Numero, Oficina, Origem, Pagina};
-use lopdf::{decode_text_string, Dictionary, Document, Object, ObjectId};
+use leitor_oficina::{Anotacao, Aviso, Desenho, Falha, Imagem, Montagem, Motivo, Mudanca, Numero, Oficina, Origem, Pagina};
+use lopdf::{decode_text_string, dictionary, Dictionary, Document, Object, ObjectId};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,14 +34,16 @@ fn pagina(fonte: usize, numero: u32) -> Pagina {
     Pagina { fonte, numero, giro: 0 }
 }
 
+const NADA_A_MAIS: Montagem = Montagem { fontes: vec![], paginas: vec![], numeros: vec![], imagens: vec![], desenhos: vec![] };
+
 /// Todas as páginas de todas as fontes, em ordem.
 fn todas(fontes: Vec<Origem>) -> Montagem {
     let paginas = fontes.iter().enumerate().flat_map(|(i, f)| (1..=f.total).map(move |n| pagina(i, n))).collect();
-    Montagem { fontes, paginas, numeros: vec![] }
+    Montagem { fontes, paginas, ..NADA_A_MAIS }
 }
 
 fn algumas(nome: &str, total: u32, quais: &[u32]) -> Montagem {
-    Montagem { fontes: vec![fonte(nome, total)], paginas: quais.iter().map(|n| pagina(0, *n)).collect(), numeros: vec![] }
+    Montagem { fontes: vec![fonte(nome, total)], paginas: quais.iter().map(|n| pagina(0, *n)).collect(), ..NADA_A_MAIS }
 }
 
 /// A montagem em andamento é uma por processo, e os testes correm juntos.
@@ -53,7 +55,8 @@ fn montar(m: &Montagem) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
     for passo in m.em_passos()? {
         atender(Pedido::Montar { passo }, Vec::new())?;
     }
-    let (avisos, bytes) = atender(Pedido::AcabarMontagem { numeros: m.numeros.clone() }, Vec::new())?;
+    let Montagem { numeros, imagens, desenhos, .. } = m.clone();
+    let (avisos, bytes) = atender(Pedido::AcabarMontagem { numeros, imagens, desenhos }, Vec::new())?;
     Ok((serde_json::from_value(avisos).unwrap(), bytes))
 }
 
@@ -457,7 +460,7 @@ fn junta_todos_e_nao_passa_da_soma() {
 fn outro_pdf_entra_no_meio() {
     let mut paginas: Vec<Pagina> = (1..=6).map(|n| pagina(0, n)).collect();
     paginas.insert(3, pagina(1, 1));
-    let n = novo("no-meio", &Montagem { fontes: vec![fonte("inteiro.pdf", 6), com_titulo("formulario.pdf", 1, "Ficha")], paginas, numeros: vec![] });
+    let n = novo("no-meio", &Montagem { fontes: vec![fonte("inteiro.pdf", 6), com_titulo("formulario.pdf", 1, "Ficha")], paginas, ..NADA_A_MAIS });
     assert_eq!(n.sumario(), "Capítulo um>1+[Parte A>2+[Detalhe>3]], Ficha>4, Capítulo dois>5[Parte B>6], Na internet, Anexos[Fim>7]");
     assert!(n.contem("Caderno da horta") && n.contem("var x"));
     assert!(n.campos().iter().any(|c| c.starts_with("nome_2=")) && n.campos().iter().any(|c| c.starts_with("aceito=")));
@@ -513,6 +516,172 @@ fn escreve_os_numeros_no_lugar() {
     assert_eq!(n.sumario(), "Capítulo um>1+[Parte A>2+[Detalhe>3]], Capítulo dois>4[Parte B>5], Na internet, Anexos[Fim>6]");
     let fora = Montagem { numeros: vec![numero(7, 0.0, 0.0, 0)], ..todas(vec![fonte("horta.pdf", 6)]) };
     assert_eq!(montar(&fora).unwrap_err().motivo, Motivo::PedidoErrado);
+}
+
+/// Quem vê a imagem de cabeça para baixo ou espelhada percebe: só o lado esquerdo e o pé dela são cheios.
+fn assinatura() -> Imagem {
+    let alfa = (0..40 * 20).map(|i| if i % 40 < 8 || i / 40 >= 16 { 255 } else { 0 }).collect();
+    Imagem { cor: [29, 47, 92], largura: 40, altura: 20, alfa }
+}
+
+/// Uma página branca com esta caixa e este giro.
+fn folha(giro: i64, [x, y, l, a]: [f64; 4], unidade: f64) -> PathBuf {
+    static CONTA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let mut doc = Document::with_version("1.7");
+    let raiz = doc.new_object_id();
+    let caixa = |v: [f64; 4]| Object::Array(v.iter().map(|n| Object::Real(*n)).collect());
+    let pagina = dictionary! {
+        "Type" => "Page", "Parent" => raiz, "MediaBox" => caixa([0.0, 0.0, x + l + 50.0, y + a + 90.0]), "CropBox" => caixa([x, y, x + l, y + a]),
+        "Rotate" => giro, "UserUnit" => Object::Real(unidade), "Resources" => Dictionary::new()
+    };
+    let pagina = doc.add_object(pagina);
+    doc.objects.insert(raiz, dictionary! { "Type" => "Pages", "Count" => 1, "Kids" => vec![pagina.into()] }.into());
+    let catalogo = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => raiz });
+    doc.trailer.set("Root", catalogo);
+    let onde = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("folha-{}.pdf", CONTA.fetch_add(1, Ordering::Relaxed)));
+    doc.save(&onde).unwrap();
+    onde
+}
+
+/// Os mesmos exemplos da conta da tela (src/ferramentas/assinar/conta.ts): o que a prévia mostra é o que o PDF desenha.
+#[test]
+fn a_assinatura_cai_onde_a_previa_mostra() {
+    let exemplos: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../testes/contratos/assinar.json")).unwrap()).unwrap();
+    assert!(exemplos.len() > 8);
+    for e in exemplos {
+        let n = |o: &serde_json::Value| o.as_f64().unwrap_or(0.0);
+        let (f, c) = (&e["folha"], &e["caixa"]);
+        let giro = n(&f["giro"]) as i64;
+        let unidade = f["unidade"].as_f64().unwrap_or(1.0);
+        let pdf = folha(giro, [n(&f["origem"]["x"]), n(&f["origem"]["y"]), n(&f["largura"]), n(&f["altura"])], unidade);
+        let mut desenho = e["desenho"].clone();
+        desenho["pagina"] = 1.into();
+        desenho["imagem"] = 0.into();
+        let m = Montagem { imagens: vec![assinatura()], desenhos: vec![serde_json::from_value(desenho).unwrap()], ..todas(vec![Origem { caminho: pdf, ..fonte("horta.pdf", 1) }]) };
+        let novo = novo("no-lugar", &m);
+        // A página em pé, como a pessoa a vê, com um ponto da tela para cada ponto da prévia.
+        let (l, a) = (n(&f["largura"]) * unidade, n(&f["altura"]) * unidade);
+        let (l, a) = if giro % 180 == 0 { (l as u32, a as u32) } else { (a as u32, l as u32) };
+        let vista = retrato(&novo.2, "", 1, (l, a));
+        let cor = |x: f64, y: f64| <[u8; 3]>::try_from(&vista[(y as usize * l as usize + x as usize) * 4..][..3]).unwrap();
+        let pontos: Vec<(f64, f64)> = (0..l * a).map(|i| (f64::from(i % l), f64::from(i / l))).filter(|(x, y)| cor(*x, *y) != [255; 3]).collect();
+        let (xs, ys): (Vec<f64>, Vec<f64>) = pontos.into_iter().unzip();
+        let beirada = |v: &[f64]| (v.iter().copied().fold(f64::MAX, f64::min), v.iter().copied().fold(f64::MIN, f64::max) + 1.0);
+        let ((esquerda, direita), (alto, pe)) = (beirada(&xs), beirada(&ys));
+        let (x, y) = (n(&c["left"]), n(&c["top"]));
+        let quer = [x, y, x + n(&c["width"]), y + n(&c["height"])];
+        let nome = e["nome"].as_str().unwrap();
+        assert!([esquerda, alto, direita, pe].iter().zip(quer).all(|(v, q)| (v - q).abs() <= 1.0), "{nome}: {:?} e {quer:?}", [esquerda, alto, direita, pe]);
+        // Em pé e sem espelhar: tinta à esquerda e no pé, e nada no canto do alto, à direita.
+        assert_eq!([cor(x + 10.0, y + 10.0), cor(x + 150.0, y + 75.0), cor(x + 150.0, y + 10.0)], [[29, 47, 92], [29, 47, 92], [255; 3]], "{nome}");
+    }
+}
+
+/// Assina a primeira e a última página de cada um: as outras saem iguais ponto por ponto, nestas só muda o lugar da
+/// assinatura, e o que o PDF tem por dentro continua.
+#[test]
+fn assinar_nao_perde_nada() {
+    for (nome, total) in [("horta.pdf", 6), ("giradas.pdf", 6), ("ficha.pdf", 3), ("ficha-preenchida.pdf", 1), ("respostas.pdf", 6), ("senha.pdf", 6), ("escaneado.pdf", 2), ("formulas.pdf", 2), ("inteiro.pdf", 6)] {
+        let original = std::fs::read(prova(nome)).unwrap();
+        let sem = novo(&format!("sem-assinar-{nome}"), &todas(vec![fonte(nome, total)]));
+        let desenho = |pagina| Desenho { pagina, imagem: 0, x: 100.0, y: 200.0, largura: 120.0, altura: 60.0, giro: 0 };
+        let m = Montagem { imagens: vec![assinatura()], desenhos: vec![desenho(1), desenho(total)], ..todas(vec![fonte(nome, total)]) };
+        let com = novo(&format!("assinado-{nome}"), &m);
+        assert_eq!(std::fs::read(prova(nome)).unwrap(), original, "{nome}: o original mudou");
+        for n in 1..=total {
+            let d = com.pagina(n as usize);
+            let caixa: Vec<f64> = com.lista(com.campo(d, if d.has(b"CropBox") { "CropBox" } else { "MediaBox" })).iter().map(|o| com.seguir(o).as_float().unwrap().into()).collect();
+            let giro = com.campo(d, "Rotate").as_i64().unwrap_or(0) as u16;
+            let (l, a) = ((caixa[2] - caixa[0]).round() as u32, (caixa[3] - caixa[1]).round() as u32);
+            let na_vista = if giro % 180 == 0 { (l, a) } else { (a, l) };
+            let vista = |p: &Path, s: &str| girada(&retrato(p, s, n, na_vista), na_vista, (360 - giro) % 360);
+            let (antes, depois) = (vista(&prova(nome), senha(nome)), vista(&com.2, ""));
+            let mudaram: Vec<(u32, u32)> = (0..l * a).filter(|i| antes[*i as usize * 4..][..4] != depois[*i as usize * 4..][..4]).map(|i| (i % l, i / l)).collect();
+            if n != 1 && n != total {
+                assert!(mudaram.is_empty(), "{nome}, página {n}: {} pontos", mudaram.len());
+                continue;
+            }
+            // Sem o giro, a assinatura fica a 100 da esquerda e a 200 do pé.
+            let (x, y) = ((100.0 - caixa[0]) as i64, (caixa[3] - 260.0) as i64);
+            let fora = mudaram.iter().filter(|(px, py)| !(x - 1..=x + 121).contains(&i64::from(*px)) || !(y - 1..=y + 61).contains(&i64::from(*py))).count();
+            assert_eq!(fora, 0, "{nome}, página {n}: mudou fora da assinatura");
+            assert!(mudaram.len() > 1000, "{nome}, página {n}: não há assinatura");
+        }
+        let miolo = |n: &Novo| {
+            let paginas = 1..=n.1.len();
+            let marcas = |p: usize| n.lista(n.campo(n.pagina(p), "Annots")).len();
+            (n.sumario(), paginas.clone().map(|p| n.links(p)).collect::<Vec<_>>(), n.campos(), paginas.map(marcas).collect::<Vec<_>>(), n.rotulos())
+        };
+        assert_eq!(miolo(&com), miolo(&sem), "{nome}");
+    }
+}
+
+/// Os campos se desenham por cima da página: sem cuidado, o fundo de um deles taparia a assinatura.
+#[test]
+fn a_assinatura_fica_por_cima_dos_campos() {
+    // Só o pé do "L": no campo "Assinatura", e um pouco para fora dele. A folga em branco da imagem encosta no campo de cima.
+    let pe = Imagem { alfa: (0..40 * 20).map(|i| if i / 40 >= 16 { 255 } else { 0 }).collect(), ..assinatura() };
+    let assinada = Desenho { pagina: 1, imagem: 0, x: 200.0, y: 110.0, largura: 200.0, altura: 100.0, giro: 0 };
+    let com = novo("campos-assinados", &Montagem { imagens: vec![pe], desenhos: vec![assinada], ..todas(vec![fonte("ficha.pdf", 3)]) });
+    let foto = retrato(&com.2, "", 1, (595, 842));
+    // Dentro do campo e fora dele, é da cor da tinta, inteira.
+    for (x, y) in [(210, 715), (330, 725), (390, 725)] {
+        let ponto = &foto[(y * 595 + x) * 4..][..3];
+        assert!(ponto.iter().zip([29, 47, 92]).all(|(a, b)| a.abs_diff(b) < 4), "em {x}, {y}: {ponto:?}");
+    }
+    let antes = ler(&std::fs::read(prova("ficha.pdf")).unwrap(), "").unwrap().formulario.campos;
+    let depois = ler(&std::fs::read(&com.2).unwrap(), "").unwrap().formulario.campos;
+    assert_eq!(antes.iter().map(|c| (&c.nome, &c.valor)).collect::<Vec<_>>(), depois.iter().map(|c| (&c.nome, &c.valor)).collect::<Vec<_>>());
+    let trancou: Vec<_> = antes.iter().zip(&depois).filter(|(a, d)| a.so_leitura != d.so_leitura).map(|(a, _)| a.nome.as_str()).collect();
+    assert_eq!(trancou, ["Assinatura"]);
+}
+
+/// Uma rubrica em 300 páginas é uma imagem só dentro do arquivo.
+#[test]
+fn a_rubrica_repetida_entra_uma_vez() {
+    let fontes = |quantas: usize| (0..quantas).map(|_| fonte("horta.pdf", 6)).collect::<Vec<_>>();
+    let livro = novo("trezentas", &todas(fontes(50)));
+    let assinatura = Imagem { cor: [29, 47, 92], largura: 1600, altura: 500, alfa: (0..1600 * 500).map(|i: u32| if i / 1600 % 40 < i % 23 { 200 } else { 0 }).collect() };
+    let desenhos = (1..=300).map(|pagina| Desenho { pagina, imagem: 0, x: 400.0, y: 30.0, largura: 57.0, altura: 18.0, giro: 0 }).collect();
+    let livro = Origem { caminho: livro.2, ..fonte("horta.pdf", 300) };
+    let sem = std::fs::metadata(novo("trezentas-sem", &todas(vec![livro.clone()])).2).unwrap().len();
+    let comeco = std::time::Instant::now();
+    let com = novo("trezentas-com", &Montagem { imagens: vec![assinatura], desenhos, ..todas(vec![livro]) });
+    let cresceu = std::fs::metadata(&com.2).unwrap().len() - sem;
+    println!("300 páginas: {:?}, mais {cresceu} bytes", comeco.elapsed());
+    let largura = |o: &Object| o.as_stream().ok().and_then(|s| s.dict.get(b"Width").ok()?.as_i64().ok());
+    assert_eq!(com.0.objects.values().filter(|o| largura(o) == Some(1600)).count(), 1);
+    assert!(cresceu < 60_000, "cresceu {cresceu}");
+    assert!((1..=300).all(|n| com.dic(com.campo(com.pagina(n), "Resources")).get(b"XObject").is_ok_and(|x| com.dic(x).has(b"Assinatura"))));
+}
+
+#[test]
+fn recusa_uma_assinatura_errada() {
+    let certo = Desenho { pagina: 1, imagem: 0, x: 0.0, y: 0.0, largura: 10.0, altura: 5.0, giro: 0 };
+    let com = |imagem: Imagem, desenho: Desenho| montar(&Montagem { imagens: vec![imagem], desenhos: vec![desenho], ..todas(vec![fonte("horta.pdf", 6)]) });
+    assert!(com(assinatura(), certo.clone()).is_ok());
+    let imagens = [
+        Imagem { largura: 0, altura: 0, alfa: vec![], ..assinatura() },
+        Imagem { largura: 4001, altura: 1, alfa: vec![0; 4001], ..assinatura() },
+        Imagem { alfa: vec![0; 799], ..assinatura() },
+    ];
+    let desenhos = [
+        Desenho { pagina: 0, ..certo.clone() },
+        Desenho { pagina: 7, ..certo.clone() },
+        Desenho { imagem: 1, ..certo.clone() },
+        Desenho { x: f64::NAN, ..certo.clone() },
+        Desenho { altura: f64::INFINITY, ..certo.clone() },
+        Desenho { largura: 0.0, ..certo.clone() },
+        Desenho { giro: 45, ..certo.clone() },
+    ];
+    let pedidos = imagens.map(|i| com(i, certo.clone())).into_iter().chain(desenhos.map(|d| com(assinatura(), d)));
+    for (i, r) in pedidos.enumerate() {
+        assert_eq!(r.map(|_| ()).unwrap_err().motivo, Motivo::PedidoErrado, "{i}");
+    }
+    // Como a interface escreve (src/ponte/montar.ts).
+    let pedido = |alfa: &str| serde_json::from_str::<Imagem>(&format!(r#"{{"cor":[1,2,3],"largura":2,"altura":1,"alfa":"{alfa}"}}"#));
+    assert_eq!(pedido("AP8=").unwrap().alfa, [0, 255]);
+    assert!(pedido("não é").is_err());
 }
 
 /// Pelo caminho de verdade: noutro processo, com o andamento e o parar.
@@ -620,7 +789,7 @@ fn as_nossas_anotacoes_continuam_nossas() {
     // A nota do PDF todo mora na primeira página, mas não é dela: sem a página, a nota continua. Num PDF separado, não.
     let sem_a_primeira = |anexos| {
         let fonte = Origem { titulo: None, anexos, ..fontes[0].clone() };
-        lidas(&montar(&Montagem { fontes: vec![fonte], paginas: vec![pagina(0, 5), pagina(0, 4)], numeros: vec![] }).unwrap().1)
+        lidas(&montar(&Montagem { fontes: vec![fonte], paginas: vec![pagina(0, 5), pagina(0, 4)], ..NADA_A_MAIS }).unwrap().1)
     };
     assert_eq!(sem_codigo(&sem_a_primeira(true), 0), sem_codigo(&do_todo, 0));
     assert_eq!(sem_a_primeira(false), Vec::<serde_json::Value>::new());
@@ -668,7 +837,7 @@ fn cada_resposta_continua_no_comentario_dela() {
     let fonte = Origem { caminho, senha: String::new(), total, titulo: None, anexos: true };
     // Sem a primeira página, e com a segunda duas vezes.
     let paginas = (2..=total).map(|n| pagina(0, n)).collect();
-    let (_, novo) = montar(&Montagem { fontes: vec![fonte], paginas, numeros: vec![] }).unwrap();
+    let (_, novo) = montar(&Montagem { fontes: vec![fonte], paginas, ..NADA_A_MAIS }).unwrap();
     let lidas = serde_json::to_value(ler(&novo, "").unwrap().anotacoes).unwrap();
     let lidas = lidas.as_array().unwrap();
     let ligadas: Vec<(String, String)> = lidas.iter().filter(|a| a.get("respondeA").is_some()).map(|a| {

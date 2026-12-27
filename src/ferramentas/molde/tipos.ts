@@ -88,6 +88,8 @@ export interface Feito {
   conferir?: readonly Conferir[];
   /** A linha embaixo do nome, no lugar de "Salvo em Documentos › Casa". Recebe a pasta já escrita. */
   legenda?: (pasta: string) => string;
+  /** A página do arquivo novo que a tela do pronto mostra, quando a que mudou não é a primeira. */
+  mostrar?: number;
 }
 
 export interface Saida {

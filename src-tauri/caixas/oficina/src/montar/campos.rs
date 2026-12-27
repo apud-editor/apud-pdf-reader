@@ -31,7 +31,8 @@ pub struct Formulario {
     letra: Option<Object>,
     alinhamento: Option<Object>,
     contas: Vec<ObjectId>,
-    refazer_o_desenho: bool,
+    /// O PDF pede a quem o abre que desenhe os campos de novo, com o que está escrito neles.
+    pub refazer_o_desenho: bool,
 }
 
 fn mae(c: &Copia, id: ObjectId) -> Option<ObjectId> {
@@ -365,19 +366,21 @@ pub fn desenho_na_pagina(c: &mut Copia, id: ObjectId) -> Option<(ObjectId, Strin
         (v.len() == quantos).then_some(v)
     };
     let (r, b) = (numeros(de.campo(d, "Rect"), 4)?, numeros(de.campo(&s.dict, "BBox"), 4)?);
-    let m = numeros(de.campo(&s.dict, "Matrix"), 6).unwrap_or_else(|| vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
-    // A caixa do desenho, depois da matriz dele, tem de cair no quadro da anotação (ISO 32000, 12.5.5).
+    let conta = no_quadro(&r, &b, numeros(de.campo(&s.dict, "Matrix"), 6))?;
+    let desenho = c.valor(normal).as_reference().ok()?;
+    Some((desenho, conta))
+}
+
+/// A conta que põe o desenho no quadro da anotação: a caixa dele, depois da matriz dele, tem de cair ali (ISO 32000, 12.5.5).
+pub fn no_quadro(r: &[f64], b: &[f64], matriz: Option<Vec<f64>>) -> Option<String> {
+    let m = matriz.unwrap_or_else(|| vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
     let cantos = [(b[0], b[1]), (b[2], b[1]), (b[0], b[3]), (b[2], b[3])].map(|(x, y)| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]));
     let pontas = |f: fn(&(f64, f64)) -> f64| cantos.iter().map(f).fold((f64::MAX, f64::MIN), |(a, b), n| (a.min(n), b.max(n)));
     let ((x1, x2), (y1, y2)) = (pontas(|p| p.0), pontas(|p| p.1));
     let (rx, ry) = (r[0].min(r[2]), r[1].min(r[3]));
     let escala = |r: f64, d: f64| if d.abs() < 1e-6 { 1.0 } else { r / d };
     let (ex, ey) = (escala((r[2] - r[0]).abs(), x2 - x1), escala((r[3] - r[1]).abs(), y2 - y1));
-    if ex == 0.0 || ey == 0.0 {
-        return None;
-    }
-    let desenho = c.valor(normal).as_reference().ok()?;
-    Some((desenho, format!("{ex:.5} 0 0 {ey:.5} {:.4} {:.4} cm {{0}} Do", rx - x1 * ex, ry - y1 * ey)))
+    (ex != 0.0 && ey != 0.0).then(|| format!("{ex:.5} 0 0 {ey:.5} {:.4} {:.4} cm {{0}} Do", rx - x1 * ex, ry - y1 * ey))
 }
 
 #[cfg(test)]

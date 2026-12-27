@@ -12,8 +12,10 @@ mod campos;
 mod catalogo;
 mod conteudo;
 mod copia;
+mod debaixo;
 mod destinos;
 mod estrutura;
+mod imagens;
 mod repetidos;
 
 use crate::documento::Documento;
@@ -26,6 +28,7 @@ use catalogo::Rotulo;
 use copia::{Copia, Nova, Objetos};
 use destinos::Capitulo;
 use estrutura::Estrutura;
+pub use imagens::{Desenho, Imagem};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, SaveOptions, StringFormat};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -43,6 +46,11 @@ pub struct Montagem {
     pub paginas: Vec<Pagina>,
     #[serde(default)]
     pub numeros: Vec<Numero>,
+    /// As imagens que `desenhos` põe nas páginas.
+    #[serde(default)]
+    pub imagens: Vec<Imagem>,
+    #[serde(default)]
+    pub desenhos: Vec<Desenho>,
 }
 
 /// Um dos PDFs de onde vêm as páginas.
@@ -139,6 +147,7 @@ impl Montagem {
         if self.numeros.iter().any(|n| n.pagina == 0 || n.pagina as usize > self.paginas.len() || n.giro % 90 != 0 || ![n.x, n.y, n.tamanho].iter().all(|v| v.is_finite() && v.abs() < 1e6)) {
             return Err(errado("número fora da página"));
         }
+        imagens::conferir(&self.imagens, &self.desenhos, self.paginas.len())?;
         let fontes = paginas.iter().filter(|p| !p.is_empty()).count();
         let passos = paginas.into_iter().enumerate().filter(|(_, p)| !p.is_empty());
         Ok(passos.map(|(fonte, paginas)| Passo { fonte, fontes, lugares: self.paginas.len(), de: self.fontes[fonte].clone(), paginas }).collect())
@@ -219,10 +228,10 @@ pub fn largar() {
     *aberto(&ANDANDO) = None;
 }
 
-pub fn acabar(numeros: &[Numero]) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
+pub fn acabar(numeros: &[Numero], imagens: &[Imagem], desenhos: &[Desenho]) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
     com_folga(|| {
         let livro = aberto(&ANDANDO).take().ok_or_else(|| Falha::nova(Motivo::Caiu, "não há PDF começado"))?;
-        livro.acabar(numeros)
+        livro.acabar(numeros, imagens, desenhos)
     })
 }
 
@@ -431,10 +440,12 @@ impl Livro {
         Ok(())
     }
 
-    fn acabar(mut self, numeros: &[Numero]) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
+    fn acabar(mut self, numeros: &[Numero], imagens: &[Imagem], desenhos: &[Desenho]) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
         let paginas: Option<Vec<ObjectId>> = self.paginas.iter().copied().collect();
         let paginas = paginas.ok_or_else(|| Falha::nova(Motivo::PedidoErrado, "faltou uma página"))?;
         numerar(&mut self.novos, &paginas, numeros)?;
+        let refaz = self.formularios.iter().any(|f| f.refazer_o_desenho);
+        imagens::desenhar(&mut self.novos, &paginas, imagens, desenhos, refaz)?;
 
         let novos = &mut self.novos;
         let mut catalogo = self.catalogo;

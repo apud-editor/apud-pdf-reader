@@ -1,0 +1,11 @@
+[
+  {"nome":"em pé","folha":{"largura":500,"altura":700,"giro":0},"caixa":{"left":300,"top":360,"width":160,"height":80},"desenho":{"x":300,"y":260,"largura":160,"altura":80,"giro":0}},
+  {"nome":"girada para a direita","folha":{"largura":500,"altura":700,"giro":90},"caixa":{"left":300,"top":360,"width":160,"height":80},"desenho":{"x":440,"y":300,"largura":160,"altura":80,"giro":90}},
+  {"nome":"de ponta-cabeça","folha":{"largura":500,"altura":700,"giro":180},"caixa":{"left":300,"top":360,"width":160,"height":80},"desenho":{"x":200,"y":440,"largura":160,"altura":80,"giro":180}},
+  {"nome":"girada para a esquerda","folha":{"largura":500,"altura":700,"giro":270},"caixa":{"left":300,"top":360,"width":160,"height":80},"desenho":{"x":60,"y":400,"largura":160,"altura":80,"giro":270}},
+  {"nome":"cortada, longe do zero","folha":{"largura":480,"altura":600,"giro":0,"origem":{"x":70,"y":110}},"caixa":{"left":300,"top":360,"width":160,"height":80},"desenho":{"x":370,"y":270,"largura":160,"altura":80,"giro":0}},
+  {"nome":"cortada e girada para a direita","folha":{"largura":480,"altura":600,"giro":90,"origem":{"x":70,"y":110}},"caixa":{"left":300,"top":360,"width":160,"height":80},"desenho":{"x":510,"y":410,"largura":160,"altura":80,"giro":90}},
+  {"nome":"cortada e girada para a esquerda","folha":{"largura":480,"altura":600,"giro":270,"origem":{"x":70,"y":110}},"caixa":{"left":300,"top":360,"width":160,"height":80},"desenho":{"x":110,"y":410,"largura":160,"altura":80,"giro":270}},
+  {"nome":"em outra unidade","folha":{"largura":250,"altura":350,"giro":0,"unidade":2},"caixa":{"left":300,"top":360,"width":160,"height":80},"desenho":{"x":150,"y":130,"largura":80,"altura":40,"giro":0}},
+  {"nome":"em outra unidade, cortada e girada","folha":{"largura":250,"altura":350,"giro":90,"origem":{"x":30,"y":40},"unidade":2},"caixa":{"left":300,"top":360,"width":160,"height":80},"desenho":{"x":250,"y":190,"largura":80,"altura":40,"giro":90}}
+]

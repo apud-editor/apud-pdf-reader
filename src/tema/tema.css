@@ -239,6 +239,11 @@
   /* o papel dos arquivos nas ferramentas, e o véu que cobre a página enquanto ela é lida */
   --papel: #ffffff;
   --papel-veu: rgba(255, 255, 255, 0.78);
+  /* o papel em que se desenha a assinatura, e o que se escreve nele: claro em qualquer tema, porque as tintas são escuras */
+  --papel-cinza: #f4f4f4;
+  --papel-linha: #a8a8a8;
+  --papel-letra: #262626;
+  --papel-letra-2: #545454;
   /* o contorno do que fica em cima de uma foto (o fio do antes e depois) */
   --sobre-foto: rgba(20, 20, 20, 0.35);
 
@@ -298,6 +303,7 @@
   --medida-anotacoes: 352px;
   --medida-cartao: 372px;
   --medida-janela: 460px;
+  --medida-janela-larga: 580px;
   --medida-fio: 3px;
   /* o movimento */
   --curva: cubic-bezier(0.2, 0.8, 0.2, 1);

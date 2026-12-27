@@ -1,0 +1,76 @@
+.sua,
+.outras {
+  margin-bottom: var(--esp-24);
+}
+.outras {
+  font: var(--letra-painel);
+}
+.alto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  margin-bottom: var(--esp-8);
+}
+.alto h2 {
+  margin: 0;
+  font: var(--letra-base);
+  font-weight: 600;
+}
+.alto button {
+  height: 28px;
+  margin-right: -10px;
+}
+.lugares {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px;
+  gap: var(--esp-8);
+}
+.vazio,
+.cheio {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 76px;
+  border-radius: var(--canto-m);
+  cursor: pointer;
+}
+.vazio {
+  gap: var(--esp-6);
+  padding: 0;
+  border: 1.5px dashed var(--tracejado);
+  background: var(--sob);
+  color: var(--texto);
+  font-weight: 500;
+}
+.vazio:hover:not(:disabled) {
+  border-color: var(--texto);
+}
+.vazio:last-child {
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+/* Papel branco também no programa escuro: a tinta é escura. */
+.cheio {
+  padding: var(--esp-10) var(--esp-12);
+  border: 1px solid var(--linha-forte);
+  background: var(--papel);
+}
+.cheio:hover:not(:disabled) {
+  border-color: var(--borda);
+}
+.cheio[aria-current] {
+  padding: 9px 11px;
+  border: 2px solid var(--texto);
+  /* Só aparece no programa escuro, onde a de fora é clara como o papel. */
+  box-shadow: inset 0 0 0 2px var(--superficie);
+}
+.cheio img {
+  min-width: 0;
+  max-width: 100%;
+  max-height: 100%;
+}
+.nova {
+  width: 100%;
+  margin-top: var(--esp-8);
+}

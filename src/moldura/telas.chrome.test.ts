@@ -33,6 +33,19 @@ async function exemplo(errado: boolean) {
   await botao(p, "Fazer o exemplo").click();
   return p;
 }
+async function digitar(p: Page) {
+  await botao(p, "Assinatura…").click();
+  await p.getByRole("radio", { name: "Digitar" }).check({ force: true });
+  await p.getByLabel("Seu nome").fill("Joana Prates");
+  await p.waitForSelector("[role=radiogroup] text");
+}
+async function comAssinatura() {
+  const p = await naFerramenta(/Assinar/, "dia-a-dia/contrato.pdf");
+  await digitar(p);
+  await botao(p, "Pôr na página").click();
+  await p.locator("[data-barrinha]").waitFor();
+  return p;
+}
 async function doisAbertos() {
   const p = await ler("colunas.pdf");
   await p.evaluate(() => history.replaceState(0, "", "?pdf=horta.pdf"));
@@ -140,6 +153,22 @@ const TELAS: Record<string, () => Promise<Page>> = {
   "Cobrir dados, com um PDF": async () => {
     const p = await naFerramenta(/Cobrir/, "dia-a-dia/contrato.pdf");
     await p.locator("[data-i]").first().waitFor();
+    return p;
+  },
+  "Assinar, com a assinatura na página": async () => {
+    const p = await comAssinatura();
+    await p.getByRole("checkbox", { name: "Rubricar as outras páginas" }).waitFor();
+    return p;
+  },
+  "Nova assinatura": async () => {
+    const p = await naFerramenta(/Assinar/, "dia-a-dia/contrato.pdf");
+    await botao(p, "Assinatura…").click();
+    await p.getByRole("dialog").waitFor();
+    return p;
+  },
+  "Nova assinatura, digitada": async () => {
+    const p = await naFerramenta(/Assinar/, "dia-a-dia/contrato.pdf");
+    await digitar(p);
     return p;
   },
   "a espera": async () => {
