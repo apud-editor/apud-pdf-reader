@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { servirTelas, type Telas } from "../../moldura/prova/exame.ts";
+import { FOLGA } from "./letras.ts";
 
 let telas: Telas;
 beforeAll(async () => void (telas = await servirTelas()), 120_000);
@@ -145,18 +146,19 @@ it("digitar: nas três letras, o nome aparece inteiro, e o que vai para a págin
   for (const nome of ["Jô", "Fernão Gonçalves de Albuquerque y Figueiroa Júnior", "Ünal Győző Şahin"]) {
     await p.getByLabel("Seu nome").fill(nome);
     await p.waitForFunction((n) => [...document.querySelectorAll("[role=radiogroup] text")].filter((t) => t.textContent === n).length === 3, nome);
-    // O que sai da caixa da letra seria cortado: solto, o desenho tem de ser o mesmo.
+    // O que sai da caixa da letra seria cortado: solto, o desenho tem de ser o mesmo. No GitHub, que acerta as letras aos
+    // pontos da tela, a ponta do "J" já se cortou.
     const antes = await cartoes();
-    const solto = await p.addStyleTag({ content: "[role=radiogroup] svg { overflow: visible }" });
+    const solto = await p.addStyleTag({ content: "[role=radiogroup] * { overflow: visible }" });
     expect(await cartoes(), nome).toEqual(antes);
     await solto.evaluate((e) => (e as Element).remove());
   }
   await p.getByLabel("Seu nome").fill("Joana Prates");
   await p.getByRole("radio", { name: "Letra 1" }).check({ force: true });
-  const visto = await letras.locator("svg").first().evaluate((s: SVGSVGElement) => s.viewBox.baseVal.width / s.viewBox.baseVal.height);
+  const visto = await letras.locator("svg").first().evaluate((s: SVGSVGElement, folga) => (s.viewBox.baseVal.width - folga) / (s.viewBox.baseVal.height - folga), 2 * FOLGA);
   await botao(p, "Pôr na página").click();
   const { largura, altura } = await olhar(p, "[data-posta] img");
-  expect(largura / altura).toEqual(perto(visto, 0.15));
+  expect(largura / altura).toEqual(perto(visto, 0.05));
   // A rubrica já começa pelas iniciais.
   await botao(p, "Rubrica…").click();
   await jeito(p, "Digitar");

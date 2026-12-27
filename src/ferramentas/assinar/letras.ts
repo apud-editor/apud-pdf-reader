@@ -23,8 +23,8 @@ export const LETRAS: readonly Letra[] = [
 
 /** A medida se tira neste corpo, e vale na proporção para os outros. */
 const CORPO = 100;
-/** Em volta do nome, para o alisado da beirada. */
-const FOLGA = 2;
+/** Em volta do nome, para o alisado da beirada e para a letra que o computador acerta aos pontos da tela. */
+export const FOLGA = 6;
 
 const fonte = ({ familia, peso }: Letra, corpo: number) => `${peso} ${corpo}px "${familia}"`;
 
