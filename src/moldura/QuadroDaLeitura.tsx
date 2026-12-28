@@ -119,7 +119,7 @@ export function itensDoMais(leitura: Leitura): ItemDeMenu[] {
   const serve = (e: { aparece?: (l: Leitura) => boolean }) => e.aparece?.(leitura) ?? true;
   const linhas: { ordem: number; item: ItemDeMenu }[] = encaixesDe("mais")
     .filter(serve)
-    .map((m) => ({ ordem: m.ordem, item: { rotulo: m.rotulo, atalho: m.atalho, aoClicar: () => m.aoClicar(leitura) } }));
+    .map((m) => ({ ordem: m.ordem, item: { rotulo: m.rotulo, atalho: m.atalho, desligado: m.desligado?.(leitura), aoClicar: () => m.aoClicar(leitura) } }));
 
   const ferramentas = encaixesDe("ferramenta").filter(serve);
   if (ferramentas.length) {
@@ -135,13 +135,13 @@ export function itensDoMais(leitura: Leitura): ItemDeMenu[] {
 function Mais({ leitura }: { leitura: Leitura }) {
   const [, refaz] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    const deixam = [...encaixesDe("mais"), ...encaixesDe("ferramenta")].flatMap((m) => m.quandoMudar?.(refaz) ?? []);
+    const deixam = [...encaixesDe("mais"), ...encaixesDe("ferramenta")].flatMap((m) => m.quandoMudar?.(refaz, leitura) ?? []);
     return () => deixam.forEach((deixa) => deixa());
-  }, []);
+  }, [leitura]);
   const itens = itensDoMais(leitura);
-  // O atalho escrito ao lado do item funciona também com o menu fechado.
+  // O atalho escrito ao lado do item funciona também com o menu fechado. O do item apagado é ouvido, e não faz nada.
   usarAtalhos(
-    Object.fromEntries(itens.flatMap((i) => (i !== "fio" && i.atalho && i.aoClicar ? [[i.atalho, i.aoClicar]] : []))),
+    Object.fromEntries(itens.flatMap((i) => (i !== "fio" && i.atalho && i.aoClicar ? [[i.atalho, i.desligado ? () => {} : i.aoClicar]] : []))),
   );
   if (!itens.length) return null;
   return <Menu nome="Mais" alinhar="fim" itens={itens} botao={(l) => <BotaoDeIcone nome="Mais" icone="mais" {...l} />} />;

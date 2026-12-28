@@ -16,7 +16,7 @@ import css from "./Configuracoes.module.css";
 
 export function Configuracoes() {
   const { tema, pagina, juntas } = usarAparencia();
-  const { comecar, reabrir, nome } = usarLoja(escolhas);
+  const { comecar, reabrir, salvar, nome } = usarLoja(escolhas);
   const marca = usarMarcaAtual();
   const [licencas, setLicencas] = useState(false);
   return (
@@ -79,6 +79,20 @@ export function Configuracoes() {
             />
           </Linha>
           <Chave nome="Abrir de novo os PDFs da última vez" marcada={reabrir} aoMudar={(v) => mudarEscolhas({ reabrir: v })} />
+        </Assunto>
+
+        <Assunto nome="Ao fechar um PDF com alterações">
+          <Linha nome="Salvar">
+            <Escolha
+              nome="Salvar"
+              opcoes={[
+                { valor: "perguntar", nome: "Perguntar" },
+                { valor: "sempre", nome: "Sempre, sem perguntar" },
+              ]}
+              valor={salvar}
+              aoMudar={(v) => mudarEscolhas({ salvar: v })}
+            />
+          </Linha>
         </Assunto>
 
         <Assunto nome="Grifos e comentários">

@@ -95,5 +95,6 @@ export function dizerGrifos(quantos: number, estado: EstadoDaGravacao): string {
   if (!quantos) return "Nenhum";
   const s = quantos === 1 ? "" : "s";
   if (estado === "gravado") return `${quantos}, gravado${s} neste PDF`;
-  return estado === "gravando" ? String(quantos) : `${quantos}, ainda não gravado${s} neste PDF`;
+  // A caminho do arquivo, ou à espera de a pessoa salvar: o número basta.
+  return estado === "gravando" || estado === "por-salvar" ? String(quantos) : `${quantos}, ainda não gravado${s} neste PDF`;
 }

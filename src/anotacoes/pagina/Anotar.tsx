@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { impedeDeAtualizar } from "../../atualizacao/impede.ts";
+import { perguntaAntesDeSalvar } from "../../configuracoes/escolhas.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { mesaDe } from "../../leitura/mesa.ts";
 import { selecaoDe } from "../../leitura/texto/selecao.ts";
@@ -9,8 +10,10 @@ import { avisar, tirarAviso } from "../../pecas/Aviso.tsx";
 import { usarLoja } from "../../pecas/loja.ts";
 import { usarAtalhos } from "../../pecas/teclado.ts";
 import { BarrinhaDaArea } from "../area/BarrinhaDaArea.tsx";
+import { entregarTudo } from "../entregar.ts";
 import { focoDe, SEM_FOCO } from "../foco.ts";
 import { rascunhoDe } from "../painel/rascunho.ts";
+import { abaAberta, type RespostaDaAba } from "./ao-sair.ts";
 import { Barrinha } from "./Barrinha.tsx";
 import { Cartao } from "./Cartao.tsx";
 import { FecharSemGravar } from "./FecharSemGravar.tsx";
@@ -20,6 +23,8 @@ import { foraDaImagem } from "./imagem.ts";
 import { LojaDaAba } from "./loja-da-aba.ts";
 import { marcaAtual } from "./marca.ts";
 import { porNoMeio } from "./no-meio.ts";
+import { vigiarAQueda } from "./queda.ts";
+import { SalvarAoFechar } from "./SalvarAoFechar.tsx";
 import { ligar, sessaoDe } from "./sessao.ts";
 import { SelecaoPeloTeclado, type Seta } from "./teclado.ts";
 import { trechoSelecionado } from "./trecho.ts";
@@ -75,9 +80,13 @@ function Desfazer({ leitura }: { leitura: Leitura }) {
 const DEMORA = 800;
 
 function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura: Leitura; loja: LojaDaAba; abrirDeNovo: () => void }) {
-  const [perguntando, setPerguntando] = useState(false);
+  /** Se é para salvar o que falta ou, quando não se conseguiu gravar, o que fazer. */
+  const [perguntando, setPerguntando] = useState<"salvar" | "falhou" | null>(null);
+  /** Quem espera a resposta é a janela do programa, que está fechando. Sem ninguém, é só esta aba que fecha. */
+  const janela = useRef<((r: RespostaDaAba) => void) | null>(null);
   const naFrente = usarAbas().ativa === aba.id;
   const vigia = useRef<ReturnType<typeof vigiarAGravacao>>(null);
+  const queda = useRef<ReturnType<typeof vigiarAQueda>>(null);
   const deNovo = useRef(abrirDeNovo);
   useEffect(() => {
     deNovo.current = abrirDeNovo;
@@ -90,9 +99,12 @@ function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura:
   useEffect(() => {
     const nome = () => (abas().ativa === aba.id ? undefined : semPdf(aba.nome));
     const v = (vigia.current = vigiarAGravacao({ loja, nome, abrirDeNovo: () => deNovo.current(), salvarCopia }));
-    const soltar = impedeDeAtualizar(() => (loja.falta() ? porqueNaoGravou(loja.motivo(), loja.oQueFalta(), nome()) : null));
+    const q = (queda.current = vigiarAQueda({ loja, naFrente: () => abas().ativa === aba.id, salvarCopia }));
+    // O que está por salvar não impede: sobre ele se pergunta antes.
+    const soltar = impedeDeAtualizar(() => (loja.falta() && loja.estado() !== "por-salvar" ? porqueNaoGravou(loja.motivo(), loja.oQueFalta(), nome()) : null));
     return () => {
       v.parar();
+      q.parar();
       soltar();
     };
   }, [loja, aba.id, aba.nome, salvarCopia]);
@@ -109,31 +121,87 @@ function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura:
   const primeira = useRef(true);
   useEffect(() => {
     if (primeira.current) primeira.current = false;
-    else vigia.current?.trocarDeAba();
+    else {
+      vigia.current?.trocarDeAba();
+      queda.current?.trocarDeAba();
+    }
   }, [naFrente]);
 
-  const fechar = useCallback(async () => {
-    const id = `gravando-${aba.id}`;
-    const relogio = setTimeout(() => avisar({ id, texto: gravandoAinda(semPdf(aba.nome), loja.oQueFalta()) }), DEMORA);
-    const gravou = await loja.fechar();
-    clearTimeout(relogio);
-    tirarAviso(id);
-    if (gravou) return fecharAba(aba.id, true);
-    ativarAba(aba.id);
-    vigia.current?.esconder();
-    setPerguntando(true);
-  }, [aba.id, aba.nome, loja]);
+  const acabar = useCallback(
+    (resposta: RespostaDaAba) => {
+      setPerguntando(null);
+      if (resposta === "voltou") vigia.current?.mostrar();
+      const responde = janela.current;
+      janela.current = null;
+      if (responde) return responde(resposta);
+      if (resposta === "voltou") return;
+      if (resposta === "descartou") void loja.descartar();
+      loja.largar();
+      fecharAba(aba.id, true);
+    },
+    [aba.id, loja],
+  );
+  const perguntar = useCallback(
+    (oQue: "salvar" | "falhou") => {
+      ativarAba(aba.id);
+      vigia.current?.esconder();
+      setPerguntando(oQue);
+    },
+    [aba.id],
+  );
+  /** Espera a gravação, dizendo que grava se ela demora, e fecha. Se não deu, pergunta o que fazer. */
+  const fecharDepoisDe = useCallback(
+    async (gravar: () => Promise<boolean>) => {
+      setPerguntando(null);
+      const id = `gravando-${aba.id}`;
+      const relogio = setTimeout(() => avisar({ id, texto: gravandoAinda(semPdf(aba.nome), loja.oQueFalta()) }), DEMORA);
+      const gravou = await gravar();
+      clearTimeout(relogio);
+      tirarAviso(id);
+      if (gravou) acabar("salvou");
+      else perguntar(loja.porSalvar() ? "salvar" : "falhou");
+    },
+    [aba.id, aba.nome, loja, acabar, perguntar],
+  );
+  // Em "perguntar", só se espera a gravação que a pessoa já tinha mandado fazer.
+  const fechar = useCallback(() => fecharDepoisDe(perguntaAntesDeSalvar() ? loja.assentar : () => loja.fechar()), [loja, fecharDepoisDe]);
 
   useEffect(
     () =>
       guardarAba(aba.id, () => {
+        entregarTudo(true);
         if (!loja.falta()) return true;
         void fechar();
         return false;
       }),
     [aba.id, loja, fechar],
   );
+  useEffect(() => {
+    const sair = abaAberta({
+      id: aba.id,
+      nome: semPdf(aba.nome),
+      loja,
+      perguntar: () =>
+        new Promise((responde) => {
+          janela.current = responde;
+          perguntar("salvar");
+        }),
+    });
+    return () => {
+      sair();
+      janela.current?.("voltou");
+      janela.current = null;
+    };
+  }, [aba.id, aba.nome, loja, perguntar]);
 
+  /** A cópia no lugar de salvar: feita ela, o PDF fecha como estava. */
+  const fecharPelaCopia = () => {
+    setPerguntando(null);
+    pedirCopia(leitura, (levouTudo) => acabar(levouTudo ? "descartou" : "voltou"));
+  };
+
+  if (perguntando === "salvar")
+    return <SalvarAoFechar nomes={[semPdf(aba.nome)]} aoSalvar={() => void fecharDepoisDe(loja.salvar)} aoNaoSalvar={() => acabar("descartou")} aoCopiar={fecharPelaCopia} aoVoltar={() => acabar("voltou")} />;
   if (!perguntando) return null;
   return (
     <FecharSemGravar
@@ -141,22 +209,14 @@ function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura:
       motivo={loja.motivo()}
       oQueFalta={loja.oQueFalta()}
       tirou={oQueTirou(loja)}
-      aoFicar={() => {
-        setPerguntando(false);
-        vigia.current?.mostrar();
-      }}
-      aoTentar={() => {
-        setPerguntando(false);
-        void loja.tentarDeNovo().then(fechar);
-      }}
+      aoFicar={() => acabar("voltou")}
+      aoTentar={() => void fecharDepoisDe(loja.salvar)}
       aoCopiar={() => {
-        setPerguntando(false);
+        if (janela.current) return fecharPelaCopia();
+        setPerguntando(null);
         salvarCopia();
       }}
-      aoFechar={() => {
-        loja.largar();
-        fecharAba(aba.id, true);
-      }}
+      aoFechar={() => acabar("descartou")}
     />
   );
 }

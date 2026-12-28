@@ -1,0 +1,24 @@
+/* Três botões na mesma linha, como em FecharSemGravar. */
+[role="dialog"]:has(.dentro) {
+  width: 540px;
+}
+.dentro {
+  display: grid;
+  gap: 12px;
+}
+/* Muitos PDFs abertos: a lista rola, e os botões continuam à vista. */
+.lista {
+  display: grid;
+  gap: 4px;
+  max-height: min(260px, 40vh);
+  margin: 0;
+  padding: 0 0 12px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--linha);
+  list-style: none;
+}
+.lista span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { entregar } from "../entregar.ts";
 
 /** Quem escreve sem parar também tem o que escreveu guardado, se o programa fechar de repente. */
 const PAUSA = 1500;
@@ -37,6 +38,7 @@ export function Escrever({ nome, convite, valor, className, aoGuardar, aoSair }:
     return () => clearTimeout(relogio);
   }, [texto]);
   useEffect(() => guarda, []);
+  useEffect(() => entregar((terminou) => (terminou || agora.current.texto.trim()) && guarda()), []);
 
   return (
     <textarea

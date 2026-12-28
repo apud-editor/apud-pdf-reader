@@ -112,6 +112,12 @@ export class LojaDaAba implements LojaDeAnotacoes {
   /** A pessoa mandou salvar. Devolve se ficou tudo gravado. */
   salvar = async () => (await this.tentarDeNovo()) || (!!this.#real && this.motivo() === null && this.#real.gravarJa());
 
+  /** Espera a gravação que já se mandou fazer. Não manda nenhuma. Devolve se não falta nada. */
+  assentar = async () => {
+    await this.#real?.emOrdem();
+    return !this.falta();
+  };
+
   /** Tenta ler, se não tinha lido, e gravar o que falta. Devolve se ficou tudo gravado. */
   async tentarDeNovo(): Promise<boolean> {
     if (this.#semLer) this.#lendo = this.#ler();

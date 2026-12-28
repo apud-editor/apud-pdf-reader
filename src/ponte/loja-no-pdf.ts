@@ -645,16 +645,20 @@ const NADA_A_LARGAR: Saida = { largar: async () => {}, voltar: async () => {} };
 /** "voltou": a pessoa desistiu de fechar. "falhou": ela mandou salvar, e algum PDF não foi salvo; nada se jogou fora. */
 export type Resposta = Saida | "voltou" | "falhou";
 
-let quemPergunta: () => Promise<Resposta> = async () => NADA_A_LARGAR;
-/** A tela diz como se pergunta à pessoa (src/anotacoes/pagina/ao-sair.ts). Devolve como parar. */
-export function perguntarCom(pergunta: typeof quemPergunta): () => void {
-  quemPergunta = pergunta;
+const NINGUEM = { perguntar: async (): Promise<Resposta> => NADA_A_LARGAR, mostrar: () => {} };
+let quemPergunta = NINGUEM;
+/**
+ * A tela diz como se pergunta à pessoa (src/anotacoes/pagina/ao-sair.ts) e como se mostra de novo a pergunta que já está
+ * aberta. Devolve como parar.
+ */
+export function perguntarCom(perguntar: () => Promise<Resposta>, mostrar: () => void): () => void {
+  const este = (quemPergunta = { perguntar, mostrar });
   return () => {
-    if (quemPergunta === pergunta) quemPergunta = async () => NADA_A_LARGAR;
+    if (quemPergunta === este) quemPergunta = NINGUEM;
   };
 }
 /** Pergunta o que fazer com o que está por salvar. */
-export const perguntarAntesDeSair = (): Promise<Resposta> => (perguntaAntesDeSalvar() ? quemPergunta() : Promise.resolve(NADA_A_LARGAR));
+export const perguntarAntesDeSair = (): Promise<Resposta> => (perguntaAntesDeSalvar() ? quemPergunta.perguntar() : Promise.resolve(NADA_A_LARGAR));
 
 let fechando = false;
 /**
@@ -663,7 +667,10 @@ let fechando = false;
  */
 export async function podeFecharAJanela(): Promise<boolean> {
   // A pergunta já está na tela: fechar de novo não a responde.
-  if (fechando) return false;
+  if (fechando) {
+    quemPergunta.mostrar();
+    return false;
+  }
   fechando = true;
   try {
     const resposta = (await gravarTudo()) || jaTentou ? await perguntarAntesDeSair() : "falhou";
