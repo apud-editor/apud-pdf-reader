@@ -38,7 +38,7 @@ Fotos: [a pergunta ao fechar, com um e com vários](perguntar-antes-de-salvar-fo
 - O site diz "Fica tudo gravado no próprio PDF": conferir a frase quando esta versão for liberada.
 
 ## NÃO verificado
-No Windows: fechar pelo ✕, por Alt+F4 e pela barra de tarefas; desligar com o programa aberto; imprimir em papel; um PDF com senha depois de uma queda. "Juntar" só nos testes automáticos: usa o mesmo caminho de "Dividir".
+No Windows: fechar pelo ✕, por Alt+F4 e pela barra de tarefas; desligar com o programa aberto; imprimir em papel; um PDF com senha depois de uma queda. "Juntar", tirar a senha, exportar e a atualização foram provados só nos testes automáticos, e não no programa montado.
 
 ## Para as próximas partes
 - Uma ferramenta nova lê o PDF com `lerComoNaTela` ou `noDiscoComoNaTela`, e nunca direto do caminho. O nome e a pasta que ela sugere continuam os do original.
