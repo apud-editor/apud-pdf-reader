@@ -21,6 +21,7 @@ import {
 import { quadroNaPagina, quadroNaTela } from "../medidas.ts";
 import { falaDeEstrago } from "./avisos.ts";
 import { emEstrutura, type ComMarcas, type No } from "./estrutura.ts";
+import { semMarcas } from "./marcas.ts";
 import { emTrechos, type Letras, type Pedaco } from "./trechos.ts";
 
 type Pdfjs = typeof import("pdfjs-dist");
@@ -252,7 +253,7 @@ class PdfDoPdfjs implements PdfAberto {
     type No = Awaited<ReturnType<PDFDocumentProxy["getOutline"]>>[number];
     const passa = (nos: No[]): Promise<ItemDoSumario[]> =>
       Promise.all(nos.map(async (no) => ({ titulo: no.title.trim(), lugar: no.dest ? await this.#lugar(no.dest) : null, filhos: await passa(no.items ?? []) })));
-    return passa((await this.doc.getOutline()) ?? []);
+    return semMarcas(await passa((await this.doc.getOutline()) ?? []));
   }
 
   /** Um destino quebrado não derruba os outros: o item só não leva a lugar nenhum. */
