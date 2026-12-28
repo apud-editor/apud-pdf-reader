@@ -278,7 +278,17 @@ def giradas():
         d.save(em("giradas.pdf"))
 
 
-for passo in (do_chrome, escaneado, com_senha, anotado_por_outro, respostas, estragados, formulario, cores, giradas):
+def marcas_do_word():
+    """O sumário só com as marcas escondidas do Word e do Google Docs, como o InDesign as grava."""
+    with pikepdf.open(em("horta.pdf")) as d:
+        with d.open_outline() as sumario:
+            sumario.root.clear()
+            sumario.root.extend(pikepdf.OutlineItem(t, n) for n, t in enumerate(("_gjdgxs", "_30j0zll", "_1fob9te", "_Hlk45902232")))
+            sumario.root[1].children.append(pikepdf.OutlineItem("_3znysh7", 2))
+        d.save(em("marcas-do-word.pdf"))
+
+
+for passo in (do_chrome, escaneado, com_senha, anotado_por_outro, respostas, estragados, formulario, cores, giradas, marcas_do_word):
     passo()
 for n in sorted(os.listdir(SAIDA)):
     print(f"{os.path.getsize(em(n)) / 1000:8.0f} KB  {n}")
