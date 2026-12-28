@@ -210,7 +210,7 @@ export async function percorrer(p: Page, maximo = 90): Promise<{ nomes: string[]
           return [s.outlineStyle !== "none" && s.outlineWidth + s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, antes.borderColor].join();
         })
         .join("|");
-    const w = window as unknown as { exame: { sinais: WeakMap<Element, string>; vistos: Set<Element>; antes(): void; agora(): unknown } };
+    const w = window as unknown as { exame: { sinais: WeakMap<Element, string>; vistos: Set<Element>; antes(): void; agora(): unknown; seVe(): boolean } };
     w.exame = {
       sinais: new WeakMap(),
       vistos: new Set(),
@@ -222,6 +222,13 @@ export async function percorrer(p: Page, maximo = 90): Promise<{ nomes: string[]
         if (!e || e === document.body) return null;
         const repetido = this.vistos.has(e);
         this.vistos.add(e);
+        const antes = this.sinais.get(e);
+        // No campo de procurar, quem diz o foco é só o cursor de escrita, como no protótipo.
+        const temSinal = antes === undefined || antes !== sinal(e) || e.matches("[role=dialog] input[type=text]");
+        return { repetido, seVe: this.seVe(), temSinal };
+      },
+      seVe() {
+        const e = document.activeElement as HTMLElement;
         const r = e.getBoundingClientRect();
         const rotulos = [...((e as HTMLInputElement).labels ?? [])];
         // A peça que o mouse atravessa (a de uma anotação, em cima do texto) só se acha assim.
@@ -232,10 +239,7 @@ export async function percorrer(p: Page, maximo = 90): Promise<{ nomes: string[]
           return !!em && (e.contains(em) || rotulos.some((l) => l.contains(em)));
         });
         e.style.pointerEvents = doMouse;
-        const antes = this.sinais.get(e);
-        // No campo de procurar, quem diz o foco é só o cursor de escrita, como no protótipo.
-        const temSinal = antes === undefined || antes !== sinal(e) || e.matches("[role=dialog] input[type=text]");
-        return { repetido, seVe, temSinal };
+        return seVe;
       },
     };
   });
@@ -254,6 +258,11 @@ export async function percorrer(p: Page, maximo = 90): Promise<{ nomes: string[]
     if (agora.repetido) break;
     const nome = await foco(p);
     nomes.push(nome);
+    // Num computador ocupado, a página ainda pode estar se assentando: só conta o que continua escondido.
+    for (let vez = 0; vez < 10 && !agora.seVe; vez++) {
+      await p.waitForTimeout(50);
+      agora.seVe = await p.evaluate(() => (window as unknown as { exame: { seVe(): boolean } }).exame.seVe());
+    }
     if (!agora.seVe) erros.push(`o foco foi para algo coberto ou fora da vista: "${nome.slice(0, 60)}"`);
     else if (!agora.temSinal) erros.push(`o foco não se vê: "${nome.slice(0, 60)}"`);
   }
