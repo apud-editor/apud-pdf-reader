@@ -1,6 +1,7 @@
 // A PROVA DA ATUALIZAÇÃO, com o programa instalado num Windows de verdade (.github/workflows/prova-da-atualizacao.yml):
 // instala uma versão, ela se atualiza sozinha para a seguinte, e se confere que sobrou um programa só, que as escolhas da
-// pessoa continuam e que nenhum PDF mudou, a não ser no que ela mesma fez.
+// pessoa continuam e que nenhum PDF mudou, a não ser no que ela mandou salvar. Confere também, no Windows, que uma queda não
+// leva o que faltava salvar e que fechar a janela pergunta antes.
 //
 //   node scripts/prova-da-atualizacao.ts montar <pasta>    duas versões, com uma chave de mentira criada na hora
 //   node scripts/prova-da-atualizacao.ts provar <pasta>    instala, atualiza e confere
@@ -16,7 +17,7 @@ import { createServer } from "node:https";
 import { basename, join, resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { montarLatest, nomeDoInstalador, verificarAssinatura } from "./atualizacoes.ts";
-import { EXE, NOME, PORTA, ate, botao, conferir, entrar, espera, instalado, powershell, semFalhas } from "./programa-instalado.ts";
+import { EXE, NOME, PORTA, ate, botao, conferir, derrubar, entrar, espera, instalado, powershell, semFalhas } from "./programa-instalado.ts";
 
 const RAIZ = join(import.meta.dirname, "..");
 const [ANTIGA, NOVA] = [101, 102];
@@ -132,6 +133,24 @@ function osInstalados(): { nome: string; versao: string }[] {
 }
 const versaoDoArquivo = () => powershell(`(Get-Item -LiteralPath '${instalado()}').VersionInfo.ProductVersion`);
 
+/** O que falta salvar, guardado pelo programa para o caso de uma queda. */
+function rascunhos(): Buffer[] {
+  const pasta = join(process.env.LOCALAPPDATA!, "app.apud.leitor", "rascunhos");
+  return existsSync(pasta) ? readdirSync(pasta).filter((a) => a.endsWith(".rascunho")).map((a) => readFileSync(join(pasta, a))) : [];
+}
+const naJanela = (linha: string) => powershell(`$j = Get-Process ${basename(EXE, ".exe")} | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; ${linha}`);
+/** O pedido que a barra de tarefas e o Alt+F4 fazem: vem do Windows, e não do botão do programa. */
+const fecharPeloWindows = () => naJanela("$j.CloseMainWindow()");
+const minimizada = () => naJanela(`Add-Type -Namespace Prova -Name Janela -MemberDefinition '[DllImport("user32")] public static extern bool IsIconic(IntPtr h);'; [Prova.Janela]::IsIconic($j.MainWindowHandle)`) === "True";
+
+const pergunta = (p: Page, sobre: string) => p.getByRole("dialog", { name: `Salvar as alterações em ${sobre}?` });
+const NA_FRENTE = "[role=tabpanel]:not([inert])";
+const grifos = (p: Page) => p.locator(`${NA_FRENTE} [data-folha='1'] button[aria-label^='Grifo']`);
+async function grifar(p: Page): Promise<void> {
+  await p.locator(`${NA_FRENTE} [data-texto-da-pagina='1'] span`).first().dblclick();
+  await p.getByRole("toolbar", { name: "Trecho selecionado" }).getByRole("button", { name: "Amarelo" }).click();
+  await grifos(p).first().waitFor();
+}
 const abas = (p: Page) => p.getByRole("tab").allInnerTexts().then((t) => t.map((x) => x.trim()));
 
 async function provar(pasta: string): Promise<void> {
@@ -144,7 +163,7 @@ async function provar(pasta: string): Promise<void> {
   // Um nome com espaço e acento, como os das pessoas.
   const documentos = join(process.env.USERPROFILE!, "Documents", "Prova da atualização");
   mkdirSync(documentos, { recursive: true });
-  const pdf = Object.fromEntries(["horta", "colunas", "ficha", "cores"].map((n) => [n, join(documentos, `${n}.pdf`)])) as Record<"horta" | "colunas" | "ficha" | "cores", string>;
+  const pdf = Object.fromEntries(["horta", "colunas", "ficha", "cores", "senha"].map((n) => [n, join(documentos, `${n}.pdf`)])) as Record<"horta" | "colunas" | "ficha" | "cores" | "senha", string>;
   for (const [n, onde] of Object.entries(pdf)) copyFileSync(join(RAIZ, "testes/pdfs", `${n}.pdf`), onde);
   const impressao = (arquivo: string) => createHash("sha256").update(readFileSync(arquivo)).digest("hex");
   const antes = Object.fromEntries(Object.entries(pdf).map(([n, a]) => [n, impressao(a)]));
@@ -221,8 +240,23 @@ async function provar(pasta: string): Promise<void> {
     await p.getByRole("dialog", { name: "Anotação" }).getByRole("textbox").fill("Regar às se");
     await foto(p, "2-antes");
     conferir("o comentário foi escrito antes de a versão nova chegar", !fechou && (await p.getByText("Baixando a versão nova…").count()) > 0);
-    const escrito = Date.now();
     github.estado.soltar();
+    const aPergunta = pergunta(p, "“horta”");
+    await aPergunta.waitFor({ timeout: 60_000 });
+    await foto(p, "2-pergunta");
+    const nadaFoiFeito = () => !fechou && versaoDoArquivo() === `0.1.${ANTIGA}` && impressao(pdf.horta) === antes.horta;
+    conferir("antes de instalar, pergunta; até a resposta, o PDF e o programa são os mesmos", nadaFoiFeito());
+    await aPergunta.getByRole("button", { name: "Fechar" }).click();
+    await aPergunta.waitFor({ state: "detached" });
+    await espera(3000);
+    conferir("fechar a pergunta cancela a atualização, e nada muda", nadaFoiFeito() && (await p.getByText("Regar às se").count()) > 0);
+
+    await p.getByRole("tab", { name: "Início" }).click();
+    await botao(p, "Configurações").click();
+    await botao(p, `Atualizar para a 0.1.${NOVA}`).click();
+    await aPergunta.waitFor({ timeout: 60_000 });
+    const escrito = Date.now();
+    await aPergunta.getByRole("button", { name: "Salvar", exact: true }).click();
     await ate("o programa se encerrar para instalar", () => fechou, 60_000);
     const entraram = new Set<string>();
     for (let i = 0; i < 12 && entraram.size < 2; i++) {
@@ -234,7 +268,7 @@ async function provar(pasta: string): Promise<void> {
     console.log(`  (${((Date.now() - fechou) / 1000).toFixed(1)} s depois de o programa fechar)`);
     await ate("o arquivo do programa ser o novo", () => versaoDoArquivo() === `0.1.${NOVA}`, 120_000).catch((e: Error) => conferir(e.message, false));
     p = await entrar();
-    console.log(`  (da última letra até a tela voltar: ${((Date.now() - escrito) / 1000).toFixed(1)} s)`);
+    console.log(`  (do “Salvar” até a tela voltar: ${((Date.now() - escrito) / 1000).toFixed(1)} s)`);
     await ate("os PDFs voltarem", async () => (await abas(p!)).length >= 4, 30_000).catch(() => {});
     await espera(2000);
     await foto(p, "4-depois");
@@ -265,9 +299,59 @@ async function provar(pasta: string): Promise<void> {
     await foto(p, "6-sobre");
     conferir("não sobrou nada da troca na pasta de configuração", !["instalando", "abrir-depois"].some((a) => existsSync(join(configuracao(), a))));
 
+    console.log("\n== Uma queda com algo por salvar em dois PDFs, um deles com senha");
+    const abrir = async (n: "colunas" | "senha") => {
+      doisCliques(pdf[n]);
+      await p!.getByRole("tab", { name: new RegExp(n), selected: true }).waitFor();
+      if (n === "senha") {
+        await p!.locator(NA_FRENTE).getByLabel("Senha", { exact: true }).fill("vaso");
+        await p!.keyboard.press("Enter");
+      }
+      await p!.locator(`${NA_FRENTE} [data-texto-da-pagina='1'] span`).first().waitFor();
+    };
+    for (const n of ["colunas", "senha"] as const) {
+      await abrir(n);
+      await grifar(p);
+    }
+    await ate("os dois rascunhos chegarem ao disco", () => rascunhos().length === 2, 15_000);
+    conferir("o rascunho fica cifrado para este usuário do Windows", rascunhos().every((r) => r[0] === "C".charCodeAt(0) && !r.includes("colunas") && !r.includes("senha")));
+    const osDoisIguais = () => impressao(pdf.colunas) === antes.colunas && impressao(pdf.senha) === antes.senha;
+    conferir("os PDFs não mudaram", osDoisIguais());
+    await derrubar();
+    spawn(instalado(), [], { stdio: "ignore", detached: true }).unref();
+    p = await entrar();
+    for (const n of ["colunas", "senha"] as const) {
+      await abrir(n);
+      const voltou = await p.locator("[data-aviso]", { hasText: "Recuperei o que você não tinha salvado neste PDF" }).waitFor().then(() => true, () => false);
+      conferir(`${n}.pdf: o grifo voltou, com o aviso`, voltou && (await grifos(p).count()) > 0);
+    }
+    await foto(p, "7-depois-da-queda");
+    conferir("os PDFs continuam iguais, e os rascunhos estão lá", osDoisIguais() && rascunhos().length === 2);
+
+    console.log("\n== Fechar a janela pelo Windows, como a barra de tarefas e o Alt+F4");
+    await botao(p, "Minimizar").click();
+    await ate("a janela se minimizar", minimizada, 15_000);
+    fecharPeloWindows();
+    const dosDois = pergunta(p, "2 PDFs");
+    await dosDois.waitFor();
+    await espera(500);
+    tela("8-a-pergunta-ao-fechar");
+    conferir("a janela minimizada volta para a tela, com a pergunta", !minimizada());
+    await dosDois.getByRole("button", { name: "Fechar" }).click();
+    await dosDois.waitFor({ state: "detached" });
+    await espera(1000);
+    conferir("fechar a pergunta deixa o programa aberto, e nada muda", abertos() === 1 && osDoisIguais());
+    fecharPeloWindows();
+    await dosDois.waitFor();
+    await dosDois.getByRole("checkbox", { name: "senha" }).uncheck({ force: true });
+    // O programa pode sair antes de responder ao clique.
+    await dosDois.getByRole("button", { name: "Salvar", exact: true }).click().catch(() => {});
+    await ate("o programa se encerrar", () => abertos() === 0, 30_000);
+    conferir("o marcado ficou salvo, e o desmarcado não mudou nada", impressao(pdf.colunas) !== antes.colunas && impressao(pdf.senha) === antes.senha);
+    conferir("os rascunhos saíram, e nada sobrou na pasta da pessoa", rascunhos().length === 0 && readdirSync(documentos).length === Object.keys(pdf).length, readdirSync(documentos).join(" | "));
+
     console.log("\n== O PDF aberto pelo Windows, como nos dois cliques");
-    powershell(`Get-Process ${basename(EXE, ".exe")} | Stop-Process -Force`);
-    await espera(2000);
+    await derrubar();
     // A linha que o Windows usa quando o PDF é deste programa.
     powershell(`$c = (Get-ItemProperty 'HKCU:\\Software\\Classes\\ApudPDFReader.pdf\\shell\\open\\command').'(default)'; if ($c -notmatch '^"([^"]+)" "%1"$') { throw $c }; Start-Process -FilePath $Matches[1] -ArgumentList '"${pdf.cores}"'`);
     p = await entrar();
