@@ -27,6 +27,7 @@ Fotos: [a pergunta ao fechar, com um e com vários](perguntar-antes-de-salvar-fo
 - Na janela de vários, marcar "salvar sempre" marca todos: ninguém escolhe salvar sempre e joga um fora. Com todos desmarcados, "Salvar" fica apagado.
 - Ctrl+S não mostra aviso quando dá certo; o leitor de tela diz "Salvo". Se não dá, vem o motivo.
 - Depois de um "Salvar" que falhou, não se tenta sozinho de novo: espera a pessoa.
+- Se o rascunho não pôde ir para o disco (disco cheio, por exemplo), o leitor tenta de novo sozinho e não avisa: o PDF não mudou, e a pergunta ao fechar continua vindo.
 - A cópia sem as anotações, ou com alguma de fora, não fecha a aba.
 - Quem sai com "feche de novo", depois de uma falha, acha tudo de volta ao reabrir.
 - Assinado, protegido ou estragado: não aceita mudanças, e a cópia dele perderia a assinatura. As ferramentas usam o original e dizem que as anotações não foram, com a frase que já existia.
