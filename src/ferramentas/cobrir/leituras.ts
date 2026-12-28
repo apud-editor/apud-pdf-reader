@@ -40,8 +40,8 @@ export class Leituras {
 
   constructor(
     private readonly abrir: AbrirCobridor,
-    /** Antes de ler o arquivo: um comentário feito há pouco, numa aba, também pode ter o dado. */
-    private readonly gravarOQueFalta: (caminho: string) => Promise<boolean>,
+    /** Se o PDF que se leu deste caminho tem tudo o que a pessoa anotou: um comentário feito há pouco também pode ter o dado. */
+    private readonly temTudo: (caminho: string, pdf: ArrayBuffer) => boolean,
   ) {}
 
   /** Começa a ler, se já não está lendo este. Devolve como dizer que não precisa mais. */
@@ -90,9 +90,9 @@ export class Leituras {
     trechos: (folhas: readonly Folha[]) => readonly Trecho[],
     parar: AbortSignal,
     aoAndar: (foi: number) => void,
-  ): Promise<{ resumo: Coberto; pdf: Uint8Array; gravou: boolean }> {
+  ): Promise<{ resumo: Coberto; pdf: Uint8Array; comAnotacoes: boolean }> {
     let { arquivo, folhas } = await this.esperar(parar);
-    const { pdf: original, gravou } = await this.#lerDoDisco(arquivo);
+    const { pdf: original, comAnotacoes } = await this.#lerDoDisco(arquivo);
     let aberto = await this.#aberto?.catch(() => null);
     const marca = await marcaDe(original);
     if (aberto && aberto.marca !== marca) {
@@ -111,7 +111,7 @@ export class Leituras {
     const cancelar = () => this.#fechar();
     parar.addEventListener("abort", cancelar, { once: true });
     try {
-      return { ...(await cobridor.cobrir(pedidos, aoAndar)), gravou };
+      return { ...(await cobridor.cobrir(pedidos, aoAndar)), comAnotacoes };
     } catch (erro) {
       // Uma oficina que caiu volta sem o PDF: quem tentar de novo abre outra.
       this.#fechar();
@@ -122,8 +122,8 @@ export class Leituras {
   }
 
   async #lerDoDisco(arquivo: Arquivo) {
-    const gravou = await this.gravarOQueFalta(arquivo.caminho).catch(() => false);
-    return { pdf: await this.#ler!(arquivo), gravou };
+    const pdf = await this.#ler!(arquivo);
+    return { pdf, comAnotacoes: this.temTudo(arquivo.caminho, pdf) };
   }
 
   #fechar() {

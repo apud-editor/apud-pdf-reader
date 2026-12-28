@@ -2,6 +2,7 @@
 // depressa. Cada PDF tem um processo só para ele, que se fecha em `largar`.
 import { Channel } from "@tauri-apps/api/core";
 import type { Quadro } from "../contratos/pdf.ts";
+import { noDiscoComoNaTela, type NaTela } from "./como-na-tela.ts";
 import { ponte } from "./index.ts";
 import { chamar } from "./oficina.ts";
 
@@ -47,10 +48,20 @@ function comAndamento(aoAndar: (foi: number) => void): Channel<number> {
 
 const doPrograma: AbrirDiminuidor = (caminho, senha) => {
   const id = crypto.randomUUID();
+  const parar = new AbortController();
+  let naTela: NaTela | undefined;
   return {
-    medir: (aoAndar) => chamar("medir_fotos", { id, caminho, senha, aoAndar: comAndamento(aoAndar) }),
+    async medir(aoAndar) {
+      naTela = await noDiscoComoNaTela(caminho, parar.signal);
+      await chamar("medir_fotos", { id, caminho: naTela.caminho, senha, aoAndar: comAndamento(aoAndar) });
+    },
     diminuir: async (limite) => abrirDiminuido(await chamar<ArrayBuffer>("diminuir_pdf", { id, limite, aoAndar: comAndamento(() => {}) })),
-    largar: () => void chamar("largar_diminuir", { id }).catch(console.error),
+    largar() {
+      parar.abort();
+      void chamar("largar_diminuir", { id })
+        .catch(console.error)
+        .then(() => naTela?.largar());
+    },
   };
 };
 

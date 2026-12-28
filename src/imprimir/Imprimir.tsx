@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LojaDaAba } from "../anotacoes/pagina/loja-da-aba.ts";
 import { impedeDeAtualizar } from "../atualizacao/impede.ts";
+import { perguntaAntesDeSalvar } from "../configuracoes/escolhas.ts";
 import type { Leitura } from "../encaixes/index.ts";
 import { comandosDe } from "../leitura/comandos.ts";
 import { semPdf } from "../moldura/abas.ts";
@@ -14,6 +15,7 @@ import { CaixaDeMarcar, Escolha } from "../pecas/Escolher.tsx";
 import { DeVezEmQuando } from "../pecas/Falado.tsx";
 import { usarAtalhos } from "../pecas/teclado.ts";
 import { impressao as doPrograma, type Impressao, type Impressora, type OQueFaz, type ParaImprimir } from "../ponte/imprimir.ts";
+import { noDiscoComoNaTela, type NaTela } from "../ponte/como-na-tela.ts";
 import type { OQueFalta } from "../ponte/loja-no-pdf.ts";
 import { fecharImprimir, usarImprimindo } from "./abertas.ts";
 import { lerPaginas, paraAImpressora, quantasFolhas, repartir, type Lado, type Papel, type PorFolha } from "./conta.ts";
@@ -31,6 +33,7 @@ interface Props {
   leitura: Leitura;
   senha?: string;
   impressao?: Impressao;
+  noDisco?: typeof noDiscoComoNaTela;
 }
 
 /** Fica sempre na aba do PDF, e só aparece quando a pessoa pede. */
@@ -42,12 +45,23 @@ export function TelaDeImprimir(props: Props) {
 
 const NADA: OQueFalta = { anotou: false, preencheu: false };
 
-/** A loja de verdade grava depois de uma pausa; imprimir lê do disco, e não pode esperar por ela. Devolve o que, mesmo assim, não está no disco. */
-async function gravarAntes({ anotacoes }: Leitura): Promise<OQueFalta> {
-  const loja = anotacoes as typeof anotacoes & Partial<Pick<LojaDaAba, "gravarJa" | "oQueFalta">>;
-  if (!loja.gravarJa) return { ...NADA, anotou: anotacoes.lista().length > 0 };
-  if (await loja.gravarJa().catch(() => false)) return NADA;
-  return loja.oQueFalta?.() ?? { ...NADA, anotou: true };
+interface ParaOPapel extends NaTela {
+  /** O que a pessoa fez e não vai para o papel. */
+  falta: OQueFalta;
+}
+
+/**
+ * Imprime-se de um arquivo, e ele tem de ser o que está na tela: a cópia de passagem ou, para quem salva sempre, o original
+ * já gravado.
+ */
+async function oQueEstaNaTela({ anotacoes, caminho }: Leitura, parar: AbortSignal, noDisco: typeof noDiscoComoNaTela): Promise<ParaOPapel> {
+  const loja = anotacoes as typeof anotacoes & Partial<Pick<LojaDaAba, "gravarJa" | "assentar" | "semLer" | "oQueFalta">>;
+  if (!loja.gravarJa) return { ...(await noDisco(caminho, parar)), falta: { ...NADA, anotou: anotacoes.lista().length > 0 } };
+  const pergunta = perguntaAntesDeSalvar();
+  const gravou = await (pergunta ? loja.assentar!() : loja.gravarJa()).catch(() => false);
+  const naTela = await noDisco(caminho, parar);
+  const tudo = gravou || (pergunta && naTela.completo && !loja.semLer!());
+  return { ...naTela, falta: tudo ? NADA : (loja.oQueFalta?.() ?? { ...NADA, anotou: true }) };
 }
 
 type DaImpressora = { nome: string; faz: OQueFaz | null; erro: string | null };
@@ -108,32 +122,35 @@ function usarImpressoras(impressao: Impressao) {
 
 const folhasDePapel = (n: number) => (n === 1 ? "1 folha" : `${n} folhas`);
 
-function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
+function Tela({ leitura, senha = "", impressao = doPrograma, noDisco = noDiscoComoNaTela }: Props) {
   const camada = usarCamada();
   const tela = useRef<HTMLElement>(null);
   useEffect(() => impedeDeAtualizar(() => "Falta imprimir, ou sair da impressão."), []);
   const [aberta] = useState(() => comandosDe(leitura).vista().pagina);
   const { lista, escolhida, escolher, faz, papel, erro: erroDaImpressora, olharDeNovo } = usarImpressoras(impressao);
-  const [previas] = useState(() => new Previas(impressao, { caminho: leitura.caminho, senha }));
 
-  const [pdf, setPdf] = useState<ParaImprimir | null>(null);
+  /** O PDF que vai para o papel, e as imagens dele. */
+  const [pronto, setPronto] = useState<{ caminho: string; pdf: ParaImprimir; previas: Previas; falta: OQueFalta } | null>(null);
+  const pdf = pronto?.pdf ?? null;
+  const falta = pronto?.falta ?? NADA;
+  /** A pessoa pode voltar a ler enquanto ele vai para a impressora: a cópia espera por ele. */
+  const trabalho = useRef<Promise<void>>(Promise.resolve());
   const [erroDoPdf, setErroDoPdf] = useState<string | null>(null);
-  const [falta, setFalta] = useState(NADA);
   useEffect(() => {
-    let vale = true;
+    const parar = new AbortController();
+    const naTela = oQueEstaNaTela(leitura, parar.signal, noDisco);
     void (async () => {
-      const falta = await gravarAntes(leitura);
-      const lido = await impressao.pdf({ caminho: leitura.caminho, senha });
-      if (!vale) return;
-      setFalta(falta);
-      setPdf(lido);
-    })().catch((e: unknown) => vale && setErroDoPdf(porque(e)));
+      const { caminho, falta } = await naTela;
+      const pdf = await impressao.pdf({ caminho, senha });
+      if (!parar.signal.aborted) setPronto({ caminho, pdf, falta, previas: new Previas(impressao, { caminho, senha }) });
+    })().catch((e: unknown) => parar.signal.aborted || setErroDoPdf(porque(e)));
     return () => {
-      vale = false;
-      void impressao.fechar().catch(console.error);
+      parar.abort();
+      const fechou = impressao.fechar().catch(console.error);
+      void Promise.all([naTela, fechou, trabalho.current]).then(([copia]) => copia.largar(), () => {});
       esquecerFalha(leitura);
     };
-  }, [leitura, senha, impressao]);
+  }, [leitura, senha, impressao, noDisco]);
 
   const [quais, setQuais] = useState<"todas" | "esta" | "algumas">("todas");
   const [escritas, setEscritas] = useState("");
@@ -177,7 +194,7 @@ function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
   const pode = !!faz && !!escolhida && !erroDaImpressora && !!pdf?.deixa && lados.length > 0 && !indo;
   const nome = semPdf(leitura.nome);
   const imprimir = async () => {
-    if (!pode) return;
+    if (!pode || !pronto) return;
     esquecerFalha(leitura);
     let arquivo: string | null = null;
     if (faz.arquivo) {
@@ -186,7 +203,7 @@ function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
       if (!arquivo) return;
     }
     const prontos = paraAImpressora(papel, lados, copias, frenteEVerso);
-    await mandarImprimir(leitura, senha, { impressora: escolhida, nome, papel, cor, frenteEVerso, grifos, arquivo, lados: prontos }, impressao);
+    await (trabalho.current = mandarImprimir(leitura, { caminho: pronto.caminho, senha }, { impressora: escolhida, nome, papel, cor, frenteEVerso, grifos, arquivo, lados: prontos }, impressao));
   };
 
   const voltar = () => fecharImprimir(leitura);
@@ -217,12 +234,12 @@ function Tela({ leitura, senha = "", impressao = doPrograma }: Props) {
           Voltar à leitura
         </Botao>
         <div className={css.previa}>
-          {lado && pdf?.deixa ? (
+          {lado && pronto?.pdf.deixa ? (
             <Folha
               lado={lado}
               papel={papel}
               nome={`${rotulo}: ${lado.paginas.length === 1 ? "página" : "páginas"} ${lado.paginas.map((p) => p.numero).join(", ")}`}
-              previas={previas}
+              previas={pronto.previas}
               jeito={{ grifos, cor }}
               vizinhos={vizinhos}
               aoFalhar={(e) => setErroDoPdf(porque(e))}

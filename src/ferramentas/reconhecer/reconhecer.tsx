@@ -19,6 +19,8 @@ export interface Pecas {
   textoNoPdf: TextoNoPdf;
   motor: MotorDeTela;
   criarLeitor(): Promise<LeitorDePaginas>;
+  /** Se o PDF que se leu deste caminho tem tudo o que a pessoa anotou. */
+  temTudo(caminho: string, pdf: ArrayBuffer): boolean;
 }
 
 interface Opcoes {
@@ -26,7 +28,7 @@ interface Opcoes {
   idioma: Idioma | null;
 }
 
-export const reconhecer = ({ textoNoPdf, motor, criarLeitor }: Pecas): Molde<Opcoes> => ({
+export const reconhecer = ({ textoNoPdf, motor, criarLeitor, temTudo }: Pecas): Molde<Opcoes> => ({
   aceita: { tipo: "pdf" },
   inteiro: true,
   acharImagens: true,
@@ -42,8 +44,9 @@ export const reconhecer = ({ textoNoPdf, motor, criarLeitor }: Pecas): Molde<Opc
     const arquivo = arquivos[0]!;
     const { caminho, senha = "", total } = arquivo;
     andar(0);
-    const gravou = await textoNoPdf.preparar(caminho, senha);
+    await textoNoPdf.preparar(caminho, senha);
     const pdf = await arquivo.ler();
+    const comAnotacoes = temTudo(caminho, pdf);
     parar.throwIfAborted();
     const aberto = await motor.abrir(pdf, arquivo.senha, parar);
     let leitor: Promise<LeitorDePaginas> | null = null;
@@ -87,7 +90,7 @@ export const reconhecer = ({ textoNoPdf, motor, criarLeitor }: Pecas): Molde<Opc
       conferir: [
         ...(semLer.length ? [{ texto: semLer.length > 1 ? "As páginas ficaram sem texto" : "A página ficou sem texto", paginas: semLer }] : []),
         ...aConferir([
-          ...(gravou ? [] : [{ aviso: "sem-anotacoes" as const, fonte: 0 }]),
+          ...(comAnotacoes ? [] : [{ aviso: "sem-anotacoes" as const, fonte: 0 }]),
           ...arquivo.perdidas.map((pagina) => ({ aviso: "pagina-em-branco" as const, fonte: 0, pagina })),
         ]),
       ],

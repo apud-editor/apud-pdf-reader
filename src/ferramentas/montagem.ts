@@ -26,4 +26,7 @@ export function aConferir(avisos: readonly AvisoDaMontagem[], novos = 1): Confer
   ];
 }
 
+/** Para as ferramentas que só têm isto a dizer. */
+export const seFaltouAnotacao = (comAnotacoes: boolean) => (comAnotacoes ? [] : aConferir([{ aviso: "sem-anotacoes", fonte: 0 }]));
+
 export const paginas = (n: number) => (n === 1 ? "1 página" : `${n} páginas`);

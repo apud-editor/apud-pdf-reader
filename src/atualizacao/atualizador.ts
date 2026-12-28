@@ -3,13 +3,14 @@
 // - Procura alguns segundos depois de abrir e, com o programa aberto, uma vez por dia. Se falhar, silêncio: a falha só
 //   aparece em Configurações, para quem pediu.
 // - Nada se baixa nem se instala sem o clique.
-// - Ao atualizar: baixa (a pessoa continua lendo), para a tela, grava tudo e só então instala. Se algo não pode ser
-//   gravado, não instala: a pessoa lê por quê, e o programa segue aberto.
+// - Ao atualizar: baixa (a pessoa continua lendo), pergunta o que fazer com os PDFs por salvar, para a tela, grava o que é
+//   para gravar e só então instala. Se algo não pode ser gravado, não instala: a pessoa lê por quê, e o programa segue
+//   aberto. Quem fecha a pergunta desiste de atualizar agora.
 import { emTelaCheia, ouvirTelaCheia } from "../moldura/tela-cheia.ts";
 import { avisar, estaAvisando, haAviso, ouvirAvisos, tirarAviso } from "../pecas/Aviso.tsx";
 import { criarLoja, type Loja } from "../pecas/loja.ts";
 import type { PonteDaAtualizacao } from "../ponte/atualizacao.ts";
-import { gravarTudo as gravarOsPdfs } from "../ponte/loja-no-pdf.ts";
+import { gravarTudo as gravarOsPdfs, perguntarAntesDeSair } from "../ponte/loja-no-pdf.ts";
 import { oQueImpede } from "./impede.ts";
 import { pararATela } from "./parar.ts";
 
@@ -67,7 +68,7 @@ function quandoLivre(faz: () => void): () => void {
 
 const motivoDe = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function criarAtualizador(ponte: PonteDaAtualizacao, gravarTudo: () => Promise<boolean> = gravarOsPdfs): Atualizador {
+export function criarAtualizador(ponte: PonteDaAtualizacao, gravarTudo: () => Promise<boolean> = gravarOsPdfs, perguntar = perguntarAntesDeSair): Atualizador {
   const estado = criarLoja<Estado>(PARADO);
   const mudar = (novo: Estado) => estado.mudar(() => novo);
   const ocupado = () => ["baixando", "fechando"].includes(estado.ler().tipo);
@@ -154,9 +155,21 @@ export function criarAtualizador(ponte: PonteDaAtualizacao, gravarTudo: () => Pr
     }
 
     mudar({ tipo: "fechando", versao });
+    const resposta = await perguntar();
+    if (resposta === "voltou") {
+      mudar({ tipo: "nova", versao });
+      return tirarAviso(AVISO);
+    }
+    if (resposta === "falhou") return desistir(`O programa não foi atualizado. ${oQueImpede() ?? NAO_GRAVOU}`);
     dizer("Fechando para atualizar…");
-    const soltar = pararATela();
+    const soltarATela = pararATela();
+    const soltar = () => {
+      soltarATela();
+      void resposta.voltar();
+    };
     try {
+      // O que ela não quis salvar não impede.
+      await resposta.largar();
       await new Promise((r) => setTimeout(r, ASSENTAR));
       const gravou = await gravarTudo();
       const porque = oQueImpede() ?? (gravou ? null : NAO_GRAVOU);

@@ -13,6 +13,7 @@ import { LojaNaMemoria } from "../anotacoes/loja-na-memoria.ts";
 import type { Anotacao, EstadoDaGravacao } from "../contratos/anotacoes.ts";
 import { perguntaAntesDeSalvar, escolhas } from "../configuracoes/escolhas.ts";
 import { mesmoValor, SEM_FORMULARIO, type Campo, type Formulario } from "../contratos/formulario.ts";
+import type { PedidoDeCopia } from "./copia.ts";
 import { ponte } from "./index.ts";
 import { deQuem, ErroDaOficina, oficina as aDoPrograma, type Motivo, type Mudanca, type Oficina, type PdfLido } from "./oficina.ts";
 import { rascunhos as osDoPrograma, type Falta, type Rascunho, type Rascunhos } from "./rascunho.ts";
@@ -155,6 +156,16 @@ export class LojaNoPdf extends LojaNaMemoria {
   /** O mesmo, para o PDF como ele era ao abrir, que é o que o leitor tem na memória. */
   faltaAoAbrir = (): Mudanca[] => [...diferenca(this.lidas, this.lista()), ...diferencaDosCampos(valores(this.formulario.campos), this.campos())];
 
+  /**
+   * Como pedir uma cópia deste PDF com o que está na tela. Nulo se o arquivo do disco já é o que está nela, ou se é tudo o
+   * que se tem: o PDF recusa o que falta. `tudo`: nada do que falta fica de fora.
+   */
+  comoCopiar(): { pedido: PedidoDeCopia; tudo: boolean } | null {
+    const faltam = this.#aGravar();
+    if (!faltam.length) return null;
+    return { pedido: { caminho: this.#caminho, senha: this.#senha, marca: this.#marca, levar: "todas", faltam }, tudo: faltam.length === this.#falta().length };
+  }
+
   oQueFalta(): OQueFalta {
     const falta = this.#falta();
     // O que o PDF recusa fica; o que ele aceita ainda vai ser gravado, e não é disso que o aviso fala.
@@ -166,6 +177,9 @@ export class LojaNoPdf extends LojaNaMemoria {
   temOQueSalvar = () => this.#aGravar().length > 0;
   /** Só falta a pessoa mandar: nada falhou. É sobre isto que se pergunta ao fechar. */
   porSalvar = () => perguntaAntesDeSalvar() && !this.#motivo && !this.#descartada && this.temOQueSalvar();
+
+  /** A pessoa escolheu não salvar o que falta, e ainda não mudou mais nada. */
+  descartou = () => this.#descartada;
 
   /** Voltou algo de um rascunho, depois de uma queda, e a pessoa ainda pode descartar. */
   recuperou = () => this.#recuperadas.length > 0;
@@ -635,9 +649,9 @@ export function gravarTudo(): Promise<boolean> {
 
 /** O que a pessoa decidiu antes de o programa fechar. Os PDFs que ela mandou salvar já estão salvos. */
 export interface Saida {
-  /** Joga fora o que ela não quis salvar. Só quando o programa vai mesmo fechar. */
+  /** Joga fora o que ela não quis salvar: não volta na próxima vez. Só quando o programa vai fechar. */
   largar(): Promise<void>;
-  /** O programa não fechou: nada se perdeu. */
+  /** O programa ia fechar e não fechou: o que ela não quis salvar continua na tela, e volta a valer. */
   voltar(): Promise<void>;
 }
 const NADA_A_LARGAR: Saida = { largar: async () => {}, voltar: async () => {} };

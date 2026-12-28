@@ -47,7 +47,7 @@ const umaArea = [{ pagina: 0, onde: { area: { x1: 0, y1: 0, x2: 1, y2: 1 } } }];
 beforeEach(() => {
   [disco, abertos, pedidos] = [["Joana Prates mora aqui.", "Telefone (41) 90000-1234."], [], []];
   cobrindo = lendo = async () => {};
-  leituras = new Leituras(abrir, async () => true);
+  leituras = new Leituras(abrir, () => true);
 });
 
 it("lê uma vez só, e diz os achados quando acaba", async () => {
@@ -56,8 +56,8 @@ it("lê uma vez só, e diz os achados quando acaba", async () => {
   expect(folhas).toHaveLength(2);
   expect([achados!.nome, achados!.telefone].map((a) => a.map((s) => s.pagina))).toEqual([[0], [1]]);
   expect(abertos).toHaveLength(1);
-  const { gravou } = await leituras.cobrir(() => umaArea, nada, () => {});
-  expect([gravou, abertos.length, pedidos]).toEqual([true, 1, [umaArea]]);
+  const { comAnotacoes } = await leituras.cobrir(() => umaArea, nada, () => {});
+  expect([comAnotacoes, abertos.length, pedidos]).toEqual([true, 1, [umaArea]]);
   largar[0]!();
   await quieto();
   expect(abertos[0]!.largou).toBe(false);
@@ -135,8 +135,8 @@ it("não deu para ler: a loja diz por quê, e quem volta tenta outra vez", async
   expect((await leituras.esperar(nada)).erro).toBeNull();
 });
 
-it("a anotação que não se pôde gravar é dita", async () => {
-  leituras = new Leituras(abrir, async () => false);
+it("a anotação que não pôde vir é dita", async () => {
+  leituras = new Leituras(abrir, () => false);
   leituras.querer(HORTA, ler);
-  expect((await leituras.cobrir(() => umaArea, nada, () => {})).gravou).toBe(false);
+  expect((await leituras.cobrir(() => umaArea, nada, () => {})).comAnotacoes).toBe(false);
 });

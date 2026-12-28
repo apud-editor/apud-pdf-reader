@@ -2,8 +2,8 @@
 // processo só para ele (src-tauri/src/montar.rs). Devolve os bytes: quem salva é o molde das ferramentas.
 import { Channel } from "@tauri-apps/api/core";
 import { conferirPdf } from "../ferramentas/molde/conferir.ts";
+import { noDiscoComoNaTela, type NaTela } from "./como-na-tela.ts";
 import { ponte } from "./index.ts";
-import { gravarOQueFalta } from "./loja-no-pdf.ts";
 import { chamar, ErroDaOficina } from "./oficina.ts";
 
 /** Os mesmos campos de src-tauri/caixas/oficina/src/montar.rs. */
@@ -75,7 +75,7 @@ export interface DesenhoNaPagina {
 /** O que ficou para trás e a pessoa precisa saber. */
 export type AvisoDaMontagem =
   | { aviso: "sem-senha" | "sem-assinatura"; fonte: number }
-  /** O que a pessoa anotou e ainda não estava gravado no PDF. Este é daqui, e não da oficina. */
+  /** O que a pessoa anotou, não está no arquivo do PDF e não pôde vir. Este é daqui, e não da oficina. */
   | { aviso: "sem-anotacoes"; fonte: number }
   | { aviso: "pagina-em-branco"; fonte: number; pagina: number };
 
@@ -101,22 +101,33 @@ export function abrirMontado(bytes: ArrayBuffer): Montado {
 /** Um por trabalho. Montar vários PDFs com o mesmo é mais rápido: ele não lê o original de novo. */
 function doPrograma(parar?: AbortSignal): Montador {
   const id = crypto.randomUUID();
-  const largar = () => void chamar("largar_montagem", { id }).catch(console.error);
+  /** Os originais com o que a pessoa anotou: cada um se faz uma vez, e serve a todos os PDFs deste trabalho. */
+  const naTela = new Map<string, Promise<NaTela>>();
+  const comoEsta = (caminho: string) => {
+    if (!naTela.has(caminho)) naTela.set(caminho, noDiscoComoNaTela(caminho, parar));
+    return naTela.get(caminho)!;
+  };
+  const largar = async () => {
+    await chamar("largar_montagem", { id }).catch(console.error);
+    for (const copia of naTela.values()) void copia.then((c) => c.largar(), () => {});
+    naTela.clear();
+  };
   parar?.addEventListener("abort", largar, { once: true });
   return {
     async montar(montagem, aoAndar = () => {}) {
       if (parar?.aborted) throw new ErroDaOficina("cancelou");
       // O PDF pode estar aberto numa aba, com um grifo feito agora mesmo.
-      const gravou = await Promise.all(montagem.fontes.map((f) => gravarOQueFalta(f.caminho).catch(() => false)));
-      const montado = abrirMontado(await chamar<ArrayBuffer>("montar_pdf", { id, montagem, aoAndar: new Channel<number>(aoAndar) }));
+      const copias = await Promise.all(montagem.fontes.map((f) => comoEsta(f.caminho)));
+      const fontes = montagem.fontes.map((f, i) => ({ ...f, caminho: copias[i]!.caminho }));
+      const montado = abrirMontado(await chamar<ArrayBuffer>("montar_pdf", { id, montagem: { ...montagem, fontes }, aoAndar: new Channel<number>(aoAndar) }));
       const { motorDeTela } = await import("../leitura/motor/index.ts");
       await conferirPdf(motorDeTela, montado.pdf, montagem.paginas.length, { parar });
-      const semAnotacoes = [...gravou.keys()].filter((i) => !gravou[i]).map((fonte) => ({ aviso: "sem-anotacoes" as const, fonte }));
+      const semAnotacoes = [...copias.keys()].filter((i) => !copias[i]!.completo).map((fonte) => ({ aviso: "sem-anotacoes" as const, fonte }));
       return { ...montado, avisos: [...montado.avisos, ...semAnotacoes] };
     },
     fechar() {
       parar?.removeEventListener("abort", largar);
-      largar();
+      void largar();
     },
   };
 }

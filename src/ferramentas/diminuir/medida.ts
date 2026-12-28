@@ -54,6 +54,8 @@ export class Medidas {
     private readonly abrir: AbrirDiminuidor,
     private readonly motor: MotorDeTela,
     private readonly ler: (caminho: string) => Promise<ArrayBuffer>,
+    /** Se o PDF que se leu deste caminho tem tudo o que a pessoa anotou. */
+    private readonly temTudo: (caminho: string, pdf: ArrayBuffer) => boolean,
   ) {}
 
   /** O tamanho que se mede antes dos outros. */
@@ -84,8 +86,10 @@ export class Medidas {
     if (agora) this.#comecar(agora.arquivo);
   }
 
-  async mudou(caminho: string, { resumo }: Medido): Promise<boolean> {
-    return (await this.ler(caminho)).byteLength !== resumo.antes;
+  /** O PDF como está agora: se mudou desde a medida, e se tem tudo o que a pessoa anotou. */
+  async olhar(caminho: string, { resumo }: Medido): Promise<{ mudou: boolean; comAnotacoes: boolean }> {
+    const agora = await this.ler(caminho);
+    return { mudou: agora.byteLength !== resumo.antes, comAnotacoes: this.temTudo(caminho, agora) };
   }
 
   /** `aoAndar`: de 0 a 1. Rejeita com o que impediu de medir. */

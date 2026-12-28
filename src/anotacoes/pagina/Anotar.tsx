@@ -100,8 +100,8 @@ function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura:
     const nome = () => (abas().ativa === aba.id ? undefined : semPdf(aba.nome));
     const v = (vigia.current = vigiarAGravacao({ loja, nome, abrirDeNovo: () => deNovo.current(), salvarCopia }));
     const q = (queda.current = vigiarAQueda({ loja, naFrente: () => abas().ativa === aba.id, salvarCopia }));
-    // O que está por salvar não impede: sobre ele se pergunta antes.
-    const soltar = impedeDeAtualizar(() => (loja.falta() && loja.estado() !== "por-salvar" ? porqueNaoGravou(loja.motivo(), loja.oQueFalta(), nome()) : null));
+    // O que está por salvar não impede: sobre ele se pergunta antes. Nem o que ela já disse que não quer.
+    const soltar = impedeDeAtualizar(() => (loja.falta() && loja.estado() !== "por-salvar" && !loja.descartou() ? porqueNaoGravou(loja.motivo(), loja.oQueFalta(), nome()) : null));
     return () => {
       v.parar();
       q.parar();

@@ -75,6 +75,8 @@ export class LojaDaAba implements LojaDeAnotacoes {
   temOQueSalvar = () => this.#real?.temOQueSalvar() ?? this.lista().length > 0;
   /** Só falta a pessoa mandar: é sobre isto que se pergunta ao fechar. */
   porSalvar = () => this.#real?.porSalvar() ?? (this.estado() === "por-salvar" && !this.#largou);
+  /** A pessoa escolheu não salvar o que falta. */
+  descartou = () => !!this.#real?.descartou();
   /** Voltou algo de um rascunho, depois de uma queda. */
   recuperou = () => !!this.#real?.recuperou();
   descartarRecuperadas = () => this.#real?.descartarRecuperadas();
@@ -112,8 +114,9 @@ export class LojaDaAba implements LojaDeAnotacoes {
   /** A pessoa mandou salvar. Devolve se ficou tudo gravado. */
   salvar = async () => (await this.tentarDeNovo()) || (!!this.#real && this.motivo() === null && this.#real.gravarJa());
 
-  /** Espera a gravação que já se mandou fazer. Não manda nenhuma. Devolve se não falta nada. */
+  /** Espera as anotações chegarem e a gravação que já se mandou fazer. Não manda nenhuma. Devolve se não falta nada. */
   assentar = async () => {
+    await this.#lendo;
     await this.#real?.emOrdem();
     return !this.falta();
   };

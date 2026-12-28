@@ -6,6 +6,7 @@ import type { Senhas } from "../../ponte/senhas.ts";
 import { semFinal, type DasOpcoes, type Molde } from "../index.ts";
 import { conferirPdf } from "../molde/conferir.ts";
 import { usarSessao } from "../molde/contexto.ts";
+import { seFaltouAnotacao } from "../montagem.ts";
 import { comporSenha, problemaDaSenha } from "./problema.ts";
 import css from "./colocar-senha.module.css";
 
@@ -31,9 +32,9 @@ export const colocarSenha = (senhas: Senhas, motor: MotorDeTela): Molde<Opcoes> 
   async trabalho({ arquivos: [arquivo], opcoes, parar }) {
     const { caminho, senha = "", total } = arquivo!;
     const nova = comporSenha(opcoes.senha);
-    const pdf = await senhas.colocar(caminho, senha, nova, parar);
+    const { pdf, comAnotacoes } = await senhas.colocar(caminho, senha, nova, parar);
     await conferirPdf(motor, pdf, total, { senha: nova, parar });
-    return { arquivos: [pdf], legenda: () => (senha ? "O original continua com a senha dele" : "O original continua sem senha") };
+    return { arquivos: [pdf], conferir: seFaltouAnotacao(comAnotacoes), legenda: () => (senha ? "O original continua com a senha dele" : "O original continua sem senha") };
   },
 });
 

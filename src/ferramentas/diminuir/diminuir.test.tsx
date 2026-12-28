@@ -41,7 +41,7 @@ beforeEach(() => {
     },
     largar: () => void daqui.largados++,
   });
-  medidas = new Medidas(abrir, motorDeMentira, async (c) => bytes(apoio.disco.get(c)!).buffer as ArrayBuffer);
+  medidas = new Medidas(abrir, motorDeMentira, async (c) => bytes(apoio.disco.get(c)!).buffer as ArrayBuffer, () => true);
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 });
