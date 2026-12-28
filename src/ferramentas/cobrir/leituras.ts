@@ -22,14 +22,21 @@ export interface Leitura {
 
 interface Aberto {
   cobridor: Cobridor;
-  /** O resumo dos bytes, para saber se o arquivo mudou no disco. */
+  /** Para saber se o PDF mudou desde que se leu. */
   marca: string;
 }
 
 const mesmo = (a: Arquivo, b: Arquivo) => a.caminho === b.caminho && a.senha === b.senha;
 
-async function marcaDe(pdf: ArrayBuffer): Promise<string> {
+async function resumoDe(pdf: ArrayBuffer): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", pdf)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** De src/ponte/como-na-tela.ts. */
+export interface NaTela {
+  /** Se o PDF que se leu deste caminho tem tudo o que a pessoa anotou: um comentário feito há pouco também pode ter o dado. */
+  temTudo(caminho: string, pdf: ArrayBuffer): boolean;
+  marcaDaCopia(pdf: ArrayBuffer): string | undefined;
 }
 
 export class Leituras {
@@ -40,8 +47,7 @@ export class Leituras {
 
   constructor(
     private readonly abrir: AbrirCobridor,
-    /** Se o PDF que se leu deste caminho tem tudo o que a pessoa anotou: um comentário feito há pouco também pode ter o dado. */
-    private readonly temTudo: (caminho: string, pdf: ArrayBuffer) => boolean,
+    private readonly naTela: NaTela,
   ) {}
 
   /** Começa a ler, se já não está lendo este. Devolve como dizer que não precisa mais. */
@@ -94,7 +100,7 @@ export class Leituras {
     let { arquivo, folhas } = await this.esperar(parar);
     const { pdf: original, comAnotacoes } = await this.#lerDoDisco(arquivo);
     let aberto = await this.#aberto?.catch(() => null);
-    const marca = await marcaDe(original);
+    const marca = await this.#marcaDe(original);
     if (aberto && aberto.marca !== marca) {
       this.#comecar(arquivo);
       ({ folhas } = await this.esperar(parar));
@@ -123,8 +129,10 @@ export class Leituras {
 
   async #lerDoDisco(arquivo: Arquivo) {
     const pdf = await this.#ler!(arquivo);
-    return { pdf, comAnotacoes: this.temTudo(arquivo.caminho, pdf) };
+    return { pdf, comAnotacoes: this.naTela.temTudo(arquivo.caminho, pdf) };
   }
+
+  #marcaDe = async (pdf: ArrayBuffer) => this.naTela.marcaDaCopia(pdf) ?? (await resumoDe(pdf));
 
   #fechar() {
     void this.#aberto?.then(({ cobridor }) => cobridor.largar()).catch(() => {});
@@ -135,7 +143,7 @@ export class Leituras {
     this.#fechar();
     this.loja.mudar(() => ({ arquivo, folhas: [], achados: null, erro: null }));
     const aberto = (this.#aberto = this.#lerDoDisco(arquivo).then(async ({ pdf }) => {
-      const marca = await marcaDe(pdf);
+      const marca = await this.#marcaDe(pdf);
       return { marca, cobridor: this.abrir(pdf, arquivo.senha ?? "") };
     }));
     const vale = () => this.#aberto === aberto;

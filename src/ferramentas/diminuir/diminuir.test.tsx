@@ -25,10 +25,12 @@ let pedidos: number[];
 /** De cada teste a sua: o processo do teste anterior se larga um instante depois de ele acabar. */
 let conta: { largados: number };
 let medir: () => Promise<void>;
+/** Do PDF com algo por salvar: a do que se mediu e a do que se leu. */
+let marcas: { agora?: string; copia?: string };
 
 beforeEach(() => {
   apoio = apoioDeMentira({ [HORTA]: "6" });
-  [respostas, pedidos, medir] = [{}, [], async () => {}];
+  [respostas, pedidos, medir, marcas] = [{}, [], async () => {}, {}];
   const daqui = (conta = { largados: 0 });
   const abrir = (): Diminuidor => ({
     medir: () => medir(),
@@ -41,7 +43,7 @@ beforeEach(() => {
     },
     largar: () => void daqui.largados++,
   });
-  medidas = new Medidas(abrir, motorDeMentira, async (c) => bytes(apoio.disco.get(c)!).buffer as ArrayBuffer, () => true);
+  medidas = new Medidas(abrir, motorDeMentira, { ler: async (c) => bytes(apoio.disco.get(c)!).buffer as ArrayBuffer, temTudo: () => true, marcaDaCopia: () => marcas.copia, marcaDeAgora: () => marcas.agora });
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 });
@@ -108,6 +110,24 @@ it("o arquivo que mudou no disco depois da medida é medido de novo", async () =
   await espera(60);
   expect(pedidos.length).toBeGreaterThan(3);
   expect(texto()).toContain("De 2 bytes para 0 bytes");
+});
+
+it("com algo por salvar num PDF com senha, a cópia muda de tamanho a cada vez: só se mede de novo se a pessoa mudou algo", async () => {
+  marcas = { agora: "um grifo", copia: "um grifo" };
+  await entrar();
+  apoio.disco.set(HORTA, "06");
+  clicar(botao());
+  await espera(60);
+  expect(pedidos).toHaveLength(3);
+  expect(texto()).toContain("De 1 byte para 0 bytes");
+});
+it("o que a pessoa mudou depois da medida faz medir de novo", async () => {
+  marcas = { agora: "um grifo", copia: "um grifo" };
+  await entrar();
+  marcas = { agora: "dois grifos", copia: "dois grifos" };
+  clicar(botao());
+  await espera(60);
+  expect(pedidos.length).toBeGreaterThan(3);
 });
 
 it("não cabe: diz até onde chega, e ainda deixa; já cabe: diz, e não faz um pior", async () => {

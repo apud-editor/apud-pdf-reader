@@ -12,7 +12,7 @@ vi.mock("../ferramentas/molde/conferir.ts", () => ({ conferirPdf: async () => {}
 vi.stubGlobal("__TAURI_INTERNALS__", {});
 const { abrirLoja } = await import("./loja-no-pdf.ts");
 const { abrirEnvelope, fecharEnvelope } = await import("./copia.ts");
-const { lerComoNaTela, noDiscoComoNaTela, temTudo } = await import("./como-na-tela.ts");
+const { lerComoNaTela, marcaDaCopia, marcaDeAgora, noDiscoComoNaTela, temTudo } = await import("./como-na-tela.ts");
 const { abrirMontador } = await import("./montar.ts");
 const { senhas } = await import("./senhas.ts");
 const { abrirDiminuidor } = await import("./diminuir.ts");
@@ -101,6 +101,15 @@ describe("os bytes, para o Word, as imagens, cobrir, reconhecer e as figuras das
     expect(pedidos).toEqual([["montar_copia", ORIGINAL]]);
   });
 
+  it("duas cópias do mesmo têm a mesma marca, e a que tem outra coisa por cima tem outra", async () => {
+    const loja = await anotado();
+    const [a, b, agora] = [await lerComoNaTela(ORIGINAL), await lerComoNaTela(ORIGINAL), marcaDeAgora(ORIGINAL)];
+    expect(marcaDaCopia(a)).toBeTruthy();
+    expect([marcaDaCopia(b), agora]).toEqual([marcaDaCopia(a), marcaDaCopia(a)]);
+    loja.criar(nota("mais"));
+    expect(marcaDaCopia(await lerComoNaTela(ORIGINAL))).not.toBe(marcaDaCopia(a));
+  });
+
   it("o PDF que não está aberto, ou em que nada falta, é o do disco", async () => {
     expect(texto(await lerComoNaTela("C:\\outro.pdf"))).toBe("original");
     await anotado(0);
@@ -112,7 +121,7 @@ describe("os bytes, para o Word, as imagens, cobrir, reconhecer e as figuras das
     recusa = "assinado";
     const loja = await anotado();
     const pdf = await lerComoNaTela(ORIGINAL);
-    expect([texto(pdf), temTudo(ORIGINAL, pdf)]).toEqual(["original", false]);
+    expect([texto(pdf), temTudo(ORIGINAL, pdf), marcaDaCopia(pdf), marcaDeAgora(ORIGINAL)]).toEqual(["original", false, undefined, undefined]);
     loja.largar();
     recusa = null;
     await anotado();

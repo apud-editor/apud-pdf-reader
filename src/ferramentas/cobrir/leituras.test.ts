@@ -47,7 +47,7 @@ const umaArea = [{ pagina: 0, onde: { area: { x1: 0, y1: 0, x2: 1, y2: 1 } } }];
 beforeEach(() => {
   [disco, abertos, pedidos] = [["Joana Prates mora aqui.", "Telefone (41) 90000-1234."], [], []];
   cobrindo = lendo = async () => {};
-  leituras = new Leituras(abrir, () => true);
+  leituras = new Leituras(abrir, { temTudo: () => true, marcaDaCopia: () => undefined });
 });
 
 it("lê uma vez só, e diz os achados quando acaba", async () => {
@@ -135,8 +135,21 @@ it("não deu para ler: a loja diz por quê, e quem volta tenta outra vez", async
   expect((await leituras.esperar(nada)).erro).toBeNull();
 });
 
+it("com algo por salvar num PDF com senha, os bytes mudam a cada vez: só se lê de novo se a pessoa mudou algo", async () => {
+  let marca = "um grifo";
+  leituras = new Leituras(abrir, { temTudo: () => true, marcaDaCopia: () => marca });
+  leituras.querer(HORTA, ler);
+  await leituras.esperar(nada);
+  disco = [...disco, "outra cifra"];
+  await leituras.cobrir(() => umaArea, nada, () => {});
+  expect(abertos).toHaveLength(1);
+  marca = "dois grifos";
+  await leituras.cobrir(() => umaArea, nada, () => {});
+  expect(abertos).toHaveLength(2);
+});
+
 it("a anotação que não pôde vir é dita", async () => {
-  leituras = new Leituras(abrir, () => false);
+  leituras = new Leituras(abrir, { temTudo: () => false, marcaDaCopia: () => undefined });
   leituras.querer(HORTA, ler);
   expect((await leituras.cobrir(() => umaArea, nada, () => {})).comAnotacoes).toBe(false);
 });

@@ -44,18 +44,27 @@ const VALE = 0.99;
 
 const mesmo = (a: ParaMedir, b: ParaMedir) => a.caminho === b.caminho && a.senha === b.senha;
 
+/** De src/ponte/como-na-tela.ts. */
+export interface NaTela {
+  ler(caminho: string): Promise<ArrayBuffer>;
+  /** Se o PDF que se leu deste caminho tem tudo o que a pessoa anotou. */
+  temTudo(caminho: string, pdf: ArrayBuffer): boolean;
+  marcaDaCopia(pdf: ArrayBuffer): string | undefined;
+  marcaDeAgora(caminho: string): string | undefined;
+}
+
 export class Medidas {
   readonly loja = criarLoja<Medida | null>(null);
   #diminuidor: Diminuidor | null = null;
   #quantosQuerem = 0;
   #primeiro: Tamanho = 5_000_000;
+  /** O que havia por salvar quando se mediu. */
+  #marca: string | undefined;
 
   constructor(
     private readonly abrir: AbrirDiminuidor,
     private readonly motor: MotorDeTela,
-    private readonly ler: (caminho: string) => Promise<ArrayBuffer>,
-    /** Se o PDF que se leu deste caminho tem tudo o que a pessoa anotou. */
-    private readonly temTudo: (caminho: string, pdf: ArrayBuffer) => boolean,
+    private readonly naTela: NaTela,
   ) {}
 
   /** O tamanho que se mede antes dos outros. */
@@ -88,8 +97,9 @@ export class Medidas {
 
   /** O PDF como está agora: se mudou desde a medida, e se tem tudo o que a pessoa anotou. */
   async olhar(caminho: string, { resumo }: Medido): Promise<{ mudou: boolean; comAnotacoes: boolean }> {
-    const agora = await this.ler(caminho);
-    return { mudou: agora.byteLength !== resumo.antes, comAnotacoes: this.temTudo(caminho, agora) };
+    const agora = await this.naTela.ler(caminho);
+    const marca = this.naTela.marcaDaCopia(agora);
+    return { mudou: marca ? marca !== this.#marca : agora.byteLength !== resumo.antes, comAnotacoes: this.naTela.temTudo(caminho, agora) };
   }
 
   /** `aoAndar`: de 0 a 1. Rejeita com o que impediu de medir. */
@@ -120,6 +130,7 @@ export class Medidas {
 
   #comecar(arquivo: ParaMedir) {
     this.#largar();
+    this.#marca = this.naTela.marcaDeAgora(arquivo.caminho);
     const diminuidor = (this.#diminuidor = this.abrir(arquivo.caminho, arquivo.senha ?? ""));
     this.loja.mudar(() => ({ arquivo, foi: 0, medidos: new Map(), erro: null }));
     const vale = () => this.#diminuidor === diminuidor;
@@ -143,7 +154,7 @@ export class Medidas {
     const { resumo, pdf } = await diminuidor.diminuir(tamanho);
     const serve = pdf.length > 0 && resumo.depois <= resumo.antes * VALE;
     const [pagina, foto] = resumo.onde ?? [1, null];
-    const novo = serve ? pdf : new Uint8Array(await this.ler(arquivo.caminho));
+    const novo = serve ? pdf : new Uint8Array(await this.naTela.ler(arquivo.caminho));
     const visto = await conferirPdf(this.motor, novo, serve ? arquivo.paginas : null, {
       senha: arquivo.senha,
       usar: async (aberto) => {

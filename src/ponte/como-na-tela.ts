@@ -2,7 +2,7 @@
 // tem tudo no arquivo, e basta gravar antes o que falta. Para quem quer que se pergunte, o original não se toca: sai uma
 // cópia de passagem com o que falta salvar, na memória ou num arquivo da pasta do programa que se apaga no fim.
 import { perguntaAntesDeSalvar } from "../configuracoes/escolhas.ts";
-import { dePassagem, type DePassagem } from "./copia.ts";
+import { dePassagem, type DePassagem, type PedidoDeCopia } from "./copia.ts";
 import { ponte } from "./index.ts";
 import { gravarOQueFalta, lojaAberta } from "./loja-no-pdf.ts";
 
@@ -22,6 +22,20 @@ const comTudo = new WeakSet<ArrayBuffer>();
 /** Se `pdf`, que acabou de se ler deste caminho, tem tudo o que a pessoa fez. */
 export const temTudo = (caminho: string, pdf: ArrayBuffer) => !lojaAberta(caminho)?.falta().length || comTudo.has(pdf);
 
+/**
+ * O que há em cada cópia: qual arquivo e o que se pôs por cima. Não dá para comparar duas cópias pelos bytes, porque num
+ * PDF com senha a cifra muda a cada vez.
+ */
+const marcas = new WeakMap<ArrayBuffer, string>();
+const marcaDoPedido = ({ marca, faltam }: PedidoDeCopia) => `${marca} ${JSON.stringify(faltam)}`;
+/** Nula se `pdf` não é uma cópia. */
+export const marcaDaCopia = (pdf: ArrayBuffer) => marcas.get(pdf);
+/** A que teria uma cópia feita agora. Nula se não é preciso copiar. */
+export function marcaDeAgora(caminho: string): string | undefined {
+  const copiar = perguntaAntesDeSalvar() ? lojaAberta(caminho)?.comoCopiar() : null;
+  return copiar ? marcaDoPedido(copiar.pedido) : undefined;
+}
+
 /** O que pedir para a cópia, em "perguntar"; se não há por que copiar, se o arquivo do disco tem tudo. */
 async function oQueCopiar(caminho: string) {
   const loja = lojaAberta(caminho);
@@ -40,6 +54,7 @@ export async function lerComoNaTela(caminho: string, passagem: Pick<DePassagem, 
     const pdf = await passagem.naMemoria(copiar.pedido);
     const bytes = pdf.byteLength === pdf.buffer.byteLength ? pdf.buffer : pdf.slice().buffer;
     if (copiar.tudo) comTudo.add(bytes);
+    marcas.set(bytes, marcaDoPedido(copiar.pedido));
     return bytes;
   } catch (erro) {
     // O arquivo mudou no disco, por exemplo. Vale o que está lá, e quem chama diz que ficou algo de fora (`temTudo`).
