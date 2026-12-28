@@ -3,6 +3,7 @@ import { favoritos, tirados } from "../inicio/escolhas.ts";
 import { chaveDoCaminho, mudarParada, paradaDe } from "../leitura/onde-parou.ts";
 import { ponte, type ArquivoEscolhido } from "../ponte/index.ts";
 import { procurarPdf, type Achados } from "../ponte/mudou-de-pasta.ts";
+import { rascunhos } from "../ponte/rascunho.ts";
 
 /** A pessoa espera. Um disco da rede que não responde não pode prender a tela. */
 const ESPERA = 10_000;
@@ -21,11 +22,12 @@ export async function acharDeNovo(caminho: string, procurar = procurarPdf): Prom
   }
 }
 
-/** Onde a pessoa parou, o favorito e o lugar na lista do Início passam para o arquivo novo. */
+/** Onde a pessoa parou, o que ela não salvou, o favorito e o lugar na lista do Início passam para o arquivo novo. */
 export function mudarDeLugar(de: string, { caminho, nome }: ArquivoEscolhido) {
   const [velha, nova] = [chaveDoCaminho(de), chaveDoCaminho(caminho)];
   if (velha === nova) return;
   mudarParada(de, { caminho, nome });
+  void rascunhos.levar(de, caminho).catch((erro) => console.error("levar o rascunho:", erro));
   favoritos.mudar((lista) => {
     if (!lista.some((f) => chaveDoCaminho(f.caminho) === velha)) return lista;
     const resto = lista.filter((f) => chaveDoCaminho(f.caminho) !== nova);

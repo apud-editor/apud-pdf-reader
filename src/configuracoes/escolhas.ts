@@ -7,11 +7,13 @@ export interface Escolhas {
   comecar: "onde-parei" | "primeira";
   /** Trazer, ao abrir o programa, as abas da última vez. */
   reabrir: boolean;
+  /** Quando o PDF muda no disco: só quando a pessoa manda, com a pergunta ao fechar, ou sozinho, durante a leitura. */
+  salvar: "perguntar" | "sempre";
   /** Vai no autor das anotações novas. */
   nome: string;
 }
 
-export const ESCOLHAS_DE_SEMPRE: Escolhas = { comecar: "onde-parei", reabrir: true, nome: "" };
+export const ESCOLHAS_DE_SEMPRE: Escolhas = { comecar: "onde-parei", reabrir: true, salvar: "perguntar", nome: "" };
 
 /** O que faltar ou não servir vira o de sempre. */
 function ler(lido: unknown): Escolhas | null {
@@ -20,6 +22,8 @@ function ler(lido: unknown): Escolhas | null {
   return {
     comecar: e.comecar === "primeira" ? "primeira" : "onde-parei",
     reabrir: e.reabrir !== false,
+    // Na dúvida, o PDF não se mexe.
+    salvar: e.salvar === "sempre" ? "sempre" : "perguntar",
     nome: typeof e.nome === "string" ? e.nome : "",
   };
 }
@@ -27,6 +31,9 @@ function ler(lido: unknown): Escolhas | null {
 export const escolhas = guardado<Escolhas>("leitor:configuracoes", ESCOLHAS_DE_SEMPRE, ler, "A escolha não ficou guardada");
 
 export const mudarEscolhas = (novas: Partial<Escolhas>) => escolhas.mudar((e) => ({ ...e, ...novas }));
+
+/** O PDF só muda quando a pessoa manda. */
+export const perguntaAntesDeSalvar = () => escolhas.ler().salvar === "perguntar";
 
 /** O autor das anotações novas. Vazio: a pessoa não disse o nome, e o PDF não diz nada. */
 export const autor = () => escolhas.ler().nome.trim();

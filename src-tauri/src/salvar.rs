@@ -14,6 +14,7 @@ pub type Criados = Grupos;
 pub fn ao_fechar(janela: &Window, evento: &WindowEvent) {
     if matches!(evento, WindowEvent::Destroyed) {
         janela.state::<Criados>().fechar();
+        crate::copia::varrer_passagem(janela.app_handle());
     }
 }
 

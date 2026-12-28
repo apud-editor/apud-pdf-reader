@@ -73,7 +73,11 @@ export interface Nota extends Comum {
 
 export type Anotacao = Grifo | Sublinhado | Area | TextoNaPagina | Nota;
 
-export type EstadoDaGravacao = "gravado" | "gravando" | "nao-aceita" | "erro";
+/**
+ * "por-salvar": há mudanças, e o PDF só muda quando a pessoa mandar. Não é erro, nem está a caminho do arquivo. Só existe
+ * para quem escolheu que o leitor pergunte ao fechar (`Escolhas.salvar`).
+ */
+export type EstadoDaGravacao = "gravado" | "gravando" | "por-salvar" | "nao-aceita" | "erro";
 
 /** Quem guarda as anotações do PDF aberto. As telas ouvem e pedem; nunca gravam. */
 export interface LojaDeAnotacoes {

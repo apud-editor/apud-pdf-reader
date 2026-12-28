@@ -116,6 +116,11 @@ export class LojaNaMemoria implements LojaDeAnotacoes {
     this.#poe({ lista, campos });
   }
 
+  /** Outras anotações e outros campos no lugar destes, num passo só do desfazer. */
+  protected trocar(lista: readonly Anotacao[], campos: readonly Campo[]) {
+    this.#troca({ lista, campos });
+  }
+
   protected mudaEstado(estado: EstadoDaGravacao) {
     this.#estado = estado;
     this.#avisa();

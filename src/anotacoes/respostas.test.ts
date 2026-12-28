@@ -1,6 +1,7 @@
 // APAGAR E MUDAR o que tem resposta: cada gesto vai ao arquivo, o PDF fecha e abre de novo, e se confere o que ficou.
 // Quem prova os bytes do PDF é a oficina (src-tauri/caixas/oficina/tests/anotacoes.rs), com as mesmas anotações.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mudarEscolhas } from "../configuracoes/escolhas.ts";
 import conversas from "../../testes/contratos/respostas.json";
 import { codigoDaParte, type Anotacao, type Grifo, type Nota } from "../contratos/anotacoes.ts";
 import type { Leitura } from "../encaixes/index.ts";
@@ -41,6 +42,8 @@ const ditas = (id: string) => conversasDe(loja.lista()).respostas(id).map((r) =>
 const aviso = () => vi.mocked(avisar).mock.lastCall![0];
 const porId = (lista: readonly Anotacao[]) => [...lista].sort((a, b) => (a.id < b.id ? -1 : 1));
 
+// Quem salva sempre: o leitor grava sozinho. O que muda para quem escolheu "Perguntar" está em perguntar*.test.
+beforeEach(() => mudarEscolhas({ salvar: "sempre" }));
 beforeEach(() => vi.mocked(avisar).mockClear());
 afterEach(() => loja.largar());
 

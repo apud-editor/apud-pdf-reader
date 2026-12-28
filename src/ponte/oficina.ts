@@ -96,6 +96,11 @@ export interface Oficina {
   ler(caminho: string, senha: string): Promise<PdfLido>;
   /** Ou entram todas as mudanças, ou o arquivo fica como estava. Devolve a marca nova. */
   gravar(caminho: string, senha: string, marca: string, mudancas: readonly Mudanca[]): Promise<string>;
+  /**
+   * Rejeita com "so-leitura" se o Windows não deixaria mudar este arquivo. Pergunta sem escrever nada nele: é assim que quem
+   * escolheu salvar só quando manda fica sabendo já na primeira marcação. Pode faltar, nos testes.
+   */
+  aceitaMudancas?(caminho: string): Promise<void>;
   /** Um PDF que o PDF.js abre inteiro, só na memória, para os estragados. */
   remontar(caminho: string, senha: string): Promise<PdfRemontado>;
 }
@@ -125,6 +130,7 @@ export function abrirRemontado(bytes: ArrayBuffer): PdfRemontado {
 const doPrograma: Oficina = {
   ler: (caminho, senha) => chamar("ler_anotacoes", { caminho, senha }),
   gravar: (caminho, senha, marca, mudancas) => chamar("gravar_anotacoes", { caminho, senha, marca, mudancas }),
+  aceitaMudancas: (caminho) => chamar("aceita_mudancas", { caminho }),
   remontar: async (caminho, senha) => abrirRemontado(await chamar<ArrayBuffer>("remontar_pdf", { caminho, senha })),
 };
 

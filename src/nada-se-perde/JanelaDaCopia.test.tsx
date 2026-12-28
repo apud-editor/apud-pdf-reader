@@ -1,6 +1,7 @@
 // "Salvar uma cópia…" num PDF aberto de verdade na aba, com o motor, a oficina e o disco de mentira.
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mudarEscolhas } from "../configuracoes/escolhas.ts";
 import { App } from "../App.tsx";
 import { grifo } from "../anotacoes/pagina/para-testes.ts";
 import type { MotorDeTela, PdfAberto } from "../contratos/pdf.ts";
@@ -56,6 +57,8 @@ async function abrirAJanela() {
   await assenta();
 }
 
+// Quem salva sempre: o leitor grava sozinho. O que muda para quem escolheu "Perguntar" está em perguntar*.test.
+beforeEach(() => mudarEscolhas({ salvar: "sempre" }));
 beforeEach(() => {
   esvaziarAbas();
   paradas.mudar(() => []);

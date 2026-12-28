@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mudarEscolhas } from "../configuracoes/escolhas.ts";
 import exemplo from "../../testes/contratos/anotacoes.json";
 import type { Anotacao, Nota } from "../contratos/anotacoes.ts";
 import type { Formulario } from "../contratos/formulario.ts";
@@ -45,6 +46,8 @@ const abrir = async (p: ReturnType<typeof prova>) => {
 };
 const passar = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
+// Quem salva sempre: o leitor grava sozinho. O que muda para quem escolheu "Perguntar" está em perguntar*.test.
+beforeEach(() => mudarEscolhas({ salvar: "sempre" }));
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
   for (const l of abertas) l.largar();

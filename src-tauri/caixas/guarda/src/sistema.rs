@@ -23,7 +23,8 @@ mod windows {
         ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorControl, PROTECTED_DACL_SECURITY_INFORMATION,
         SE_DACL_PROTECTED, UNPROTECTED_DACL_SECURITY_INFORMATION,
     };
-    use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
+    use windows_sys::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
+    use windows_sys::Win32::Storage::FileSystem::{FILE_ADD_FILE, FILE_FLAG_BACKUP_SEMANTICS, MOVEFILE_WRITE_THROUGH, MoveFileExW};
 
     const LER: u32 = 0x8000_0000; // GENERIC_READ
     const ESCREVER_DATAS: u32 = 0x0100; // FILE_WRITE_ATTRIBUTES
@@ -159,6 +160,44 @@ mod windows {
         if deu != 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
     }
 
+    /// Abre a pasta pedindo só o direito de criar arquivos nela. Não cria nenhum.
+    pub(crate) fn pasta_deixa_criar(pasta: &Path) -> io::Result<()> {
+        OpenOptions::new().access_mode(FILE_ADD_FILE).share_mode(DEIXA_TUDO).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(pasta).map(drop)
+    }
+
+    type Dpapi = unsafe extern "system" fn(*const CRYPT_INTEGER_BLOB, *mut CRYPT_INTEGER_BLOB) -> i32;
+
+    unsafe extern "system" fn fechar(de: *const CRYPT_INTEGER_BLOB, para: *mut CRYPT_INTEGER_BLOB) -> i32 {
+        CryptProtectData(de, null(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, para)
+    }
+
+    unsafe extern "system" fn abrir(de: *const CRYPT_INTEGER_BLOB, para: *mut CRYPT_INTEGER_BLOB) -> i32 {
+        CryptUnprotectData(de, null_mut(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, para)
+    }
+
+    fn passar(por: Dpapi, bytes: &[u8]) -> Option<Vec<u8>> {
+        let de = CRYPT_INTEGER_BLOB { cbData: bytes.len().try_into().ok()?, pbData: bytes.as_ptr().cast_mut() };
+        let mut para = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
+        // SAFETY: `de` aponta para `bytes`, que o Windows só lê. Ele reserva o que devolve, e aqui se copia e se solta.
+        unsafe {
+            if por(&de, &mut para) == 0 || para.pbData.is_null() {
+                return None;
+            }
+            let copia = std::slice::from_raw_parts(para.pbData, para.cbData as usize).to_vec();
+            LocalFree(para.pbData.cast());
+            Some(copia)
+        }
+    }
+
+    /// Só o mesmo usuário, neste computador, abre de volta (DPAPI). `None` se o Windows não conseguiu.
+    pub(crate) fn cifrar(aberto: &[u8]) -> Option<Vec<u8>> {
+        passar(fechar, aberto)
+    }
+
+    pub(crate) fn decifrar(cifrado: &[u8]) -> Option<Vec<u8>> {
+        passar(abrir, cifrado)
+    }
+
     /// O NTFS anota a troca no próprio diário; não há o que firmar.
     pub(crate) fn firmar_a_pasta(_: &Path) {}
 }
@@ -192,6 +231,19 @@ mod outros {
         fs::hard_link(temporario, destino)?;
         let _ = fs::remove_file(temporario);
         Ok(())
+    }
+
+    pub(crate) fn pasta_deixa_criar(pasta: &Path) -> io::Result<()> {
+        if fs::metadata(pasta)?.permissions().readonly() { Err(io::ErrorKind::PermissionDenied.into()) } else { Ok(()) }
+    }
+
+    /// Só o Windows cifra para o usuário. Aqui, o rascunho de um PDF com senha não se guarda.
+    pub(crate) fn cifrar(_: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+
+    pub(crate) fn decifrar(_: &[u8]) -> Option<Vec<u8>> {
+        None
     }
 
     pub(crate) fn firmar_a_pasta(arquivo: &Path) {
