@@ -120,5 +120,5 @@ O teste `scripts/atualizacoes.test.ts` lê as receitas e barra quem as quebrar:
 ### No programa
 - `src-tauri/caixas/atualizacao/`: os endereços, o que é mais novo, o que se recusa e o que fazer com dois cliques num PDF no meio da instalação.
 - `src-tauri/src/atualizacao.rs`: procurar, baixar, conferir e instalar, com o `tauri-plugin-updater`. O canal é olhado ali, a cada procura: a tela não manda canal nem endereço.
-- `src/atualizacao/`: quando procurar, quando avisar e a ordem do "Atualizar". **Uma tela nova que guarda algo que não se grava sozinho avisa com `impedeDeAtualizar`** (`impede.ts`): no Windows, instalar encerra o programa sem passar pelo fechar da janela.
+- `src/atualizacao/`: quando procurar, quando avisar e a ordem do "Atualizar". **Uma tela nova que guarda algo que não se grava sozinho avisa com `impedeDeAtualizar`** (`impede.ts`): no Windows, instalar encerra o programa sem passar pelo fechar da janela. Sobre os PDFs por salvar, pergunta-se antes de instalar, como ao fechar.
 - **Para ver as telas no navegador** (`npm run dev`): ponha no endereço `?atualizacao=nova`, `devagar`, `sem-internet`, `nao-confere` ou `cai`, e `&testes=sim` para ver o que vê quem recebe versões de teste.
