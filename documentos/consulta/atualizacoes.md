@@ -101,7 +101,7 @@ Quem tiver a chave e a senha pode assinar um instalador como se fosse nosso.
 ### No GitHub
 - `instalador-windows.yml` tem quatro trabalhos: **montar** (sem a chave), **esperar-os-testes** (os dois sinais do check "Testes" do mesmo ponto), **publicar** (assina e publica o "teste-N") e **canal** (aponta o canal de teste para a versão mais nova e confere, pela internet, o que o programa vai baixar). Rodada à mão num ramo, só monta.
 - `liberar-versao.yml` é o botão.
-- `prova-da-atualizacao.yml` instala uma versão num Windows de verdade, deixa ela se atualizar sozinha e confere tudo, com uma chave de mentira. Roda no PR que mexe na atualização ou no instalador, ou à mão.
+- `prova-da-atualizacao.yml` instala uma versão num Windows de verdade, deixa ela se atualizar sozinha e confere tudo, com uma chave de mentira. Prova também, no programa instalado, que o que faltava salvar volta depois de uma queda. Roda no PR que mexe na atualização ou no instalador, ou à mão.
 - As contas moram em `scripts/atualizacoes.ts`, com o teste ao lado.
 - Cada "teste-N" leva quatro arquivos: o instalador, a assinatura dele (`.sig`), o `latest.json` (a versão, o endereço e a assinatura) e o `Apud-PDF-Reader-instalador.exe`, o mesmo instalador com o nome que não muda.
 - O que o programa consulta:

@@ -17,6 +17,7 @@ Fotos: [a pergunta ao fechar, com um e com vários](perguntar-antes-de-salvar-fo
 - **No programa montado (Linux), pelos bytes, pela data e pelo número do arquivo:** o original ficou igual com grifo, comentário, área, texto escrito e campos; ao trocar de aba, ver as Informações, salvar uma cópia, abrir a impressão, Esc, "Não salvar", desistir da cópia; e ao dividir, numerar, organizar, diminuir, pôr senha, converter em Word e em imagens, cobrir, assinar e reconhecer. O que saiu das ferramentas tem o que faltava salvar. A pasta `passagem` ficou vazia depois de cada uma.
 - **Derrubado (`kill -9` e encerrado):** tudo voltou. Com o PDF mudado, movido e com menos páginas também; neste, o que não coube ficou avisado, foi para uma cópia e não se perdeu.
 - **A janela do programa** pelo pedido do sistema, com um e com dois PDFs, e com um que não deixa gravar.
+- **No programa instalado, num Windows do GitHub** (`scripts/prova-da-atualizacao.ts`): a pergunta vem antes de instalar a versão nova, fechá-la cancela, e "Salvar" grava e instala. Derrubado com algo por salvar em dois PDFs, um deles com senha, tudo voltou, e o rascunho estava cifrado. Fechar a janela pelo pedido da barra de tarefas e do Alt+F4, minimizada ou não, pergunta antes; o desmarcado não mudou.
 - **1.000 grifos por salvar, 100 páginas:** no Chrome, a rolagem é a mesma com e sem eles (16,7 ms por quadro; 16,8 ms no pior). O rascunho tem 0,4 MB e chega ao disco 62 ms depois da pausa de 0,7 s. No programa montado, a maior parada da tela ao grifar foi de 44 ms. "Salvar" grava os 1.000 em 0,9 s.
 
 ## Dois defeitos achados
@@ -39,7 +40,8 @@ Fotos: [a pergunta ao fechar, com um e com vários](perguntar-antes-de-salvar-fo
 - O site diz "Fica tudo gravado no próprio PDF": conferir a frase quando esta versão for liberada.
 
 ## NÃO verificado
-No Windows: fechar pelo ✕, por Alt+F4 e pela barra de tarefas; desligar com o programa aberto; imprimir em papel; um PDF com senha depois de uma queda. "Juntar", tirar a senha, exportar e a atualização foram provados só nos testes automáticos, e não no programa montado.
+- No computador do Francisco: desligar o Windows com o programa aberto (derrubar o programa, que é pior, foi provado) e imprimir em papel.
+- "Juntar", tirar a senha e exportar foram provados só nos testes automáticos, e não no programa montado.
 
 ## Para as próximas partes
 - Uma ferramenta nova lê o PDF com `lerComoNaTela` ou `noDiscoComoNaTela`, e nunca direto do caminho. O nome e a pasta que ela sugere continuam os do original.
