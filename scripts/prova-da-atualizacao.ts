@@ -138,10 +138,13 @@ function rascunhos(): Buffer[] {
   const pasta = join(process.env.LOCALAPPDATA!, "app.apud.leitor", "rascunhos");
   return existsSync(pasta) ? readdirSync(pasta).filter((a) => a.endsWith(".rascunho")).map((a) => readFileSync(join(pasta, a))) : [];
 }
-const naJanela = (linha: string) => powershell(`$j = Get-Process ${basename(EXE, ".exe")} | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; ${linha}`);
-/** O pedido que a barra de tarefas e o Alt+F4 fazem: vem do Windows, e não do botão do programa. */
-const fecharPeloWindows = () => naJanela("$j.CloseMainWindow()");
-const minimizada = () => naJanela(`Add-Type -Namespace Prova -Name Janela -MemberDefinition '[DllImport("user32")] public static extern bool IsIconic(IntPtr h);'; [Prova.Janela]::IsIconic($j.MainWindowHandle)`) === "True";
+/** A janela do programa. Só com ela na tela: minimizada, o Windows dá no lugar dela uma que o Tauri mantém escondida. */
+const aJanela = () => powershell(`(Get-Process ${basename(EXE, ".exe")} | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle`);
+const noWindowsDela = (linha: string) =>
+  powershell(`Add-Type -Namespace Prova -Name Janela -MemberDefinition '[DllImport("user32")] public static extern bool IsIconic(IntPtr j); [DllImport("user32")] public static extern bool PostMessageW(IntPtr j, uint r, IntPtr w, IntPtr l);'; ${linha}`);
+const minimizada = (janela: string) => noWindowsDela(`[Prova.Janela]::IsIconic([IntPtr]${janela})`) === "True";
+/** O pedido que a barra de tarefas e o Alt+F4 fazem (WM_SYSCOMMAND, SC_CLOSE): vem do Windows, e não do botão do programa. */
+const fecharPeloWindows = (janela: string) => noWindowsDela(`[Prova.Janela]::PostMessageW([IntPtr]${janela}, 0x112, [IntPtr]0xF060, [IntPtr]0)`);
 
 const pergunta = (p: Page, sobre: string) => p.getByRole("dialog", { name: `Salvar as alterações em ${sobre}?` });
 const NA_FRENTE = "[role=tabpanel]:not([inert])";
@@ -329,19 +332,20 @@ async function provar(pasta: string): Promise<void> {
     conferir("os PDFs continuam iguais, e os rascunhos estão lá", osDoisIguais() && rascunhos().length === 2);
 
     console.log("\n== Fechar a janela pelo Windows, como a barra de tarefas e o Alt+F4");
+    const janela = aJanela();
     await botao(p, "Minimizar").click();
-    await ate("a janela se minimizar", minimizada, 15_000);
-    fecharPeloWindows();
+    await ate("a janela se minimizar", () => minimizada(janela), 15_000);
+    fecharPeloWindows(janela);
     const dosDois = pergunta(p, "2 PDFs");
     await dosDois.waitFor();
     await espera(500);
     tela("8-a-pergunta-ao-fechar");
-    conferir("a janela minimizada volta para a tela, com a pergunta", !minimizada());
+    conferir("a janela minimizada volta para a tela, com a pergunta", !minimizada(janela));
     await dosDois.getByRole("button", { name: "Fechar" }).click();
     await dosDois.waitFor({ state: "detached" });
     await espera(1000);
     conferir("fechar a pergunta deixa o programa aberto, e nada muda", abertos() === 1 && osDoisIguais());
-    fecharPeloWindows();
+    fecharPeloWindows(janela);
     await dosDois.waitFor();
     await dosDois.getByRole("checkbox", { name: "senha" }).uncheck({ force: true });
     // O programa pode sair antes de responder ao clique.
