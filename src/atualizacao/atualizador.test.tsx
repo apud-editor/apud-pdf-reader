@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Anotar } from "../anotacoes/pagina/Anotar.tsx";
 import { LojaDaAba } from "../anotacoes/pagina/loja-da-aba.ts";
 import { grifo, leituraDeMentira } from "../anotacoes/pagina/para-testes.ts";
+import { SalvarAntesDeSair } from "../anotacoes/pagina/SalvarAntesDeSair.tsx";
 import { Escrever } from "../anotacoes/painel/Escrever.tsx";
 import { rascunhoDe, SEM_RASCUNHO } from "../anotacoes/painel/rascunho.ts";
+import { mudarEscolhas } from "../configuracoes/escolhas.ts";
 import type { Nota } from "../contratos/anotacoes.ts";
 import { campo, formularioDe } from "../formulario/para-testes.ts";
 import type { AbaDePdf } from "../moldura/abas.ts";
@@ -56,7 +58,10 @@ function programa(resposta: string | null | Error = "0.1.41") {
 }
 
 let parar: (() => void) | undefined;
-beforeEach(() => void vi.useFakeTimers());
+beforeEach(() => {
+  mudarEscolhas({ salvar: "sempre" });
+  vi.useFakeTimers();
+});
 afterEach(() => {
   parar?.();
   parar = undefined;
@@ -385,5 +390,68 @@ describe("atualizar", () => {
     await atualizar(a);
     expect(instalou(p)).toBe(false);
     expect(naTela()).toContain("O que você fez num PDF não foi gravado.");
+  });
+
+  describe("em 'Perguntar', com algo por salvar", () => {
+    beforeEach(() => void mudarEscolhas({ salvar: "perguntar" }));
+
+    async function porSalvar(falha: Motivo | null = null) {
+      const { Tela, ...resto } = await comPdf(falha);
+      mostrar(
+        <Tela>
+          <SalvarAntesDeSair />
+        </Tela>,
+      );
+      act(() => resto.loja.criar(NOTA));
+      await atualizar(resto.a);
+      return resto;
+    }
+    const pergunta = () => document.querySelector("[role=dialog][aria-modal]")?.getAttribute("aria-label") ?? document.querySelector("[role=dialog][aria-modal]")?.textContent ?? "";
+    const responder = async (nome: string) => {
+      clicar(procurar("button", nome)!);
+      await passar(20_000);
+    };
+
+    it("pergunta antes de instalar; 'Salvar' salva e instala", async () => {
+      const { p, disco, loja } = await porSalvar();
+      expect([instalou(p), pergunta()]).toEqual([false, expect.stringContaining("Salvar as alterações em “horta”?")]);
+      expect(document.body.hasAttribute("inert")).toBe(false);
+      await responder("Salvar");
+      expect([instalou(p), disco.texto]).toEqual([true, "Regar às sete"]);
+      loja.largar();
+    });
+
+    it("'Não salvar' instala, e o PDF fica como estava", async () => {
+      const { p, disco, loja } = await porSalvar();
+      await responder("Não salvar");
+      expect([instalou(p), disco.texto]).toEqual([true, null]);
+      loja.largar();
+    });
+
+    it("o ✕ cancela a atualização: nada se salva nem se instala, e a versão nova continua lá", async () => {
+      const { p, a, loja } = await porSalvar();
+      await responder("Fechar");
+      expect([instalou(p), pergunta(), a.estado.ler().tipo, naTela()]).toEqual([false, "", "nova", ""]);
+      expect([loja.porSalvar(), document.body.hasAttribute("inert")]).toEqual([true, false]);
+      loja.largar();
+    });
+
+    it("não salvar e, mesmo assim, o instalador não abre: o que faltava volta a valer", async () => {
+      const { p, loja } = await porSalvar();
+      p.aoInstalar = async () => Promise.reject(new Error("o Windows não deixou"));
+      await responder("Não salvar");
+      expect(naTela()).toContain("O programa não foi atualizado: o Windows não deixou.");
+      expect(loja.porSalvar()).toBe(true);
+      loja.largar();
+    });
+
+    it("'Salvar' que falha não instala: a pessoa lê por quê e decide", async () => {
+      const { p, loja } = await porSalvar("trancado");
+      await responder("Salvar");
+      expect([instalou(p), pergunta()]).toEqual([false, expect.stringContaining("Fechar “horta”?")]);
+      await responder("Fechar sem gravar");
+      expect(instalou(p)).toBe(true);
+      loja.largar();
+    });
   });
 });

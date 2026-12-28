@@ -42,7 +42,7 @@ export type Encaixe =
   /**
    * Um item do menu "Mais". `aparece` esconde o que não serve para o PDF aberto. Se a resposta dele muda sozinha
    * (uma leitura em voz alta que começa e acaba), `quandoMudar` avisa, e o menu se refaz. `desligado`: o item aparece
-   * apagado, e o atalho dele não faz nada.
+   * apagado. O atalho chama `aoClicar` do mesmo jeito: algo pode ter mudado agora, e quem o ouve confere.
    */
   | (Comum & {
       onde: "mais";

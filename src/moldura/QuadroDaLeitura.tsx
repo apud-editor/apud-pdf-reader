@@ -139,9 +139,9 @@ function Mais({ leitura }: { leitura: Leitura }) {
     return () => deixam.forEach((deixa) => deixa());
   }, [leitura]);
   const itens = itensDoMais(leitura);
-  // O atalho escrito ao lado do item funciona também com o menu fechado. O do item apagado é ouvido, e não faz nada.
+  // O atalho escrito ao lado do item funciona também com o menu fechado.
   usarAtalhos(
-    Object.fromEntries(itens.flatMap((i) => (i !== "fio" && i.atalho && i.aoClicar ? [[i.atalho, i.desligado ? () => {} : i.aoClicar]] : []))),
+    Object.fromEntries(itens.flatMap((i) => (i !== "fio" && i.atalho && i.aoClicar ? [[i.atalho, i.aoClicar]] : []))),
   );
   if (!itens.length) return null;
   return <Menu nome="Mais" alinhar="fim" itens={itens} botao={(l) => <BotaoDeIcone nome="Mais" icone="mais" {...l} />} />;

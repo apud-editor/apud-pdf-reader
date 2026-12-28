@@ -115,7 +115,11 @@ function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura:
   useEffect(() => {
     if (!copiando) return;
     vigia.current?.esconder();
-    return () => vigia.current?.mostrar();
+    queda.current?.esconder();
+    return () => {
+      vigia.current?.mostrar();
+      queda.current?.mostrar();
+    };
   }, [copiando]);
   // O aviso é um só para todas as abas: com outra na frente, ele diz o nome do PDF.
   const primeira = useRef(true);

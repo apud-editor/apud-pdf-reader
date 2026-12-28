@@ -10,7 +10,9 @@ async function salvar({ anotacoes: loja }: Leitura) {
   if (!(loja instanceof LojaDaAba)) return;
   // O comentário que ela ainda escreve também vai.
   entregarTudo(false);
-  if (await loja.salvar()) falar("Salvo");
+  const tem = loja.temOQueSalvar();
+  if (!tem && !loja.falta()) return;
+  if (tem && (await loja.salvar())) falar("Salvo");
   // O aviso pode ser o mesmo da outra vez, já fechado.
   else mostrarPorqueNaoGravou(loja);
 }

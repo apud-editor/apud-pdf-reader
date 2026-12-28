@@ -12,17 +12,26 @@ interface Vigia {
   salvarCopia(): void;
 }
 
+interface Dizer {
+  id: string;
+  /** Ainda há o que dizer. */
+  vale(): boolean;
+  avisa(id: string): void;
+}
+
 let quantos = 0;
 
-export function vigiarAQueda({ loja, naFrente, salvarCopia }: Vigia): { trocarDeAba(): void; parar(): void } {
+export function vigiarAQueda({ loja, naFrente, salvarCopia }: Vigia): { esconder(): void; mostrar(): void; trocarDeAba(): void; parar(): void } {
   const id = `queda-${++quantos}`;
-  const avisos = [
+  /** Os que a pessoa ainda não viu, ou que saíram da tela por um momento. */
+  const esperam = new Set<Dizer>();
+  const avisos: Dizer[] = [
     {
       id: `${id}-voltou`,
       vale: () => loja.recuperou(),
       avisa(id: string) {
         const descartar = () => (loja.descartarRecuperadas(), falar("Descartado"));
-        avisar({ id, texto: "Recuperei o que você não tinha salvado neste PDF", acoes: [{ nome: "Descartar", aoClicar: descartar }] });
+        avisar({ id, naoGravou: true, texto: "Recuperei o que você não tinha salvado neste PDF", acoes: [{ nome: "Descartar", aoClicar: descartar }] });
       },
     },
     {
@@ -31,12 +40,13 @@ export function vigiarAQueda({ loja, naFrente, salvarCopia }: Vigia): { trocarDe
       avisa(id: string) {
         const { tirou, oQue } = loja.sobra()!;
         const descartar = () => (loja.descartarSobra(), falar("Descartado"));
-        avisar({ id, naoGravou: true, texto: porqueNaoCabe(tirou, oQue), acoes: [{ nome: "Salvar uma cópia…", aoClicar: salvarCopia }, { nome: "Descartar", aoClicar: descartar }] });
+        // Se ela desiste da cópia, o aviso volta: nada foi a lugar nenhum.
+        const copiar = () => (esperam.add(this), salvarCopia());
+        avisar({ id, naoGravou: true, texto: porqueNaoCabe(tirou, oQue), acoes: [{ nome: "Salvar uma cópia…", aoClicar: copiar }, { nome: "Descartar", aoClicar: descartar }] });
       },
     },
   ];
-  /** Os que a pessoa ainda não viu, ou que estavam na tela quando ela foi a outra aba. */
-  const esperam = new Set(avisos);
+  for (const a of avisos) esperam.add(a);
   const ver = () => {
     for (const a of avisos) {
       if (!a.vale()) tirarAviso(a.id);
@@ -46,16 +56,18 @@ export function vigiarAQueda({ loja, naFrente, salvarCopia }: Vigia): { trocarDe
       }
     }
   };
+  const esconder = () => {
+    for (const a of avisos.filter((a) => estaAvisando(a.id))) {
+      esperam.add(a);
+      tirarAviso(a.id);
+    }
+  };
   const parar = loja.ouvir(ver);
   ver();
   return {
-    trocarDeAba() {
-      if (naFrente()) return ver();
-      for (const a of avisos.filter((a) => estaAvisando(a.id))) {
-        esperam.add(a);
-        tirarAviso(a.id);
-      }
-    },
+    esconder,
+    mostrar: ver,
+    trocarDeAba: () => (naFrente() ? ver() : esconder()),
     parar() {
       parar();
       for (const a of avisos) tirarAviso(a.id);

@@ -81,7 +81,10 @@ export function JanelaDaCopia({ leitura, aoFechar, aoContinuar }: Props) {
     try {
       const copia = await copiarDaLeitura(leitura, { pasta, nome: comFinal(nome.trim(), FINAL), anotacoes: levar ? "todas" : "nenhuma", parar: parar.signal });
       // A cópia era o jeito de fechar o PDF: levou tudo, e ele fecha.
-      const fechou = vaiTudo && !copia.ficaram.length && acabouDeCopiar(leitura, true);
+      const foiTudo = vaiTudo && !copia.ficaram.length;
+      // Também o que voltou de uma queda e não cabe no original.
+      if (foiTudo) loja?.descartarSobra();
+      const fechou = foiTudo && acabouDeCopiar(leitura, true);
       aoFechar();
       // O aviso do que não foi gravado volta quando a janela fecha. O da cópia vem depois dele.
       await Promise.resolve();

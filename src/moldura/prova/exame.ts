@@ -8,6 +8,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "playwright-core";
 import { build } from "vite";
+import type { Escolhas } from "../../configuracoes/escolhas.ts";
 import { abrirChrome } from "../../reconhecer/prova/servir.ts";
 
 const RAIZ = fileURLToPath(new URL("../../../", import.meta.url));
@@ -19,6 +20,8 @@ interface Jeito {
   altoContraste?: "claro" | "escuro";
   /** O tamanho em que o Windows mostra tudo: 1.5 é 150%. Aí um traço de um ponto não é inteiro, e as barras de rolagem aparecem. */
   ampliado?: number;
+  /** O que a pessoa já escolheu em Configurações. */
+  escolhas?: Partial<Escolhas>;
 }
 export interface Telas {
   /** Uma janela nova do programa, com os PDFs de mentira. `pedido` é o que vai no endereço: "estante=cheia". */
@@ -45,11 +48,12 @@ export async function servirTelas(): Promise<Telas> {
   const erros: string[] = [];
   return {
     erros,
-    async abrir(pedido = "", { largura = 1280, altura = 800, altoContraste, ampliado } = {}) {
+    async abrir(pedido = "", { largura = 1280, altura = 800, altoContraste, ampliado, escolhas } = {}) {
       // Só o Chrome inteiro se amplia como no Windows: o `deviceScaleFactor` não arredonda os traços.
       const este = ampliado ? await abrirChrome({ ignoreDefaultArgs: ["--hide-scrollbars"], args: [`--force-device-scale-factor=${ampliado}`, `--window-size=${largura},${altura}`] }) : chrome;
       if (este !== chrome) outros.push(este);
       const contexto = await este.newContext({ viewport: ampliado ? null : { width: largura, height: altura }, reducedMotion: "reduce", forcedColors: altoContraste ? "active" : "none", colorScheme: altoContraste === "escuro" ? "dark" : "light" });
+      if (escolhas) await contexto.addInitScript((e) => localStorage.getItem("leitor:configuracoes") ?? localStorage.setItem("leitor:configuracoes", e), JSON.stringify(escolhas));
       const p = await contexto.newPage();
       p.setDefaultTimeout(20_000);
       p.on("pageerror", (e) => erros.push(`${pedido}: ${e}`));
