@@ -155,11 +155,10 @@ export function criarAtualizador(ponte: PonteDaAtualizacao, gravarTudo: () => Pr
     }
 
     mudar({ tipo: "fechando", versao });
+    // Já baixou: atrás da pergunta, o aviso diria o contrário.
+    tirarAviso(AVISO);
     const resposta = await perguntar();
-    if (resposta === "voltou") {
-      mudar({ tipo: "nova", versao });
-      return tirarAviso(AVISO);
-    }
+    if (resposta === "voltou") return mudar({ tipo: "nova", versao });
     if (resposta === "falhou") return desistir(`O programa não foi atualizado. ${oQueImpede() ?? NAO_GRAVOU}`);
     dizer("Fechando para atualizar…");
     const soltarATela = pararATela();

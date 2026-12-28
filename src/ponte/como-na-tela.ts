@@ -66,13 +66,3 @@ export async function noDiscoComoNaTela(caminho: string, parar?: AbortSignal, pa
   parar?.throwIfAborted();
   return { caminho: copia.caminho, completo: copiar.tudo, largar };
 }
-
-/** Faz algo com o PDF como ele está na tela, e larga a cópia no fim. */
-export async function comoNaTela<T>(caminho: string, parar: AbortSignal, faz: (caminho: string) => Promise<T>): Promise<T> {
-  const naTela = await noDiscoComoNaTela(caminho, parar);
-  try {
-    return await faz(naTela.caminho);
-  } finally {
-    await naTela.largar();
-  }
-}

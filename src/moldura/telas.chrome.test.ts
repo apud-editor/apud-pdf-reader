@@ -9,6 +9,7 @@ let telas: Telas;
 beforeAll(async () => void (telas = await servirTelas()), 120_000);
 afterAll(() => telas?.fechar());
 
+const NA_FRENTE = "[role=tabpanel]:not([inert])";
 const botao = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" }).first();
 const item = (p: Page, name: string | RegExp) => p.getByRole("menuitem", { name }).click();
 
@@ -46,12 +47,17 @@ async function comAssinatura() {
   await p.locator("[data-barrinha]").waitFor();
   return p;
 }
-async function doisAbertos() {
-  const p = await ler("colunas.pdf");
+async function doisAbertos(pedido = "") {
+  const p = await ler(`colunas.pdf${pedido}`);
   await p.evaluate(() => history.replaceState(0, "", "?pdf=horta.pdf"));
   await botao(p, "Abrir outro PDF").click();
-  await p.waitForSelector("[role=tabpanel]:not([inert]) [data-texto-da-pagina='1'] span");
+  await p.waitForSelector(`${NA_FRENTE} [data-texto-da-pagina='1'] span`);
   return p;
+}
+/** Grifa a primeira palavra do PDF que está na frente. */
+async function grifar(p: Page) {
+  await p.locator(`${NA_FRENTE} [data-texto-da-pagina='1'] span`).first().dblclick();
+  await p.getByRole("toolbar", { name: "Trecho selecionado" }).getByRole("button", { name: "Amarelo" }).click();
 }
 
 const TELAS: Record<string, () => Promise<Page>> = {
@@ -136,6 +142,33 @@ const TELAS: Record<string, () => Promise<Page>> = {
     await botao(p, "Mais").click();
     await item(p, /Salvar uma cópia/);
     await p.getByRole("dialog").waitFor();
+    return p;
+  },
+  "a pergunta ao fechar um PDF": async () => {
+    const p = await ler();
+    await grifar(p);
+    await p.keyboard.press("Control+w");
+    await p.getByRole("dialog", { name: /^Salvar as alterações em “horta”/ }).waitFor();
+    return p;
+  },
+  "a pergunta sobre vários PDFs": async () => {
+    const p = await doisAbertos("&atualizacao=nova");
+    await grifar(p);
+    await p.getByRole("tab", { name: /colunas/ }).click();
+    await p.waitForSelector(`${NA_FRENTE} [data-texto-da-pagina='1'] span`);
+    await grifar(p);
+    await p.locator("[data-aviso]").getByRole("button", { name: "Atualizar" }).click();
+    await p.getByRole("dialog", { name: "Salvar as alterações em 2 PDFs?" }).waitFor();
+    return p;
+  },
+  "o que voltou depois de uma queda": async () => {
+    const p = await ler();
+    await grifar(p);
+    await p.waitForFunction(() => Object.keys(sessionStorage).some((c) => c.startsWith("rascunho:")));
+    await p.reload();
+    await p.waitForSelector("[role=tab]");
+    if (!(await p.locator("[data-folha]").count())) await botao(p, "Abrir outro PDF").click();
+    await p.locator("[data-aviso]").getByRole("button", { name: "Descartar" }).waitFor();
     return p;
   },
   "dois PDFs lado a lado": async () => {
