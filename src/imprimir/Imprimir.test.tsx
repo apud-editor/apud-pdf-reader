@@ -1,14 +1,16 @@
 // A tela Imprimir com impressoras de mentira: o que ela mostra, o que manda, e o que diz quando não dá.
 import { act } from "react";
-import { beforeEach, expect, it, vi, type Mocked } from "vitest";
+import { beforeEach, describe, expect, it, vi, type Mocked } from "vitest";
 import { LojaNaMemoria } from "../anotacoes/loja-na-memoria.ts";
 import { LojaDaAba } from "../anotacoes/pagina/loja-da-aba.ts";
+import { mudarEscolhas } from "../configuracoes/escolhas.ts";
 import type { PdfAberto } from "../contratos/pdf.ts";
 import type { Leitura } from "../encaixes/index.ts";
 import { campo, formularioDe } from "../formulario/para-testes.ts";
 import { Avisos, mudouDeLugar, tirarAviso } from "../pecas/Aviso.tsx";
 import { Camada } from "../pecas/Camada.tsx";
 import { achar, apertar, clicar, mostrar, procurar } from "../pecas/para-testes.tsx";
+import type { NaTela, noDiscoComoNaTela } from "../ponte/como-na-tela.ts";
 import type { Impressao, OQueFaz, Trabalho } from "../ponte/imprimir.ts";
 import { abrirLoja } from "../ponte/loja-no-pdf.ts";
 import { ErroDaOficina, oficinaDeMentira } from "../ponte/oficina.ts";
@@ -60,12 +62,12 @@ async function escrever(campo: HTMLInputElement | HTMLSelectElement, valor: stri
 }
 const trocarImpressora = (nome: string) => escrever(document.querySelector("select")!, nome);
 
-async function abrir(impressao = deMentira(), leitura = umaLeitura()) {
+async function abrir(impressao = deMentira(), leitura = umaLeitura(), noDisco?: typeof noDiscoComoNaTela) {
   mostrar(
     <>
       <Camada>
         <button type="button">Embaixo</button>
-        <TelaDeImprimir leitura={leitura} senha="segredo" impressao={impressao} />
+        <TelaDeImprimir leitura={leitura} senha="segredo" impressao={impressao} noDisco={noDisco} />
       </Camada>
       <Avisos />
     </>,
@@ -78,6 +80,7 @@ async function abrir(impressao = deMentira(), leitura = umaLeitura()) {
 
 beforeEach(() => {
   tirarAviso(AVISO);
+  mudarEscolhas({ salvar: "perguntar" });
   vi.stubGlobal("ResizeObserver", class {
     observe() {}
     disconnect() {}
@@ -220,7 +223,8 @@ it("sem impressora, e PDF que não deixa imprimir", async () => {
   expect(impressao.pagina).not.toHaveBeenCalled();
 });
 
-it("espera gravar as anotações antes de ler o PDF, e avisa quando não gravou", async () => {
+it("em 'Sempre', espera gravar as anotações antes de ler o PDF, e avisa quando não gravou", async () => {
+  mudarEscolhas({ salvar: "sempre" });
   const ordem: string[] = [];
   let gravou = (_: boolean) => {};
   const anotacoes = Object.assign(new LojaNaMemoria(), {
@@ -239,7 +243,8 @@ it("espera gravar as anotações antes de ler o PDF, e avisa quando não gravou"
   expect(texto()).not.toContain("não saem no papel");
 });
 
-it("o campo do formulário que não foi gravado também se avisa, com ou sem os grifos", async () => {
+it("em 'Sempre', o campo do formulário que não foi gravado também se avisa, com ou sem os grifos", async () => {
+  mudarEscolhas({ salvar: "sempre" });
   const oficina = oficinaDeMentira({}, async () => formularioDe(campo("1")));
   oficina.gravar = async () => Promise.reject(new ErroDaOficina("trancado"));
   const anotacoes = new LojaDaAba("C:\\Casa\\ficha.pdf", undefined, (c, s) => abrirLoja(c, s, oficina));
@@ -251,6 +256,60 @@ it("o campo do formulário que não foi gravado também se avisa, com ou sem os 
   clicar(caixa("Imprimir também os grifos"));
   expect(texto()).toContain("O que você preencheu");
   anotacoes.largar();
+});
+
+describe("em 'Perguntar', com algo por salvar", () => {
+  const COPIA = "D:\\dados\\passagem\\1.pdf";
+  async function porSalvar(completo = true) {
+    const oficina = oficinaDeMentira();
+    const gravar = vi.spyOn(oficina, "gravar");
+    const anotacoes = new LojaDaAba("C:\\Casa\\Horta.pdf", undefined, (c, s) => abrirLoja(c, s, oficina));
+    await anotacoes.pronta();
+    anotacoes.criar({ tipo: "nota", id: "n", autor: "", criadaEm: "2026-12-28T10:00:00Z", mudadaEm: "2026-12-28T10:00:00Z", deFora: false, pagina: 1, texto: "Regar" });
+    const largar = vi.fn(async () => {});
+    const noDisco = vi.fn(async (): Promise<NaTela> => (completo ? { caminho: COPIA, completo, largar } : { caminho: "C:\\Casa\\Horta.pdf", completo, largar }));
+    return { anotacoes, gravar, largar, noDisco, fim: () => (expect(gravar).not.toHaveBeenCalled(), anotacoes.largar()) };
+  }
+
+  it("a prévia e o papel saem da cópia de passagem, com o nome e a pasta do original, e ela some ao sair", async () => {
+    const { anotacoes, noDisco, largar, fim } = await porSalvar();
+    const { impressao } = await abrir(deMentira(), umaLeitura({ anotacoes }), noDisco);
+    expect(texto()).not.toContain("não saem no papel");
+    expect(impressao.pdf).toHaveBeenCalledWith({ caminho: COPIA, senha: "segredo" });
+    expect(impressao.pagina.mock.calls.every(([qual]) => qual.caminho === COPIA)).toBe(true);
+    await trocarImpressora("Arquivo");
+    clicar(botao());
+    await assenta();
+    expect(impressao.ondeGravar).toHaveBeenCalledWith("C:\\Casa\\Horta (impresso).pdf", "pdf");
+    expect(impressao.imprimir.mock.lastCall!.slice(0, 2)).toMatchObject([{ caminho: COPIA }, { nome: "Horta" }]);
+    await assenta();
+    expect(largar).toHaveBeenCalledOnce();
+    fim();
+  });
+
+  it("voltar à leitura com o trabalho indo: a cópia espera a impressora acabar", async () => {
+    const { anotacoes, noDisco, largar, fim } = await porSalvar();
+    let acabar!: () => void;
+    const impressao = deMentira({ imprimir: () => new Promise((r) => (acabar = () => r(null))) });
+    await abrir(impressao, umaLeitura({ anotacoes }), noDisco);
+    clicar(botao());
+    await assenta();
+    apertar("Esc");
+    await assenta();
+    expect(procurar("main", "Imprimir")).toBeUndefined();
+    expect(largar).not.toHaveBeenCalled();
+    acabar();
+    await assenta();
+    expect(largar).toHaveBeenCalledOnce();
+    fim();
+  });
+
+  it("o que a cópia não pôde levar se diz", async () => {
+    const { anotacoes, noDisco, fim } = await porSalvar(false);
+    await abrir(deMentira(), umaLeitura({ anotacoes }), noDisco);
+    expect(texto()).toContain("As anotações que ainda não foram gravadas no PDF não saem no papel.");
+    fim();
+  });
 });
 
 it("a leitura fica embaixo, parada, e o Esc devolve o foco a ela", async () => {

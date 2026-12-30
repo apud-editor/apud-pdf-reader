@@ -3,7 +3,6 @@
 import type { LinhaLida } from "../contratos/reconhecer.ts";
 import { fecharEnvelope } from "./copia.ts";
 import { ponte } from "./index.ts";
-import { gravarOQueFalta } from "./loja-no-pdf.ts";
 import { chamar, ErroDaOficina, oficina } from "./oficina.ts";
 
 /** O que se leu de uma página. O mesmo de src-tauri/caixas/oficina/src/reconhecido.rs. */
@@ -15,23 +14,17 @@ export interface PaginaComTexto {
 
 /** Tudo aqui rejeita com ErroDaOficina. */
 export interface TextoNoPdf {
-  /**
-   * Antes de ler as páginas, que demora: rejeita se o PDF tem assinatura digital, que se perderia. Devolve se o que a
-   * pessoa anotou nele está todo gravado.
-   */
-  preparar(caminho: string, senha: string): Promise<boolean>;
+  /** Antes de ler as páginas, que demora: rejeita se o PDF tem assinatura digital, que se perderia. */
+  preparar(caminho: string, senha: string): Promise<void>;
   /** `pdf`: os bytes em que se leu. */
   por(pdf: Uint8Array, senha: string, paginas: readonly PaginaComTexto[], parar: AbortSignal): Promise<Uint8Array>;
 }
 
 const doPrograma: TextoNoPdf = {
   async preparar(caminho, senha) {
-    // O PDF pode estar aberto numa aba, com um grifo feito agora mesmo.
-    const gravou = await gravarOQueFalta(caminho).catch(() => false);
     // O estragado se remonta, e aí não há assinatura que valha.
     const lido = await oficina.ler(caminho, senha).catch(() => null);
     if (lido?.assinado) throw new ErroDaOficina("assinado");
-    return gravou;
   },
   async por(pdf, senha, paginas, parar) {
     parar.throwIfAborted();
@@ -48,7 +41,7 @@ const doPrograma: TextoNoPdf = {
 
 /** No navegador não há oficina: sai o mesmo PDF. */
 const deMentira: TextoNoPdf = {
-  preparar: async () => true,
+  preparar: async () => {},
   por: async (pdf) => pdf.slice(),
 };
 

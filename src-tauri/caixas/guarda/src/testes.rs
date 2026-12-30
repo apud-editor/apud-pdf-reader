@@ -453,7 +453,9 @@ mod no_windows {
         icacls(&[p.0.as_os_str(), "/deny".as_ref(), format!("{}:(WD)", eu()).as_ref()]);
         let r = acrescentar(&c, &Marca::de(ANTIGO), NOVO);
         let novo = criar(&p.0.join("y.pdf"), NOVO);
+        let pergunta = aceita_mudancas(&c);
         icacls(&[p.0.as_os_str(), "/remove:d".as_ref(), eu().as_ref()]);
+        assert_eq!((pergunta, aceita_mudancas(&c)), (Err(NaoGravou::SoLeitura), Ok(())));
         assert_eq!(r, Err(NaoGravou::SoLeitura));
         assert_eq!(novo, Err(NaoGravou::SoLeitura));
         assert_eq!(fs::read(&c).unwrap(), ANTIGO);
@@ -467,6 +469,7 @@ mod no_windows {
         // A pasta deixa: sem conferir, a troca passaria por cima de um arquivo protegido.
         icacls(&[c.as_os_str(), "/deny".as_ref(), format!("{}:(WD)", eu()).as_ref()]);
         let r = acrescentar(&c, &Marca::de(ANTIGO), NOVO);
+        assert_eq!(aceita_mudancas(&c), Err(NaoGravou::SoLeitura));
         icacls(&[c.as_os_str(), "/remove:d".as_ref(), eu().as_ref()]);
         assert_eq!(r, Err(NaoGravou::SoLeitura));
         assert_eq!(fs::read(&c).unwrap(), ANTIGO);
@@ -698,4 +701,120 @@ fn os_motivos_de_nao_criar_sao_os_mesmos_da_interface() {
         NaoCriou::Gravacao(NaoGravou::Outro(String::new())),
     ];
     assert_eq!(da_interface, daqui.iter().map(NaoCriou::palavra).collect::<Vec<_>>());
+}
+
+const MARCA: &str = "31-aa";
+const FEZ: &[u8] = "{\"grifo\":\"ação\"}".as_bytes();
+
+#[test]
+fn o_rascunho_vai_e_volta_e_o_novo_toma_o_lugar_do_antigo() {
+    let p = Pasta::nova();
+    let pasta = p.0.join("dados").join("rascunhos");
+    let pdf = p.pdf().to_string_lossy().into_owned();
+    assert_eq!(achar_rascunho(&pasta, &pdf, MARCA), None, "a pasta ainda nem existe");
+    apagar_rascunho(&pasta, &pdf).unwrap();
+
+    for vez in 0..3u8 {
+        assert_eq!(guardar_rascunho(&pasta, &pdf, MARCA, &[FEZ, &[b'0' + vez]].concat(), false), Ok(true));
+        assert_eq!(fs::read_dir(&pasta).unwrap().count(), 1);
+    }
+    assert_eq!(achar_rascunho(&pasta, &pdf, MARCA).unwrap(), [FEZ, b"2"].concat());
+    // O arquivo mudado ainda é o mesmo PDF, escrito de outro jeito também.
+    assert!(achar_rascunho(&pasta, &pdf.to_uppercase().replace('\\', "/"), "99-bb").is_some());
+    apagar_rascunho(&pasta, &pdf).unwrap();
+    assert_eq!(fs::read_dir(&pasta).unwrap().count(), 0);
+    assert_eq!(p.nomes(), ["dados", "horta é boa.pdf"], "nada na pasta do PDF");
+}
+
+#[test]
+fn cada_pdf_tem_o_seu_rascunho() {
+    let p = Pasta::nova();
+    let pasta = p.0.join("rascunhos");
+    let nome = |n: &str| p.0.join(n).to_string_lossy().into_owned();
+    fs::write(nome("a.pdf"), ANTIGO).unwrap();
+    guardar_rascunho(&pasta, &nome("a.pdf"), MARCA, b"de a", false).unwrap();
+    guardar_rascunho(&pasta, &nome("b.pdf"), "7-cc", b"de b", false).unwrap();
+    // Uma cópia igual, com o original no lugar: o que falta é do original.
+    let do_a = format!("{}-aa", ANTIGO.len());
+    guardar_rascunho(&pasta, &nome("a.pdf"), &do_a, b"de a", false).unwrap();
+    assert_eq!(achar_rascunho(&pasta, &nome("copia de a.pdf"), &do_a), None);
+    apagar_rascunho(&pasta, &nome("a.pdf")).unwrap();
+    assert_eq!(achar_rascunho(&pasta, &nome("b.pdf"), "7-cc").unwrap(), b"de b");
+}
+
+#[test]
+fn o_pdf_que_mudou_de_pasta_leva_o_rascunho() {
+    let p = Pasta::nova();
+    let pasta = p.0.join("rascunhos");
+    let nome = |n: &str| p.0.join(n).to_string_lossy().into_owned();
+    let marca = Marca::de(ANTIGO).to_string();
+    fs::write(nome("antes.pdf"), ANTIGO).unwrap();
+    guardar_rascunho(&pasta, &nome("antes.pdf"), &marca, FEZ, false).unwrap();
+    fs::rename(nome("antes.pdf"), nome("depois.pdf")).unwrap();
+    assert_eq!(achar_rascunho(&pasta, &nome("depois.pdf"), "7-cc"), None, "outro conteúdo é outro PDF");
+    assert_eq!(achar_rascunho(&pasta, &nome("depois.pdf"), &marca).unwrap(), FEZ);
+    // Agora é dele: uma cópia feita depois não o leva.
+    assert_eq!(fs::read_dir(&pasta).unwrap().count(), 1);
+    fs::copy(nome("depois.pdf"), nome("copia.pdf")).unwrap();
+    assert_eq!(achar_rascunho(&pasta, &nome("copia.pdf"), &marca), None);
+    assert_eq!(achar_rascunho(&pasta, &nome("depois.pdf"), &marca).unwrap(), FEZ);
+}
+
+/// O que saiu de um PDF com senha só fica no disco cifrado, e só o Windows cifra.
+#[test]
+fn com_senha_o_rascunho_so_se_guarda_cifrado() {
+    let p = Pasta::nova();
+    let pasta = p.0.join("rascunhos");
+    let pdf = p.pdf().to_string_lossy().into_owned();
+    assert_eq!(guardar_rascunho(&pasta, &pdf, MARCA, FEZ, true), Ok(cfg!(windows)));
+    assert_eq!(achar_rascunho(&pasta, &pdf, MARCA), cfg!(windows).then(|| FEZ.to_vec()));
+    for e in fs::read_dir(&pasta).into_iter().flatten().flatten() {
+        let bytes = fs::read(e.path()).unwrap();
+        assert!(!bytes.windows(FEZ.len()).any(|j| j == FEZ), "o texto está à vista");
+        assert!(!bytes.windows(9).any(|j| j == b"horta \xc3\xa9 "), "o nome do PDF está à vista");
+    }
+}
+
+#[test]
+fn a_queda_no_meio_do_rascunho_deixa_um_inteiro() {
+    let p = Pasta::nova();
+    let pasta = p.0.join("rascunhos");
+    let pdf = p.pdf().to_string_lossy().into_owned();
+    guardar_rascunho(&pasta, &pdf, MARCA, b"antigo", false).unwrap();
+    // Caiu antes de o novo ter nome: fica o temporário, e vale o antigo.
+    fs::write(pasta.join("~leitor-0000-1111.tmp"), b"mei").unwrap();
+    assert_eq!(achar_rascunho(&pasta, &pdf, MARCA).unwrap(), b"antigo");
+    varrer_rascunhos(&pasta);
+    assert_eq!(fs::read_dir(&pasta).unwrap().count(), 1);
+    // Caiu entre o novo entrar e o antigo sair: vale o novo. Um que não se lê não esconde o outro.
+    let antigo = fs::read_dir(&pasta).unwrap().next().unwrap().unwrap().path();
+    let fica = pasta.join("fica");
+    fs::copy(&antigo, &fica).unwrap();
+    guardar_rascunho(&pasta, &pdf, MARCA, b"novo", false).unwrap();
+    fs::rename(&fica, &antigo).unwrap();
+    assert_eq!(achar_rascunho(&pasta, &pdf, MARCA).unwrap(), b"novo");
+    let novo = fs::read_dir(&pasta).unwrap().map(|e| e.unwrap().path()).find(|c| *c != antigo).unwrap();
+    fs::write(novo, b"C?").unwrap();
+    assert_eq!(achar_rascunho(&pasta, &pdf, MARCA).unwrap(), b"antigo");
+    apagar_rascunho(&pasta, &pdf).unwrap();
+    assert_eq!(fs::read_dir(&pasta).unwrap().count(), 0);
+}
+
+#[test]
+fn perguntar_se_o_pdf_aceita_mudancas_nao_o_muda() {
+    let p = Pasta::nova();
+    let c = p.pdf();
+    let antes = fs::metadata(&c).unwrap().modified().unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    assert_eq!(aceita_mudancas(&c), Ok(()));
+    let mut presa = fs::metadata(&c).unwrap().permissions();
+    presa.set_readonly(true);
+    fs::set_permissions(&c, presa.clone()).unwrap();
+    assert_eq!(aceita_mudancas(&c), Err(NaoGravou::SoLeitura));
+    assert_eq!((fs::read(&c).unwrap(), fs::metadata(&c).unwrap().modified().unwrap()), (ANTIGO.to_vec(), antes));
+    assert_eq!(p.nomes(), ["horta é boa.pdf"]);
+    #[allow(clippy::permissions_set_readonly_false)]
+    presa.set_readonly(false);
+    fs::set_permissions(&c, presa).unwrap();
+    assert_eq!(aceita_mudancas(&p.0.join("outro.pdf")), Err(NaoGravou::Sumiu));
 }

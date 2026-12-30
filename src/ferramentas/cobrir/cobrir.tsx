@@ -160,10 +160,10 @@ export function cobrir(leituras: Leituras, motor: MotorDeTela): Molde<Escolhas> 
           saiu = oQueSaiu(tarjas, folhas);
           return trechosDe(tarjas);
         };
-        const { resumo, pdf, gravou } = await leituras.cobrir(pedir, parar, (foi) => foi > 0 && andar(Math.floor(foi * total))).catch(porQue);
+        const { resumo, pdf, comAnotacoes } = await leituras.cobrir(pedir, parar, (foi) => foi > 0 && andar(Math.floor(foi * total))).catch(porQue);
         const sobra = await conferirPdf(motor, pdf, total, { senha, parar, usar: (aberto) => paginasComSobra(aberto, new Map([...saiu].filter(([p]) => !resumo.imagens.includes(p + 1)))) });
         if (sobra?.length) throw semCerteza(sobra[0]!);
-        const jaEstavam = aConferir([...perdidas.map((pagina) => ({ aviso: "pagina-em-branco" as const, fonte: 0, pagina })), ...(gravou ? [] : [{ aviso: "sem-anotacoes" as const, fonte: 0 }])]);
+        const jaEstavam = aConferir([...perdidas.map((pagina) => ({ aviso: "pagina-em-branco" as const, fonte: 0, pagina })), ...(comAnotacoes ? [] : [{ aviso: "sem-anotacoes" as const, fonte: 0 }])]);
         return { arquivos: [pdf], conferir: [...oQueMudou(resumo), ...jaEstavam], legenda: () => `${n === 1 ? "1 trecho apagado" : `${n} trechos apagados`}. O original não mudou.` };
       } finally {
         largar();

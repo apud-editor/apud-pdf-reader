@@ -17,6 +17,7 @@ mod montar;
 mod mudou_de_pasta;
 mod oficina;
 mod pastas;
+mod rascunho;
 mod reconhecido;
 mod salvar;
 mod senhas;
@@ -50,6 +51,8 @@ pub fn run() {
             if let Some(principal) = app.get_webview_window("main") {
                 janela::cabe_na_tela(&principal)?;
             }
+            copia::varrer_passagem(app.handle());
+            rascunho::varrer(app.handle());
             Ok(())
         })
         .on_window_event(salvar::ao_fechar)
@@ -65,6 +68,8 @@ pub fn run() {
             cobrir::largar_cobrir,
             cobrir::letras_para_cobrir,
             copia::cancelar_copia,
+            copia::copia_de_passagem,
+            copia::largar_passagem,
             copia::ler_da_memoria,
             copia::montar_copia,
             diminuir::diminuir_pdf,
@@ -81,6 +86,7 @@ pub fn run() {
             imprimir::pdf_para_imprimir,
             imprimir::previa_da_pagina,
             informacoes::dados_do_arquivo,
+            janela::trazer_a_janela,
             leitor_padrao::escolher_leitor_padrao,
             leitor_padrao::leitor_padrao,
             montar::largar_montagem,
@@ -95,6 +101,10 @@ pub fn run() {
             pastas::listar_pasta,
             pastas::pastas_escolhidas,
             pastas::tirar_pasta,
+            rascunho::aceita_mudancas,
+            rascunho::achar_rascunho,
+            rascunho::apagar_rascunho,
+            rascunho::guardar_rascunho,
             reconhecido::cancelar_texto,
             reconhecido::por_texto,
             salvar::abrir_criado,

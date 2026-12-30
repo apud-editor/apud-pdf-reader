@@ -36,7 +36,7 @@ let paginas = "";
 let idiomas: Idioma[];
 let postas: { paginas: readonly PaginaComTexto[]; senha: string }[];
 let fechados: number;
-let gravou: boolean;
+let anotacoesForam: boolean;
 const palavra = (texto: string, certeza: number) => ({ texto, x1: 10, y1: 10, x2: 60, y2: 20, certeza });
 
 const criarLeitor = async (): Promise<LeitorDePaginas> => ({
@@ -51,14 +51,14 @@ const criarLeitor = async (): Promise<LeitorDePaginas> => ({
   fechar: async () => void fechados++,
 });
 const textoNoPdf: TextoNoPdf = {
-  preparar: async () => gravou,
+  preparar: async () => {},
   por: async (pdf, senha, lidas) => (postas.push({ paginas: lidas, senha }), pdf.slice()),
 };
 
 async function nova(conteudo: string, pecas: Partial<Parameters<typeof reconhecer>[0]> = {}) {
   paginas = conteudo;
   apoio = { ...apoioDeMentira({ [`${CASA}carta_1978.pdf`]: conteudo }), motor };
-  const sessao = new Sessao(reconhecer({ textoNoPdf, motor, criarLeitor, ...pecas }), apoio);
+  const sessao = new Sessao(reconhecer({ textoNoPdf, motor, criarLeitor, temTudo: () => anotacoesForam, ...pecas }), apoio);
   sessao.receber([escolhido(`${CASA}carta_1978.pdf`)]);
   await vi.waitFor(() => expect(sessao.estado.arquivos[0]!.imagens).toBeDefined());
   return sessao;
@@ -66,7 +66,7 @@ async function nova(conteudo: string, pecas: Partial<Parameters<typeof reconhece
 
 beforeEach(() => {
   escrito = "O que já estava escrito nesta página";
-  [idiomas, postas, fechados, gravou, motor.abertos] = [[], [], 0, true, 0];
+  [idiomas, postas, fechados, anotacoesForam, motor.abertos] = [[], [], 0, true, 0];
   vi.stubGlobal("createImageBitmap", async (tela: HTMLCanvasElement) => ({ width: tela.width, height: tela.height, close: () => {} }));
 });
 
@@ -125,14 +125,14 @@ it("sem nenhuma palavra, nada se salva", async () => {
   expect(fechados).toBe(1);
 });
 
-it("o assinado se recusa antes de ler as páginas, e o que não se gravou se diz", async () => {
+it("o assinado se recusa antes de ler as páginas, e o que não foi para a cópia se diz", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const assinado = await nova("ii", { textoNoPdf: { ...textoNoPdf, preparar: () => Promise.reject(new ErroDaOficina("assinado")) } });
   await assinado.comecar();
   expect(assinado.estado.falha!.frase).toBe("O PDF tem uma assinatura digital, que se perderia.");
   expect(idiomas).toEqual([]);
 
-  gravou = false;
+  anotacoesForam = false;
   const s = await nova("i");
   await s.comecar();
   expect(s.estado.feito!.conferir).toEqual([{ texto: "As anotações que faltava gravar não foram para o PDF novo" }]);

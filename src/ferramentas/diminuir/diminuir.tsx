@@ -7,6 +7,7 @@ import { ErroDaOficina } from "../../ponte/oficina.ts";
 import { Bloco, ErroDaFerramenta, semFinal, type ArquivoDaLista, type DasOpcoes, type Molde } from "../index.ts";
 import { Arquivos } from "../molde/Arquivos.tsx";
 import { fraseDe } from "../molde/motivos.ts";
+import { seFaltouAnotacao } from "../montagem.ts";
 import { comoFica, emMegas, valeAPena } from "./como-fica.ts";
 import { Comparador } from "./Comparador.tsx";
 import { TAMANHOS, type Medidas, type Tamanho } from "./medida.ts";
@@ -106,13 +107,14 @@ export function diminuir(medidas: Medidas): Molde<Opcoes> {
         const esperar = () => medidas.esperar(tamanho, parar, (foi) => foi > 0 && andar(Math.floor(foi * total)));
         let medido = await esperar();
         // Um grifo novo, por exemplo, muda o arquivo depois da medida.
-        if (await medidas.mudou(caminho, medido)) {
+        const { mudou, comAnotacoes } = await medidas.olhar(caminho, medido);
+        if (mudou) {
           medidas.deNovo();
           medido = await esperar();
         }
         const { pdf, resumo } = medido;
         if (!valeAPena(medido)) throw new ErroDaFerramenta("O PDF já está no menor tamanho.");
-        return { arquivos: [pdf], legenda: () => `De ${tamanhoDoArquivo(resumo.antes)} para ${tamanhoDoArquivo(resumo.depois)}` };
+        return { arquivos: [pdf], conferir: seFaltouAnotacao(comAnotacoes), legenda: () => `De ${tamanhoDoArquivo(resumo.antes)} para ${tamanhoDoArquivo(resumo.depois)}` };
       } finally {
         largar();
       }

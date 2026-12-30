@@ -2,7 +2,7 @@
 import type { Leitura } from "../encaixes/index.ts";
 import { avisar } from "../pecas/Aviso.tsx";
 import { criarLoja, usarLoja } from "../pecas/loja.ts";
-import { impressao as doPrograma, type Impressao, type Trabalho } from "../ponte/imprimir.ts";
+import { impressao as doPrograma, type Impressao, type QualPdf, type Trabalho } from "../ponte/imprimir.ts";
 import { ponte } from "../ponte/index.ts";
 import { ErroDaOficina } from "../ponte/oficina.ts";
 import { abrirImprimir, estaImprimindo, fecharImprimir } from "./abertas.ts";
@@ -31,7 +31,8 @@ export const usarNaFila = (leitura: Leitura) => usarLoja(fila).get(leitura) ?? n
 /** Quem fecha a tela já leu por que falhou. */
 export const esquecerFalha = (leitura: Leitura) => fila.ler().get(leitura)?.fase === "falhou" && por(leitura, null);
 
-export async function mandarImprimir(leitura: Leitura, senha: string, trabalho: Trabalho, impressao: Impressao = doPrograma): Promise<void> {
+/** `qual`: o arquivo que vai para o papel, que não é sempre o que está aberto. Nunca rejeita. */
+export async function mandarImprimir(leitura: Leitura, qual: QualPdf, trabalho: Trabalho, impressao: Impressao = doPrograma): Promise<void> {
   if (fila.ler().get(leitura)?.fase === "indo") return;
   const porFolha = trabalho.frenteEVerso ? 2 : 1;
   const folhas = Math.ceil(trabalho.lados.length / porFolha);
@@ -49,7 +50,7 @@ export async function mandarImprimir(leitura: Leitura, senha: string, trabalho: 
     });
   anda(0);
   try {
-    const situacao = await impressao.imprimir({ caminho: leitura.caminho, senha }, trabalho, (feitos) => anda(feitos), parar.signal);
+    const situacao = await impressao.imprimir(qual, trabalho, (feitos) => anda(feitos), parar.signal);
     por(leitura, null);
     fecharImprimir(leitura);
     const { arquivo } = trabalho;

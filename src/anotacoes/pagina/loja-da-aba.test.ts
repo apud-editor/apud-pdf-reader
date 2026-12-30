@@ -1,4 +1,5 @@
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
+import { mudarEscolhas } from "../../configuracoes/escolhas.ts";
 import { ErroDaOficina } from "../../ponte/oficina.ts";
 import { abrirLoja, podeFecharAJanela } from "../../ponte/loja-no-pdf.ts";
 import { oficinaDeMentira } from "../../ponte/oficina.ts";
@@ -19,6 +20,8 @@ function prova() {
   return { loja, ids, noArquivo, le: () => esperando.shift()!.le(), falha: () => esperando.shift()!.falha() };
 }
 
+// Quem salva sempre: o leitor grava sozinho. O que muda para quem escolheu "Perguntar" está em perguntar*.test.
+beforeEach(() => mudarEscolhas({ salvar: "sempre" }));
 it("o que se anota antes de as anotações chegarem se junta às do arquivo, e grava", async () => {
   const p = prova();
   const aviso = vi.fn();

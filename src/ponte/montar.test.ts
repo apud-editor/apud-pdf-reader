@@ -1,4 +1,5 @@
 // @vitest-environment node
+import "../pecas/para-testes-no-node.ts";
 import { expect, it } from "vitest";
 import { abrirMontado } from "./montar.ts";
 

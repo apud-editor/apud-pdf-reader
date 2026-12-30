@@ -168,6 +168,8 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     // Guarda o lugar de agora, e a cópia começa por ele.
     pararDeLembrar.current?.();
     copiarParada(aba.caminho, copia);
+    // Tudo o que faltava foi na cópia: o rascunho do original não precisa voltar.
+    void estado.anotacoes.descartar();
     estado.anotacoes.largar();
     abrirOutro(copia);
   };

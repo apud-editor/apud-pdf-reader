@@ -18,11 +18,12 @@ it("cancelar no meio avisa o programa, com o mesmo nÃºmero; depois de pronto, nÃ
   let responder!: (x: ArrayBuffer) => void;
   invoke.mockImplementation((comando) => (comando === "colocar_senha" ? new Promise((r) => (responder = r)) : Promise.resolve()));
   const pedido = senhas.colocar("a.pdf", "", "nova", parar.signal);
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledOnce());
   parar.abort();
   expect(invoke.mock.calls.map(([c]) => c)).toEqual(["colocar_senha", "cancelar_senha"]);
   expect(invoke.mock.calls[1]![1].id).toBe(invoke.mock.calls[0]![1].id);
   responder(new ArrayBuffer(4));
-  expect(await pedido).toHaveLength(4);
+  expect((await pedido).pdf).toHaveLength(4);
 
   invoke.mockReset().mockResolvedValue(new ArrayBuffer(2));
   const outro = new AbortController();

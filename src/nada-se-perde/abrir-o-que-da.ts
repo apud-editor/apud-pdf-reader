@@ -49,7 +49,10 @@ export async function abrirOQueDa(motor: MotorDeTela, para: Omit<ParaAbrir, "ano
     return remontada;
   } catch (e) {
     // Não melhorou: ficam as páginas que já tinham aberto.
-    if (leitura) return { leitura, anotacoes };
+    if (leitura) {
+      anotacoes.reassumir();
+      return { leitura, anotacoes };
+    }
     anotacoes.encerrar();
     if (e instanceof ErroDaOficina && (e.motivo === "pede-senha" || e.motivo === "senha-errada")) throw new ErroAoAbrir(e.motivo);
     throw erro;

@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
 import { recebeTestes } from "../atualizacao/index.ts";
+import { mudarEscolhas } from "../configuracoes/escolhas.ts";
 import { ErroAoAbrir, type MotorDeTela, type PdfAberto } from "../contratos/pdf.ts";
 import { abas, abrirPdf, ativarAba, esvaziarAbas, fecharAba, INICIO } from "../moldura/abas.ts";
 import { abrirArrastados, abrirTodos } from "../moldura/abrir.ts";
@@ -38,6 +39,7 @@ async function abrir(nome: string) {
 }
 
 beforeEach(() => {
+  mudarEscolhas({ salvar: "perguntar" });
   esvaziarAbas();
   paradas.mudar(() => []);
   fechados.length = 0;
@@ -212,7 +214,8 @@ async function anotar(texto: string) {
   await assenta();
 }
 
-it("as anotações vêm do arquivo e voltam para ele: fechar a aba espera gravar", async () => {
+it("em 'Sempre', as anotações vêm do arquivo e voltam para ele: fechar a aba espera gravar", async () => {
+  mudarEscolhas({ salvar: "sempre" });
   const gravar = vi.spyOn(oficina, "gravar");
   mostrar(<App />);
   await abrir("grava.pdf");
@@ -226,7 +229,8 @@ it("as anotações vêm do arquivo e voltam para ele: fechar a aba espera gravar
   expect(naFrente().querySelector("button[aria-label^=Anotações]")?.textContent ?? naFrente().textContent).toContain("Anotações 1");
 });
 
-it("se não gravou, fechar a aba pergunta antes; o Enter não joga nada fora", async () => {
+it("em 'Sempre', se não gravou, fechar a aba pergunta antes; o Enter não joga nada fora", async () => {
+  mudarEscolhas({ salvar: "sempre" });
   const gravar = vi.spyOn(oficina, "gravar").mockRejectedValue(new ErroDaOficina("caiu"));
   mostrar(<App />);
   await abrir("falha.pdf");

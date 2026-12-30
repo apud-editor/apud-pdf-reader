@@ -9,7 +9,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { EXE, PORTA, ate, botao, conferir, entrar, espera, instalado, powershell, semFalhas } from "./programa-instalado.ts";
+import { EXE, PORTA, ate, botao, conferir, derrubar, entrar, espera, instalado, powershell, semFalhas } from "./programa-instalado.ts";
 
 type Retangulo = [esquerda: number, topo: number, direita: number, pe: number];
 interface Medida {
@@ -107,7 +107,7 @@ async function porTela(l: number, a: number, escala: number): Promise<void> {
   await espera(3000);
 }
 const fechar = async () => {
-  powershell(`Get-Process ${EXE.replace(".exe", "")} -ErrorAction SilentlyContinue | Stop-Process -Force`);
+  await derrubar();
   await espera(1500);
 };
 const abrir = async () => {

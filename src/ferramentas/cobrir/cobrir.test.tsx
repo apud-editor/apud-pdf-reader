@@ -60,7 +60,7 @@ async function entrar(motor: MotorDeTela = motorDeMentira) {
   const daCopia: MotorDeTela = {
     abrir: async (...args) => ({ ...(await motor.abrir(...args)), texto: async (n: number) => [{ texto: naCopia[n - 1] }] }) as unknown as PdfAberto,
   };
-  const f = ferramenta(FICHAS.cobrir, cobrir(new Leituras(abrir, async () => true), daCopia), { ...apoio, motor });
+  const f = ferramenta(FICHAS.cobrir, cobrir(new Leituras(abrir, { temTudo: () => true, marcaDaCopia: () => undefined }), daCopia), { ...apoio, motor });
   mostrar(<f.Componente arquivo={HORTA} />);
   await espera(40);
 }

@@ -37,6 +37,12 @@ export async function entrar(): Promise<Page> {
   await pagina.waitForSelector("[role=tab]");
   return pagina;
 }
+/** Derruba o programa, como numa queda. Se não há nenhum aberto, o PowerShell diria que falhou: daí o "exit 0". */
+export async function derrubar(): Promise<void> {
+  const nome = EXE.replace(".exe", "");
+  powershell(`Get-Process ${nome} -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0`);
+  await ate("o programa sair", () => powershell(`@(Get-Process ${nome} -ErrorAction SilentlyContinue).Count; exit 0`) === "0", 15_000);
+}
 export const botao = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" }).first();
 
 let falhas = 0;

@@ -15,9 +15,10 @@ import { falar } from "../../pecas/falar.tsx";
 import { Icone } from "../../pecas/icones.tsx";
 import { usarLoja } from "../../pecas/loja.ts";
 import { usarAtalhos } from "../../pecas/teclado.ts";
+import { lerComoNaTela } from "../../ponte/como-na-tela.ts";
 import { escolherArquivos } from "../../ponte/escolher.ts";
-import { ponte, type ArquivoEscolhido } from "../../ponte/index.ts";
-import { aJanelaFicou, gravarOQueFalta, semLojaAinda } from "../../ponte/loja-no-pdf.ts";
+import type { ArquivoEscolhido } from "../../ponte/index.ts";
+import { aJanelaFicou, semLojaAinda } from "../../ponte/loja-no-pdf.ts";
 import { DesenhoDaFerramenta } from "../desenhos.tsx";
 import { noCartao, problemaDe } from "../molde/motivos.ts";
 import { paginas } from "../montagem.ts";
@@ -55,11 +56,8 @@ function Tela({ aba, leitura, senha }: Props) {
   const nada = !escolhidas.size || salvando;
 
   useLayoutEffect(() => {
-    // Com o que se grifou há pouco já gravado, as páginas aparecem como vão sair.
-    const novos = new Desenhos(motorDeTela, async (qual) => {
-      await gravarOQueFalta(qual).catch(() => false);
-      return ponte.lerArquivo(qual);
-    });
+    // Com o que se grifou há pouco, as páginas aparecem como vão sair.
+    const novos = new Desenhos(motorDeTela, (qual) => lerComoNaTela(qual));
     setDesenhos(novos);
     return () => novos.fechar();
   }, []);

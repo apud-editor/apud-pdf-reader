@@ -18,8 +18,11 @@ const aviso = (p: Page) => p.locator("[data-aviso]");
 /** O que se lê quando nada segurou: no navegador, é até aqui que se vai. */
 const INSTALOU = "no navegador não se instala a 0.1.700";
 
+/** Quem salva sempre. A pergunta de quem não salva está em src/anotacoes/pagina/perguntar.chrome.test.ts. */
+const SEMPRE = { escolhas: { salvar: "sempre" } } as const;
+
 async function ler(pdf = "horta.pdf", caso = "nova") {
-  const p = await telas.abrir(`pdf=${pdf}&atualizacao=${caso}`);
+  const p = await telas.abrir(`pdf=${pdf}&atualizacao=${caso}`, SEMPRE);
   await botao(p, "Abrir outro PDF").click();
   await p.waitForSelector("[data-texto-da-pagina='1'] span");
   return p;
@@ -49,7 +52,7 @@ it.concurrent("um comentário pela metade é gravado, e continua lá", async () 
 });
 
 it.concurrent("a ficha preenchida é gravada", async () => {
-  const p = await telas.abrir("pdf=ficha.pdf&atualizacao=nova");
+  const p = await telas.abrir("pdf=ficha.pdf&atualizacao=nova", SEMPRE);
   await botao(p, "Abrir outro PDF").click();
   const campo = p.locator("[data-folha] input:not([type=checkbox], [type=radio])").first();
   await campo.fill("Joana");

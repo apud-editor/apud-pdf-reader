@@ -195,7 +195,7 @@ it("o mesmo arquivo aberto noutra aba, com algo por gravar: é a lista daquela, 
   // Fechar a aba dele pergunta, lá, e a comparação não quebra.
   act(() => fecharAba(abas().pdfs[0]!.id));
   await assenta();
-  expect([abaAtiva(), naFrente().querySelector("[role=dialog]")?.textContent?.includes("Fechar “b”?")]).toEqual(["b.pdf", true]);
+  expect([abaAtiva(), naFrente().querySelector("[role=dialog]")?.textContent?.includes("Salvar as alterações em “b”?")]).toEqual(["b.pdf", true]);
   apertar("Escape");
   act(() => ativarAba(abas().pdfs[1]!.id));
   await assenta();

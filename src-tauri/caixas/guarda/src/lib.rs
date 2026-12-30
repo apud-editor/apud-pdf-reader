@@ -14,6 +14,7 @@ mod grupos;
 mod marca;
 mod motivo;
 mod novos;
+mod rascunhos;
 mod sistema;
 #[cfg(test)]
 mod testes;
@@ -22,6 +23,7 @@ pub use grupos::Grupos;
 pub use marca::Marca;
 pub use motivo::NaoGravou;
 pub use novos::{criar_novo, nomes_livres, NaoCriou, Novo};
+pub use rascunhos::{achar_rascunho, apagar_rascunho, guardar_rascunho, varrer_rascunhos};
 
 use motivo::Onde;
 use std::fs::{self, File, OpenOptions};
@@ -56,6 +58,18 @@ type Parada<'a> = &'a mut dyn FnMut(Passo) -> io::Result<()>;
 /// Lê o arquivo inteiro, com a mesma paciência de quem grava com um arquivo trancado por um instante.
 pub fn ler(caminho: &Path) -> Result<Vec<u8>, NaoGravou> {
     insistindo(|| fs::read(caminho).map_err(|e| Onde::Original.motivo(e)))
+}
+
+/// O arquivo aceita mudanças? Pergunta ao sistema sem escrever nada, nem nele nem na pasta: os bytes e a data continuam
+/// os mesmos. Um "sim" não promete que a gravação vai dar certo; um [`NaoGravou::SoLeitura`] diz que não vai.
+pub fn aceita_mudancas(caminho: &Path) -> Result<(), NaoGravou> {
+    let original = fs::canonicalize(caminho).map_err(|e| Onde::Original.motivo(e))?;
+    sistema::travar(&original).map_err(|e| Onde::Original.motivo(e))?;
+    // Quem grava faz um temporário ao lado e troca. Só o "não" claro vale: há disco de rede que nem responde a isto.
+    match original.parent().map(sistema::pasta_deixa_criar) {
+        Some(Err(e)) if e.kind() == io::ErrorKind::PermissionDenied => Err(NaoGravou::SoLeitura),
+        _ => Ok(()),
+    }
 }
 
 /// Acrescenta `final_novo` no fim do arquivo. `aberto` é a marca do arquivo quando o leitor o leu: se o que está no
@@ -140,6 +154,15 @@ pub(crate) fn criar_com(caminho: &Path, conteudo: &[u8], parada: Parada) -> Resu
     sistema::firmar_a_pasta(caminho);
     parada(Passo::Trocou).map_err(na_pasta)?;
     Ok(nova)
+}
+
+/// Apaga um arquivo que o próprio programa criou para si, com paciência para o antivírus que o segura por um instante.
+/// Nunca um da pessoa. Se ele já não está lá, está feito.
+pub fn apagar_o_nosso(caminho: &Path) -> Result<(), NaoGravou> {
+    insistindo(|| match fs::remove_file(caminho) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(Onde::Temporario.motivo(e)),
+        _ => Ok(()),
+    })
 }
 
 /// Renomeia por cima do original. No Windows a trava, que impede os outros de escrever, fica até o fim; onde o disco

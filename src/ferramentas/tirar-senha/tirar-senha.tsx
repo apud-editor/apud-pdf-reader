@@ -8,6 +8,7 @@ import type { Senhas } from "../../ponte/senhas.ts";
 import { semFinal, type ArquivoDaLista, type DasOpcoes, type Molde } from "../index.ts";
 import { conferirPdf } from "../molde/conferir.ts";
 import { usarSessao } from "../molde/contexto.ts";
+import { seFaltouAnotacao } from "../montagem.ts";
 import css from "./tirar-senha.module.css";
 
 interface Opcoes {
@@ -32,9 +33,9 @@ export const tirarSenha = (senhas: Senhas, motor: MotorDeTela): Molde<Opcoes> =>
 
   async trabalho({ arquivos: [arquivo], parar }) {
     const { caminho, senha = "", total } = arquivo!;
-    const pdf = await senhas.tirar(caminho, senha, parar);
+    const { pdf, comAnotacoes } = await senhas.tirar(caminho, senha, parar);
     await conferirPdf(motor, pdf, total, { parar });
-    return { arquivos: [pdf] };
+    return { arquivos: [pdf], conferir: seFaltouAnotacao(comAnotacoes) };
   },
 });
 

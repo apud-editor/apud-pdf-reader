@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { SalvarAntesDeSair } from "./anotacoes/pagina/SalvarAntesDeSair.tsx";
 import { ligarAAtualizacao } from "./atualizacao/index.ts";
 import { trazerDaUltimaVez } from "./configuracoes/ultima-vez.ts";
 import { AbaDoPdf } from "./leitura/AbaDoPdf.tsx";
@@ -27,5 +28,10 @@ export function App() {
   useEffect(() => aoArrastarArquivos(abrirArrastados), []);
   useEffect(() => ligarAAtualizacao(), []);
   useEffect(() => (ponte.noPrograma ? calarONavegador() : undefined), []);
-  return <Moldura pdf={pdf} />;
+  return (
+    <>
+      <Moldura pdf={pdf} />
+      <SalvarAntesDeSair />
+    </>
+  );
 }

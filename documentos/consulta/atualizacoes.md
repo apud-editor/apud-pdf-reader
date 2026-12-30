@@ -101,7 +101,7 @@ Quem tiver a chave e a senha pode assinar um instalador como se fosse nosso.
 ### No GitHub
 - `instalador-windows.yml` tem quatro trabalhos: **montar** (sem a chave), **esperar-os-testes** (os dois sinais do check "Testes" do mesmo ponto), **publicar** (assina e publica o "teste-N") e **canal** (aponta o canal de teste para a versão mais nova e confere, pela internet, o que o programa vai baixar). Rodada à mão num ramo, só monta.
 - `liberar-versao.yml` é o botão.
-- `prova-da-atualizacao.yml` instala uma versão num Windows de verdade, deixa ela se atualizar sozinha e confere tudo, com uma chave de mentira. Roda no PR que mexe na atualização ou no instalador, ou à mão.
+- `prova-da-atualizacao.yml` instala uma versão num Windows de verdade, deixa ela se atualizar sozinha e confere tudo, com uma chave de mentira. Prova também, no programa instalado, que o que faltava salvar volta depois de uma queda. Roda no PR que mexe na atualização ou no instalador, ou à mão.
 - As contas moram em `scripts/atualizacoes.ts`, com o teste ao lado.
 - Cada "teste-N" leva quatro arquivos: o instalador, a assinatura dele (`.sig`), o `latest.json` (a versão, o endereço e a assinatura) e o `Apud-PDF-Reader-instalador.exe`, o mesmo instalador com o nome que não muda.
 - O que o programa consulta:
@@ -120,5 +120,5 @@ O teste `scripts/atualizacoes.test.ts` lê as receitas e barra quem as quebrar:
 ### No programa
 - `src-tauri/caixas/atualizacao/`: os endereços, o que é mais novo, o que se recusa e o que fazer com dois cliques num PDF no meio da instalação.
 - `src-tauri/src/atualizacao.rs`: procurar, baixar, conferir e instalar, com o `tauri-plugin-updater`. O canal é olhado ali, a cada procura: a tela não manda canal nem endereço.
-- `src/atualizacao/`: quando procurar, quando avisar e a ordem do "Atualizar". **Uma tela nova que guarda algo que não se grava sozinho avisa com `impedeDeAtualizar`** (`impede.ts`): no Windows, instalar encerra o programa sem passar pelo fechar da janela.
+- `src/atualizacao/`: quando procurar, quando avisar e a ordem do "Atualizar". **Uma tela nova que guarda algo que não se grava sozinho avisa com `impedeDeAtualizar`** (`impede.ts`): no Windows, instalar encerra o programa sem passar pelo fechar da janela. Sobre os PDFs por salvar, pergunta-se antes de instalar, como ao fechar.
 - **Para ver as telas no navegador** (`npm run dev`): ponha no endereço `?atualizacao=nova`, `devagar`, `sem-internet`, `nao-confere` ou `cai`, e `&testes=sim` para ver o que vê quem recebe versões de teste.

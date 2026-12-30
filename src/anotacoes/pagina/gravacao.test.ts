@@ -1,6 +1,7 @@
 // O que se diz a quem está anotando quando algo não vai para o arquivo.
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mudarEscolhas } from "../../configuracoes/escolhas.ts";
 import { campo, formularioDe } from "../../formulario/para-testes.ts";
 import { tirarAviso, type Aviso } from "../../pecas/Aviso.tsx";
 import { abrirLoja, aJanelaFicou } from "../../ponte/loja-no-pdf.ts";
@@ -54,6 +55,8 @@ const passar = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const naTela = () => tela.avisos.map((a) => [a.texto, ...(a.acoes ?? []).map((x) => x.nome)]);
 const fazer = async (nome: string) => (tela.avisos.flatMap((a) => a.acoes ?? []).find((x) => x.nome === nome)!.aoClicar(), passar(0));
 
+// Quem salva sempre: o leitor grava sozinho. O que muda para quem escolheu "Perguntar" está em perguntar*.test.
+beforeEach(() => mudarEscolhas({ salvar: "sempre" }));
 beforeEach(() => (vi.useFakeTimers(), void (tela.avisos = [])));
 afterEach(() => (parar.splice(0).forEach((f) => f()), vi.useRealTimers()));
 

@@ -40,7 +40,7 @@ interface Montada {
   ficaram: string[];
 }
 
-interface Pedido {
+export interface PedidoDeCopia {
   caminho: string;
   senha: string;
   marca?: string;
@@ -49,7 +49,7 @@ interface Pedido {
 }
 
 /** Quem monta o PDF novo. Rejeita com ErroDaOficina ou, se `parar` foi chamado, com AbortError. */
-type Montar = (pedido: Pedido, pdf: Uint8Array | null, parar?: AbortSignal) => Promise<Montada>;
+type Montar = (pedido: PedidoDeCopia, pdf: Uint8Array | null, parar?: AbortSignal) => Promise<Montada>;
 
 /** Uma carta e um PDF juntos: o tamanho da carta (4 bytes), a carta em JSON e o PDF (caixas/oficina/src/envelope.rs). */
 export function fecharEnvelope(carta: unknown, pdf: Uint8Array | null): Uint8Array<ArrayBuffer> {
@@ -66,21 +66,42 @@ export function abrirEnvelope<T>(tudo: ArrayBuffer): { carta: T; pdf: Uint8Array
   return { carta: JSON.parse(new TextDecoder().decode(new Uint8Array(tudo, 4, tamanho))) as T, pdf: new Uint8Array(tudo, 4 + tamanho) };
 }
 
-const noPrograma: Montar = async (pedido, pdf, parar) => {
+/** Os dois comandos que fazem uma cópia recebem o mesmo pedido, e se cancelam do mesmo jeito. */
+async function pedir<T>(comando: "montar_copia" | "copia_de_passagem", pedido: PedidoDeCopia, pdf: Uint8Array | null, parar?: AbortSignal): Promise<T> {
   const id = crypto.randomUUID();
   const cancela = () => void invoke("cancelar_copia", { id }).catch(console.error);
   parar?.throwIfAborted();
   parar?.addEventListener("abort", cancela, { once: true });
   try {
-    const { carta, pdf: novo } = abrirEnvelope<{ paginas: number; ficaram: string[] }>(await invoke<ArrayBuffer>("montar_copia", fecharEnvelope({ id, ...pedido }, pdf)));
-    return { ...carta, pdf: novo };
+    return await invoke<T>(comando, fecharEnvelope({ id, ...pedido }, pdf));
   } catch (erro) {
     parar?.throwIfAborted();
     throw comoFalha(erro);
   } finally {
     parar?.removeEventListener("abort", cancela);
   }
+}
+
+const noPrograma: Montar = async (pedido, pdf, parar) => {
+  const { carta, pdf: novo } = abrirEnvelope<{ paginas: number; ficaram: string[] }>(await pedir<ArrayBuffer>("montar_copia", pedido, pdf, parar));
+  return { ...carta, pdf: novo };
 };
+
+/** A cópia que nenhuma pessoa vê, para quem trabalha com o PDF como ele está na tela (como-na-tela.ts). */
+export interface DePassagem {
+  naMemoria(pedido: PedidoDeCopia): Promise<Uint8Array<ArrayBuffer>>;
+  /** Num arquivo da pasta do programa, que existe até `largar`. */
+  numArquivo(pedido: PedidoDeCopia, parar?: AbortSignal): Promise<{ caminho: string }>;
+  largar(caminho: string): Promise<void>;
+}
+export const dePassagem: DePassagem = ponte.noPrograma
+  ? {
+      naMemoria: (pedido) => noPrograma(pedido, null).then((c) => c.pdf),
+      numArquivo: (pedido, parar) => pedir("copia_de_passagem", pedido, null, parar),
+      largar: (caminho) => invoke("largar_passagem", { caminho }),
+    }
+  : // No navegador nada se escreve num PDF, e o original serve.
+    { naMemoria: async ({ caminho }) => new Uint8Array(await ponte.lerArquivo(caminho)), numArquivo: async ({ caminho }) => ({ caminho }), largar: async () => {} };
 
 /** Como na oficina: a resposta vai com o comentário, ou fica com ele. */
 const vai = (levar: Quais, a: Anotacao) => levar === "todas" || (levar !== "nenhuma" && levar.includes((a.tipo === "nota" && a.respondeA) || a.id));
@@ -88,7 +109,7 @@ const vai = (levar: Quais, a: Anotacao) => levar === "todas" || (levar !== "nenh
 /** No navegador não há quem escreva num PDF: a cópia sai igual ao original, e a oficina de mentira lembra as anotações. */
 const deMentira: Montar = async ({ caminho }, pdf) => ({ pdf: new Uint8Array(pdf ? pdf.slice() : await ponte.lerArquivo(caminho)), paginas: 0, ficaram: [] });
 
-async function lembrarAsDeMentira({ caminho, senha, levar, faltam }: Pedido, copia: string) {
+async function lembrarAsDeMentira({ caminho, senha, levar, faltam }: PedidoDeCopia, copia: string) {
   const lista = new Map((await oficina.ler(caminho, senha)).anotacoes.map((a) => [a.id, a]));
   for (const m of faltam) {
     if (m.fazer === "por") lista.set(m.anotacao.id, m.anotacao);
@@ -129,7 +150,7 @@ export async function salvarCopia(
   { pasta, nome, anotacoes, faltam, marca, daMemoria, soDaMemoria, parar }: ParaCopiar,
   { montar, conferir, salvar }: MeiosDaCopia = meios,
 ): Promise<CopiaSalva> {
-  const pedido: Pedido = { caminho, senha, marca, levar: anotacoes, faltam };
+  const pedido: PedidoDeCopia = { caminho, senha, marca, levar: anotacoes, faltam };
   const montarDaMemoria = async (de: DaMemoria) => {
     const { pdf, faltam } = await de();
     pedido.faltam = faltam;

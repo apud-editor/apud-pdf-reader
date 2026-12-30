@@ -6,6 +6,7 @@ import type { EncaixeDe } from "../encaixes/index.ts";
 import { motorDeTela } from "../leitura/motor/index.ts";
 import { senhaDe } from "../leitura/senhas.ts";
 import { abrirPdf, usarAbas, type Lugar } from "../moldura/abas.ts";
+import { lerComoNaTela } from "../ponte/como-na-tela.ts";
 import { nomeDo } from "../ponte/do-tauri.ts";
 import { lerArquivoDoTipo } from "../ponte/escolher.ts";
 import { ponte } from "../ponte/index.ts";
@@ -19,7 +20,8 @@ import type { Molde } from "./molde/tipos.ts";
 
 const doPrograma: Apoio = {
   motor: motorDeTela,
-  ler: lerArquivoDoTipo,
+  // O PDF pode estar aberto numa aba, com algo que ainda não foi salvo: vale o que está na tela.
+  ler: (tipo, caminho) => (tipo === "pdf" ? lerComoNaTela(caminho) : lerArquivoDoTipo(tipo, caminho)),
   salvador,
   oficina,
   abrirPdf,

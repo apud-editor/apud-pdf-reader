@@ -15,6 +15,7 @@ import { ponte } from "../ponte/index.ts";
 import { comFinal, salvador, type Salvo } from "../ponte/salvar.ts";
 import { copiarDaLeitura } from "./copiar.ts";
 import { porqueNaoSalvou } from "./frases.ts";
+import { acabouDeCopiar } from "./pedido.ts";
 import { foiRemontado } from "./remontado.ts";
 import css from "./JanelaDaCopia.module.css";
 
@@ -73,18 +74,24 @@ export function JanelaDaCopia({ leitura, aoFechar, aoContinuar }: Props) {
     const parar = new AbortController();
     setSalvando(parar);
     setFalha(null);
-    const soAqui = !!loja?.falta() && loja.estado() !== "gravando";
+    // Só quando o PDF não aceitou. O que está por salvar continua por salvar, e a pessoa continua no original.
+    const soAqui = !!loja?.falta() && (loja.estado() === "erro" || loja.estado() === "nao-aceita");
     // O que se preencheu num formulário vai sempre. Sem nenhuma anotação para deixar, a cópia tem tudo o que a pessoa vê.
     const vaiTudo = levar || !leitura.anotacoes.lista().length;
     try {
       const copia = await copiarDaLeitura(leitura, { pasta, nome: comFinal(nome.trim(), FINAL), anotacoes: levar ? "todas" : "nenhuma", parar: parar.signal });
+      // A cópia era o jeito de fechar o PDF: levou tudo, e ele fecha.
+      const foiTudo = vaiTudo && !copia.ficaram.length;
+      // Também o que voltou de uma queda e não cabe no original.
+      if (foiTudo) loja?.descartarSobra();
+      const fechou = foiTudo && acabouDeCopiar(leitura, true);
       aoFechar();
       // O aviso do que não foi gravado volta quando a janela fecha. O da cópia vem depois dele.
       await Promise.resolve();
       if (copia.ficaram.length) {
         const n = copia.ficaram.length;
         avisar({ texto: `Salvo: ${copia.nome}. ${n === 1 ? "Uma anotação ficou" : `${n} anotações ficaram`} de fora, porque a página não existe mais.`, naoGravou: true, acoes: [mostrarNaPasta(copia)] });
-      } else if (vaiTudo && soAqui) {
+      } else if (vaiTudo && soAqui && !fechou) {
         aoContinuar(copia);
         avisar({ texto: "Salvo. Agora você está na cópia.", passa: true, acoes: [mostrarNaPasta(copia)] });
       } else avisar({ texto: `Salvo: ${copia.nome}`, passa: true, acoes: [{ nome: "Abrir", aoClicar: () => abrirPdf(copia.caminho, copia.nome) }, mostrarNaPasta(copia)] });

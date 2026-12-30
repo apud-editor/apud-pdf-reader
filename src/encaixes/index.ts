@@ -41,15 +41,17 @@ export type Encaixe =
   | (Comum & { onde: "painel"; lado: "esquerda" | "direita"; Componente: ComponentType<{ leitura: Leitura; fechar: () => void }> })
   /**
    * Um item do menu "Mais". `aparece` esconde o que não serve para o PDF aberto. Se a resposta dele muda sozinha
-   * (uma leitura em voz alta que começa e acaba), `quandoMudar` avisa, e o menu se refaz.
+   * (uma leitura em voz alta que começa e acaba), `quandoMudar` avisa, e o menu se refaz. `desligado`: o item aparece
+   * apagado. O atalho chama `aoClicar` do mesmo jeito: algo pode ter mudado agora, e quem o ouve confere.
    */
   | (Comum & {
       onde: "mais";
       rotulo: string;
       atalho?: string;
       aparece?: (l: Leitura) => boolean;
+      desligado?: (l: Leitura) => boolean;
       aoClicar: (l: Leitura) => void;
-      quandoMudar?: (aviso: () => void) => () => void;
+      quandoMudar?: (aviso: () => void, l: Leitura) => () => void;
     })
   /** Uma ferramenta: entra na página Ferramentas e no menu "Mais › Ferramentas". */
   | (Comum & {

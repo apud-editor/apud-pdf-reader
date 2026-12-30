@@ -19,6 +19,15 @@ pub fn cabe_na_tela(janela: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
+/// O programa tem uma pergunta para a pessoa, e a janela pode estar minimizada: a barra de tarefas também a fecha.
+#[tauri::command]
+pub fn trazer_a_janela(janela: WebviewWindow) {
+    if janela.is_minimized().unwrap_or(false) {
+        let _ = janela.unminimize();
+    }
+    let _ = janela.set_focus();
+}
+
 #[cfg(windows)]
 mod sistema {
     use super::caber::{caber, maior, minimo, Retangulo};

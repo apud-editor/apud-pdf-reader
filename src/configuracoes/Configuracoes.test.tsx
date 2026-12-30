@@ -40,12 +40,12 @@ async function abre() {
 }
 
 describe("a tela", () => {
-  it("chega-se a ela pelo pé da barra lateral, e as cinco seções têm nome", async () => {
+  it("chega-se a ela pelo pé da barra lateral, e as seis seções têm nome", async () => {
     mostrar(<App />);
     clicar(achar("button", "Configurações"));
     await assenta();
     const secoes = [...document.querySelectorAll('section[aria-labelledby]:not([role])')].map((s) => document.getElementById(s.getAttribute("aria-labelledby")!)!.textContent);
-    expect(secoes).toEqual(["No Windows", "Aparência", "Ao abrir um PDF", "Grifos e comentários", "Sobre"]);
+    expect(secoes).toEqual(["No Windows", "Aparência", "Ao abrir um PDF", "Ao fechar um PDF com alterações", "Grifos e comentários", "Sobre"]);
     expect(document.body.textContent).toContain(`Versão ${__VERSAO__}`);
     expect(document.body.textContent).not.toMatch(/Gravar os grifos|versões de teste/);
     achar("button", "Procurar atualização");
@@ -59,8 +59,10 @@ describe("a tela", () => {
     expect(lerGuardada(guardado("leitor:aparencia"))).toMatchObject({ tema: "windows", pagina: "papel", juntas: 2 });
     clicar(opcao("Começar", "primeira"));
     clicar(document.querySelector<HTMLElement>('[role="switch"]')!);
+    expect(marcada("Salvar")!.value).toBe("perguntar");
+    clicar(opcao("Salvar", "sempre"));
     escreve(document.querySelector<HTMLInputElement>('input[type="text"]')!, "João Conceição");
-    expect(JSON.parse(guardado("leitor:configuracoes")!)).toEqual({ comecar: "primeira", reabrir: false, nome: "João Conceição" });
+    expect(JSON.parse(guardado("leitor:configuracoes")!)).toEqual({ comecar: "primeira", reabrir: false, salvar: "sempre", nome: "João Conceição" });
     vi.resetModules();
     expect((await import("./escolhas.ts")).escolhas.ler()).toEqual(escolhas.ler());
   });

@@ -26,7 +26,8 @@ Três zonas. À esquerda, o que se faz no PDF, com nome: Grifar (a cor atual emb
 "Mais › Ferramentas" mostra só as que servem para o PDF aberto: "Tirar a senha…" no lugar de "Colocar senha…" quando ele tem senha; "Reconhecer o texto…" quando é escaneado.
 
 ## As anotações
-- **Ficam gravadas dentro do próprio PDF**, para aparecerem em qualquer leitor. As feitas em outro programa também aparecem.
+- **Ficam gravadas dentro do próprio PDF, quando a pessoa salva**, para aparecerem em qualquer leitor. As feitas em outro programa também aparecem. O original só muda quando ela manda: com "Salvar" (Ctrl+S) ou na pergunta ao fechar. Quem prefere escolhe "Sempre, sem perguntar" em Configurações, e aí o leitor grava sozinho durante a leitura. (27/12/2026)
+- **Até salvar, o que ela fez fica guardado no computador**, na pasta do programa, para uma queda de luz não levar.
 - **Seis cores:** amarelo, laranja, rosa, lilás, azul e verde, mais o sublinhado.
 - **Comentar não grifa.** O trecho só comentado fica limpo na página, com o pontinho; a marca, cinza, só aparece com o mouse em cima. Vale também para a área. Dá para pôr uma cor depois; clicar de novo na mesma cor tira o marca-texto e deixa o comentário. Comentário vazio some sozinho.
 - **Enter confirma o comentário**, na página e no painel; Shift+Enter pula linha. Na caixa do "+ Anotar", Enter pula linha e Ctrl+Enter salva.

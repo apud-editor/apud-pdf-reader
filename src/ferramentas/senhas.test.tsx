@@ -17,13 +17,14 @@ const CASA = "C:\\Casa\\";
 const SEGREDO = "Pé de maçã 7";
 let apoio: ApoioDeMentira;
 const senhas = { colocar: vi.fn<Senhas["colocar"]>(), tirar: vi.fn<Senhas["tirar"]>() };
+const feita = (conteudo: string, comAnotacoes = true) => ({ pdf: bytes(conteudo), comAnotacoes });
 /** Tudo o que foi para o registro do programa. */
 let registro: unknown[];
 
 beforeEach(() => {
   apoio = apoioDeMentira({ [`${CASA}Horta.pdf`]: "6", [`${CASA}Banco.pdf`]: `senha:${SEGREDO}:3`, [`${CASA}Livre.pdf`]: "2" });
-  senhas.colocar.mockReset().mockImplementation(async (_c, _s, nova) => bytes(`senha:${nova}:6`));
-  senhas.tirar.mockReset().mockResolvedValue(bytes("3"));
+  senhas.colocar.mockReset().mockImplementation(async (_c, _s, nova) => feita(`senha:${nova}:6`));
+  senhas.tirar.mockReset().mockResolvedValue(feita("3"));
   registro = [];
   for (const jeito of ["error", "warn", "log", "info", "debug"] as const) vi.spyOn(console, jeito).mockImplementation((...x) => void registro.push(...x));
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -87,7 +88,7 @@ it("a senha só se mostra quando a pessoa pede", async () => {
 });
 
 it("uma cópia que o outro leitor não abre não sai", async () => {
-  senhas.colocar.mockResolvedValue(bytes("senha:outra:6"));
+  senhas.colocar.mockResolvedValue(feita("senha:outra:6"));
   await entrar("colocar-senha", "Horta.pdf");
   escrever("Senha", SEGREDO);
   escrever("Repita a senha", SEGREDO);
@@ -141,7 +142,7 @@ it("tirar: o que abre sem senha não pede nada; se não há mesmo o que tirar, d
 it("num PDF estragado, a cópia tem de ter todas as páginas que a oficina achou, e não só as que o PDF.js viu", async () => {
   apoio.oficina = { ler: async () => ({ paginas: 3 }) as never, remontar: async () => ({ pdf: bytes("3"), perdidas: [] }) };
   await entrar("tirar-senha", "Livre.pdf");
-  senhas.tirar.mockResolvedValueOnce(bytes("2"));
+  senhas.tirar.mockResolvedValueOnce(feita("2"));
   clicar(botao("Tirar a senha"));
   await espera();
   expect(alerta()).toContain("saiu com defeito");

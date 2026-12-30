@@ -54,6 +54,9 @@ interface Vigia {
 }
 
 let quantos = 0;
+const vigias = new WeakMap<LojaDaAba, () => void>();
+/** Diz de novo por que não gravou, mesmo que a pessoa já tenha fechado o aviso: ela acabou de mandar salvar. */
+export const mostrarPorqueNaoGravou = (loja: LojaDaAba) => vigias.get(loja)?.();
 
 /** Avisa quando algo não foi gravado, e tira o aviso quando passa a estar. */
 export function vigiarAGravacao({ loja, nome, abrirDeNovo, salvarCopia }: Vigia): { mostrar(): void; esconder(): void; trocarDeAba(): void; parar(): void } {
@@ -92,7 +95,8 @@ export function vigiarAGravacao({ loja, nome, abrirDeNovo, salvarCopia }: Vigia)
     else tirarAviso(id);
   };
   const aoFicar = () => {
-    if (!loja.falta()) return;
+    // O que está por salvar não falhou: sobre ele a janela pergunta.
+    if (!loja.falta() || loja.porSalvar()) return;
     const estado = loja.estado();
     const oQue = loja.oQueFalta();
     const porque = estado === "gravando" ? `Ainda falta gravar o que você ${fez(oQue)}${nome() ? ` em “${nome()}”` : ""}.` : porqueNaoGravou(loja.motivo(), oQue, nome());
@@ -100,6 +104,7 @@ export function vigiarAGravacao({ loja, nome, abrirDeNovo, salvarCopia }: Vigia)
   };
   const parar = loja.ouvir(mudou);
   aJanelaFicou.add(aoFicar);
+  vigias.set(loja, mostrar);
   mudou();
   return {
     mostrar,
