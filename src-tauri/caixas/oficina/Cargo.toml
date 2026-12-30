@@ -16,6 +16,8 @@ test = false
 [dependencies]
 # A máscara de uma assinatura, dentro do pedido (montar/imagens.rs).
 base64 = "0.22"
+# O arquivo .doc antigo é uma pasta de fluxos (word/antigo.rs). Já vem com o Tauri.
+cfb = "0.14"
 # As fotos do "Diminuir o tamanho" (fotos.rs): lê com a zune-jpeg, reduz com esta e escreve com a jpeg-encoder.
 fast_image_resize = "6.2"
 flate2 = "1.1"
@@ -42,9 +44,22 @@ subsetter = { version = "0.2", default-features = false }
 ttf-parser = { version = "0.25", default-features = false, features = ["glyph-names", "std"] }
 # Tirar os acentos, para achar um dado coberto escrito de outro jeito (cobrir/dado.rs).
 unicode-normalization = "0.1"
+# O arquivo do Word é um zip (word/limpar.rs). Já vem com a atualização.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 zune-jpeg = "0.5"
 
 [target.'cfg(windows)'.dependencies]
+# O navegador do Windows, que imprime as folhas do "Word em PDF" (folhas/navegador.rs). As duas já vêm com o Tauri.
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

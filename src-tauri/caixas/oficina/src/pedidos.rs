@@ -10,6 +10,7 @@ use crate::documento::Documento;
 use crate::cliente::Aberto;
 use crate::copia::{self, Levar};
 use crate::falha::{Falha, Motivo};
+use crate::folhas;
 use crate::formulario::{self, Campo};
 use crate::imagens_em_pdf::{self, FolhaDeImagem};
 use crate::impressora;
@@ -63,6 +64,8 @@ pub enum Pedido {
     ComecarImagens,
     PorImagem { folha: FolhaDeImagem },
     AcabarImagens,
+    /// Páginas já montadas pela interface, que vêm no anexo. O PDF delas volta no anexo.
+    ImprimirFolhas { pasta: PathBuf, paginas: usize, partes: Vec<folhas::Parte> },
     ColocarSenha { caminho: PathBuf, senha: String, nova: String },
     TirarSenha { caminho: PathBuf, senha: String },
     /// O PDF é o do anexo do pedido.
@@ -94,7 +97,7 @@ pub struct Copiado {
     pub ficaram: Vec<String>,
 }
 
-/// `anexo`: os bytes que vieram junto do pedido. Só "LerDaMemoria", "Copiar" e "PorTexto" os usam.
+/// `anexo`: os bytes que vieram junto do pedido. Só "LerDaMemoria", "Copiar", "PorTexto" e "ImprimirFolhas" os usam.
 pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
     match pedido {
         Pedido::Ler { caminho, senha } => {
@@ -155,6 +158,7 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         }
         Pedido::PorImagem { folha } => sem_anexo(imagens_em_pdf::por(&folha)?),
         Pedido::AcabarImagens => Ok((Value::Null, imagens_em_pdf::acabar()?)),
+        Pedido::ImprimirFolhas { pasta, paginas, partes } => Ok((Value::Null, folhas::imprimir(&pasta, paginas, partes, &anexo)?)),
         Pedido::ColocarSenha { caminho, senha, nova } => so_o_anexo(senha::colocar(&abrir(&caminho)?, &senha, &nova)?),
         Pedido::TirarSenha { caminho, senha } => so_o_anexo(senha::tirar(&abrir(&caminho)?, &senha)?),
         Pedido::PorTexto { senha, paginas } => so_o_anexo(reconhecido::por_texto(&anexo, &senha, &paginas)?),

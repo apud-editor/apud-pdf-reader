@@ -2075,6 +2075,7 @@ name = "leitor-oficina"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "cfb",
  "fast_image_resize",
  "flate2",
  "getrandom 0.4.4",
@@ -2092,7 +2093,10 @@ dependencies = [
  "subsetter",
  "ttf-parser",
  "unicode-normalization",
+ "webview2-com",
+ "windows",
  "windows-sys 0.61.2",
+ "zip",
  "zune-jpeg",
 ]
 
@@ -4158,7 +4162,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -5494,6 +5498,7 @@ checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.4",
  "indexmap 2.15.0",
  "libc",
