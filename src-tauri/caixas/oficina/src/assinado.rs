@@ -31,6 +31,8 @@ pub struct Espera {
     pastas: Vec<PathBuf>,
     /// Os que não se tocam: ler um que está só na nuvem o traria para o computador.
     pular: fn(&Metadata) -> bool,
+    /// O que já estava lá, como a lista da pasta dizia.
+    antes: HashMap<PathBuf, Visto>,
     /// O que já estava lá, ou já se olhou.
     vistos: HashMap<PathBuf, Visto>,
     /// Os que ainda não são ele: em que volta se olha de novo, e a pausa até lá.
@@ -69,8 +71,9 @@ impl Espera {
             }
         }
         let pastas = unicas.into_iter().map(|(_, p)| p).collect();
-        let mut e = Self { tamanho, resumo, tinha, pastas, pular, vistos: HashMap::new(), adiados: HashMap::new(), volta: 0 };
-        e.vistos = e.agora().into_iter().collect();
+        let mut e = Self { tamanho, resumo, tinha, pastas, pular, antes: HashMap::new(), vistos: HashMap::new(), adiados: HashMap::new(), volta: 0 };
+        e.antes = e.lista().collect();
+        e.vistos = e.antes.clone();
         Ok(e)
     }
 
@@ -123,13 +126,26 @@ impl Espera {
         Ok(comeco(caminho, self.tamanho)? == Some(self.resumo))
     }
 
+    /// No Windows, a lista da pasta diz o tamanho velho enquanto o navegador está com o arquivo aberto. Por isso o que
+    /// chegou, ou mudou, se pergunta ao próprio arquivo; o resto da pasta, que pode ser muito, só pela lista.
     fn agora(&self) -> Vec<(PathBuf, Visto)> {
+        let mut todos: Vec<_> = self.lista().collect();
+        for (caminho, v) in todos.iter_mut().filter(|(c, v)| self.antes.get(c) != Some(v)) {
+            *v = fs::metadata(caminho).map_or(*v, |m| visto(&m));
+        }
+        todos
+    }
+
+    fn lista(&self) -> impl Iterator<Item = (PathBuf, Visto)> + '_ {
         let itens = self.pastas.iter().filter_map(|p| fs::read_dir(p).ok()).flatten().flatten();
         itens
             .filter(|i| i.path().extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")))
-            .filter_map(|i| i.metadata().ok().filter(|m| m.is_file() && !(self.pular)(m)).map(|m| (i.path(), (m.len(), m.modified().ok()))))
-            .collect()
+            .filter_map(|i| i.metadata().ok().filter(|m| m.is_file() && !(self.pular)(m)).map(|m| (i.path(), visto(&m))))
     }
+}
+
+fn visto(m: &Metadata) -> Visto {
+    (m.len(), m.modified().ok())
 }
 
 /// O resumo dos primeiros `quantos` bytes. `None` se o arquivo é menor.
@@ -237,7 +253,6 @@ mod testes {
         assert_eq!(e.olhar(&verifica), [novo]);
     }
 
-    /// No Windows, o tamanho que a pasta diz só se acerta quando o navegador larga o arquivo.
     #[test]
     fn o_que_parece_igual_se_olha_de_novo_cada_vez_menos() {
         let p = Prova::nova("de-novo");
