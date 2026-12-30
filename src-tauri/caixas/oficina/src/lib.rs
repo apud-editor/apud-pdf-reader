@@ -61,6 +61,7 @@ pub use pedidos::Copiado;
 pub use processo::servir;
 pub use reconhecido::PaginaLida;
 pub use verificar::{Assinatura, Porque, Quem, Verificado};
+pub use word::{instalado as word_instalado, DoWord, WordEscondido, WORD};
 use serde::{Deserialize, Serialize};
 
 /// Em pontos do PDF, com a origem embaixo, à esquerda, na página sem giro.

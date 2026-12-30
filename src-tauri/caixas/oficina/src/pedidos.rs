@@ -66,6 +66,11 @@ pub enum Pedido {
     AcabarImagens,
     /// Páginas já montadas pela interface, que vêm no anexo. O PDF delas volta no anexo.
     ImprimirFolhas { pasta: PathBuf, paginas: usize, partes: Vec<folhas::Parte> },
+    /// Sobe um Word escondido. `pasta`: só dele, e onde se avisa que é para parar.
+    AbrirWord { word: String, pasta: PathBuf },
+    /// `copia`: já limpa, dentro da `pasta`. O PDF volta no anexo.
+    ConverterNoWord { copia: PathBuf },
+    FecharWord,
     ColocarSenha { caminho: PathBuf, senha: String, nova: String },
     TirarSenha { caminho: PathBuf, senha: String },
     /// O PDF é o do anexo do pedido.
@@ -159,6 +164,15 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         Pedido::PorImagem { folha } => sem_anexo(imagens_em_pdf::por(&folha)?),
         Pedido::AcabarImagens => Ok((Value::Null, imagens_em_pdf::acabar()?)),
         Pedido::ImprimirFolhas { pasta, paginas, partes } => Ok((Value::Null, folhas::imprimir(&pasta, paginas, partes, &anexo)?)),
+        Pedido::AbrirWord { word, pasta } => {
+            crate::word::abrir(&word, pasta)?;
+            Ok((Value::Null, Vec::new()))
+        }
+        Pedido::ConverterNoWord { copia } => Ok((Value::Null, crate::word::converter(&copia)?)),
+        Pedido::FecharWord => {
+            crate::word::fechar();
+            Ok((Value::Null, Vec::new()))
+        }
         Pedido::ColocarSenha { caminho, senha, nova } => so_o_anexo(senha::colocar(&abrir(&caminho)?, &senha, &nova)?),
         Pedido::TirarSenha { caminho, senha } => so_o_anexo(senha::tirar(&abrir(&caminho)?, &senha)?),
         Pedido::PorTexto { senha, paginas } => so_o_anexo(reconhecido::por_texto(&anexo, &senha, &paginas)?),
