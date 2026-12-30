@@ -235,6 +235,9 @@ function Aba({ aba, ativa, naMao, desvio, aoPegar, aoArrastar, aoSoltar, aoClica
     <span
       className={`${css.aba} ${ativa ? css.ativa : ""} ${naMao ? css.naMao : ""}`}
       style={desvio ? { transform: `translateX(${desvio}px)` } : undefined}
+      // O botão do meio fecha, também em cima do ✕. Sem barrar o `mousedown`, o Windows liga a rolagem automática.
+      onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+      onAuxClick={(e) => e.button === 1 && fecharAba(aba.id)}
     >
       <button
         type="button"
@@ -253,19 +256,23 @@ function Aba({ aba, ativa, naMao, desvio, aoPegar, aoArrastar, aoSoltar, aoClica
         onPointerUp={() => aoSoltar(true)}
         onPointerCancel={() => aoSoltar(false)}
         onClick={aoClicar}
-        // O botão do meio fecha. Sem barrar o `mousedown`, o Windows liga a rolagem automática.
-        onMouseDown={(e) => e.button === 1 && e.preventDefault()}
-        onAuxClick={(e) => e.button === 1 && fecharAba(aba.id)}
       >
         <span data-nome className={css.nome}>
           {nome}
         </span>
       </button>
-      {ativa && (
-        <button type="button" className={css.fechar} aria-label={`Fechar ${nome}`} tabIndex={-1} onClick={() => fecharAba(aba.id)}>
-          <Icone nome="fechar" tamanho={16} />
-        </button>
-      )}
+      {/* Nas outras abas, só aparece com o mouse em cima. Barrar o `mousedown` deixa o foco onde a pessoa lia. */}
+      <button
+        type="button"
+        className={css.fechar}
+        aria-label={`Fechar ${nome}`}
+        tabIndex={-1}
+        onMouseDown={(e) => !ativa && e.preventDefault()}
+        // O dedo não passa por cima antes de tocar: o ✕ de trás ele não viu, e só queria ir até a aba.
+        onClick={(e) => (!ativa && (e.nativeEvent as globalThis.PointerEvent).pointerType === "touch" ? ativarAba(aba.id) : fecharAba(aba.id))}
+      >
+        <Icone nome="fechar" tamanho={16} />
+      </button>
       {dica}
     </span>
   );
