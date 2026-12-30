@@ -5,7 +5,7 @@ import { LojaNaMemoria } from "../../anotacoes/loja-na-memoria.ts";
 import type { PdfAberto } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { lembrarSenha } from "../../leitura/senhas.ts";
-import { abas, abrirPdf, esvaziarAbas, fecharAba } from "../../moldura/abas.ts";
+import { abas, abrirPdf, ativarAba, esvaziarAbas, fecharAba, INICIO } from "../../moldura/abas.ts";
 import { Avisos } from "../../pecas/Aviso.tsx";
 import { Camada } from "../../pecas/Camada.tsx";
 import { achar, apertar, clicar, fazer, mostrar, nomeDoFoco, procurar } from "../../pecas/para-testes.tsx";
@@ -319,6 +319,15 @@ it("fechar a aba ou a janela com mudanças também avisa", async () => {
   expect(texto()).toContain("Sair sem salvar?");
   clicar(botao("Sair sem salvar"));
   expect(abas().pdfs).toHaveLength(0);
+});
+
+it("fechada sem estar na frente, a aba com mudanças vem para a frente com a pergunta", async () => {
+  const aba = await abrir();
+  apertar("Delete");
+  act(() => ativarAba(INICIO));
+  act(() => fecharAba(aba.id));
+  expect(abas()).toMatchObject({ ativa: aba.id, pdfs: [{ id: aba.id }] });
+  expect(texto()).toContain("Sair sem salvar?");
 });
 
 it("a janela não fecha na primeira vez, e diz o que falta", async () => {

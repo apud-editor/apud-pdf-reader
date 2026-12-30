@@ -6,7 +6,7 @@ import type { Leitura } from "../../encaixes/index.ts";
 import { comandosDe } from "../../leitura/comandos.ts";
 import { motorDeTela } from "../../leitura/motor/index.ts";
 import { senhaDe as senhaSabida } from "../../leitura/senhas.ts";
-import { fecharAba, guardarAba, semPdf, type AbaDePdf } from "../../moldura/abas.ts";
+import { ativarAba, fecharAba, guardarAba, semPdf, type AbaDePdf } from "../../moldura/abas.ts";
 import { impedeDeAtualizar } from "../../atualizacao/impede.ts";
 import { avisar, mudouDeLugar } from "../../pecas/Aviso.tsx";
 import { Botao, BotaoDeBarra, BotaoDeIcone, FioEmPe } from "../../pecas/Botao.tsx";
@@ -310,6 +310,8 @@ function porGuardas(aba: AbaDePdf, mesa: Mesa, aoFechar: () => void) {
   aJanelaFicou.add(aoFicar);
   const soltar = guardarAba(aba.id, () => {
     if (!mesa.mudou()) return true;
+    // A pergunta mora nesta aba: fechada pelo ✕ de trás, ela vem para a frente.
+    ativarAba(aba.id);
     aoFechar();
     return false;
   });

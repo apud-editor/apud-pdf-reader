@@ -92,6 +92,8 @@
   padding-right: 36px;
 }
 .nome {
+  flex: 1;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -111,6 +113,17 @@
   color: var(--icone);
   cursor: pointer;
 }
+/* Nas abas de trás, o ✕ só vem com o mouse, e o nome esmaece embaixo dele: a aba não muda de tamanho. */
+.aba:not(.ativa, :hover) > .fechar,
+.arrastando > .aba:not(.ativa) > .fechar {
+  display: none;
+}
+.aba:not(.ativa):hover > [role="tab"] {
+  background: var(--moldura-sob);
+}
+.rolo:not(.arrastando) > .aba:not(.ativa):hover .nome {
+  mask-image: linear-gradient(to left, transparent 18px, var(--texto) 34px);
+}
 @media (forced-colors: active) {
   .ativa .fechar {
     color: HighlightText;
@@ -119,6 +132,9 @@
 .tira .fechar:hover {
   background: var(--marcado);
   color: var(--texto);
+}
+.tira .aba:not(.ativa) > .fechar:hover {
+  background: var(--moldura);
 }
 /* O traço só entre duas abas quietas. */
 .aba:not(.ativa) + .aba:not(.ativa)::before {

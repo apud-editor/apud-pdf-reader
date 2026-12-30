@@ -173,7 +173,8 @@ function Gravacao({ aba, leitura, loja, abrirDeNovo }: { aba: AbaDePdf; leitura:
   useEffect(
     () =>
       guardarAba(aba.id, () => {
-        entregarTudo(true);
+        // Fechada uma aba de trás, quem escreve na da frente continua: o campo vazio dela ainda não vale.
+        entregarTudo(abas().ativa === aba.id);
         if (!loja.falta()) return true;
         void fechar();
         return false;
