@@ -226,6 +226,7 @@ export function DesenhoDaFerramenta({ id, tamanho }: { id: string; tamanho?: num
 
 const SELOS = {
   word: <Letra>W</Letra>,
+  excel: <Letra>X</Letra>,
   imagem: <Foto />,
   senha: <Cadeado />,
   "sem-senha": <Cadeado aberto />,

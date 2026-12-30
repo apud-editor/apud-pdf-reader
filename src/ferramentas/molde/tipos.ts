@@ -93,7 +93,7 @@ export interface Feito {
 }
 
 export interface Saida {
-  /** Os nomes dos arquivos novos, com o final (`pdf`, `docx`, `png` ou `jpg`). Pelo menos um. */
+  /** Os nomes dos arquivos novos, com o final (`pdf`, `docx`, `xlsx`, `png` ou `jpg`). Pelo menos um. */
   nomes: readonly string[];
   /** Quando são vários: "2 arquivos do Word". */
   resumo?: string;

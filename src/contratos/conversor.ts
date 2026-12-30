@@ -1,4 +1,4 @@
-// O contrato do PDF em Word. O miolo é de src/conversor (parte 1f); a tela que o usa é da 4g.
+// O contrato do PDF em Word e do PDF em Excel. O miolo é de src/conversor; as telas, de src/ferramentas.
 import type { Giro } from "./pdf.ts";
 import type { Bloco } from "./reconhecer.ts";
 
@@ -30,3 +30,17 @@ export interface WordPronto {
 }
 
 export type PdfEmWord = (pedido: PedidoDeWord) => Promise<WordPronto>;
+
+export interface PedidoDeExcel extends PedidoDeWord {
+  /** Todas as tabelas numa aba só, uma embaixo da outra. Sem isto, cada uma tem a sua. */
+  juntas?: boolean;
+}
+
+export interface ExcelPronto {
+  /** `null` quando não há tabela nenhuma: não se faz uma planilha vazia. */
+  arquivo: Blob | null;
+  tabelas: number;
+  conferir: ValeConferir[];
+}
+
+export type PdfEmExcel = (pedido: PedidoDeExcel) => Promise<ExcelPronto>;

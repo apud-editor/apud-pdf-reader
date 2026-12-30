@@ -587,7 +587,7 @@ fn dois_do_mesmo_grupo_nao_recebem_o_mesmo_nome() {
 #[test]
 fn so_cria_os_tipos_das_ferramentas_e_com_o_conteudo_certo() {
     let p = Pasta::nova();
-    for (nome, conteudo) in [("a.exe", DOCX), ("a.docx.lnk", DOCX), ("semfinal", DOCX), ("a.docx", ANTIGO), ("a.pdf", b"MZ"), ("a.png", b"")] {
+    for (nome, conteudo) in [("a.exe", DOCX), ("a.docx.lnk", DOCX), ("semfinal", DOCX), ("a.docx", ANTIGO), ("a.xlsx", ANTIGO), ("a.xlsm", DOCX), ("a.pdf", b"MZ"), ("a.png", b"")] {
         assert_eq!(criar_novo(&p.0, nome, conteudo), Err(NaoCriou::TipoErrado), "{nome}");
     }
     assert!(p.nomes().is_empty());

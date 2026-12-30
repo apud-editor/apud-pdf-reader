@@ -207,6 +207,29 @@ export function pareceProsa(colunas: { texto: string; ocupa: number }[][]): bool
   return colunas.some((c) => c.length >= 4 && mediana(c.map((l) => l.ocupa)) > 0.85 && mediana(c.map((l) => l.texto.length)) > 30);
 }
 
+/** Duas tabelas da mesma largura, uma embaixo da outra: entre as linhas de uma e da outra há um texto de lado a lado, ou um título solto. */
+function separarTabelas(g: Reta[], textos: Pedaco[]): Reta[][] {
+  const ys = agrupar(g.map((r) => r.em), 3.5);
+  const comum = mediana(ys.slice(1).map((y, i) => y - ys[i]!));
+  const x1 = Math.min(...g.map((r) => r.de));
+  const largura = Math.max(...g.map((r) => r.ate)) - x1;
+  const cortes = ys.slice(1).flatMap((y, i) => {
+    const de = ys[i]!;
+    // Cada lado do corte tem de ficar com linhas bastantes para ser uma tabela.
+    if (i < 2 || i > ys.length - 4 || y - de < comum * 1.6) return [];
+    const linhas = emLinhas(segmentar(textos.filter((p) => !p.torto && p.base > de && p.base < y && p.xs[0]! < x1 + largura && p.xs.at(-1)! > x1), 0.9));
+    const sozinha = (l: (typeof linhas)[number]) => segmentar(l.pedacos, 0.9).length === 1 && l.x1 < x1 + largura * 0.1;
+    const c = linhas.findLastIndex((l) => !sozinha(l)) + 1;
+    const soltas = linhas.slice(c);
+    const antes = linhas[c - 1];
+    if (!soltas.length) return linhas.length ? [] : [(de + y) / 2];
+    const longe = !!antes && soltas[0]!.base - antes.base > comum * 1.3;
+    if (!longe && !soltas.some((l) => l.x2 - l.x1 > largura * 0.5)) return [];
+    return [((antes?.y2 ?? de) + soltas[0]!.y1) / 2];
+  });
+  return [...cortes, Infinity].map((c, i) => g.filter((r) => r.em < c && r.em > (cortes[i - 1] ?? -Infinity)));
+}
+
 /** As tabelas que só têm linhas deitadas, ou faixas de cor. */
 export function acharGradesDeitadas(tracos: Traco[], fundos: Fundo[], textos: Pedaco[], alturaDaFolha: number): Grade[] {
   const dentroDe = (c: Caixa) => textos.filter((p) => {
@@ -226,7 +249,7 @@ export function acharGradesDeitadas(tracos: Traco[], fundos: Fundo[], textos: Pe
     else grupos.push([r]);
   }
   const saida: Grade[] = [];
-  for (const g of grupos) {
+  for (const g of grupos.flatMap((g) => separarTabelas(g, textos))) {
     const ys = agrupar(g.map((r) => r.em), 3.5);
     if (ys.length < 3) continue;
     const caixa = { x1: Math.min(...g.map((r) => r.de)), x2: Math.max(...g.map((r) => r.ate)), y1: ys[0]!, y2: ys[ys.length - 1]! };

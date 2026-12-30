@@ -76,7 +76,7 @@ export const moldeDoWord = ({ pdfEmWord, motor, criarLeitor }: Pecas): Molde<Opc
 });
 
 /** O arquivo abriu quando entrou na lista. Se agora não abre, alguém o mudou enquanto isso. */
-function comFrase(erro: unknown): unknown {
+export function comFrase(erro: unknown): unknown {
   const nome = erro instanceof Error ? erro.name : "";
   if (nome === "PasswordException") return new ErroDaFerramenta("O PDF tem senha.");
   if (nome === "InvalidPDFException") return new ErroDaFerramenta("O PDF está estragado.");
