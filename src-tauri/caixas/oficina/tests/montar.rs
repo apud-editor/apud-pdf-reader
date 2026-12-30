@@ -834,6 +834,58 @@ fn a_marca_colorida_sai_com_as_cores_dela() {
     }
 }
 
+/// Uma página de 400 × 400 com este desenho, e com uma camada oculta à mão.
+fn com_desenho(desenho: &str) -> PathBuf {
+    let onde = folha(0, [0.0, 0.0, 400.0, 400.0], 1.0);
+    let mut doc = Document::load(&onde).unwrap();
+    let camada = doc.add_object(dictionary! { "Type" => "OCG", "Name" => Object::string_literal("Oculta") });
+    let conteudo = doc.add_object(lopdf::Stream::new(Dictionary::new(), desenho.as_bytes().to_vec()));
+    let pagina = doc.page_iter().next().unwrap();
+    let pagina = doc.get_dictionary_mut(pagina).unwrap();
+    pagina.set("Contents", conteudo);
+    pagina.set("Resources", dictionary! { "Properties" => dictionary! { "Oc" => camada } });
+    doc.catalog_mut().unwrap().set("OCProperties", dictionary! { "OCGs" => vec![camada.into()], "D" => dictionary! { "OFF" => vec![camada.into()] } });
+    let onde = onde.with_extension("desenho.pdf");
+    doc.save(&onde).unwrap();
+    onde
+}
+
+/// Um desenho malfeito deixa coisas abertas, ou fecha o que não abriu. O que se põe por cima cai no mesmo lugar que numa
+/// página limpa, e o que já se via continua onde estava.
+#[test]
+fn o_que_vai_por_cima_nao_sai_torto_nem_some_num_desenho_malfeito() {
+    let quadro = "1 0 0 rg 20 320 60 60 re f";
+    let casos = [
+        ("limpo", quadro.to_string()),
+        ("Q a mais, e gira", format!("{quadro} Q 0.5 0.2 -0.2 0.5 150 30 cm")),
+        ("gira, e Q a mais", format!("0.5 0 0 0.5 10 160 cm Q 1 0 0 rg 20 320 120 120 re f")),
+        ("três Q a mais", format!("Q q Q Q {quadro} Q 3 0 0 3 0 0 cm q")),
+        ("camada oculta aberta", format!("{quadro} /OC /Oc BDC 0 0 1 rg 200 300 50 50 re f")),
+        ("tudo aberto", format!("{quadro} q /OC /Oc BDC q 0.1 0 0 0.1 0 0 cm /P BMC BT")),
+    ];
+    type Por = fn(Montagem) -> Montagem;
+    let jeitos: [(&str, Por); 3] = [
+        ("marca", |m| Montagem { marca: Some(Marca { imagem: assinatura(), forca: 0.5, lugares: vec![no_meio(1)] }), ..m }),
+        ("número", |m| Montagem { numeros: vec![Numero { pagina: 1, texto: "Página 2".into(), x: 150.0, y: 100.0, tamanho: 30.0, giro: 0 }], ..m }),
+        ("assinatura", |m| Montagem { imagens: vec![assinatura()], desenhos: vec![Desenho { pagina: 1, imagem: 0, x: 100.0, y: 60.0, largura: 200.0, altura: 100.0, giro: 0 }], ..m }),
+    ];
+    for (jeito, por) in jeitos {
+        let mut certo = None;
+        for (caso, desenho) in &casos {
+            let pdf = com_desenho(desenho);
+            let antes = retrato(&pdf, "", 1, (400, 400));
+            let n = novo("malfeito", &por(todas(vec![Origem { caminho: pdf, ..fonte("horta.pdf", 1) }])));
+            let depois = retrato(&n.2, "", 1, (400, 400));
+            // Em cima fica o que já havia; embaixo, o que se pôs.
+            let (alto, pe) = depois.split_at(400 * 4 * 150);
+            assert_eq!(diferentes(&antes[..alto.len()], alto), 0, "{jeito}, {caso}: mudou o que já havia");
+            let certo = certo.get_or_insert_with(|| pe.to_vec());
+            assert!(diferentes(certo, &vec![255; certo.len()]) > 200, "{jeito}: não aparece");
+            assert_eq!(diferentes(certo, pe), 0, "{jeito}, {caso}: fora do lugar");
+        }
+    }
+}
+
 #[test]
 fn recusa_uma_marca_errada() {
     let com = |marca: Marca| montar(&Montagem { marca: Some(marca), ..todas(vec![fonte("horta.pdf", 6)]) });

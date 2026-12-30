@@ -147,7 +147,7 @@ it("sem texto, só com espaços ou sem imagem não há o que pôr", async () => 
   act(() => escrever(campo(), "?"));
   await espera();
   clicar(botao(IR));
-  await ate(() => expect(texto()).toContain("Este texto não se desenha. Escreva outro."));
+  await ate(() => expect(texto()).toContain("Não dá para usar este texto como marca. Escreva outro."));
   expect(oficina.pedidos).toEqual([]);
 });
 

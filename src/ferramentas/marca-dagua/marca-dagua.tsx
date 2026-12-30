@@ -30,7 +30,7 @@ export const marcaDagua: Molde<Escolhas> = {
 
   async trabalho({ arquivos, opcoes, andar, parar }) {
     const figura = await figuraDe(opcoes);
-    if (!figura) throw new ErroDaFerramenta("Este texto não se desenha. Escreva outro.", true);
+    if (!figura) throw new ErroDaFerramenta("Não dá para usar este texto como marca. Escreva outro.", true);
     const imagem = naMontagem(figura);
     const varios = arquivos.length > 1;
     const prontos: Uint8Array[] = [];
