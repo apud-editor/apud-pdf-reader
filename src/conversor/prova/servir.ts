@@ -11,13 +11,13 @@ import { regraDeSeguranca } from "../../reconhecer/prova/servir.ts";
 const RAIZ = fileURLToPath(new URL("../../../", import.meta.url));
 const TIPOS: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm" };
 
-/** Serve a página, e os PDFs de prova em /pdfs/<nome>. */
-export async function servirProva(): Promise<{ endereco: string; fechar: () => Promise<void> }> {
+/** Serve a página (a do PDF em Word, ou a de outra pasta), e os arquivos de prova em /pdfs/<nome> e /words/<nome>. */
+export async function servirProva(pasta = "src/conversor/prova"): Promise<{ endereco: string; fechar: () => Promise<void> }> {
   const saida = mkdtempSync(join(tmpdir(), "prova-conversor-"));
   await build({
     configFile: false,
     logLevel: "error",
-    root: join(RAIZ, "src/conversor/prova"),
+    root: join(RAIZ, pasta),
     plugins: [pastasDoPdfjs()],
     publicDir: join(RAIZ, "public"),
     build: { outDir: saida, emptyOutDir: true, target: "es2022", chunkSizeWarningLimit: 4000 },
@@ -26,7 +26,7 @@ export async function servirProva(): Promise<{ endereco: string; fechar: () => P
   const csp = regraDeSeguranca();
   const servidor = createServer((pedido, resposta) => {
     const caminho = normalize(decodeURIComponent(new URL(pedido.url ?? "/", "http://x").pathname));
-    const arquivo = caminho.startsWith("/pdfs/") ? join(RAIZ, "testes", caminho) : join(saida, caminho === "/" ? "index.html" : caminho);
+    const arquivo = /^\/(pdfs|words)\//.test(caminho) ? join(RAIZ, "testes", caminho) : join(saida, caminho === "/" ? "index.html" : caminho);
     if (!existsSync(arquivo)) return resposta.writeHead(404).end();
     resposta.writeHead(200, { "content-type": TIPOS[extname(arquivo)] ?? "application/octet-stream", "content-security-policy": csp });
     resposta.end(readFileSync(arquivo));

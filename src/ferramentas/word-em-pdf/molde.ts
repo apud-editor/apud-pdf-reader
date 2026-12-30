@@ -4,9 +4,10 @@
 import type { Folhas } from "../../conversor/word/index.ts";
 import type { MotorDeTela, PdfAberto } from "../../contratos/pdf.ts";
 import { ErroDaOficina } from "../../ponte/oficina.ts";
+import { semFinal } from "../../ponte/salvar.ts";
 import type { ConversorDoWord, TrabalhoDoWord } from "../../ponte/word-em-pdf.ts";
-import { ErroDaFerramenta, semFinal, type Conferir, type Molde } from "../index.ts";
 import { conferirPdf } from "../molde/conferir.ts";
+import { ErroDaFerramenta, type Conferir, type Molde } from "../molde/tipos.ts";
 import { BUSCAVA_FORA, dasFaltas, dasLetras, dasPalavras, PODE_SAIR_DIFERENTE, PODEM_SAIR_DIFERENTES } from "./conferir.ts";
 
 /** O que ela usa do programa. Os testes dão as versões de mentira. */

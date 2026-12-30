@@ -465,7 +465,7 @@ def pao_da_tia_neusa():
     c += tit("Preparo", 14) + p("Misture a farinha com o fermento, junte a água aos poucos e deixe descansar por vinte minutos. Acrescente o sal e o óleo e sove até a massa desgrudar da mão.", depois=10)
     c += p("Cubra com um pano e espere dobrar de tamanho. Divida em dois, modele e deixe crescer de novo na forma.", depois=10) + p("Asse em forno bem quente por uns quarenta minutos, até a casca dourar.", depois=10)
     c += p(t("Para guardar", b=1, tam=14, fonte="Arial"), depois=6, quebra=1) + p("Depois de frio, embrulhe num pano limpo. Dura quatro dias fora da geladeira, e fatiado pode ir para o congelador.", depois=12) + p(naLinha("sitio", 420, 280, "O sítio da tia Neusa"))
-    gravar("Pão da tia Neusa", c + secao(), folha=estilos("Georgia", 13), figuras={"sitio": foto(700, 466, 7)})
+    gravar("pao-da-tia-neusa", c + secao(), folha=estilos("Georgia", 13), figuras={"sitio": foto(700, 466, 7)})
 
 @word
 def comprido():
