@@ -38,7 +38,7 @@ const letras = (ps: readonly Palavra[], de: number, ate: number) => {
 export function compararDocumentos(antigo: Documento, novo: Documento, figuras: readonly FiguraMudada[] | null = null): Resultado {
   const [a, b] = emendados(antigo, novo);
   const fora = deFora(antigo, novo);
-  const vazio: Resultado = { mudancas: [], conferir: [], fora, nadaEmComum: false, comFiguras: !!figuras, pares: [] };
+  const vazio: Resultado = { mudancas: [], conferir: [], fora, nadaEmComum: false, comFiguras: !!figuras, comAnotacoes: [antigo, novo].some((d) => d.folhas.some((f) => f.anotada)), pares: [] };
 
   // ---- Quem é quem ----
   const numeros = new Map<string, number>();

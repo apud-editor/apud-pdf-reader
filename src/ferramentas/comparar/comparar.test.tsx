@@ -22,7 +22,7 @@ vi.mock("../molde/imagens.ts", () => ({
 }));
 
 const CASA = "C:\\Casa\\";
-const RESULTADO: Resultado = { mudancas: [], conferir: [], fora: [], nadaEmComum: false, comFiguras: true, pares: [] };
+const RESULTADO: Resultado = { mudancas: [], conferir: [], fora: [], nadaEmComum: false, comFiguras: true, comAnotacoes: false, pares: [] };
 let apoio: ApoioDeMentira;
 let compara: ReturnType<typeof vi.fn<typeof comparar>>;
 let mostra: ReturnType<typeof vi.fn<Pecas["mostrar"]>>;
@@ -85,7 +85,7 @@ it("do começo ao fim pelo teclado: cada PDF no seu lugar, o foco no que falta, 
   const { antigo, novo } = compara.mock.calls[0]![0];
   expect([antigo.pdf, novo.pdf].map((b) => new TextDecoder().decode(b))).toEqual(["4", "5"]);
   expect(mostra).toHaveBeenCalledTimes(1);
-  expect(mostra.mock.calls[0]).toMatchObject([{ antigo: { nome: "Antes.pdf" }, novo: { nome: "Depois.pdf" } }, RESULTADO]);
+  expect(mostra.mock.calls[0]).toMatchObject([{ antigo: { nome: "Antes.pdf", total: 4 }, novo: { nome: "Depois.pdf", total: 5 } }, RESULTADO]);
   expect(apoio.salvador.arquivos.size).toBe(0);
   // De volta à ferramenta, as escolhas continuam lá.
   expect([lugar(0), lugar(1), desligado(botao())]).toEqual([expect.stringContaining("Antes"), expect.stringContaining("Depois"), false]);

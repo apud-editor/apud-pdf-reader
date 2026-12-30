@@ -15,7 +15,9 @@ export function PainelDasMudancas({ mudancas }: { mudancas: Mudancas }) {
   const { resultado, lista } = mudancas;
   const atual = usarLoja(mudancas.atual);
   const certas = resultado.mudancas.length;
-  const fora = [...(resultado.comFiguras || resultado.nadaEmComum ? [] : ["As figuras"]), ...deFora(resultado.fora)];
+  const semAsFiguras = !resultado.comFiguras && !resultado.nadaEmComum;
+  const semAsAnotacoes = resultado.comAnotacoes && !resultado.nadaEmComum;
+  const fora = [...(semAsFiguras ? ["As figuras"] : []), ...(semAsAnotacoes ? ["As anotações"] : []), ...deFora(resultado.fora)];
   const andar = (passo: 1 | -1) => () => mudancas.andar(passo);
   usarAtalhos({ F8: andar(1), "Shift+F8": andar(-1) }, lista.length > 0);
 

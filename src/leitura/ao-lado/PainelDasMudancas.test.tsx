@@ -45,13 +45,13 @@ const lado = (texto: string, pagina = 1, y = 700): Lado => ({
 });
 const semNada = (pagina = 1): Lado => ({ texto: "", marcas: [], lugar: { pagina, y: 700 } });
 const mudanca = (tipo: TipoDaMudanca, antigo: Lado, novo: Lado): Mudanca => ({ tipo, antigo, novo });
-const resultado = (mais: Partial<Resultado> = {}): Resultado => ({ mudancas: [], conferir: [], fora: [], nadaEmComum: false, comFiguras: true, pares: [], ...mais });
+const resultado = (mais: Partial<Resultado> = {}): Resultado => ({ mudancas: [], conferir: [], fora: [], nadaEmComum: false, comFiguras: true, comAnotacoes: false, pares: [], ...mais });
 
 const TRES = [mudanca("trocou", lado("dez"), lado("quinze")), mudanca("entrou", semNada(2), lado("Cláusula 21. Da bicicleta", 3)), mudanca("saiu", lado("salvo", 4), semNada(5))];
 
 async function comparados(r: Resultado, senhas: { antigo?: string; novo?: string } = {}) {
   mostrar(<App />);
-  act(() => mostrarMudancas({ antigo: { caminho: "C:\\antes.pdf", nome: "antes.pdf", senha: senhas.antigo }, novo: { caminho: "C:\\depois.pdf", nome: "depois.pdf", senha: senhas.novo } }, r));
+  act(() => mostrarMudancas({ antigo: { caminho: "C:\\antes.pdf", nome: "antes.pdf", total: 5, senha: senhas.antigo }, novo: { caminho: "C:\\depois.pdf", nome: "depois.pdf", total: 5, senha: senhas.novo } }, r));
   await assenta();
 }
 
@@ -130,6 +130,7 @@ const FORA: readonly DeFora[] = [{ qual: "novo", pagina: 4, motivo: "nao-abriu" 
 it.each<[string, Partial<Resultado>, string]>([
   ["uma página não se leu", { fora: FORA }, "MudançasFicou fora da comparaçãoO novo, p. 4: não abriuNenhuma mudança no que deu para ler."],
   ["as figuras não se compararam", { comFiguras: false }, "MudançasFicou fora da comparaçãoAs figurasO texto dos dois é igual."],
+  ["alguém anotou num dos dois", { comAnotacoes: true }, "MudançasFicou fora da comparaçãoAs anotaçõesO texto dos dois é igual."],
   ["os dois não têm nada em comum", { nadaEmComum: true, comFiguras: false }, "MudançasOs dois não têm quase nada em comum."],
 ])("quando %s, a tela diz", async (_, r, frase) => {
   await comparados(resultado(r));
@@ -154,6 +155,20 @@ it("aberto de novo, o PDF pode ser outro: as marcas do que se comparou saem, e o
   act(() => trocarPdfDaAba(abas().pdfs[1]!.id, "C:\\outra-pasta\\depois.pdf", "depois.pdf"));
   await assenta();
   expect([painel(), lados().length, document.querySelector("[data-jeito]")]).toEqual([null, 2, null]);
+});
+
+it("um PDF estragado abre com menos páginas e, em seguida, com todas: as marcas ficam, e a pessoa continua na mudança em que estava", async () => {
+  motor.abrir.mockImplementation(async () => pdfDeMentira({ paginas: motor.abrir.mock.calls.length === 2 ? 2 : 5 }));
+  await comparados(resultado({ mudancas: TRES }));
+  apertar("F8");
+  await assenta();
+  // O mesmo que a leitura faz quando a oficina acha as páginas que faltavam.
+  const { caminho, nome } = abas().pdfs[1]!;
+  act(() => trocarPdfDaAba(abas().pdfs[1]!.id, caminho.toUpperCase(), nome));
+  await assenta(300);
+  expect(motor.abrir).toHaveBeenCalledTimes(3);
+  expect([atual(), marcas(1).length > 0]).toEqual([1, true]);
+  expect((await vistas()).at(-1)).toBe(3);
 });
 
 it("a senha que se escreveu para comparar abre a aba, sem pedir de novo", async () => {

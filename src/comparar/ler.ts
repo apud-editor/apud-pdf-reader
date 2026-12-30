@@ -90,8 +90,10 @@ type FolhaInteira = Folha & { lida: PaginaLida };
 
 async function comoFolha({ lida: comoVeio, escala, naPagina, campos }: FolhaLida, reconhecido: ParaLer["reconhecido"]): Promise<FolhaInteira> {
   const lida = { ...comoVeio, textos: comOsCampos(comoVeio.textos, campos) };
+  // Antes de `separar`, que também marca o texto sublinhado por um traço da própria página.
+  const anotada = lida.comentarios.length + lida.rabiscos.length > 0 || lida.textos.some((t) => t.grifo || t.riscado || t.sublinhado);
   const separada = separar(lida);
-  const folha: FolhaInteira = { lida, separada, naPagina };
+  const folha: FolhaInteira = { lida, separada, naPagina, anotada };
   if (lida.estragada) return { ...folha, fora: "nao-abriu" };
   if (!separada.ehImagem && !(semTexto(separada) && !lida.textos.some((t) => !t.invisivel) && temDesenho(lida))) return folha;
   const texto = await reconhecido?.(lida.numero);

@@ -57,6 +57,13 @@ it("um escaneado que ninguém reconheceu fica de fora, página por página, e n�
   expect([r.mudancas, r.conferir, r.nadaEmComum]).toEqual([[], [], false]);
 });
 
+it("anotado por alguém: o texto é o mesmo, e diz que as anotações não se compararam", async () => {
+  const r = compararDocumentos(documentoDe(await ler("../horta.pdf")), documentoDe(await ler("../anotado-em-outro.pdf")));
+  expect([r.mudancas, r.conferir, r.fora, r.comAnotacoes]).toEqual([[], [], [], true]);
+  // Um link com o texto sublinhado é da própria página.
+  expect(compararDocumentos(documentoDe(await ler("../horta.pdf")), documentoDe(await ler("../giradas.pdf"))).comAnotacoes).toBe(false);
+});
+
 it("as marcas caem em cima das palavras, nas medidas do PDF", async () => {
   const r = compararDocumentos(documentoDe(await ler("contrato.pdf")), documentoDe(await ler("valor.pdf")));
   const dez = r.mudancas[1]!;

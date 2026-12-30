@@ -56,6 +56,8 @@ export interface Resultado {
   nadaEmComum: boolean;
   /** As figuras também foram comparadas. */
   comFiguras: boolean;
+  /** Um dos dois tem comentários, grifos, rabiscos ou carimbos de alguém: eles não se comparam. */
+  comAnotacoes: boolean;
   /** Pontos que se correspondem nos dois, em ordem, para eles rolarem juntos: posições contadas em folhas. */
   pares: readonly (readonly [antigo: number, novo: number])[];
 }

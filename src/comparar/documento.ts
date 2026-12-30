@@ -22,6 +22,8 @@ export interface Folha {
   fora?: MotivoDeFora;
   /** As figuras dela, já desenhadas. Sem isto, não deu para comparar as figuras. */
   figuras?: readonly Omit<Figura, "pagina">[];
+  /** Alguém comentou, grifou, riscou ou carimbou a página. */
+  anotada?: boolean;
 }
 
 /** No lugar da página que não se leu: o que houver nele, do outro lado, não se sabe se mudou. */

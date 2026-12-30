@@ -14,8 +14,8 @@ import { quaisSaoImagem } from "../pdf-em-word/Opcoes.tsx";
 import css from "./Comparar.module.css";
 
 export interface DosDois {
-  antigo: Pick<ArquivoDoTrabalho, "caminho" | "nome" | "senha">;
-  novo: Pick<ArquivoDoTrabalho, "caminho" | "nome" | "senha">;
+  antigo: Pick<ArquivoDoTrabalho, "caminho" | "nome" | "senha" | "total">;
+  novo: Pick<ArquivoDoTrabalho, "caminho" | "nome" | "senha" | "total">;
 }
 
 /** O que ela usa do programa. Os testes dão as versões de mentira. */

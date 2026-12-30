@@ -30,20 +30,22 @@ export const comparacoes = criarLoja<readonly Comparacao[]>([]);
 /** A aba que está com a janela de escolher aberta. */
 export const escolhendo = criarLoja<AbaDePdf | null>(null);
 
-export const comparar = (aba: string, outra: string, resultado?: Resultado) => {
+export const comparar = (aba: string, outra: string, comparados?: { resultado: Resultado; paginas: readonly [antigo: number, novo: number] }) => {
   const abertas = new Set(abas().pdfs.map((p) => p.id));
   if (aba === outra || !abertas.has(aba) || !abertas.has(outra)) return;
   telaCheia(false);
   mudouDeLugar();
   escolhendo.mudar(() => null);
-  const juntos = new Juntos(resultado?.pares);
-  const mudancas = resultado && new Mudancas(resultado, juntos);
+  const juntos = new Juntos(comparados?.resultado.pares);
+  const mudancas = comparados && new Mudancas(comparados.resultado, juntos, comparados.paginas);
   comparacoes.mudar((cs) => [...cs.filter((c) => c.aba !== aba), { aba, outra, juntos, divisor: criarLoja(0.5), emUso: criarLoja<Qual>(0), mudancas }]);
 };
 
 interface ParaMostrar {
   caminho: string;
   nome: string;
+  /** Quantas páginas ele tem. */
+  total: number;
   /** Quem já a escreveu para comparar não a escreve de novo aqui. */
   senha?: string;
 }
@@ -51,7 +53,7 @@ interface ParaMostrar {
 export function mostrarMudancas({ antigo, novo }: { antigo: ParaMostrar; novo: ParaMostrar }, resultado: Resultado) {
   for (const { caminho, senha } of [antigo, novo]) if (senha !== undefined) lembrarSenha(caminho, senha);
   abrirPdf(antigo.caminho, antigo.nome);
-  comparar(abas().ativa, abrirAoFundo(novo.caminho, novo.nome), resultado);
+  comparar(abas().ativa, abrirAoFundo(novo.caminho, novo.nome), { resultado, paginas: [antigo.total, novo.total] });
 }
 
 /** Um dos dois foi aberto de novo, e pode ser outro: o que se comparou já não vale, e eles ficam só lado a lado. */

@@ -60,3 +60,22 @@ Para o PDF em Excel. Inventados por `scripts/pdfs-de-planilha.py` (pede o LibreO
 | `ingles.pdf` | Ponto nos centavos e o mês antes do dia, numa folha deitada escrita de lado |
 | `titulos.pdf` | Relatório de sistema antigo: letra de máquina e réguas feitas de tracinhos |
 | `indice.pdf` | Índice do fim de um livro e lista de compras, alinhados em três colunas: não podem virar planilha |
+
+## `comparar/`
+Os pares de Comparar dois PDFs: o antigo e o novo do mesmo papel. Inventados por `scripts/pdfs-para-comparar.py` (pede o LibreOffice, o Chrome e `python-docx`, `pikepdf`, `pypdfium2`, `img2pdf`, `reportlab` e `playwright`; com nomes na linha de comando, só refaz esses). O `pares.json` diz, para cada par, a lista certa do que mudou.
+
+| Par | Para quê |
+|---|---|
+| `valor`, `nao` | Um valor trocado; um "não" a mais |
+| `clausula-nova`, `clausula-tirada` | A numeração de todas as seguintes anda, e conta como uma mudança |
+| `mudou-de-lugar` | A mesma frase em outra cláusula |
+| `letra-e-margens`, `outro-programa`, `gerador`, `salvo-de-novo` | O mesmo texto com outra cara, ou feito por outro programa: nenhuma mudança |
+| `cabecalho` | O número do contrato mudou no cabeçalho de todas as páginas: conta uma vez |
+| `tabela`, `tabela-sem-linhas`, `tabela-comprida` | Um número diferente numa casa; sem linhas desenhadas; de três páginas, com o cabeçalho repetido |
+| `duas-colunas`, `prova-em-colunas` | Uma palavra trocada em duas colunas; colunas separadas por um risco, com outra letra |
+| `nota-de-rodape` | Só a nota mudou |
+| `figura`, `figura-igual` | Um número trocado dentro da planta; a mesma planta, maior |
+| `escaneado` | O antigo com texto e o novo em imagem |
+| `ficha-preenchida` | Outras respostas numa ficha, e um campo cujo desenho ficou antigo |
+| `datas-na-direita` | As datas na ponta direita da linha |
+| `nada-em-comum` | O contrato e uma receita |

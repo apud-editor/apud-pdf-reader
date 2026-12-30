@@ -32,6 +32,8 @@ export class Mudancas {
   constructor(
     readonly resultado: Resultado,
     private readonly juntos: Juntos,
+    /** Quantas páginas cada um dos dois tinha quando se compararam. */
+    private readonly paginas: readonly [antigo: number, novo: number],
   ) {
     this.lista = [...resultado.mudancas, ...resultado.conferir];
     this.#marcas = [this.#porPagina(0), this.#porPagina(1)];
@@ -48,10 +50,14 @@ export class Mudancas {
   }
   naPagina = (qual: Qual, pagina: number): readonly NaPagina[] => this.#marcas[qual].get(pagina) ?? NENHUMA;
 
-  /** O PDF deste lado está na tela. `false`: é outro, e não o que se comparou. */
+  /** O PDF deste lado está na tela. `false`: foi aberto de novo, e pode não ser o que se comparou. */
   ligar(qual: Qual, pdf: PdfAberto): boolean {
-    this.#pdfs[qual] ??= pdf;
-    return this.#pdfs[qual] === pdf;
+    const antes = this.#pdfs[qual];
+    // Um PDF estragado pode abrir com as páginas que se acharam logo e, em seguida, de novo, com todas: é o mesmo.
+    if (antes && antes !== pdf && antes.paginas >= this.paginas[qual]) return false;
+    this.#pdfs[qual] = pdf;
+    if (antes && antes !== pdf) this.juntos.quandoAlinhar(() => void this.ir(this.atual.ler(), false));
+    return true;
   }
 
   /** Os dois lados vão ao lugar da mudança. */
