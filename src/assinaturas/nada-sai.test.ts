@@ -14,7 +14,9 @@ const arquivos = (pasta: string, final: RegExp) =>
 
 it("a interface só tem o endereço dos dois sites do governo, e só três telas abrem um endereço", () => {
   const daInterface = arquivos("src", /\.tsx?$/);
-  const enderecos = daInterface.flatMap(([a, codigo]) => [...codigo.matchAll(/["'`](https?:\/\/[^"'`\s]+)/g)].map((m) => `${a}: ${m[1]}`));
+  // Os de schemas.openxmlformats.org são nomes, escritos dentro de um arquivo do Excel: ninguém vai até lá.
+  const eNome = (endereco: string) => endereco.startsWith("http://schemas.openxmlformats.org/");
+  const enderecos = daInterface.flatMap(([a, codigo]) => [...codigo.matchAll(/["'`](https?:\/\/[^"'`\s]+)/g)].filter((m) => !eNome(m[1]!)).map((m) => `${a}: ${m[1]}`));
   expect(enderecos).toEqual(["src/ponte/assinaturas.ts: https://assinador.iti.br", "src/ponte/assinaturas.ts: https://validar.iti.gov.br"]);
   const quemAbre = daInterface.filter(([a, codigo]) => !a.startsWith("src/ponte/") && codigo.includes("abrirEndereco(")).map(([a]) => a);
   expect(quemAbre.sort()).toEqual(["src/assinaturas/NaBarra.tsx", "src/ferramentas/assinar/govbr.ts", "src/leitura/navegar/CamadaDeLinks.tsx"]);

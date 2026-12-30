@@ -48,6 +48,7 @@
   font: var(--letra-painel);
 }
 .conferir {
+  margin-bottom: var(--esp-24);
   padding: var(--esp-16) 18px;
   border: var(--contorno);
   border-radius: var(--canto-g);
