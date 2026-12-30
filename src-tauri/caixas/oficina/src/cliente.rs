@@ -177,8 +177,8 @@ impl Oficina {
             self.sem_pressa::<()>(Pedido::Montar { passo }, parar)?;
             ao_andar(i + 1);
         }
-        let Montagem { numeros, imagens, desenhos, .. } = montagem.clone();
-        self.sem_pressa_com_anexo(Pedido::AcabarMontagem { numeros, imagens, desenhos }, parar)
+        let Montagem { numeros, imagens, desenhos, marca, .. } = montagem.clone();
+        self.sem_pressa_com_anexo(Pedido::AcabarMontagem { numeros, imagens, desenhos, marca }, parar)
     }
 
     /// Um PDF com uma página por imagem, já conferido. `ao_andar` recebe quantas já entraram, e a que falhar é a

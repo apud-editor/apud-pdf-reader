@@ -17,6 +17,14 @@ const LARGURA = 180;
 export const quantasPaginas = ({ paginas, escaneado }: Pick<ArquivoDaLista, "paginas" | "escaneado">) =>
   paginas === 1 ? (escaneado ? "1 página escaneada" : "1 página") : `${paginas} páginas${escaneado ? " escaneadas" : ""}`;
 
+/** O lugar vazio do próximo arquivo. */
+export const Adicionar = ({ aoClicar }: { aoClicar: () => void }) => (
+  <button type="button" className={css.adicionar} onClick={aoClicar}>
+    <Icone nome="adicionar" tamanho={24} />
+    Adicionar
+  </button>
+);
+
 interface Arrasto {
   id: string;
   x: number;
@@ -224,10 +232,7 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
         {arquivos.map(cartao)}
         {aoAdicionar && (
           <li>
-            <button type="button" className={css.adicionar} onClick={aoAdicionar}>
-              <Icone nome="adicionar" tamanho={24} />
-              Adicionar
-            </button>
+            <Adicionar aoClicar={aoAdicionar} />
           </li>
         )}
       </ul>

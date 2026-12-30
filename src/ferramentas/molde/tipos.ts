@@ -110,6 +110,8 @@ export interface DasOpcoes<O> extends Preparo<O> {
   mudar(parte: Partial<O>): void;
   /** A ferramenta está trabalhando, ou não deu certo: a pessoa vê o que escolheu, mas não mexe. */
   desligada: boolean;
+  /** Só no `Centro` de uma ferramenta que aceita vários arquivos: abre a janela de escolher mais. */
+  adicionar?: () => void;
 }
 
 /** A espera de uma ferramenta em que quem trabalha é a pessoa, fora do leitor. O nome que o arquivo vai ter se muda enquanto isso. */
@@ -156,6 +158,8 @@ export interface Molde<O extends object> {
   Opcoes?: ComponentType<DasOpcoes<O>>;
   /** No lugar da lista de arquivos, quando a ferramenta mostra outra coisa. Desenhe as páginas com `<PaginaDoArquivo>`. */
   Centro?: ComponentType<DasOpcoes<O>>;
+  /** O `Centro` é de um arquivo só: com mais de um, aparece a lista deles. */
+  centroDeUm?: boolean;
   /** No painel, no lugar da caixa "Vai se chamar" (a lista "Vão sair", de Dividir). `nomes` são os que os arquivos vão ter. */
   Saem?: ComponentType<DasOpcoes<O> & { nomes: readonly string[] }>;
   /** No painel, embaixo da caixa "Vai se chamar" ("Vai ter 30 páginas"). */

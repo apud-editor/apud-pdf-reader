@@ -1,4 +1,4 @@
-// MONTAR UM PDF NOVO com páginas de outros: é o que junta, organiza, divide e numera. O trabalho é da oficina, num
+// MONTAR UM PDF NOVO com páginas de outros: é o que junta, organiza, divide, numera, assina e põe marca-d'água. O trabalho é da oficina, num
 // processo só para ele (src-tauri/src/montar.rs). Devolve os bytes: quem salva é o molde das ferramentas.
 import { Channel } from "@tauri-apps/api/core";
 import { conferirPdf } from "../ferramentas/molde/conferir.ts";
@@ -15,6 +15,7 @@ export interface Montagem {
   /** As imagens que `desenhos` põe nas páginas. Cada uma vai uma vez só para dentro do arquivo. */
   imagens?: readonly ImagemNaMontagem[];
   desenhos?: readonly DesenhoNaPagina[];
+  marca?: MarcaNaMontagem;
 }
 
 export interface Fonte {
@@ -56,6 +57,23 @@ export interface ImagemNaMontagem {
   altura: number;
   /** Um byte por ponto, do alto para baixo, em base64. */
   alfa: string;
+  /** Quando ela tem mais de uma cor: três bytes por ponto (vermelho, verde e azul), em base64. Aí `cor` não vale. */
+  cores?: string;
+}
+
+/** A marca-d'água: a mesma imagem em todos os `lugares`, deixando ver o que está embaixo. */
+export interface MarcaNaMontagem {
+  imagem: ImagemNaMontagem;
+  /** De 0, que não se vê, a 1, que não deixa ver nada embaixo. */
+  forca: number;
+  lugares: readonly LugarDaMarca[];
+}
+
+export interface LugarDaMarca {
+  /** O lugar da página no PDF novo, a partir de 1. */
+  pagina: number;
+  /** Leva o quadrado de 0 a 1, com o zero embaixo, à esquerda, ao lugar da imagem na página: [a, b, c, d, e, f], em pontos do PDF. */
+  conta: readonly [number, number, number, number, number, number];
 }
 
 export interface DesenhoNaPagina {

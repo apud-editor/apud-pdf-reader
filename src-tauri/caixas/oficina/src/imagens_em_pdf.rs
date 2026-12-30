@@ -166,7 +166,7 @@ fn sobre_branco(aberta: DynamicImage, cinza: bool) -> Vec<u8> {
 }
 
 /// A previsão "de cima" do PNG (cada byte menos o de cima) e depois o Flate: fotos e capturas de tela encolhem bem mais.
-fn comprimir(pontos: &[u8], linha: usize) -> Result<Vec<u8>, Falha> {
+pub(crate) fn comprimir(pontos: &[u8], linha: usize) -> Result<Vec<u8>, Falha> {
     let falhou = |e: std::io::Error| Falha::nova(Motivo::Outro, e.to_string());
     let mut saida = ZlibEncoder::new(Vec::new(), Compression::default());
     let mut filtrada = vec![0u8; linha + 1];
