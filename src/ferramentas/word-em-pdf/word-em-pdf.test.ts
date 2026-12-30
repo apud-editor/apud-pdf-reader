@@ -1,6 +1,7 @@
 // @vitest-environment node
 // A escolha do caminho, e o que a pessoa fica sabendo. As páginas em si são testadas em src/conversor/word; o Word e a
 // impressão do Windows, na oficina (Rust).
+import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { Folhas } from "../../conversor/word/index.ts";
 import type { MotorDeTela } from "../../contratos/pdf.ts";
@@ -148,4 +149,16 @@ it("as frases, no singular e no plural", () => {
     { texto: "As figuras não apareceram", paginas: [2] },
     { texto: "O desenho não saiu como no Word", paginas: [4] },
   ]);
+});
+
+it("o arquivo da pessoa só se lê: o Word e o leitor recebem os bytes, nunca o arquivo", async () => {
+  const rust = readFileSync("src-tauri/src/word_em_pdf.rs", "utf8");
+  // As duas leituras, e nada que abra para gravar, mova ou apague. O Word recebe `&arquivo`, os bytes.
+  expect(rust.match(/fs::\w+|File::\w+|OpenOptions/g)).toEqual(["fs::read", "fs::read"]);
+  expect(rust).toContain("word.converter(&arquivo,");
+  const { ferramenta } = programa({});
+  const { arquivos } = await converter(ferramenta, ["Pão.docx"]).feito;
+  expect(original).toEqual(new Uint8Array([1, 2, 3]));
+  // O que se salva é um PDF novo, pelo caminho de todas as ferramentas.
+  expect(arquivos).toHaveLength(1);
 });
