@@ -21,6 +21,7 @@ use crate::reconhecido::{self, PaginaLida};
 use crate::recusa::{assinaturas, recusa, recusa_a, recusa_ao_preencher};
 use crate::remontar;
 use crate::senha;
+use crate::verificar::{self, Verificado};
 use crate::{ler, Anotacao, Quadro};
 use crate::processo::Atendido;
 use leitor_guarda::Marca;
@@ -37,6 +38,8 @@ pub const MAIOR_PDF: usize = 1 << 30;
 #[serde(tag = "pedido", rename_all = "kebab-case")]
 pub enum Pedido {
     Ler { caminho: PathBuf, senha: String },
+    /// Quem assinou o PDF, e se ele mudou depois.
+    Verificar { caminho: PathBuf, senha: String },
     Anotar { caminho: PathBuf, senha: String, marca: String, mudancas: Vec<Mudanca> },
     Remontar { caminho: PathBuf, senha: String },
     /// O PDF vem no anexo do pedido.
@@ -98,6 +101,12 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
             let bytes = abrir(&caminho)?;
             let lido = ler(&bytes, &senha)?;
             Ok((json!(Aberto { marca: Marca::de(&bytes).to_string(), lido }), Vec::new()))
+        }
+        Pedido::Verificar { caminho, senha } => {
+            let bytes = abrir(&caminho)?;
+            let doc = estrutura(&bytes, &senha, &motor()?.abrir(&bytes, Some(&senha))?)?;
+            let assinaturas = verificar::verificar(&bytes, &senha, &doc, verificar::do_governo());
+            sem_anexo(Verificado { marca: Marca::de(&bytes).to_string(), assinaturas })
         }
         Pedido::Anotar { caminho, senha, marca, mudancas } => {
             let bytes = abrir_o_mesmo(&caminho, &marca)?;

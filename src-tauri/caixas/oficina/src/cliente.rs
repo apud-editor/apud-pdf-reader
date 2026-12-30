@@ -12,6 +12,7 @@ use crate::montar::{Aviso, Montagem};
 use crate::pedidos::{Copiado, Jeito, Lido, Pedido, Perdidas};
 use crate::processo::Numerado;
 use crate::reconhecido::PaginaLida;
+use crate::verificar::Verificado;
 use crate::Mudanca;
 use leitor_guarda::Marca;
 use serde::de::DeserializeOwned;
@@ -83,6 +84,11 @@ impl Oficina {
 
     pub fn ler(&self, caminho: &Path, senha: &str) -> Result<Aberto, Falha> {
         self.pedir(Pedido::Ler { caminho: caminho.into(), senha: senha.into() }).map(|(aberto, _)| aberto)
+    }
+
+    /// As assinaturas digitais do PDF, na ordem em que foram feitas. Não precisa da internet, e nada se grava.
+    pub fn verificar(&self, caminho: &Path, senha: &str) -> Result<Verificado, Falha> {
+        self.carta(Pedido::Verificar { caminho: caminho.into(), senha: senha.into() })
     }
 
     /// Grava as mudanças no arquivo e devolve a marca dele como ficou. Ou entram todas, ou o arquivo fica como estava.

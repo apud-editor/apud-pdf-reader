@@ -1,51 +1,67 @@
-// ASSINAR: uma cópia com a assinatura da pessoa desenhada nas páginas. É uma imagem, e não uma assinatura digital, e a tela
-// diz isso. Quem escreve no PDF é a oficina (src-tauri/caixas/oficina/src/montar/imagens.rs).
+// ASSINAR, de dois jeitos. "Na página": uma cópia com a assinatura da pessoa desenhada. É uma imagem, e não uma assinatura
+// digital, e a tela diz isso; quem escreve no PDF é a oficina (src-tauri/caixas/oficina/src/montar/imagens.rs). "Pelo gov.br":
+// quem assina é a pessoa, no site do governo (govbr.ts).
 import { ErroDaPagina, type Pagina } from "../../contratos/pdf.ts";
 import { tamanhoNaTela } from "../../leitura/medidas.ts";
 import { abrirMontador, type DesenhoNaPagina, type ImagemNaMontagem } from "../../ponte/montar.ts";
-import { semFinal, type Molde } from "../index.ts";
+import { semFinal, type Feito, type Molde, type Trabalho } from "../index.ts";
 import { todasAsPaginas } from "../molde/paginas.ts";
 import { aConferir, fonteDe } from "../montagem.ts";
 import { noArquivo } from "./conta.ts";
 import { COMECO, daPagina, temAlguma, type Escolhas, type NasPaginas } from "./escolhas.ts";
 import { emBase64, type Imagem } from "./imagem.ts";
-import { Mesa } from "./Mesa.tsx";
-import { SuaAssinatura } from "./Painel.tsx";
+import { CentroDeAssinar, espera, PainelDeAssinar } from "./GovBr.tsx";
+import { CABE_NO_SITE, esperarDoSite, jaChegou, podeIrAoSite } from "./govbr.ts";
 
 const E_UMA_IMAGEM = "Esta assinatura é uma imagem, não uma assinatura digital. Se pedirem a digital, assine pelo gov.br.";
+const PELO_GOV_BR = { nome: "Assinar pelo gov.br…", opcoes: { como: "gov-br" } satisfies Partial<Escolhas> };
+
+/** Quem já assinou, e assina de novo de outro jeito, não ganha um segundo "(assinado)": o número vem de quem salva. */
+const comAssinado = (nome: string) => (/\(assinado\)( \(\d+\))?$/i.test(nome) ? nome.replace(/ \(\d+\)$/, "") : `${nome} (assinado)`);
 
 export const assinar: Molde<Escolhas> = {
   aceita: { tipo: "pdf" },
   inteiro: true,
   opcoes: COMECO,
   esquecer: COMECO,
-  Opcoes: SuaAssinatura,
-  Centro: Mesa,
-  podeIr: ({ arquivos: [arquivo], opcoes }) => !!arquivo && temAlguma(opcoes.nasPaginas, todasAsPaginas(arquivo.paginas)),
-  frases: { botao: "Assinar o PDF", espera: "Assinando…", falha: "Não deu para assinar", abrir: "Abrir" },
-  selo: "certo",
-  saida: ({ arquivos }) => ({ nomes: [`${semFinal(arquivos[0]!.nome)} (assinado).pdf`] }),
-
-  async trabalho({ arquivos, opcoes: { nasPaginas }, parar }) {
-    const arquivo = arquivos[0]!;
-    const paginas = todasAsPaginas(arquivo.total);
-    const { imagens, desenhos } = await oQueVai(nasPaginas, paginas, (n) => (parar.throwIfAborted(), arquivo.medidas(n)));
-    if (!desenhos.length) throw new Error("As páginas escolhidas estão estragadas");
-    const montador = abrirMontador(parar);
-    try {
-      const { pdf, avisos } = await montador.montar({
-        fontes: [fonteDe(arquivo, { anexos: true })],
-        paginas: paginas.map((numero) => ({ fonte: 0, numero, giro: 0 })),
-        numeros: [],
-        imagens,
-        desenhos,
-      });
-      return { arquivos: [pdf], conferir: [{ texto: E_UMA_IMAGEM }, ...aConferir(avisos)], mostrar: aAssinada(nasPaginas, desenhos) };
-    } finally {
-      montador.fechar();
-    }
+  Opcoes: PainelDeAssinar,
+  Centro: CentroDeAssinar,
+  podeIr({ arquivos: [arquivo], opcoes: { como, bytes, nasPaginas } }) {
+    if (!arquivo) return false;
+    return como === "gov-br" ? bytes !== null && bytes <= CABE_NO_SITE : temAlguma(nasPaginas, todasAsPaginas(arquivo.paginas));
   },
+  antes: async ({ arquivos: [arquivo], opcoes: { como } }) => como !== "gov-br" || podeIrAoSite(arquivo!.caminho),
+  espera: ({ opcoes: { como } }) => (como === "gov-br" ? espera : null),
+  frases: {
+    botao: ({ opcoes: { como } }) => (como === "gov-br" ? "Abrir o site do gov.br" : "Assinar o PDF"),
+    espera: ({ opcoes: { como } }) => (como === "gov-br" ? "Assine no navegador" : "Assinando…"),
+    falha: ({ opcoes: { como } }) => (como === "gov-br" && jaChegou() ? "Não deu para salvar o PDF assinado" : "Não deu para assinar"),
+    abrir: "Abrir",
+  },
+  selo: "certo",
+  saida: ({ arquivos }) => ({ nomes: [`${comAssinado(semFinal(arquivos[0]!.nome))}.pdf`] }),
+  trabalho: (trabalho) => (trabalho.opcoes.como === "gov-br" ? esperarDoSite(trabalho) : assinarNaPagina(trabalho)),
 };
+
+async function assinarNaPagina({ arquivos, opcoes: { nasPaginas }, parar }: Trabalho<Escolhas>): Promise<Feito> {
+  const arquivo = arquivos[0]!;
+  const paginas = todasAsPaginas(arquivo.total);
+  const { imagens, desenhos } = await oQueVai(nasPaginas, paginas, (n) => (parar.throwIfAborted(), arquivo.medidas(n)));
+  if (!desenhos.length) throw new Error("As páginas escolhidas estão estragadas");
+  const montador = abrirMontador(parar);
+  try {
+    const { pdf, avisos } = await montador.montar({
+      fontes: [fonteDe(arquivo, { anexos: true })],
+      paginas: paginas.map((numero) => ({ fonte: 0, numero, giro: 0 })),
+      numeros: [],
+      imagens,
+      desenhos,
+    });
+    return { arquivos: [pdf], conferir: [{ texto: E_UMA_IMAGEM, seguir: PELO_GOV_BR }, ...aConferir(avisos)], mostrar: aAssinada(nasPaginas, desenhos) };
+  } finally {
+    montador.fechar();
+  }
+}
 
 /** A primeira página com a assinatura. Só com rubricas, a primeira que tem uma. */
 function aAssinada({ postas }: NasPaginas, desenhos: readonly DesenhoNaPagina[]): number {

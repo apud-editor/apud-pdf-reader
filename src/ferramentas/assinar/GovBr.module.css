@@ -1,0 +1,110 @@
+/* As medidas são as do protótipo (GovBr e GovBrVolta.dc.html). */
+.assunto {
+  margin-bottom: var(--esp-24);
+}
+.passos {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--letra-painel);
+}
+.passos li {
+  display: flex;
+  gap: var(--esp-12);
+}
+.passos b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--neutro);
+  color: var(--texto);
+  font: 600 12.5px/1 var(--letra);
+}
+.passos b svg {
+  stroke-width: 2;
+}
+.passos li > div {
+  padding-top: 2px;
+}
+.passos [aria-current] {
+  font-weight: 600;
+}
+.passos [aria-current] b {
+  background: var(--texto);
+  color: var(--sobre-tinta);
+}
+.naPasta {
+  display: flex;
+  margin-top: var(--esp-10);
+}
+.texto {
+  margin: 0;
+  font: var(--letra-painel);
+}
+.conferir {
+  padding: var(--esp-16) 18px;
+  border: var(--contorno);
+  border-radius: var(--canto-g);
+  background: var(--conferir);
+  color: var(--conferir-texto);
+}
+.conferir p {
+  margin: 0;
+  font: var(--letra-painel);
+}
+.conferir button {
+  margin-top: 14px;
+  background: var(--superficie);
+}
+.conferir button:hover {
+  background: var(--sob);
+}
+.paginas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+}
+.soltar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-10);
+  width: 100%;
+  max-width: 600px;
+  min-height: 400px;
+  padding: var(--esp-28);
+  border-radius: 20px;
+  background: var(--superficie);
+  box-shadow: var(--solta);
+  outline: 1.5px dashed var(--tracejado);
+  outline-offset: -14px;
+  text-align: center;
+  transition: outline-color 0.2s;
+}
+.porCima {
+  outline-color: var(--andou);
+}
+.folha {
+  margin-bottom: 22px;
+}
+.soltar h2 {
+  margin: 0;
+  font: var(--titulo-tela);
+}
+.soltar p {
+  margin: 0;
+  color: var(--texto-2);
+  font: 400 15px/1.45 var(--letra);
+}
+.soltar button {
+  margin-top: var(--esp-12);
+}

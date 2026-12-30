@@ -5,9 +5,9 @@
 //! A cópia de passagem é a mesma, para as ferramentas e a impressão: o PDF como a pessoa o vê, com o que ela ainda não
 //! salvou, num arquivo da pasta do programa que se apaga assim que o trabalho acaba (src/ponte/como-na-tela.ts).
 
-use crate::oficina::{e_um_pdf, em_outra_linha};
+use crate::oficina::{e_um_pdf, em_outra_linha, uma_oficina};
 use crate::rascunho::pasta_do_programa;
-use leitor_oficina::{envelope, Aberto, Copiado, Falha, Fonte, Levar, Motivo, Mudanca, Oficina};
+use leitor_oficina::{envelope, Aberto, Copiado, Falha, Fonte, Levar, Motivo, Mudanca};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -26,10 +26,6 @@ pub async fn cancelar_copia(id: String) {
     if let Some(parar) = andando().get(&id) {
         parar.store(true, Ordering::Relaxed);
     }
-}
-
-fn uma_oficina() -> Oficina {
-    Oficina::nova(std::env::current_exe().unwrap_or_default())
 }
 
 fn errado() -> Falha {

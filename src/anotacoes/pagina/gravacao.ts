@@ -82,6 +82,9 @@ export function vigiarAGravacao({ loja, nome, abrirDeNovo, salvarCopia }: Vigia)
     if (estado !== "erro" && estado !== "nao-aceita") return;
     const tirou = oQueTirou(loja);
     if (tirou) return void avisar({ id, naoGravou: true, texto: porqueNaoCabe(tirou, loja.oQueFalta(), nome()), acoes: [copia] });
+    // O PDF assinado, já na primeira anotação: a saída é anotar numa cópia, e o que ela já escreveu vai junto.
+    if (motivo === "assinado" && !loja.oQueFalta().preencheu)
+      return void avisar({ id, naoGravou: true, texto: `Anotar ${nome() ? `em “${nome()}”` : "neste PDF"} invalidaria a assinatura.`, acoes: [{ nome: "Anotar numa cópia…", aoClicar: salvarCopia }] });
     const antes = motivo === "mudou-no-disco" ? [{ nome: "Gravar na versão nova", aoClicar: () => void naVersaoNova() }] : naoAdianta(motivo) ? [] : [deNovo];
     avisar({ id, naoGravou: true, texto: porqueNaoGravou(motivo, loja.oQueFalta(), nome()), acoes: [...antes, copia] });
   };

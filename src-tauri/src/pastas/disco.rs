@@ -94,6 +94,12 @@ fn so_na_nuvem(marcas: u32) -> bool {
     marcas & (0x1000 | 0x4_0000 | 0x40_0000) != 0
 }
 
+/// O mesmo, para quem espera um download (assinado.rs).
+#[allow(dead_code)]
+pub fn esta_so_na_nuvem(m: &Metadata) -> bool {
+    so_na_nuvem(marcas(m))
+}
+
 /// HIDDEN e SYSTEM: as pastas de serviço do Windows e dos programas (a AppData é uma delas).
 fn escondido(marcas: u32) -> bool {
     marcas & (0x2 | 0x4) != 0

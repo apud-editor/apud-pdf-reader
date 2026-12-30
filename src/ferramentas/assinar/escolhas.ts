@@ -28,6 +28,10 @@ export interface NasPaginas {
 }
 
 export interface Escolhas {
+  /** "Pelo gov.br", quem assina é a pessoa, no site do governo: o que está abaixo é só de "Na página", e espera por ela. */
+  como: "na-pagina" | "gov-br";
+  /** O tamanho do arquivo no disco, que é o que vai para o site. Nulo enquanto não se sabe. */
+  bytes: number | null;
   /** A página no meio da tela. Nula enquanto a pessoa não escolheu: começa na que ela lia, ou na última. */
   aberta: number | null;
   nasPaginas: NasPaginas;
@@ -43,7 +47,7 @@ export interface Escolhas {
   pedida: { qual: Qual; imagem: Imagem } | null;
 }
 
-export const COMECO: Escolhas = { aberta: null, nasPaginas: { postas: [], nasOutras: null }, antes: [], depois: [], mexendo: null, escolhida: null, lugar: "assinatura", pedida: null };
+export const COMECO: Escolhas = { como: "na-pagina", bytes: null, aberta: null, nasPaginas: { postas: [], nasOutras: null }, antes: [], depois: [], mexendo: null, escolhida: null, lugar: "assinatura", pedida: null };
 
 /** A rubrica das outras páginas se escolhe e se leva como as outras, e é uma só. */
 export const DAS_OUTRAS = 0;

@@ -71,11 +71,12 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
   const { Centro } = sessao.molde;
   const desligada = fase !== "escolher";
   const passar = { ...sessao.preparo(), mudar: (parte: object) => sessao.mudarOpcoes(parte), desligada };
+  const espera = fase === "esperar" ? sessao.molde.espera?.(passar) : null;
   const um = arquivos.length === 1 ? arquivos[0]! : null;
 
   return (
     <DaSessao.Provider value={sessao}>
-      <main ref={tela} className={css.tela} tabIndex={-1} aria-label={ficha.nome}>
+      <main ref={tela} className={css.tela} tabIndex={-1} aria-label={ficha.nome} data-espera-propria={espera ? "" : undefined}>
         <Botao tipo="mesa" icone="seta-esquerda" className={css.sair} onClick={() => irPara("ferramentas")}>
           Ferramentas
         </Botao>
@@ -90,13 +91,17 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
                 </Botao>
               </div>
             ) : fase === "esperar" ? (
-              <Espera />
+              espera ? (
+                <espera.Centro {...passar} />
+              ) : (
+                <Espera />
+              )
             ) : fase === "pronto" ? (
               <Pronto feito={estado.feito!} />
             ) : fase === "erro" ? (
               <div role="alert" className={css.erro}>
                 <Flor estado="nao-deu-certo" />
-                <h2>{sessao.molde.frases.falha}</h2>
+                <h2>{dizer(sessao.molde.frases.falha, passar)}</h2>
                 <p>{estado.falha!.frase}</p>
               </div>
             ) : Centro && passar.arquivos.length > 0 ? (

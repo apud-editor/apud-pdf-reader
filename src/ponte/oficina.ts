@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Anotacao } from "../contratos/anotacoes.ts";
 import type { Formulario } from "../contratos/formulario.ts";
+import { assinadoDeProva } from "./de-mentira.ts";
 import { ponte } from "./index.ts";
 
 /** Os mesmos, na mesma ordem, de src-tauri/caixas/oficina/src/falha.rs (um teste de lá confere). */
@@ -156,7 +157,8 @@ export function oficinaDeMentira(inicio: Record<string, readonly Anotacao[]> | (
   return {
     async ler(caminho) {
       const a = await arquivo(caminho);
-      return { marca: String(a.vez), paginas: 0, anotacoes: [...a.anotacoes], recusa: null, noPdfJs: {}, formulario: a.formulario };
+      const assinado = assinadoDeProva(caminho) !== null;
+      return { marca: String(a.vez), paginas: 0, anotacoes: [...a.anotacoes], recusa: assinado ? "assinado" : null, assinado, noPdfJs: {}, formulario: a.formulario };
     },
     async gravar(caminho, _senha, marca, mudancas) {
       const a = await arquivo(caminho);
