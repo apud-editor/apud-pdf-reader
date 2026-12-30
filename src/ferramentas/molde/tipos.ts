@@ -3,6 +3,7 @@
 import type { ComponentType } from "react";
 import type { Pagina } from "../../contratos/pdf.ts";
 import type { TipoDeArquivo } from "../../ponte/escolher.ts";
+import type { ArquivoEscolhido } from "../../ponte/index.ts";
 import type { NomeDoSelo } from "../desenhos.tsx";
 import type { Foto } from "./foto.ts";
 
@@ -79,6 +80,8 @@ export interface Conferir {
   paginas?: readonly number[];
   /** De qual arquivo é, quando são vários. Os do mesmo ficam juntos, com o nome dele em cima. */
   arquivo?: string;
+  /** Um botão embaixo da frase: a mesma ferramenta outra vez, com o arquivo que acabou de sair e estas opções. */
+  seguir?: { nome: string; opcoes: object };
 }
 
 export interface Feito {
@@ -90,6 +93,8 @@ export interface Feito {
   legenda?: (pasta: string) => string;
   /** A página do arquivo novo que a tela do pronto mostra, quando a que mudou não é a primeira. */
   mostrar?: number;
+  /** O arquivo pronto se abre sozinho, sem ninguém escolher. Chamado antes, já com o lugar em que ele ficou. */
+  aoAbrir?: (salvo: { caminho: string; nome: string }) => void;
 }
 
 export interface Saida {
@@ -105,6 +110,18 @@ export interface DasOpcoes<O> extends Preparo<O> {
   mudar(parte: Partial<O>): void;
   /** A ferramenta está trabalhando, ou não deu certo: a pessoa vê o que escolheu, mas não mexe. */
   desligada: boolean;
+}
+
+/** A espera de uma ferramenta em que quem trabalha é a pessoa, fora do leitor. O nome que o arquivo vai ter se muda enquanto isso. */
+export interface EsperaPropria<O> {
+  /** No lugar das folhas sendo lidas. */
+  Centro: ComponentType<DasOpcoes<O>>;
+  /** No painel, no lugar das opções. */
+  Opcoes: ComponentType<DasOpcoes<O>>;
+  /** No pé do painel, em cima de "Cancelar". */
+  Botoes: ComponentType;
+  /** O que a pessoa solta na tela enquanto espera. */
+  receber(arquivos: readonly ArquivoEscolhido[]): void;
 }
 
 /** Uma frase da tela que muda com as escolhas: "Converter em JPG". */
@@ -147,6 +164,10 @@ export interface Molde<O extends object> {
   Papel?: ComponentType<DoPapel<O>>;
   /** Sem isto, basta ter um arquivo que abre. */
   podeIr?(preparo: Preparo<O>): boolean;
+  /** Depois do clique e antes de começar: uma pergunta, por exemplo. `false`: a pessoa desistiu, e tudo fica como estava. */
+  antes?(preparo: Preparo<O>): Promise<boolean>;
+  /** Quando a espera não é do leitor trabalhando. O nome do arquivo só aparece quando ela começa. Nulo: a espera comum. */
+  espera?(preparo: Preparo<O>): EsperaPropria<O> | null;
   /** Quando `podeIr` depende do que se descobre em segundo plano: avisa que a resposta mudou. Devolve como parar. */
   quandoMudar?(aviso: () => void): () => void;
   /**
@@ -162,7 +183,7 @@ export interface Molde<O extends object> {
     /** "Convertendo em Word…" */
     espera: Frase<O>;
     /** "Não deu para converter" */
-    falha: string;
+    falha: Frase<O>;
     /** "Abrir no Word". Com vários arquivos, o botão é "Abrir a pasta", a não ser que haja `abrirVarios`. */
     abrir: Frase<O>;
     /** "Ver as imagens": abre o primeiro, e "Mostrar na pasta" continua ao lado. */

@@ -1,5 +1,4 @@
-// NO PAINEL: as duas assinaturas da pessoa, e a rubrica nas outras páginas. A escolha "Como assinar" (na página ou
-// pelo gov.br) vem em cima disto, na parte 6b.
+// NO PAINEL, em "Na página": as duas assinaturas da pessoa, e a rubrica nas outras páginas.
 import { useState } from "react";
 import { Botao, BotaoDeBarra } from "../../pecas/Botao.tsx";
 import { CaixaDeMarcar } from "../../pecas/Escolher.tsx";

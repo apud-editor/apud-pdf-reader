@@ -52,6 +52,11 @@ Onde a foto e o CLAUDE.md discordarem, pergunte ao Francisco.
 | Assinar 2b. Nova assinatura: digitar | [foto](fotos/assinar-02b-Digitar.webp) | [NovaAssinatura](fontes/NovaAssinatura.dc.html) |
 | Assinar 2c. Nova assinatura: usar uma foto | [foto](fotos/assinar-02c-UsarUmaFoto.webp) | [NovaAssinatura](fontes/NovaAssinatura.dc.html) |
 | Assinar 3. Pronto | [foto](fotos/assinar-03-AssinarPronto.webp) | [AssinarPronto](fontes/AssinarPronto.dc.html) |
+| Assinar 4. Pelo gov.br | [foto](fotos/assinar-04-GovBr.webp) | [GovBr](fontes/GovBr.dc.html) |
+| Assinar 5. Esperando o PDF assinado | [foto](fotos/assinar-05-GovBrVolta.webp) | [GovBrVolta](fontes/GovBrVolta.dc.html) |
+| Assinar 6. O PDF assinado, na leitura | [foto](fotos/assinar-06-PdfAssinado.webp) | [PdfAssinado](fontes/PdfAssinado.dc.html) |
+| Assinar 8. O PDF mudou depois da assinatura | [foto](fotos/assinar-08-MudouDepois.webp) | [MudouDepois](fontes/MudouDepois.dc.html) |
+| Assinar 9. Duas assinaturas, uma sem confirmação | [foto](fotos/assinar-09-NaoConfirmada.webp) | [NaoConfirmada](fontes/NaoConfirmada.dc.html) |
 | Assinar 10. A primeira vez | [foto](fotos/assinar-10-SemAssinatura.webp) | [SemAssinatura](fontes/SemAssinatura.dc.html) |
 
 As palavras das telas de Assinar foram revistas em 27/12/2026: valem as das fontes. As fotos ainda mostram as antigas.

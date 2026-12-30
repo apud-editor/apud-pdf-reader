@@ -1,7 +1,7 @@
 .lugar {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: var(--esp-8);
+  right: calc(var(--esp-8) + var(--ao-lado, 0px));
   bottom: 24px;
   z-index: 30;
   display: flex;

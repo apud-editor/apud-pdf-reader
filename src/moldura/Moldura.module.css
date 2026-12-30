@@ -9,6 +9,10 @@
   flex: 1;
   min-height: 0;
 }
+/* Quem espera por um arquivo tem os botões no painel: o aviso que o anuncia fica no meio da mesa, sem os cobrir. */
+.corpo:has(> :not([inert]) [data-espera-propria]) {
+  --ao-lado: calc(var(--medida-cartao) + var(--esp-12));
+}
 .painel {
   position: absolute;
   inset: 0;

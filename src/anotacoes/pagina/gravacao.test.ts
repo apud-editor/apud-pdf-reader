@@ -40,7 +40,7 @@ async function prova({ falhaAoLer = null as Motivo | null } = {}) {
     ler: async (...a) => {
       if (p.falhaAoLer) throw new ErroDaOficina(p.falhaAoLer);
       const lido = await base.ler(...a);
-      const recusa = p.falha === "protegido" ? "protegido" : null;
+      const recusa = p.falha === "protegido" || p.falha === "assinado" ? p.falha : null;
       return { ...lido, paginas: p.paginas, recusa, formulario: { ...lido.formulario!, recusa } };
     },
     gravar: async (...a) => (p.falha ? Promise.reject(new ErroDaOficina(p.falha)) : base.gravar(...a)),
@@ -96,6 +96,27 @@ it("o PDF que não aceita: diz já na primeira anotação, e a saída é uma có
   expect(naTela()).toEqual([]);
   outra.criar(grifo("a"));
   expect(naTela()).toEqual([["Este PDF não aceita mudanças. Suas anotações não foram gravadas.", COPIA]]);
+  (v.parar(), outra.largar());
+});
+
+it("o PDF assinado: anotar é numa cópia; o que se preencheu tem a frase de sempre", async () => {
+  const p = await prova();
+  p.falha = "assinado";
+  const outra = new LojaDaAba(p.caminho, undefined, (c, s) => abrirLoja(c, s, p.oficina));
+  await outra.pronta();
+  const v = vigiarAGravacao({ loja: outra, nome: () => p.nome, abrirDeNovo: () => {}, salvarCopia: p.copiou });
+  outra.criar(grifo("a"));
+  expect(naTela()).toEqual([["Anotar neste PDF invalidaria a assinatura.", "Anotar numa cópia…"]]);
+  p.nome = "Contrato";
+  v.trocarDeAba();
+  expect(naTela()).toEqual([["Anotar em “Contrato” invalidaria a assinatura.", "Anotar numa cópia…"]]);
+  await fazer("Anotar numa cópia…");
+  expect(p.copiou).toHaveBeenCalledOnce();
+  outra.desfazer();
+  expect(naTela()).toEqual([]);
+  p.nome = undefined;
+  outra.preencher("nome", ["Ana"]);
+  expect(naTela()).toEqual([["Este PDF não aceita mudanças. O que você preencheu não foi gravado.", COPIA]]);
   (v.parar(), outra.largar());
 });
 

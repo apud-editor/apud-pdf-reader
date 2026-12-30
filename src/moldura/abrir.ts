@@ -15,8 +15,31 @@ export async function escolherEAbrir() {
   }
 }
 
-/** Uma aba para cada um: o que veio de fora (dois cliques no Windows, "Abrir com"). */
+/** Uma aba para cada um. */
 export const abrirTodos = (arquivos: readonly ArquivoEscolhido[]) => abrirPdfs(arquivos);
+
+/** Se este é o PDF que alguém espera: o que a pessoa foi assinar no site do gov.br, por exemplo. */
+type EEle = (arquivo: ArquivoEscolhido) => Promise<boolean>;
+const esperando = new Set<EEle>();
+
+/** Enquanto se espera um PDF, ele pode chegar também com dois cliques no Windows. Quem não é ele se abre como sempre. Devolve como parar. */
+export function esperarDeFora(eEle: EEle): () => void {
+  esperando.add(eEle);
+  return () => void esperando.delete(eEle);
+}
+
+/** O que o Windows manda abrir. O que alguém espera não ganha aba: quem espera cuida dele. */
+export function abrirDeFora(arquivos: readonly ArquivoEscolhido[]) {
+  if (!esperando.size) return abrirTodos(arquivos);
+  const ficaCom = async (arquivo: ArquivoEscolhido) => {
+    for (const eEle of esperando) if (await eEle(arquivo).catch(() => false)) return true;
+    return false;
+  };
+  void Promise.all(arquivos.map(ficaCom)).then((dela) => {
+    const outros = arquivos.filter((_, i) => !dela[i]);
+    if (outros.length) abrirTodos(outros);
+  });
+}
 
 type Recebe = (arquivos: readonly ArquivoEscolhido[]) => boolean;
 const donos = new Set<Recebe>();
@@ -34,5 +57,5 @@ export function receberArrastados(recebe: Recebe): () => void {
 export function abrirArrastados(arquivos: readonly ArquivoEscolhido[]) {
   if ([...donos].some((recebe) => recebe(arquivos))) return;
   const pdfs = arquivos.filter((a) => /\.pdf$/i.test(a.nome));
-  abrirTodos(pdfs.length ? pdfs : arquivos.slice(0, 1));
+  abrirDeFora(pdfs.length ? pdfs : arquivos.slice(0, 1));
 }

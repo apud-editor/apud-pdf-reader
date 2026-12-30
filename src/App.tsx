@@ -4,7 +4,7 @@ import { ligarAAtualizacao } from "./atualizacao/index.ts";
 import { trazerDaUltimaVez } from "./configuracoes/ultima-vez.ts";
 import { AbaDoPdf } from "./leitura/AbaDoPdf.tsx";
 import type { AbaDePdf } from "./moldura/abas.ts";
-import { abrirArrastados, abrirTodos } from "./moldura/abrir.ts";
+import { abrirArrastados, abrirDeFora } from "./moldura/abrir.ts";
 import { Moldura } from "./moldura/Moldura.tsx";
 import { calarONavegador } from "./moldura/navegador.ts";
 import { aoAbrirDeFora } from "./ponte/abrir.ts";
@@ -18,7 +18,7 @@ export function App() {
     let parar: (() => void) | undefined;
     let vale = true;
     void trazerDaUltimaVez().then(() => {
-      if (vale) parar = aoAbrirDeFora(abrirTodos);
+      if (vale) parar = aoAbrirDeFora(abrirDeFora);
     });
     return () => {
       vale = false;

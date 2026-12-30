@@ -79,8 +79,7 @@ it("a primeira vez: dois lugares vazios, e nada mais para clicar", async () => {
   expect([botao("Assinatura…"), botao("Rubrica…")].map(desligado)).toEqual([false, false]);
   expect([caixa().disabled, botao("Assinar o PDF").disabled]).toEqual([true, true]);
   expect(["Apagar", "Nova assinatura…", "Nova rubrica…"].map((n) => procurar("button", n))).toEqual([undefined, undefined, undefined]);
-  // O gov.br é a parte seguinte: nada dele aparece ainda.
-  expect(texto()).not.toMatch(/gov\.br|Como assinar/);
+  expect(document.querySelector<HTMLInputElement>("[type=radio]:checked")!.labels![0]!.textContent).toBe("Na página");
   clicar(botao("Rubrica…"));
   expect(document.querySelector("[role=dialog]")!.textContent).toContain("Nova rubrica");
   expect(botao("Pôr na página").disabled).toBe(true);
@@ -186,6 +185,7 @@ it("o pronto: diz que é uma imagem, avisa da assinatura digital que o PDF tinha
   await assinarEEsperar();
   expect([...document.querySelectorAll("[aria-label='Vale conferir'] :is(li, p)")].map((x) => x.textContent)).toEqual([
     "Esta assinatura é uma imagem, não uma assinatura digital. Se pedirem a digital, assine pelo gov.br.",
+    "Assinar pelo gov.br…",
     expect.stringContaining("O PDF novo não tem a assinatura digital"),
   ]);
   expect([[...apoio.salvador.arquivos.keys()], apoio.disco.get(CONTRATO)]).toEqual([["Contrato (assinado).pdf"], "3"]);

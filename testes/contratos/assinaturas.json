@@ -1,0 +1,339 @@
+{
+  "anotado-depois": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": true
+    }
+  ],
+  "campo-falso": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": true
+    }
+  ],
+  "campo-que-espera-outra": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "campo-que-esperava": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "conta-trocada": [
+    {
+      "nome": "",
+      "quando": null,
+      "quem": null,
+      "porque": "nao-confere",
+      "mudou": null
+    }
+  ],
+  "curva-256": [
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "curva-521": [
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": null,
+      "porque": "tipo",
+      "mudou": null
+    }
+  ],
+  "de-2019": [
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2019-03-14T17:05:00Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "de-2019-hoje": [
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": null,
+      "porque": "fora-do-prazo",
+      "mudou": false
+    }
+  ],
+  "de-outra-autoridade": [
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": null,
+      "porque": "autoridade",
+      "mudou": false
+    }
+  ],
+  "de-pessoa": [
+    {
+      "nome": "Maria Inventada",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": null,
+      "porque": "desconhecido",
+      "mudou": false
+    }
+  ],
+  "duas": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": false
+    },
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-29T12:10:10Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "duas-govbr": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": false
+    },
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-29T12:10:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "embrulho": [
+    {
+      "nome": "",
+      "quando": null,
+      "quem": null,
+      "porque": "nao-confere",
+      "mudou": true
+    }
+  ],
+  "empresa": [
+    {
+      "nome": "PADARIA DO LARGO LTDA",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "falsa": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": null,
+      "porque": "desconhecido",
+      "mudou": false
+    }
+  ],
+  "govbr": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "govbr-e-curva-521": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": false
+    },
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-29T12:10:10Z",
+      "quem": null,
+      "porque": "tipo",
+      "mudou": null
+    }
+  ],
+  "govbr-e-sha1": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": null
+    },
+    {
+      "nome": "",
+      "quando": null,
+      "quem": null,
+      "porque": "tipo",
+      "mudou": null
+    }
+  ],
+  "icp": [
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "icp-com-carimbo": [
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "icp-com-dss": [
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "icp-dss-e-nota": [
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": true
+    }
+  ],
+  "icp-so-a-pessoa": [
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "sha1": [
+    {
+      "nome": "",
+      "quando": null,
+      "quem": null,
+      "porque": "tipo",
+      "mudou": null
+    }
+  ],
+  "solta": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": null,
+      "porque": "desconhecido",
+      "mudou": false
+    }
+  ],
+  "tapa-a-pagina": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": true
+    },
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-29T12:10:10Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "tapado-depois": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": true
+    }
+  ],
+  "tapado-depois-de-duas": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": true
+    },
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-29T12:10:10Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": true
+    }
+  ],
+  "tapado-entre-duas": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": true
+    },
+    {
+      "nome": "Helena Duarte Pires",
+      "quando": "2026-12-29T12:10:10Z",
+      "quem": "icp-brasil",
+      "porque": null,
+      "mudou": false
+    }
+  ],
+  "trocado": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": "gov.br",
+      "porque": null,
+      "mudou": true
+    }
+  ],
+  "vencida": [
+    {
+      "nome": "Joana Prates",
+      "quando": "2026-12-28T14:42:10Z",
+      "quem": null,
+      "porque": "fora-do-prazo",
+      "mudou": false
+    }
+  ]
+}

@@ -10,6 +10,7 @@
 //! testes/contratos/anotacoes.json é lido pelos dois lados.
 
 mod anotar;
+mod assinado;
 mod aparencia;
 mod cliente;
 pub mod cobrir;
@@ -40,8 +41,10 @@ pub mod reconhecido;
 mod recusa;
 mod remontar;
 pub mod senha;
+mod verificar;
 
 pub use anotar::Mudanca;
+pub use assinado::{Espera, Veredito};
 pub use cliente::{Aberto, Fonte, Oficina, Remontado};
 pub use copia::Levar;
 pub use falha::{Falha, Motivo};
@@ -53,6 +56,7 @@ pub use montar::{Aviso, Desenho, Imagem, Montagem, Numero, Origem, Pagina};
 pub use pedidos::Copiado;
 pub use processo::servir;
 pub use reconhecido::PaginaLida;
+pub use verificar::{Assinatura, Porque, Quem, Verificado};
 use serde::{Deserialize, Serialize};
 
 /// Em pontos do PDF, com a origem embaixo, à esquerda, na página sem giro.

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "playwright-core";
 import { build } from "vite";
 import type { Escolhas } from "../../configuracoes/escolhas.ts";
+import { PASTA_DOS_ASSINADOS } from "../../ponte/de-mentira.ts";
 import { abrirChrome } from "../../reconhecer/prova/servir.ts";
 
 const RAIZ = fileURLToPath(new URL("../../../", import.meta.url));
@@ -37,7 +38,7 @@ export async function servirTelas(): Promise<Telas> {
   await build({ root: RAIZ, configFile: join(RAIZ, "vite.config.ts"), logLevel: "error", build: { outDir: saida, emptyOutDir: true, minify: false, chunkSizeWarningLimit: 9000 } });
   const servidor = createServer((pedido, resposta) => {
     const caminho = normalize(decodeURIComponent(new URL(pedido.url ?? "/", "http://x").pathname));
-    const arquivo = join(caminho.startsWith("/testes/pdfs/") ? RAIZ : saida, caminho === "/" ? "index.html" : caminho);
+    const arquivo = join(caminho.startsWith("/testes/pdfs/") || caminho.startsWith(PASTA_DOS_ASSINADOS) ? RAIZ : saida, caminho === "/" ? "index.html" : caminho);
     if (!existsSync(arquivo)) return resposta.writeHead(404).end();
     resposta.writeHead(200, { "content-type": TIPOS[extname(arquivo)] ?? "application/octet-stream" });
     resposta.end(readFileSync(arquivo));

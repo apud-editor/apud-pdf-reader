@@ -101,6 +101,7 @@ export class Sessao<O extends object> {
   #nome: string | null = null;
   #pasta: string | null = null;
   #vezDoDestino = 0;
+  #perguntando = false;
   /** Os arquivos de um trabalho que parou no meio, saindo do disco. */
   #desfazendo: Promise<void> | null = null;
   #pararDeOuvir: (() => void) | undefined;
@@ -145,7 +146,12 @@ export class Sessao<O extends object> {
   receber(escolhidos: readonly ArquivoEscolhido[]): boolean {
     const { tipo, varios, ordem } = this.molde.aceita;
     const servem = escolhidos.filter((a) => eDoTipo(tipo, a.nome));
-    if (!servem.length || this.estado.fase === "esperar") return false;
+    if (!servem.length) return false;
+    if (this.estado.fase === "esperar") {
+      const espera = this.molde.espera?.(this.preparo());
+      espera?.receber(servem);
+      return !!espera;
+    }
     // Depois de pronto, um arquivo novo começa outra vez.
     let lista = this.estado.fase === "pronto" ? [] : [...this.estado.arquivos];
     for (const { caminho, nome } of servem) {
@@ -384,10 +390,16 @@ export class Sessao<O extends object> {
       const conferida = !a.temSenha || (a.estado === "pronto" && (escrita === undefined || escrita === a.senha));
       if (!conferida && !(await this.darSenha(a.id, escrita ?? ""))) return;
     }
+    if (!this.#paraSalvar && this.molde.antes) {
+      if (this.#perguntando) return;
+      this.#perguntando = true;
+      const vai = await this.molde.antes(this.preparo()).finally(() => (this.#perguntando = false));
+      if (!vai || this.loja.ler().fase !== "escolher" || !this.podeIr()) return;
+    }
     const parar = (this.#parar = new AbortController());
     const { signal } = parar;
     const { arquivos, paginas, opcoes } = this.preparo();
-    const { nomes, pasta, resumo } = this.#nomes();
+    let { nomes, pasta, resumo } = this.#nomes();
     const { loja } = this;
     const doTrabalho = arquivos.map((a) => ({
       nome: a.nome,
@@ -434,7 +446,9 @@ export class Sessao<O extends object> {
         const prontos = entrega ? entrega.primeiros : feito.arquivos.slice(0, capasDosProntos);
         this.#paraSalvar = { ...feito, capas: await ouParar(this.#desenharProntos(nomes, prontos, arquivos, leque === true, feito.mostrar), signal) };
       }
-      const { arquivos: bytes, conferir = [], legenda, capas } = this.#paraSalvar;
+      // Numa espera que é da pessoa, ela pode ter mudado o nome ou a pasta.
+      if (this.molde.espera?.(this.preparo())) ({ nomes, pasta, resumo } = this.#nomes());
+      const { arquivos: bytes, conferir = [], legenda, capas, aoAbrir } = this.#paraSalvar;
       const [escrita] = await ouParar(Promise.all([this.apoio.salvador.escreverPasta(pasta), menorEspera]), signal);
       const daFerramenta = legenda?.(escrita);
       // Daqui em diante não se espera mais nada: ou o arquivo existe e a tela diz que está pronto, ou nenhum dos dois.
@@ -464,7 +478,8 @@ export class Sessao<O extends object> {
           legenda: daFerramenta ?? `${imagens ? "Salva" : "Salvo"}${um ? "" : "s"} em ${escrita}`,
         },
       });
-      if (um && this.molde.abrirAoTerminar && this.estado.abrirNoFim) void this.abrir().catch((erro: unknown) => this.#mudar({ naoAbriu: { erro } }));
+      aoAbrir?.(salvos[0]!);
+      if (aoAbrir || (um && this.molde.abrirAoTerminar && this.estado.abrirNoFim)) void this.abrir().catch((erro: unknown) => this.#mudar({ naoAbriu: { erro } }));
     } catch (erro) {
       // Quem cancelou já voltou para a tela das escolhas.
       if (signal.aborted) return;
@@ -508,6 +523,12 @@ export class Sessao<O extends object> {
     if (!salvo) return;
     if (/\.pdf$/i.test(salvo.nome)) this.apoio.abrirPdf(salvo.caminho, salvo.nome);
     else await this.apoio.salvador.abrir(salvo.caminho);
+  }
+
+  /** Outra vez, com o arquivo que acabou de sair. */
+  seguir(opcoes: Partial<O>) {
+    const [salvo] = this.estado.feito?.salvos ?? [];
+    if (salvo && this.receber([salvo])) this.mudarOpcoes(opcoes);
   }
 
   /** A tela já contou à pessoa que o arquivo não se abriu. */

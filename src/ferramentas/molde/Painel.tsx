@@ -20,17 +20,19 @@ export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
   const [um] = arquivos;
   /** Parado, o que se escolhe se apaga; o que só se lê (o que vai sair, e onde) continua como estava. */
   const apagado = desligada ? { className: css.apagado, "data-desligado": "" } : {};
+  const espera = molde.espera?.(passar);
+  const DasOpcoes = fase === "esperar" && espera ? espera.Opcoes : molde.Opcoes;
   const paginas = molde.paginas && arquivos.length === 1 && um!.paginas !== 1 && (um!.estado === "pronto" || um!.estado === "lendo");
   return (
     <>
-      <div {...apagado}>
+      <div {...(DasOpcoes === molde.Opcoes && apagado)}>
         {paginas && molde.paginas !== "depois" && <BlocoDasPaginas desligada={desligada || um!.estado === "lendo"} />}
-        {molde.Opcoes && <molde.Opcoes {...passar} />}
+        {DasOpcoes && <DasOpcoes {...passar} />}
         {paginas && molde.paginas === "depois" && <BlocoDasPaginas desligada={desligada || um!.estado === "lendo"} />}
       </div>
       {/* Quando o que não deu certo foi a pasta ou o nome, é aqui que se resolve. */}
       {destino && molde.Saem && <molde.Saem {...passar} nomes={destino.nomes} />}
-      {destino && (!molde.Saem || (fase === "erro" && falha?.mudarResolve)) && (
+      {destino && !(espera && fase === "escolher") && (!molde.Saem || (fase === "erro" && falha?.mudarResolve)) && (
         <Bloco nome={destino.titulo ?? "Vai se chamar"}>
           <div className={css.destino}>
             <span>
@@ -40,7 +42,7 @@ export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
             <Botao
               tipo="quieto"
               aria-label={destino.nomes.length === 1 ? "Mudar o nome ou a pasta…" : "Mudar a pasta…"}
-              disabled={desligada && !falha?.mudarResolve}
+              disabled={desligada && !falha?.mudarResolve && !(espera && fase === "esperar")}
               onClick={() => void sessao.mudarDestino().catch(console.error)}
             >
               Mudar…
@@ -59,6 +61,7 @@ export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
 }
 
 export function ValeConferir({ conferir }: { conferir: readonly Conferir[] }) {
+  const sessao = usarSessao();
   if (!conferir.length) return null;
   const arquivos = [...new Set(conferir.map((c) => c.arquivo))];
   return (
@@ -70,11 +73,20 @@ export function ValeConferir({ conferir }: { conferir: readonly Conferir[] }) {
           <ul>
             {conferir
               .filter((c) => c.arquivo === arquivo)
-              .map(({ texto, pagina, paginas = pagina === undefined ? [] : [pagina] }, i) => (
-                <li key={i}>
-                  <span>{texto}</span>
-                  {paginas.length > 0 && <span>{dizerPaginas(paginas)}</span>}
-                </li>
+              .map(({ texto, pagina, paginas = pagina === undefined ? [] : [pagina], seguir }, i) => (
+                <Fragment key={i}>
+                  <li>
+                    <span>{texto}</span>
+                    {paginas.length > 0 && <span>{dizerPaginas(paginas)}</span>}
+                  </li>
+                  {seguir && (
+                    <li>
+                      <Botao className={css.seguir} onClick={() => sessao.seguir(seguir.opcoes)}>
+                        {seguir.nome}
+                      </Botao>
+                    </li>
+                  )}
+                </Fragment>
               ))}
           </ul>
         </Fragment>
@@ -117,8 +129,11 @@ export function Rodape({ escolher, palavras }: DoRodape) {
     switch (fase) {
       case "escolher":
         return arquivos.length > 0 && botao(dizer(frases.botao, sessao.preparo()), "principal", () => void sessao.comecar(), { disabled: !sessao.podeIr() });
-      case "esperar":
-        return botao("Cancelar", "neutro", () => sessao.cancelar());
+      case "esperar": {
+        const espera = sessao.molde.espera?.(sessao.preparo());
+        if (!espera) return botao("Cancelar", "neutro", () => sessao.cancelar());
+        return [<espera.Botoes key="da-espera" />, botao("Cancelar", "quieto", () => sessao.cancelar())];
+      }
       case "pronto": {
         const mostrar = () => void sessao.mostrarNaPasta().catch(naoFoi("pasta"));
         const outro = botao(frases.outro ?? palavras.outro, "quieto", () => void escolher());

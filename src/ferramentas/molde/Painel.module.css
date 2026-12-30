@@ -77,6 +77,13 @@
 .conferir li > :last-child:not(:first-child) {
   flex: none;
 }
+.conferir .seguir {
+  margin-top: var(--esp-6);
+  background: var(--superficie);
+}
+.conferir .seguir:hover {
+  background: var(--sob);
+}
 .rodape {
   flex: none;
   display: flex;

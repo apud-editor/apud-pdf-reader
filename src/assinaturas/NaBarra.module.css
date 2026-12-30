@@ -1,0 +1,72 @@
+/* As medidas são as do protótipo (PdfAssinado, MudouDepois e NaoConfirmada.dc.html). */
+.botao.botao {
+  color: var(--texto);
+}
+/* O lavanda fica também quando o nome some, na janela estreita. */
+.vale.vale {
+  background: var(--conferir);
+  color: var(--conferir-texto);
+}
+.janela {
+  width: 316px;
+  padding: 18px;
+}
+.janela h2 {
+  margin: 0;
+  font: 600 17px/1.25 var(--letra-titulo);
+  overflow-wrap: anywhere;
+}
+.janela p {
+  margin: 0;
+  font: var(--letra-painel);
+  overflow-wrap: anywhere;
+}
+.janela .quando {
+  margin-top: var(--esp-4);
+  color: var(--texto-2);
+}
+.separada {
+  margin-top: var(--esp-16);
+  padding-top: var(--esp-16);
+  border-top: 1px solid var(--linha);
+}
+.certo {
+  display: flex;
+  gap: var(--esp-8);
+}
+.certo svg {
+  flex: none;
+  margin-top: 1px;
+}
+.deQuem .certo {
+  margin-top: 14px;
+}
+.deQuem.separada .certo {
+  margin-top: var(--esp-10);
+}
+.deQuem .certo + .certo {
+  margin-top: var(--esp-8);
+}
+.conferir {
+  padding: var(--esp-12) 14px;
+  border: var(--contorno);
+  border-radius: var(--canto-g);
+  background: var(--conferir);
+  color: var(--conferir-texto);
+}
+.deQuem .conferir {
+  margin-top: var(--esp-12);
+}
+.conferir strong {
+  display: block;
+  margin-bottom: var(--esp-4);
+  font: var(--letra-painel);
+  font-weight: 600;
+}
+.inteiro {
+  white-space: nowrap;
+}
+.site {
+  width: 100%;
+  margin-top: var(--esp-16);
+}

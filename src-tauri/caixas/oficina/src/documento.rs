@@ -61,6 +61,27 @@ impl<'a> Documento<'a> {
         }
     }
 
+    /// Em que ponto do arquivo está escrito. Se está guardado num pacote, o ponto do pacote e a ordem dentro dele.
+    pub fn lugar(&self, id: ObjectId) -> Option<(usize, Option<u16>)> {
+        let solto = |n: u32| match *self.pdf.reference_table.entries.get(&n)? {
+            XrefEntry::Normal { offset, .. } => Some(self.comeco + offset as usize),
+            _ => None,
+        };
+        match *self.pdf.reference_table.entries.get(&id.0)? {
+            XrefEntry::Compressed { container, index } => Some((solto(container)?, Some(index))),
+            _ => Some((solto(id.0)?, None)),
+        }
+    }
+
+    pub fn onde(&self, id: ObjectId) -> Option<usize> {
+        self.lugar(id).map(|(onde, _)| onde)
+    }
+
+    /// O número do que diz como o arquivo está cifrado.
+    pub fn cifra(&self) -> Option<ObjectId> {
+        self.pdf.encryption_state.as_ref()?.encrypt_object_id()
+    }
+
     pub fn versao(&self) -> &str {
         &self.pdf.version
     }
