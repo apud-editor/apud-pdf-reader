@@ -73,6 +73,10 @@ it("quem assinou duas vezes, ou sem nome: diz qual pela ordem", () => {
   expect(doPdf(mudou, { ...HELENA, mudou: true }, JOANA)).toEqual({ conferir: "O PDF mudou depois da assinatura de Helena Duarte Pires", porque: NAO_E });
 });
 
+it("um certificado bom, sem nome nenhum: não se diz “de” ninguém", () => {
+  expect(ler({ ...JOANA, nome: "" }).slice(-1)).toEqual(["✓ A assinatura foi feita na conta gov.br"]);
+});
+
 it("nenhuma certeza vira tudo certo: só com todas confirmadas e o PDF igual", () => {
   for (const [nome, todas] of Object.entries(de)) {
     const certo = todas.every((a) => a.quem && a.porque === null && a.mudou === false);

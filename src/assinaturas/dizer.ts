@@ -44,7 +44,7 @@ const comQue = (quem: NonNullable<Assinatura["quem"]>) => (quem === "gov.br" ? "
 
 /** Quem assinou: o que se confirmou ou, em lavanda, por que não deu. */
 const quemFoi = ({ nome, quem, porque }: Assinatura): Linha =>
-  quem ? { certo: `A assinatura foi feita ${comQue(quem)} de ${nome}` } : { conferir: "Não deu para confirmar quem assinou", porque: PORQUE[porque ?? "nao-confere"] };
+  quem ? { certo: `A assinatura foi feita ${comQue(quem)}${nome && ` de ${nome}`}` } : { conferir: "Não deu para confirmar quem assinou", porque: PORQUE[porque ?? "nao-confere"] };
 
 function uma(a: Assinatura): UmaAssinatura {
   const { nome, quem, mudou } = a;
