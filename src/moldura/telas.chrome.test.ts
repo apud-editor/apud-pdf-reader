@@ -223,9 +223,9 @@ const TELAS: Record<string, () => Promise<Page>> = {
     const p = await comWords("relatorio.docx");
     await botao(p, "Converter em PDF").click();
     await p.getByText("3 páginas, em Documentos › Casa", { exact: true }).waitFor();
-    // Nenhuma palavra a menos: só o que ele não desenha.
+    // Nenhuma palavra a menos: só o que ele não desenha. As letras dependem do computador que roda o teste.
     const conferir = await p.getByRole("region", { name: "Vale conferir" }).getByRole("listitem").allInnerTexts();
-    expect(conferir.map((c) => c.replace(/\s+/g, " ")).filter((c) => !c.startsWith("A letra"))).toEqual(["A figura não apareceu p. 3", "O gráfico não apareceu p. 1", "O PDF pode sair um pouco diferente do que o Word mostra"]);
+    expect(conferir.map((c) => c.replace(/\s+/g, " ")).filter((c) => !/^As? letras? /.test(c))).toEqual(["A figura não apareceu p. 3", "O gráfico não apareceu p. 1", "O PDF pode sair um pouco diferente do que o Word mostra"]);
     return p;
   },
   "a espera": async () => {
