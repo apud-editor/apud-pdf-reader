@@ -501,6 +501,21 @@ def comprida():
     return outra_cara("relatorio", "comprida-antiga", "comprida-nova")
 
 
+@par("ficha-preenchida")
+def ficha():
+    """A ficha de testes/pdfs, com outras respostas. O número dela foi trocado por um programa que não refez o desenho do campo."""
+    with pikepdf.open(os.path.join(AQUI, "..", "testes", "pdfs", "ficha.pdf")) as p:
+        campos = {str(c.T): c for c in p.Root.AcroForm.Fields if "/T" in c}
+        campos["numero"].V = pikepdf.String("0148/2026")
+        campos["cidade"].V = pikepdf.String("Blumenau")
+        campos["dias"].V, campos["dias"].I = pikepdf.String("Quarta"), pikepdf.Array([2])
+        for c in ("cidade", "dias"):
+            del campos[c]["/AP"]
+        campos["usou.furadeira"].V = campos["usou.furadeira"].AS = pikepdf.Name("/Sim")
+        p.save(em("ficha-mudada"), deterministic_id=True)
+    return "../ficha", "ficha-mudada", [["trocou", "Itajaí", "Blumenau"], ["trocou", "☐", "☒"], ["entrou", "", "0148/2026"], ["trocou", "Terça", "Quarta"]]
+
+
 if __name__ == "__main__":
     arquivo = os.path.join(SAIDA, "pares.json")
     prontos = json.load(open(arquivo)) if os.path.exists(arquivo) else {}

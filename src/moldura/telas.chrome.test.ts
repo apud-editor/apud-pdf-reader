@@ -43,6 +43,17 @@ async function comWords(...nomes: string[]) {
   await p.getByText(/^Word, \d+ KB$/).first().waitFor();
   return p;
 }
+async function comparar(...nomes: string[]) {
+  const p = await telas.abrir();
+  await botao(p, "Ferramentas").click();
+  await p.getByRole("main").getByRole("button", { name: "Comparar dois PDFs" }).click();
+  for (const [i, nome] of nomes.entries()) {
+    const [escolha] = await Promise.all([p.waitForEvent("filechooser"), botao(p, `Escolher PDF… ${i ? "O novo" : "O antigo"}`).click()]);
+    await escolha.setFiles(`testes/pdfs/comparar/${nome}.pdf`);
+    await p.locator(`[data-lugar="${i}"]`).getByText(/^\d+ páginas/).waitFor();
+  }
+  return p;
+}
 async function digitar(p: Page) {
   await botao(p, "Assinatura…").click();
   await p.getByRole("radio", { name: "Digitar" }).check({ force: true });
@@ -226,6 +237,19 @@ const TELAS: Record<string, () => Promise<Page>> = {
     // Nenhuma palavra a menos: só o que ele não desenha. As letras dependem do computador que roda o teste.
     const conferir = await p.getByRole("region", { name: "Vale conferir" }).getByRole("listitem").allInnerTexts();
     expect(conferir.map((c) => c.replace(/\s+/g, " ")).filter((c) => !/^As? letras? /.test(c))).toEqual(["A figura não apareceu p. 3", "O gráfico não apareceu p. 1", "O PDF pode sair um pouco diferente do que o Word mostra"]);
+    return p;
+  },
+  "Comparar, com um lugar vazio": () => comparar("contrato"),
+  "Comparar, com um escaneado": async () => {
+    const p = await comparar("curto-antigo", "curto-escaneado");
+    await p.getByText("O novo: as páginas são imagens").waitFor();
+    return p;
+  },
+  "as mudanças": async () => {
+    const p = await comparar("contrato", "clausula-nova");
+    await botao(p, "Comparar").click();
+    await p.getByRole("region", { name: "Mudanças" }).waitFor();
+    await p.waitForTimeout(500);
     return p;
   },
   "a espera": async () => {

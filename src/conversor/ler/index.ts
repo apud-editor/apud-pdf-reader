@@ -25,6 +25,8 @@ export interface FolhaLida {
   escala: number;
   /** Destas medidas para as da página (contratos/pdf.ts), já com o giro: x' = a·x + c·y + e, y' = b·x + d·y + f. */
   naPagina: readonly number[];
+  /** O que está guardado em cada campo de escrever e em cada lista. O desenho dele pode ser antigo, e dizer outra coisa. */
+  campos: readonly CampoGuardado[];
   /** Desenha um pedaço da página, só com os pedidos dados (ou só a anotação dada). */
   desenhar: (caixa: Caixa, oQue: OQueDesenhar, como: ComoDesenhar) => Promise<Imagem>;
   /** Como `desenhar`, mas a imagem sai justa à tinta. Nulo quando não há tinta nenhuma ali. */
@@ -53,6 +55,16 @@ interface AnotacaoDoPdf {
   buttonValue?: string;
   exportValue?: string;
   password?: boolean;
+  combo?: boolean;
+  options?: readonly { exportValue: string; displayValue: string }[];
+}
+
+export interface CampoGuardado {
+  caixa: Caixa;
+  /** Numa lista podem ser vários. */
+  valores: readonly string[];
+  /** As de uma lista que mostra todas ao mesmo tempo. */
+  opcoes: readonly string[];
 }
 
 export class LeitorDoPdf {
@@ -134,6 +146,7 @@ export class LeitorDoPdf {
       lida,
       escala,
       naPagina: [ax - ox, ay - oy, bx - ox, by - oy, ox, oy],
+      campos: anotacoes.flatMap((a) => guardado(a, naVista) ?? []),
       desenhar: async (caixa, oQue, op) => (await this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op))!.imagem,
       desenharJusto: (caixa, oQue, op) => this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op, true),
       soltar: () => void folha.cleanup(),
@@ -284,6 +297,13 @@ function emBytes(tela: HTMLCanvasElement, tipo: string, qualidade?: number): Pro
   return new Promise((certo, errado) => {
     tela.toBlob((b) => (b ? b.arrayBuffer().then((a) => certo(new Uint8Array(a)), errado) : errado(new Error("A imagem não pôde ser feita"))), tipo, qualidade);
   });
+}
+
+function guardado(a: AnotacaoDoPdf, naVista: (r: ArrayLike<number>) => Caixa): CampoGuardado | null {
+  if (a.subtype !== "Widget" || a.checkBox || a.radioButton || a.password) return null;
+  const valores = [a.fieldValue].flat().filter((v): v is string => typeof v === "string" && !!v.trim());
+  const comoSeVe = (v: string) => a.options?.find((o) => o.exportValue === v)?.displayValue ?? v;
+  return { caixa: naVista(a.rect), valores: valores.map(comoSeVe), opcoes: a.combo ? [] : (a.options ?? []).map((o) => o.displayValue) };
 }
 
 /** Caixa de marcar e bolinha viram um sinal no texto; o que foi escrito num campo já veio com o desenho dele. */

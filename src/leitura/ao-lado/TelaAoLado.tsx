@@ -37,12 +37,23 @@ function Tela({ c }: { c: Comparacao }) {
   const juntos = usarLoja(c.juntos.ligado);
   const divisor = usarLoja(c.divisor);
 
-  // O que ficou embaixo não recebe foco nem clique, e continua no lugar exato.
+  // O que ficou embaixo não recebe foco nem clique, e continua no lugar exato. O PDF desta aba pode ainda estar abrindo, e
+  // a tela dele chega depois. Uma janela que pergunta algo (tem o véu dela) fica por cima, e se usa.
   useLayoutEffect(() => {
     const veu = tela.current!.closest("[data-veu]")!;
-    const atras = [...camada.children].filter((x) => x !== veu && !x.hasAttribute("inert"));
-    for (const x of atras) x.setAttribute("inert", "");
+    const atras = new Set<Element>();
+    const cobrir = (pecas: Iterable<Element>, comVeu: boolean) => {
+      for (const x of pecas) {
+        if (x === veu || x.hasAttribute("inert") || (!comVeu && x.hasAttribute("data-veu"))) continue;
+        x.setAttribute("inert", "");
+        atras.add(x);
+      }
+    };
+    cobrir(camada.children, true);
+    const olho = new MutationObserver(() => cobrir(camada.children, false));
+    olho.observe(camada, { childList: true });
     return () => {
+      olho.disconnect();
       for (const x of atras) x.removeAttribute("inert");
     };
   }, [camada]);

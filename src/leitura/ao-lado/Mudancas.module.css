@@ -58,7 +58,8 @@
 [data-pagina="escura"] .marcas [data-atual] {
   background: color-mix(in srgb, var(--traco) 34%, var(--cor));
 }
-.marcas [data-atual]::after {
+/* O risco fica fino também nela: passa por cima das letras, e elas têm de se ler. */
+.marcas [data-atual]:not([data-jeito="saiu"])::after {
   border-bottom-width: 2.5px;
 }
 .marcas [data-jeito="figura"][data-atual] {
@@ -114,7 +115,7 @@
   font: var(--letra-campo);
 }
 .fora {
-  margin: var(--esp-12) var(--esp-12) var(--esp-4);
+  margin: var(--esp-12);
   padding: var(--esp-12) var(--esp-16);
   border: var(--contorno);
   border-radius: var(--canto-g);
@@ -201,7 +202,11 @@
   .alto {
     padding: 0 var(--esp-16);
   }
-  .item {
+  .frase {
+    margin: var(--esp-16);
+  }
+  .item,
+  .titulo {
     padding-right: var(--esp-16);
     padding-left: var(--esp-16);
   }

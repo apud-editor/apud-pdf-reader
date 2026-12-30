@@ -5,6 +5,7 @@ import { abrir, type MotorDoPdf } from "../conversor/ler/pdfjs.ts";
 import { desentortar, emPe, paraPedacos } from "../conversor/ler/reconhecido.ts";
 import type { PaginaLida } from "../conversor/ler/tipos.ts";
 import type { PedidoDeWord } from "../contratos/conversor.ts";
+import { comOsCampos } from "./campos.ts";
 import type { Folha } from "./documento.ts";
 import { LETRAS_DE_UM_DESENHO } from "./em-ordem.ts";
 import type { Figura } from "./figuras.ts";
@@ -87,7 +88,8 @@ async function desenhadas(lida: FolhaLida, pg: PaginaSeparada, parar?: AbortSign
 
 type FolhaInteira = Folha & { lida: PaginaLida };
 
-async function comoFolha({ lida, escala, naPagina }: FolhaLida, reconhecido: ParaLer["reconhecido"]): Promise<FolhaInteira> {
+async function comoFolha({ lida: comoVeio, escala, naPagina, campos }: FolhaLida, reconhecido: ParaLer["reconhecido"]): Promise<FolhaInteira> {
+  const lida = { ...comoVeio, textos: comOsCampos(comoVeio.textos, campos) };
   const separada = separar(lida);
   const folha: FolhaInteira = { lida, separada, naPagina };
   if (lida.estragada) return { ...folha, fora: "nao-abriu" };

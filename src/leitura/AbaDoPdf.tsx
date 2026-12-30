@@ -104,7 +104,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
       } catch (erro) {
         if (!vale) return;
         const motivo = erro instanceof ErroAoAbrir ? erro.motivo : "outro";
-        if (motivo === "pede-senha" || motivo === "senha-errada") return setEstado({ fase: "senha", errada: motivo === "senha-errada", vez });
+        if (motivo === "pede-senha" || motivo === "senha-errada") return setEstado({ fase: "senha", errada: motivo === "senha-errada" && tentativa.senha !== undefined, vez });
         // Arquivo estragado não é defeito do programa; o resto, sim.
         (motivo === "estragado" ? console.warn : console.error)(erro);
         dados.current = null;

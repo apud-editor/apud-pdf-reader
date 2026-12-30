@@ -20,9 +20,9 @@ it("sem ferramenta nenhuma, a linha não aparece na barra lateral; com a primeir
 });
 
 it("a página só mostra as que existem, cada uma na sua fileira, e abre a escolhida", () => {
-  existem.fichas = [FICHAS.juntar, FICHAS.dividir, FICHAS.reconhecer];
+  existem.fichas = [FICHAS.juntar, FICHAS.dividir, FICHAS.reconhecer, FICHAS.comparar];
   mostrar(<tela.Componente />);
-  expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Organizar e diminuir", "Proteger e reconhecer"]);
+  expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Organizar e diminuir", "Conferir e guardar"]);
   expect(procurar("button", "PDF em Word")).toBeUndefined();
   clicar(achar("button", "Dividir"));
   expect(abas().inicio).toEqual({ ferramenta: "dividir", arquivo: undefined });
