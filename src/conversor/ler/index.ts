@@ -23,6 +23,8 @@ export interface FolhaLida {
   lida: PaginaLida;
   /** Quanto a página encolheu para caber no Word: quase sempre 1. */
   escala: number;
+  /** Destas medidas para as da página (contratos/pdf.ts), já com o giro: x' = a·x + c·y + e, y' = b·x + d·y + f. */
+  naPagina: readonly number[];
   /** Desenha um pedaço da página, só com os pedidos dados (ou só a anotação dada). */
   desenhar: (caixa: Caixa, oQue: OQueDesenhar, como: ComoDesenhar) => Promise<Imagem>;
   /** Como `desenhar`, mas a imagem sai justa à tinta. Nulo quando não há tinta nenhuma ali. */
@@ -125,9 +127,13 @@ export class LeitorDoPdf {
       rabiscos,
       estragada: d.pedidos === 0 && (this.estragos?.() ?? 0) > antes,
     };
+    const [ox, oy] = vista.convertToPdfPoint(0, 0) as [number, number];
+    const [ax, ay] = vista.convertToPdfPoint(1, 0) as [number, number];
+    const [bx, by] = vista.convertToPdfPoint(0, 1) as [number, number];
     return {
       lida,
       escala,
+      naPagina: [ax - ox, ay - oy, bx - ox, by - oy, ox, oy],
       desenhar: async (caixa, oQue, op) => (await this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op))!.imagem,
       desenharJusto: (caixa, oQue, op) => this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op, true),
       soltar: () => void folha.cleanup(),
