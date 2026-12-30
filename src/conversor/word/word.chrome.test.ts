@@ -11,10 +11,10 @@ import { motorDosTestes } from "../../leitura/motor/para-testes.ts";
 import { abrirChrome } from "../../reconhecer/prova/servir.ts";
 import { servirProva } from "../prova/servir.ts";
 import { ESCALA } from "./index.ts";
-import { docx, fila, linhas, nota, p, secao, t, tabela } from "./prova/fazer.ts";
-import type { DaPagina, DaProva } from "./prova/prova.ts";
+import { campo, docx, fila, forma, grupo, linhas, naLinha, naPagina, nota, p, pict, secao, t, tabela, WPG } from "./prova/fazer.ts";
+import type { DaCaixa, DaPagina, DaProva } from "./prova/prova.ts";
 
-declare const window: Pick<Window, "folhas" | "paginas" | "faltam" | "parar">;
+declare const window: Pick<Window, "folhas" | "paginas" | "caixas" | "faltam" | "parar">;
 
 const PASTA = "testes/words";
 let servidor: Awaited<ReturnType<typeof servirProva>>;
@@ -58,6 +58,12 @@ const paginas = async (bytes: Uint8Array, como?: { dicas?: boolean }): Promise<D
   const endereco = await servir(bytes);
   return pagina.evaluate(([e, c]) => window.paginas(e, c), [endereco, como] as const);
 };
+const caixas = async (bytes: Uint8Array): Promise<DaCaixa[]> => {
+  const endereco = await servir(bytes);
+  return pagina.evaluate((e) => window.caixas(e), endereco);
+};
+/** O que a tela diz que faltou: "desenho" uma vez para cada um. */
+const faltas = async (bytes: Uint8Array): Promise<string[]> => (await folhas(await servir(bytes))).faltas.flatMap((f) => Array.from({ length: f.quantas }, () => f.qual)).sort();
 const folhas = async (endereco: string): Promise<DaProva> => pagina.evaluate((e) => window.folhas(e), endereco);
 
 /** Imprime como o programa, numa página que não tem rede. */
@@ -100,6 +106,8 @@ describe("os arquivos de prova", () => {
     await pdf.fechar();
     expect(await pagina.evaluate(([e, x]) => window.faltam(e, x), [endereco, textos] as const)).toEqual([]);
     expect(f.faltas).toEqual(FALTAS[nome] ?? []);
+    // O que o navegador lê, na hora de imprimir, é o que se mediu.
+    expect(await pagina.evaluate((h) => `<body>${new DOMParser().parseFromString(h, "text/html").body.innerHTML}</body>` === h.slice(h.indexOf("<body>"), -"</html>".length), f.html)).toBe(true);
     expect(erros).toEqual([]);
   });
 
@@ -162,11 +170,10 @@ describe("a conta das páginas", () => {
 
   it("cada seção tem o seu tamanho, e o cabeçalho da primeira e das pares é outro", async () => {
     const refs = (["default", "first", "even"] as const).map((q) => `<w:headerReference w:type="${q}" r:id="h${q}"/>`).join("") + '<w:footerReference w:type="default" r:id="pe"/>';
-    const campo = (c: string) => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${c}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${t("9")}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
     const bytes = docx(linhas(60), {
       secao: secao(400, 400, 50, "<w:titlePg/>", refs),
       ajustes: "<w:evenAndOddHeaders/>",
-      ligadas: { hdefault: { tipo: "header", corpo: p("comum") }, hfirst: { tipo: "header", corpo: p("primeira") }, heven: { tipo: "header", corpo: p("par") }, pe: { tipo: "footer", corpo: p(`${t("página ")}${campo("PAGE")}${t(" de ")}${campo("NUMPAGES")}`) } },
+      ligadas: { hdefault: { tipo: "header", corpo: p("comum") }, hfirst: { tipo: "header", corpo: p("primeira") }, heven: { tipo: "header", corpo: p("par") }, pe: { tipo: "footer", corpo: p(`${t("página ")}${campo("PAGE", t("9"))}${t(" de ")}${campo("NUMPAGES", t("9"))}`) } },
     });
     const ps = await paginas(bytes);
     expect(ps.map((x) => x.cabeca)).toEqual(["primeira", "par", "comum"]);
@@ -181,6 +188,17 @@ describe("a conta das páginas", () => {
     expect(um!.corpo).toContain("com nota");
     expect(dois!.notas).toBe("");
     expect(um!.fim).toBeLessThan(337);
+  });
+
+  it("a nota chamada no título que se repete fica na primeira página da tabela", async () => {
+    const corpo = tabela([100, 200], fila([p(`${t("Mês")}${nota(1)}`), p("Quanto")], "<w:tblHeader/>"), ...Array.from({ length: 50 }, (_, i) => fila([p(`mês ${i + 1}`), p(`R$ ${i + 1},00`)])));
+    const ps = await paginas(docx(corpo, { notas: ["A nota do título."] }));
+    expect(ps.length).toBeGreaterThan(2);
+    expect(ps.map((x) => x.notas.trim())).toEqual(["1 A nota do título.", ...ps.slice(1).map(() => "")]);
+    for (const x of ps) expect(x.corpo).toMatch(/^\s*Mês1Quanto/);
+    // O desenho preso ao título, sim, se repete com ele.
+    const selo = tabela([100, 200], fila([p(`${t("Mês")}${naPagina(forma(p("selo"), 60, 30), 60, 30, 300, 50)}`), p("Quanto")], "<w:tblHeader/>"), ...Array.from({ length: 30 }, (_, i) => fila([p(`mês ${i + 1}`), p()])));
+    expect((await caixas(docx(selo))).map((c) => c.texto)).toEqual(["selo", "selo"]);
   });
 
   it("uma tabela se parte entre as linhas, repete o título e não perde nada", async () => {
@@ -202,6 +220,146 @@ describe("a conta das páginas", () => {
   });
 });
 
+describe("as caixas de texto", () => {
+  const dentro = p("dentro um") + p("dentro dois");
+  const antiga = (texto: string, estilo: string, l: number, a: number, id = "") => pict(`<v:shape id="${id}" type="#_x0000_t202" style="${estilo};width:${l}pt;height:${a}pt"><v:textbox style="mso-next-textbox:#${id && `${id.slice(0, -1)}${Number(id.at(-1)) + 1}`}" inset="3pt,3pt,3pt,3pt"><w:txbxContent>${texto}</w:txbxContent></v:textbox></v:shape>`);
+
+  it.each([
+    ["uma forma", naLinha(forma(dentro, 150, 60), 150, 60)],
+    ["um grupo", naLinha(grupo(forma(dentro, 150, 60), 150, 60), 150, 60, WPG)],
+    ["do jeito antigo", antiga(dentro, "", 150, 60)],
+  ])("na linha do texto, o texto fica dentro dela e a página não cresce: %s", async (_, caixa) => {
+    const certo = [{ texto: "dentro umdentro dois", cabe: true }];
+    // Embaixo da linha da caixa cabem dezessete, e mais nenhuma.
+    const solta = docx(p(`${t("antes ")}${caixa}${t(" depois")}`) + linhas(18));
+    expect(await caixas(solta)).toEqual(certo);
+    const ps = await paginas(solta);
+    expect(ps.map((x) => x.corpo.match(/linha \d+/g)?.length)).toEqual([17, 1]);
+    expect(ps[0]!.fim).toBeLessThan(350.5);
+    expect(await caixas(docx(tabela([200, 100], fila([p(`${t("na casa ")}${caixa}`), p("ao lado")]))))).toEqual(certo);
+    const naNota = docx(p(`${t("corpo")}${nota(1)}`), { notas: [`${t(" na nota ")}${caixa}`] });
+    expect(await caixas(naNota)).toEqual(certo);
+    expect((await paginas(naNota))[0]!.notas).toContain("na nota dentro umdentro dois");
+  });
+
+  it("no SmartArt, que guarda o desenho pronto noutra parte, também", async () => {
+    const sp = '<dsp:sp><dsp:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1905000" cy="762000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></dsp:spPr><dsp:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="1200"/><a:t>no topo</a:t></a:r></a:p><a:p><a:r><a:rPr sz="1200"/><a:t>embaixo</a:t></a:r></a:p></dsp:txBody></dsp:sp>';
+    const espacos = 'xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+    const dgm = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
+    const bytes = docx(p(`${t("antes ")}${naLinha(`<dgm:relIds xmlns:dgm="${dgm}" r:dm="data1"/>`, 150, 60, dgm)}`) + linhas(18), {
+      ligadas: { data1: { tipo: "diagramData", corpo: `<dgm:dataModel xmlns:dgm="${dgm}"/>` }, drawing1: { tipo: "diagramDrawing", corpo: `<dsp:drawing ${espacos}><dsp:spTree>${sp}</dsp:spTree></dsp:drawing>` } },
+    });
+    expect(await caixas(bytes)).toEqual([{ texto: "no topoembaixo", cabe: true }]);
+    expect((await paginas(bytes)).map((x) => x.corpo.match(/linha \d+/g)?.length)).toEqual([17, 1]);
+  });
+
+  it("com uma tabela e um link dentro, também", async () => {
+    const link = (d: string) => `<w:hyperlink w:anchor="a">${d}</w:hyperlink>`;
+    const caixa = naLinha(forma(tabela([60, 60], fila([p("a1"), p("b1")])) + p(link(t("vai"))), 150, 60), 150, 60);
+    expect(await caixas(docx(p(link(`${t("fora ")}${caixa}`))))).toEqual([{ texto: "a1b1vai", cabe: true }]);
+  });
+
+  it("o texto que não cabe segue na caixa ligada, na ordem, nos dois jeitos de escrever", async () => {
+    const muito = linhas(14, "corrida");
+    const nova = (txbx: string, x: number, y: number) => naPagina(forma("", 120, 80, { txbx }), 120, 80, x, y);
+    const novas = docx(p(`${t("oi")}${nova(`<wps:txbx id="1"><w:txbxContent>${muito}</w:txbxContent></wps:txbx>`, 60, 100)}${nova('<wps:linkedTxbx id="1" seq="1"/>', 220, 100)}${nova('<wps:linkedTxbx id="1" seq="2"/>', 220, 220)}`));
+    const solta = (x: number) => `position:absolute;margin-left:${x}pt;margin-top:40pt`;
+    const antigas = docx(p(`${t("oi")}${antiga(muito, solta(0), 100, 80, "c1")}${antiga("", solta(110), 100, 80, "c2")}${antiga("", solta(220), 80, 80, "c3")}`));
+    for (const bytes of [novas, antigas]) {
+      const feitas = await caixas(bytes);
+      expect(feitas.map((c) => c.cabe)).toEqual([true, true, true]);
+      expect(feitas.map((c) => c.texto.match(/\d+/g)?.length)).toEqual([5, 5, 4]);
+      expect(feitas.map((c) => c.texto).join("")).toBe(Array.from({ length: 14 }, (_, i) => `corrida ${i + 1}.`).join(""));
+      expect(await faltas(bytes)).toEqual([]);
+    }
+  });
+
+  it("o que passa muito de uma caixa não cobre o texto da página: some, como no Word, e as palavras se dizem", async () => {
+    const endereco = await servir(docx(p(`${t("oi")}${naPagina(forma(linhas(14, "demais"), 120, 80), 120, 80, 60, 100)}`)));
+    expect(await pagina.evaluate((e) => window.caixas(e), endereco)).toEqual([{ texto: "demais 1.demais 2.demais 3.demais 4.demais 5.", cabe: true }]);
+    const textos = (await pagina.evaluate((e) => window.paginas(e), endereco)).map((x) => `${x.corpo} demais 1. demais 2. demais 3. demais 4. demais 5.`);
+    expect(await pagina.evaluate(([e, x]) => window.faltam(e, x), [endereco, textos] as const)).toContain("14");
+  });
+
+  it("deitada, a que não coube não se parte, e a tela diz", async () => {
+    const txbx = (id: string) => (id ? `<wps:txbx id="1"><w:txbxContent>${linhas(14)}</w:txbxContent></wps:txbx>` : '<wps:linkedTxbx id="1" seq="1"/>');
+    const deitada = (id: string, x: number) => naPagina(forma("", 100, 80, { txbx: txbx(id) }).replace("<wps:bodyPr", '<wps:bodyPr vert="vert"'), 100, 80, x, 100);
+    expect(await faltas(docx(p(deitada("1", 60) + deitada("", 200))))).toEqual(["desenho"]);
+  });
+});
+
+describe("o que não se sabe desenhar nunca falta calado", () => {
+  const m = (x: string) => `<m:oMath><m:r><m:t>${x}</m:t></m:r></m:oMath>`;
+  const contas = async (bytes: Uint8Array) => {
+    const { html, faltas: f } = await folhas(await servir(bytes));
+    return { feitas: await pagina.evaluate((h) => [...new DOMParser().parseFromString(h, "text/html").querySelectorAll("math")].map((x) => x.textContent), html), faltam: f.map((x) => x.qual), html };
+  };
+
+  it("a fórmula de um campo, que o arquivo não guarda pronta, se desenha", async () => {
+    const eqs: [string, string, RegExp][] = [
+      ["EQ \\f(1;2)", "12", /<mfrac>/], ["eq \\f(1,2)", "12", /<mfrac>/], ["EQ \\r(3;x)", "x3", /<mroot>/], ["EQ \\r(1,5)", "1,5", /<msqrt>/], ["EQ x\\s\\up5(2)", "x2", /voffset="50px"/],
+      ["EQ \\b\\bc\\{(a)", "{a}", /<mo stretchy/], ["EQ \\i\\su(1;n;x)", "∑1nx", /<munderover>/], ["EQ \\a\\al\\co2(1;2;3;4)", "1234", /<mtable>/], ["EQ \\x(abc)", "abc", /border-top/], ["EQ \\o\\ac(○;1)", "○1", /inline-grid/],
+      ["EQ 2 \\\\ (3;4)", "2 \\ (3;4)", /<mtext>/],
+    ];
+    for (const [escrito, texto, com] of eqs) {
+      const { feitas, faltam, html } = await contas(docx(p(`${t("vale ")}${campo(escrito)}`), { ajustes: '<w:listSeparator w:val=";"/>' }));
+      expect({ escrito, feitas: feitas.map((x) => x?.replaceAll("\u00a0", " ")), faltam }).toEqual({ escrito, feitas: [texto], faltam: [] });
+      expect(html).toMatch(com);
+    }
+    // O que o Word guardou vale mais. E o que não se conhece se diz.
+    expect((await contas(docx(p(campo("EQ \\f(1;2)", t("pronto")))))).feitas).toEqual([]);
+    expect((await contas(docx(p(campo("EQ \\f(1;2)", ""))))).feitas).toEqual(["12"]);
+    expect((await contas(docx(p(campo("EQ \\q(1;2)"))))).faltam).toEqual(["formula"]);
+  });
+
+  it("os outros campos sem nada guardado: o texto do botão aparece, e o número que falta se diz", async () => {
+    const f = docx(p(campo("MACROBUTTON NoMacro [Escreva aqui]")) + p(campo("AUTONUM")) + p(campo("LISTNUM")) + p(campo("TC titulo")));
+    expect((await paginas(f))[0]!.corpo).toBe("[Escreva aqui]");
+    expect(await faltas(f)).toEqual(["numero", "numero"]);
+  });
+
+  it("a fórmula posta com as revisões ligadas, e a que está fora de um parágrafo", async () => {
+    const corpo = p(`<m:oMathPara><w:ins w:id="1" w:author="a">${m("a")}</w:ins><w:del w:id="2" w:author="a">${m("z")}</w:del></m:oMathPara>`) + `<m:oMathPara>${m("b")}</m:oMathPara>${m("c")}` + tabela([200], fila([`<m:oMathPara>${m("d")}</m:oMathPara>${p()}`]));
+    expect(await contas(docx(corpo))).toMatchObject({ feitas: ["a", "b", "c", "d"], faltam: [] });
+  });
+
+  it("uma fórmula mais larga que a folha continua na linha de baixo, a partir de um sinal", async () => {
+    const { feitas, faltam } = await contas(docx(p(`<m:oMathPara>${m(`${"x+".repeat(60)}y`)}</m:oMathPara>`)));
+    expect(feitas.length).toBeGreaterThan(1);
+    expect(feitas.join("")).toBe(`${"x+".repeat(60)}y`);
+    expect(feitas.slice(1).every((f) => f!.startsWith("+"))).toBe(true);
+    expect(faltam).toEqual([]);
+    // A que não tem onde se partir encolhe, e uma que ficaria pequena demais se diz.
+    const fracao = (n: number) => docx(p(`<m:oMathPara><m:oMath><m:f><m:num><m:r><m:t>${"x+".repeat(n)}y</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath></m:oMathPara>`));
+    expect((await contas(fracao(18))).faltam).toEqual([]);
+    expect((await contas(fracao(18))).html).toMatch(/<math[^>]*zoom: 0\.\d/);
+    expect((await contas(fracao(60))).faltam).toEqual(["formula"]);
+  });
+
+  it("arco, curva e linha quebrada do jeito antigo se desenham, soltos e num grupo", async () => {
+    const riscos = (l: string) => `<v:arc style="left:0;top:0;width:50${l};height:50${l}" startangle="0" endangle="180"/><v:curve from="50${l},0" control1="60${l},0" control2="60${l},50${l}" to="90${l},50${l}"/><v:polyline points="0,0,50${l},50${l},100${l},0"/>`;
+    const { html, faltas: f } = await folhas(await servir(docx(p(pict(riscos("pt"))) + p(pict(`<v:group style="width:100pt;height:50pt" coordsize="100,50">${riscos("")}</v:group>`)))));
+    expect(f).toEqual([]);
+    const ds = [...html.matchAll(/<path d="([^"]+)"/g)].map((x) => x[1]!);
+    expect(ds).toHaveLength(6);
+    expect(ds.slice(0, 3)).toEqual(ds.slice(3));
+    expect(ds[0]).toBe("M25 0A25 25 0 0 1 50 25A25 25 0 0 1 25 50");
+    expect(ds.slice(1, 3)).toEqual(["M0 0C10 0 10 50 40 50", "M0 0L50 50 100 0"]);
+  });
+
+  it("gráfico solto dentro de uma caixa solta, objeto sem figura e risco feito à caneta", async () => {
+    const solto = naPagina('<c:chart r:id="g"/>', 60, 40, 100, 200, "http://schemas.openxmlformats.org/drawingml/2006/chart");
+    expect(await faltas(docx(p(naPagina(forma(p(`${t("legenda")}${solto}`), 200, 150), 200, 150, 60, 150))))).toEqual(["grafico"]);
+    const objeto = (dentro: string, qual: string) => p(`<w:r><w:object w:dxaOrig="1200" w:dyaOrig="600">${dentro}<o:OLEObject Type="Embed" ProgID="${qual}" r:id="x"/></w:object></w:r>`);
+    expect(await faltas(docx(objeto("", "Excel.Sheet.12") + objeto('<v:shape type="#_x0000_t75" style="width:60pt;height:30pt"/>', "Equation.3")))).toEqual(["figura", "formula"]);
+    const tinta = '<w14:contentPart r:id="x"/>';
+    const doWord = (reserva: string) => p(`<w:r><mc:AlternateContent><mc:Choice Requires="wpi">${naLinha(tinta, 50, 50, "http://schemas.microsoft.com/office/word/2010/wordprocessingInk").slice(5, -6)}</mc:Choice>${reserva}</mc:AlternateContent></w:r>`);
+    expect(await faltas(docx(p(`<w:r>${tinta}</w:r>`) + doWord("") + p(naLinha(grupo(forma("", 50, 50) + tinta, 50, 50), 50, 50, WPG))))).toEqual(["desenho", "desenho", "desenho"]);
+    // Com uma figura de reserva, é ela que aparece.
+    expect(await faltas(docx(doWord('<mc:Fallback><w:pict><v:oval style="width:40pt;height:40pt"/></w:pict></mc:Fallback>')))).toEqual([]);
+  });
+});
+
 describe("o que vem de fora", () => {
   const imagem = (id: string, jeito = "link") => `<w:r><w:drawing><wp:inline><wp:extent cx="635000" cy="635000"/><wp:docPr id="1" name="x"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:${jeito}="${id}"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
 
@@ -211,8 +369,10 @@ describe("o que vem de fora", () => {
       p(imagem("fora")) +
         p(imagem("fora", "embed")) +
         p(imagem("desenho", "embed")) +
-        p(`<w:r><w:pict><v:shape style="width:60pt;height:40pt"><v:imagedata r:id="fora"/></v:shape></w:pict></w:r>`) +
-        p(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>INCLUDEPICTURE "${espiao}/campo.png" \\d</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${t("do campo")}<w:r><w:fldChar w:fldCharType="end"/></w:r>`) +
+        p(pict('<v:shape style="width:60pt;height:40pt"><v:imagedata r:id="fora"/></v:shape>')) +
+        p(campo(`INCLUDEPICTURE "${espiao}/campo.png" \\d`, t("do campo"))) +
+        p(naLinha(forma("", 60, 40, { pintura: '<a:blipFill><a:blip r:link="fora"/></a:blipFill>' }), 60, 40)) +
+        p(pict('<v:rect style="width:60pt;height:40pt"><v:fill r:id="fora" type="frame"/></v:rect>')) +
         p(`<w:hyperlink r:id="site">${t("um link")}</w:hyperlink>`) +
         `<w:altChunk r:id="html"/>`,
       {
@@ -226,7 +386,7 @@ describe("o que vem de fora", () => {
       },
     );
     const f = await folhas(await servir(bytes));
-    expect(f.faltas.map((x) => x.qual).sort()).toEqual(["anexo", "figura"]);
+    expect(f.faltas).toEqual([{ qual: "figura", quantas: 5, paginas: [1] }, { qual: "anexo", quantas: 1, paginas: [2] }]);
     expect(f.html).not.toContain(espiao);
     expect(f.html).toContain('href="https://exemplo.org/a"');
     await imprimir(f);

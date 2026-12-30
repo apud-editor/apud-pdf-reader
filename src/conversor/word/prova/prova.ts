@@ -19,11 +19,18 @@ export interface DaPagina {
   fim: number;
 }
 
+/** Uma caixa de texto: o que há nela, e se tudo ficou lá dentro. */
+export interface DaCaixa {
+  texto: string;
+  cabe: boolean;
+}
+
 declare global {
   interface Window {
     folhas(endereco: string, como?: { ateAPagina?: number; dicas?: boolean }): Promise<DaProva>;
     faltam(endereco: string, paginas: string[]): Promise<string[]>;
     paginas(endereco: string, como?: { ateAPagina?: number; dicas?: boolean }): Promise<DaPagina[]>;
+    caixas(endereco: string): Promise<DaCaixa[]>;
     parar(endereco: string, depois: number): Promise<{ erro: string; levou: number }>;
   }
 }
@@ -35,8 +42,8 @@ window.folhas = async (endereco, como) => {
 };
 window.faltam = async (endereco, paginas) => palavrasQueFaltam(palavrasDoWord(new Pacote(new Uint8Array(await (await fetch(endereco)).arrayBuffer()))), paginas);
 
-/** Uma página montada pelo conversor, aberta numa moldura para se medir. */
-window.paginas = async (endereco, como) => {
+/** As páginas montadas pelo conversor, abertas numa moldura como na impressão, para se medir. */
+async function medir<T>(endereco: string, como: Parameters<typeof window.paginas>[1], faz: (doc: Document) => T): Promise<T> {
   const f = await wordEmFolhas(new Uint8Array(await (await fetch(endereco)).arrayBuffer()), como);
   const enderecos = new Map(f.recursos.map((r) => [r.nome, URL.createObjectURL(new Blob([r.bytes], { type: r.tipo }))]));
   const moldura = document.createElement("iframe");
@@ -48,8 +55,16 @@ window.paginas = async (endereco, como) => {
   });
   const doc = moldura.contentDocument!;
   await doc.fonts.ready;
+  try {
+    return faz(doc);
+  } finally {
+    moldura.remove();
+    enderecos.forEach((e) => URL.revokeObjectURL(e));
+  }
+}
+window.paginas = (endereco, como) => medir(endereco, como, (doc) => {
   const texto = (folha: Element, qual: string) => [...folha.querySelectorAll(qual)].map((e) => e.textContent).join("|");
-  const paginas = [...doc.querySelectorAll(".folha")].map((folha) => {
+  return [...doc.querySelectorAll(".folha")].map((folha) => {
     const topo = folha.getBoundingClientRect().top;
     const fins = [...folha.querySelectorAll(".coluna")].flatMap((c) => {
       const tudo = doc.createRange();
@@ -58,10 +73,12 @@ window.paginas = async (endereco, como) => {
     });
     return { corpo: texto(folha, ".coluna"), notas: texto(folha, ".notas"), cabeca: texto(folha, ".cabeca"), pe: texto(folha, ".pe"), fim: Math.max(0, ...fins) / 10 };
   });
-  moldura.remove();
-  enderecos.forEach((e) => URL.revokeObjectURL(e));
-  return paginas;
-};
+});
+window.caixas = (endereco) => medir(endereco, undefined, (doc) => [...doc.querySelectorAll("[data-caixa]")].map((c) => {
+  const [fora, tudo] = [c.getBoundingClientRect(), doc.createRange()];
+  tudo.selectNodeContents(c);
+  return { texto: c.textContent ?? "", cabe: [...tudo.getClientRects()].every((r) => r.top >= fora.top - 1 && r.bottom <= fora.bottom + 1 && r.left >= fora.left - 1 && r.right <= fora.right + 1) };
+}));
 window.parar = async (endereco, depois) => {
   const bytes = new Uint8Array(await (await fetch(endereco)).arrayBuffer());
   const parar = new AbortController();

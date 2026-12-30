@@ -1,13 +1,15 @@
 // FIGURAS, CAIXAS DE TEXTO E DESENHOS: os de hoje (DrawingML) e os antigos (VML), na linha ou soltos na página.
 import { solta } from "./cores.ts";
 import { deFormula } from "./formulas.ts";
-import { contorno, contornoAntigo, estiloEscrito, miolo, type Contorno } from "./formas.ts";
+import { contorno, contornoAntigo, estiloEscrito, miolo, pontasDe, type Contorno } from "./formas.ts";
 import type { Montador } from "./montar.ts";
-import { atrDe, desce, filho, filhos, nome, numero, pontos, type Pacote } from "./pacote.ts";
+import { atr, atrDe, desce, filho, filhos, nome, numero, pontos, type Pacote } from "./pacote.ts";
 import { px, type Falta, type Onde, type Posicao, type Solto } from "./tipos.ts";
 
 const EMU = 12_700;
 const SVG = "http://www.w3.org/2000/svg";
+/** Tudo o que se desenha no jeito antigo. O resto do que há dentro de um "pict" são as propriedades. */
+const ANTIGA = /^v:(shape|rect|roundrect|oval|line|group|polyline|arc|curve|image)$/;
 const emu = (e: Element | null, qual: string) => (numero(e?.getAttribute(qual)) ?? 0) / EMU;
 
 export interface Recurso {
@@ -219,7 +221,7 @@ export class Figuras {
     return this.#m.estilos.tema.doDesenho(cores[Math.floor(cores.length / 2)] ?? null, propria);
   }
 
-  #pintura(spPr: Element | null, estilo: Element | null, onde: Onde, id: string): Pintura & { mistura?: Element; foto?: string } {
+  #pintura(spPr: Element | null, estilo: Element | null, onde: Onde, id: string): Pintura & { mistura?: Element; foto?: string | null } {
     const { tema } = this.#m.estilos;
     const doEstilo = numero(filho(estilo, "wps:fillRef")?.getAttribute("idx")) ? tema.doDesenho(filho(estilo, "wps:fillRef")) : undefined;
     const traco = this.#traco(filho(spPr, "a:ln"), filho(estilo, "wps:lnRef"));
@@ -231,8 +233,8 @@ export class Figuras {
       const mistura = this.#mistura(grad, doEstilo?.cor, id);
       return mistura ? { dentro: `url(#${id})`, opaca: 1, traco, mistura } : { dentro: null, opaca: 1, traco };
     }
-    const foto = this.#ligada(onde.parte, atrDe(desce(spPr, "a:blipFill", "a:blip"), "r:embed"));
-    if (foto) return { dentro: null, opaca: 1, traco, foto };
+    const blip = desce(spPr, "a:blipFill", "a:blip");
+    if (blip) return { dentro: null, opaca: 1, traco, foto: this.#ligada(onde.parte, atrDe(blip, "r:embed")) };
     const trama = filho(spPr, "a:pattFill");
     if (trama) {
       const c = tema.doDesenho(filho(trama, "a:bgClr"));
@@ -289,7 +291,7 @@ export class Figuras {
     if (!c) caixa.dataset.falta = "desenho";
     const id = `m${this.#ordem++}`;
     const p = this.#pintura(spPr, estilo, onde, id);
-    if (p.foto) {
+    if (p.foto !== undefined) {
       const foto = this.imagem(p.foto, l, a);
       const recorte = contorno(spPr, l * 10, a * 10);
       if (recorte && !recorte.aberta) foto.style.clipPath = `path("${recorte.d}")`;
@@ -300,7 +302,8 @@ export class Figuras {
     const { espelhada, giro } = this.#virar(caixa, filho(spPr, "a:xfrm"));
     const texto = desce(e, "wps:txbx", "w:txbxContent");
     const doTexto = texto || filho(e, "dsp:txBody");
-    if (doTexto) {
+    const segue = filho(e, "wps:linkedTxbx");
+    if (doTexto || segue) {
       const recuo = (q: string, padrao: number) => (corpo?.hasAttribute(q) ? emu(corpo, q) : padrao);
       const m = miolo(filho(spPr, "a:prstGeom")?.getAttribute("prst") ?? "rect");
       const dentro = this.#caixaDeTexto(l, a, [recuo("tIns", 3.6) + m[0] * a, recuo("rIns", 7.2) + m[1] * l, recuo("bIns", 3.6) + m[2] * a, recuo("lIns", 7.2) + m[3] * l], corpo?.getAttribute("anchor") ?? "t", corpo?.getAttribute("vert") ?? "horz");
@@ -308,7 +311,10 @@ export class Figuras {
       if (texto) {
         const letra = cor ? { cor: cor.cor } : undefined;
         this.#m.encher(dentro.texto, texto, { ...onde, largura: dentro.largura, lugar: "caixa", letra, paragrafo: undefined, naTabela: false, escuro: false });
-      } else this.#textoDoDesenho(dentro.texto, doTexto, cor?.cor);
+      } else if (doTexto) this.#textoDoDesenho(dentro.texto, doTexto, cor?.cor);
+      const corrente = (segue ?? filho(e, "wps:txbx"))?.getAttribute("id");
+      const vez = numero(segue?.getAttribute("seq")) ?? 0;
+      this.#ligar(dentro.e, onde, corrente ? `${corrente}.${vez}` : "", corrente ? `${corrente}.${vez + 1}` : undefined, (!texto && !segue) || !!filho(corpo, "a:spAutoFit"));
       if (espelhada && !giro) dentro.e.style.transform = "scale(-1,1)";
       caixa.append(dentro.e);
     }
@@ -324,6 +330,13 @@ export class Figuras {
     texto.style.flex = "none";
     fora.append(texto);
     return { e: fora, texto, largura: Math.max(5, (emPe ? a - c - b : l - d - e) || 5) };
+  }
+
+  /** Caixas ligadas: o texto que não couber nesta vai para a seguinte, quando as duas já estiverem na página. */
+  #ligar(caixa: HTMLElement, onde: Onde, esta: string, proxima: string | undefined, cresce: boolean) {
+    caixa.dataset.caixa = `${onde.parte}|${esta}`;
+    if (cresce) caixa.dataset.cresce = "";
+    if (proxima) caixa.dataset.proxima = `${onde.parte}|${proxima}`;
   }
 
   /** O de um SmartArt vem no jeito do PowerPoint. */
@@ -346,8 +359,12 @@ export class Figuras {
     const xfrm = filho(filhos(e).find((f) => /grpSpPr$/.test(f.localName)), "a:xfrm");
     const [dentro, tamanho] = [filho(xfrm, "a:chOff"), filho(xfrm, "a:chExt")];
     const [ex, ey] = [l / (emu(tamanho, "cx") || l || 1), a / (emu(tamanho, "cy") || a || 1)];
-    for (const f of filhos(e)) {
-      if (!/^(wps:wsp|pic:pic|wpg:grpSp|dsp:sp|wpg:graphicFrame|wpc:graphicFrame)$/.test(nome(f))) continue;
+    for (const f of filhos(e).flatMap((x) => (nome(x) === "mc:AlternateContent" ? filhos(this.#m.escolher(x)) : [x]))) {
+      if (!/^(wps:wsp|pic:pic|wpg:grpSp|dsp:sp|wpg:graphicFrame|wpc:graphicFrame)$/.test(nome(f))) {
+        // As propriedades do grupo não se desenham. O resto, como um risco feito à caneta, faltou.
+        if (!/(Pr|^bg|^whole|^extLst)$/.test(f.localName)) caixa.append(this.#falta(0, 0, "desenho"));
+        continue;
+      }
       const ns = nome(f).split(":")[0]!;
       const x = filho(filho(f, `${ns}:spPr`) ?? filho(f, `${ns}:grpSpPr`), "a:xfrm") ?? filho(f, `${ns}:xfrm`);
       const [off, ext] = [filho(x, "a:off"), filho(x, "a:ext")];
@@ -364,17 +381,28 @@ export class Figuras {
 
   // OS ANTIGOS
 
-  pict(e: Element, onde: Onde): { e: HTMLElement; solto?: Solto } | null {
-    const v = filhos(e).find((f) => /^v:(shape|rect|roundrect|oval|line|group|polyline)$/.test(nome(f)));
-    if (!v) return null;
+  pict(e: Element, onde: Onde): { e: HTMLElement; solto?: Solto }[] {
+    const ole = filhos(e).find((f) => nome(f) === "o:OLEObject");
+    const vs = filhos(e).filter((f) => ANTIGA.test(nome(f)));
+    if (vs.length) return vs.flatMap((v) => this.#umAntigo(v, onde, ole) ?? []);
+    const drawing = filho(e, "w:drawing");
+    if (drawing) return [this.drawing(drawing, onde) ?? []].flat();
+    // Um objeto de outro programa, ou um controle, sem a figura dele.
+    const [l, a] = ["dxaOrig", "dyaOrig"].map((q) => pontos(atr(e, q)) ?? 0) as [number, number];
+    return nome(e) === "w:object" ? [{ e: this.#falta(l, a, ole && deFormula(ole) ? "formula" : "figura") }] : filhos(e).some((f) => !/^v:shapetype$/.test(nome(f))) ? [{ e: this.#falta(0, 0, "desenho") }] : [];
+  }
+  /** O que não se sabe desenhar, no lugar em que estaria. */
+  desconhecido = () => ({ e: this.#falta(0, 0, "desenho") });
+
+  #umAntigo(v: Element, onde: Onde, ole?: Element): { e: HTMLElement; solto?: Solto } | null {
     const s = estiloEscrito(v);
     if (s.get("visibility") === "hidden") return null;
     const medida = (q: string) => pontos(s.get(q)?.replace(/^(-?[\d.]+)$/, "$1px"));
-    const linha = nome(v) === "v:line" ? ["from", "to"].map((q) => (v.getAttribute(q) ?? "0,0").split(",").map((x) => pontos(x.replace(/^(-?[\d.]+)$/, "$1px")) ?? 0)) : null;
-    const l = linha ? Math.abs(linha[1]![0]! - linha[0]![0]!) : (medida("width") ?? 0);
-    const a = linha ? Math.abs(linha[1]![1]! - linha[0]![1]!) : (medida("height") ?? 0);
-    const feito = this.#vml(v, l, a, onde, nome(e) === "w:object" ? filhos(e).find((f) => nome(f) === "o:OLEObject") : undefined);
-    if (s.get("position") !== "absolute" && !linha) return { e: feito };
+    const linha = pontasDe(v, (x) => pontos(x.replace(/^(-?[\d.]+)$/, "$1px")) ?? 0);
+    const l = linha ? linha.largura : (medida("width") ?? 0);
+    const a = linha ? linha.altura : (medida("height") ?? 0);
+    const feito = this.#vml(v, l, a, onde, ole);
+    if (s.get("position") !== "absolute" && nome(v) !== "v:line") return { e: feito };
     const volta = filhos(v).find((f) => nome(f) === "w10:wrap")?.getAttribute("type");
     const de = (q: string) => s.get(`mso-position-${q}-relative`) ?? "text";
     const alinhar = (q: string) => ((x) => (x && x !== "absolute" ? x : undefined))(s.get(`mso-position-${q}`));
@@ -385,8 +413,8 @@ export class Figuras {
         e: feito,
         largura: l,
         altura: a,
-        h: { de: { text: "column", char: "character" }[de("horizontal")] ?? de("horizontal"), alinhar: alinhar("horizontal"), onde: linha ? Math.min(linha[0]![0]!, linha[1]![0]!) : (medida("margin-left") ?? medida("left") ?? 0) },
-        v: { de: { text: "paragraph" }[de("vertical")] ?? de("vertical"), alinhar: alinhar("vertical"), onde: linha ? Math.min(linha[0]![1]!, linha[1]![1]!) : (medida("margin-top") ?? medida("top") ?? 0) },
+        h: { de: { text: "column", char: "character" }[de("horizontal")] ?? de("horizontal"), alinhar: alinhar("horizontal"), onde: linha ? linha.x : (medida("margin-left") ?? medida("left") ?? 0) },
+        v: { de: { text: "paragraph" }[de("vertical")] ?? de("vertical"), alinhar: alinhar("vertical"), onde: linha ? linha.y : (medida("margin-top") ?? medida("top") ?? 0) },
         volta: volta === "topAndBottom" ? "embaixo" : volta && volta !== "none" ? "lado" : "nada",
         atras: z < 0,
         ordem: z,
@@ -396,7 +424,7 @@ export class Figuras {
   }
 
   #vml(v: Element, l: number, a: number, onde: Onde, ole?: Element): HTMLElement {
-    const figura = filho(v, "v:imagedata");
+    const figura = nome(v) === "v:image" ? v : filho(v, "v:imagedata");
     if (figura) {
       const corte = ["cropleft", "croptop", "cropright", "cropbottom"].map((q) => ((t) => (t?.endsWith("f") ? parseFloat(t) / 65_536 : (numero(t) ?? 0)))(figura.getAttribute(q)));
       const feita = this.imagem(this.#ligada(onde.parte, atrDe(figura, "r:id")), l, a, corte, v.getAttribute("alt") ?? "");
@@ -423,11 +451,11 @@ export class Figuras {
     if (nome(v) === "v:group") {
       const [ox, oy] = (v.getAttribute("coordorigin") ?? "0,0").split(",").map(Number) as [number, number];
       const [cl, ca] = (v.getAttribute("coordsize") ?? "1000,1000").split(",").map(Number) as [number, number];
-      for (const f of filhos(v).filter((x) => /^v:(shape|rect|roundrect|oval|line|group)$/.test(nome(x)))) {
+      for (const f of filhos(v).filter((x) => ANTIGA.test(nome(x)))) {
         const fs = estiloEscrito(f);
         const q = (n: string) => numero(fs.get(n)) ?? 0;
-        const pontas = nome(f) === "v:line" ? ["from", "to"].map((p) => (f.getAttribute(p) ?? "0,0").split(",").map(Number)) : null;
-        const [x, y, fl, fa] = pontas ? [Math.min(pontas[0]![0]!, pontas[1]![0]!), Math.min(pontas[0]![1]!, pontas[1]![1]!), Math.abs(pontas[1]![0]! - pontas[0]![0]!), Math.abs(pontas[1]![1]! - pontas[0]![1]!)] : [q("left"), q("top"), q("width"), q("height")];
+        const pontas = pontasDe(f, (t) => numero(t) ?? 0);
+        const [x, y, fl, fa] = pontas ? [pontas.x, pontas.y, pontas.largura, pontas.altura] : [q("left"), q("top"), q("width"), q("height")];
         const feito = this.#vml(f, (fl! / cl) * l, (fa! / ca) * a, onde);
         feito.style.position = "absolute";
         feito.style.left = px(((x! - ox) / cl) * l);
@@ -443,9 +471,18 @@ export class Figuras {
     const forma = contornoAntigo(v, l, a);
     // O 75 é o lugar de uma figura: vazio, não desenha nada.
     const lugar = /_t75$/.test(v.getAttribute("type") ?? "");
+    if (lugar && ole) caixa.dataset.falta = deFormula(ole) ? "formula" : "figura";
+    const foto = filho(v, "v:fill");
+    if (foto && !nao("filled") && /^(frame|tile)$/.test(foto.getAttribute("type") ?? "") && !lugar) {
+      const cheia = this.imagem(this.#ligada(onde.parte, atrDe(foto, "r:id")), l, a);
+      const recorte = contornoAntigo(v, l * 10, a * 10);
+      if (recorte && !recorte.aberta) cheia.style.clipPath = `path("${recorte.d}")`;
+      cheia.style.position = "absolute";
+      caixa.append(virar(cheia));
+    }
     if (!forma && !lugar && !filho(v, "v:textbox")) caixa.dataset.falta = "desenho";
     if (!lugar && (forma || filho(v, "v:textbox"))) {
-      const desenho = virar(this.#svg(forma ?? { d: `M0 0H${l}V${a}H0Z` }, l, a, { dentro, opaca, traco }));
+      const desenho = virar(this.#svg(forma ?? { d: `M0 0H${l}V${a}H0Z` }, l, a, { dentro: caixa.childElementCount ? null : dentro, opaca, traco }));
       const [de, ate] = nome(v) === "v:line" ? ["from", "to"].map((q) => (v.getAttribute(q) ?? "0,0").split(",").map((t) => parseFloat(t) || 0)) : [[0, 0], [1, 1]];
       const vira = [ate![0]! < de![0]!, ate![1]! < de![1]!].map((x, i) => x !== (s.get("flip") ?? "").includes(i ? "y" : "x"));
       if (vira[0] || vira[1]) desenho.style.transform = `${desenho.style.transform} scale(${vira[0] ? -1 : 1},${vira[1] ? -1 : 1})`;
@@ -454,12 +491,16 @@ export class Figuras {
     }
     const quadro = filho(v, "v:textbox");
     const texto = filho(quadro, "w:txbxContent");
-    if (texto) {
+    const segue = /mso-next-textbox:\s*#([^;]+)/.exec(quadro?.getAttribute("style") ?? "")?.[1]?.trim();
+    if (quadro) {
       const recuos = (quadro!.getAttribute("inset") ?? "").split(",").map((x) => (x.trim() ? pontos(x.trim().replace(/^(-?[\d.]+)$/, "$1px")) : null));
       const [e = null, c = null, d = null, b = null] = recuos;
       const m = miolo(nome(v) === "v:oval" || /_t(3|120)$/.test(v.getAttribute("type") ?? "") ? "ellipse" : "rect");
       const dentroDela = this.#caixaDeTexto(l, a, [(c ?? 3.6) + m[0] * a, (d ?? 7.2) + m[1] * l, (b ?? 3.6) + m[2] * a, (e ?? 7.2) + m[3] * l], { middle: "ctr", bottom: "b" }[s.get("v-text-anchor") ?? ""] ?? "t", /vertical/.test(quadro!.getAttribute("style") ?? "") ? (/bottom-to-top/.test(quadro!.getAttribute("style") ?? "") ? "vert270" : "vert") : "horz");
-      this.#m.encher(dentroDela.texto, texto, { ...onde, largura: dentroDela.largura, lugar: "caixa", letra: undefined, paragrafo: undefined, naTabela: false, escuro: false });
+      if (texto) this.#m.encher(dentroDela.texto, texto, { ...onde, largura: dentroDela.largura, lugar: "caixa", letra: undefined, paragrafo: undefined, naTabela: false, escuro: false });
+      // A que não está ligada a nenhuma aponta para ela mesma.
+      const id = v.getAttribute("id") ?? "";
+      this.#ligar(dentroDela.e, onde, id, segue === id ? undefined : segue, /mso-fit-shape-to-text:\s*t/.test(quadro.getAttribute("style") ?? ""));
       caixa.append(dentroDela.e);
     }
     return caixa;

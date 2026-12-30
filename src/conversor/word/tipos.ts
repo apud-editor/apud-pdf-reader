@@ -6,7 +6,7 @@ export const PT = 10;
 export const px = (pt: number) => `${Math.round(pt * PT * 100) / 100}px`;
 
 /** O que não deu para fazer igual. */
-export type Falta = "grafico" | "desenho" | "figura" | "formula" | "anexo";
+export type Falta = "grafico" | "desenho" | "figura" | "formula" | "anexo" | "numero";
 
 /** Onde fica um desenho solto na página. */
 export interface Posicao {

@@ -20,26 +20,26 @@ function vestir(c: string, jeito: string | null): string {
 }
 
 export class Formulas {
-  #doc: Document;
+  readonly doc: Document;
   /** Um pedaço que não se sabe desenhar. */
   falhou = false;
   constructor(doc: Document) {
-    this.#doc = doc;
+    this.doc = doc;
   }
 
-  #e(qual: string, dentro: (Node | string)[] = [], atributos: Record<string, string> = {}): Element {
-    const e = this.#doc.createElementNS(MATHML, qual);
+  e(qual: string, dentro: (Node | string)[] = [], atributos: Record<string, string> = {}): Element {
+    const e = this.doc.createElementNS(MATHML, qual);
     for (const [a, v] of Object.entries(atributos)) e.setAttribute(a, v);
     e.append(...dentro);
     return e;
   }
   #linha(pai: Element | null): Element {
     const dentro = this.#dentro(pai);
-    return dentro.length === 1 ? (dentro[0] as Element) : this.#e("mrow", dentro);
+    return dentro.length === 1 ? (dentro[0] as Element) : this.e("mrow", dentro);
   }
 
   formula(oMath: Element, solta: boolean): Element {
-    return this.#e("math", this.#dentro(oMath), solta ? { display: "block" } : {});
+    return this.e("math", this.#dentro(oMath), solta ? { display: "block" } : {});
   }
 
   #dentro(pai: Element | null): Node[] {
@@ -50,20 +50,20 @@ export class Formulas {
     const rPr = filho(r, "m:rPr");
     const texto = [...r.getElementsByTagNameNS("*", "t")].map((t) => t.textContent ?? "").join("");
     if (!texto) return [];
-    if (filho(rPr, "m:nor")) return [this.#e("mtext", [texto.replaceAll(" ", "\u00a0")])];
+    if (filho(rPr, "m:nor")) return [this.e("mtext", [texto.replaceAll(" ", "\u00a0")])];
     const reta = valor(filho(rPr, "m:sty")) === "p";
     const negrito = valor(filho(rPr, "m:sty"));
     const familia = valor(filho(rPr, "m:scr"));
     const jeito = familia && familia !== "roman" ? familia : negrito === "b" || negrito === "bi" ? negrito : null;
     const saida: Node[] = [];
     for (const [pedaco] of texto.matchAll(/\d+(?:[.,]\d+)*|\p{L}\p{M}*|\s+|[\s\S]/gu)) {
-      if (/^\d/.test(pedaco)) saida.push(this.#e("mn", [[...pedaco].map((c) => vestir(c, jeito)).join("")]));
-      else if (/^\p{L}/u.test(pedaco)) saida.push(this.#e("mi", [vestir(pedaco, jeito)], reta ? { mathvariant: "normal" } : {}));
-      else if (/^\s/.test(pedaco)) saida.push(this.#e("mtext", ["\u00a0".repeat(pedaco.length)]));
-      else saida.push(this.#e("mo", [pedaco === "-" ? "−" : pedaco === "*" ? "∗" : pedaco], /[|‖]/.test(pedaco) ? { stretchy: "false" } : {}));
+      if (/^\d/.test(pedaco)) saida.push(this.e("mn", [[...pedaco].map((c) => vestir(c, jeito)).join("")]));
+      else if (/^\p{L}/u.test(pedaco)) saida.push(this.e("mi", [vestir(pedaco, jeito)], reta ? { mathvariant: "normal" } : {}));
+      else if (/^\s/.test(pedaco)) saida.push(this.e("mtext", ["\u00a0".repeat(pedaco.length)]));
+      else saida.push(this.e("mo", [pedaco === "-" ? "−" : pedaco === "*" ? "∗" : pedaco], /[|‖]/.test(pedaco) ? { stretchy: "false" } : {}));
     }
     // "sen", "cos", "lim" escritos retos são uma palavra só.
-    if (reta && /^\p{L}{2,}$/u.test(texto)) return [this.#e("mi", [texto], { mathvariant: "normal" })];
+    if (reta && /^\p{L}{2,}$/u.test(texto)) return [this.e("mi", [texto], { mathvariant: "normal" })];
     return saida;
   }
 
@@ -79,63 +79,63 @@ export class Formulas {
         return this.#texto(e);
       case "m:f": {
         const tipo = valor(pr("m:type"));
-        if (tipo === "lin") return [f("m:num"), this.#e("mo", ["/"]), f("m:den")];
-        if (tipo === "skw") return [this.#e("msup", [this.#e("mrow"), f("m:num")]), this.#e("mo", ["⁄"]), this.#e("msub", [this.#e("mrow"), f("m:den")])];
-        return [this.#e("mfrac", [f("m:num"), f("m:den")], tipo === "noBar" ? { linethickness: "0" } : {})];
+        if (tipo === "lin") return [f("m:num"), this.e("mo", ["/"]), f("m:den")];
+        if (tipo === "skw") return [this.e("msup", [this.e("mrow"), f("m:num")]), this.e("mo", ["⁄"]), this.e("msub", [this.e("mrow"), f("m:den")])];
+        return [this.e("mfrac", [f("m:num"), f("m:den")], tipo === "noBar" ? { linethickness: "0" } : {})];
       }
       case "m:rad": {
         const grau = filho(e, "m:deg");
-        return [quer("m:degHide") || !filhos(grau).length ? this.#e("msqrt", [f("m:e")]) : this.#e("mroot", [f("m:e"), this.#linha(grau)])];
+        return [quer("m:degHide") || !filhos(grau).length ? this.e("msqrt", [f("m:e")]) : this.e("mroot", [f("m:e"), this.#linha(grau)])];
       }
       case "m:sSup":
-        return [this.#e("msup", [f("m:e"), f("m:sup")])];
+        return [this.e("msup", [f("m:e"), f("m:sup")])];
       case "m:sSub":
-        return [this.#e("msub", [f("m:e"), f("m:sub")])];
+        return [this.e("msub", [f("m:e"), f("m:sub")])];
       case "m:sSubSup":
-        return [this.#e("msubsup", [f("m:e"), f("m:sub"), f("m:sup")])];
+        return [this.e("msubsup", [f("m:e"), f("m:sub"), f("m:sup")])];
       case "m:sPre":
-        return [this.#e("mmultiscripts", [f("m:e"), this.#e("mprescripts"), f("m:sub"), f("m:sup")])];
+        return [this.e("mmultiscripts", [f("m:e"), this.e("mprescripts"), f("m:sub"), f("m:sup")])];
       case "m:nary": {
         const sinal = valor(pr("m:chr")) ?? "∫";
         const embaixo = valor(pr("m:limLoc")) === "undOvr" || (!pr("m:limLoc") && sinal !== "∫");
         const [semBaixo, semCima] = [quer("m:subHide"), quer("m:supHide")];
-        const grande = this.#e("mo", [sinal], { largeop: "true", ...(embaixo && { movablelimits: "false" }) });
+        const grande = this.e("mo", [sinal], { largeop: "true", ...(embaixo && { movablelimits: "false" }) });
         const [baixo, topo] = [f("m:sub"), f("m:sup")];
         // O sinal da integral é inclinado: sem este respiro, o de cima encosta nele.
-        const cima = embaixo || semCima ? topo : this.#e("mrow", [this.#e("mspace", [], { width: "0.4em" }), topo]);
-        const com = semBaixo && semCima ? grande : semCima ? this.#e(embaixo ? "munder" : "msub", [grande, baixo]) : semBaixo ? this.#e(embaixo ? "mover" : "msup", [grande, cima]) : this.#e(embaixo ? "munderover" : "msubsup", [grande, baixo, cima]);
-        return [this.#e("mrow", [com, f("m:e")])];
+        const cima = embaixo || semCima ? topo : this.e("mrow", [this.e("mspace", [], { width: "0.4em" }), topo]);
+        const com = semBaixo && semCima ? grande : semCima ? this.e(embaixo ? "munder" : "msub", [grande, baixo]) : semBaixo ? this.e(embaixo ? "mover" : "msup", [grande, cima]) : this.e(embaixo ? "munderover" : "msubsup", [grande, baixo, cima]);
+        return [this.e("mrow", [com, f("m:e")])];
       }
       case "m:d": {
         const [abre, meio, fecha] = [pr("m:begChr"), pr("m:sepChr"), pr("m:endChr")].map((p, i) => (p ? (valor(p) ?? "") : ["(", "|", ")"][i]!));
         const como = { stretchy: String(!filho(filho(e, "m:dPr"), "m:grow") || quer("m:grow")) };
-        const partes = filhos(e, "m:e").flatMap((x, i) => [...(i ? [this.#e("mo", [meio!], { ...como, separator: "true" })] : []), this.#linha(x)]);
-        return [this.#e("mrow", [...(abre ? [this.#e("mo", [abre], { ...como, form: "prefix" })] : []), ...partes, ...(fecha ? [this.#e("mo", [fecha], { ...como, form: "postfix" })] : [])])];
+        const partes = filhos(e, "m:e").flatMap((x, i) => [...(i ? [this.e("mo", [meio!], { ...como, separator: "true" })] : []), this.#linha(x)]);
+        return [this.e("mrow", [...(abre ? [this.e("mo", [abre], { ...como, form: "prefix" })] : []), ...partes, ...(fecha ? [this.e("mo", [fecha], { ...como, form: "postfix" })] : [])])];
       }
       case "m:func":
-        return [f("m:fName"), this.#e("mo", ["\u2061"]), f("m:e")];
+        return [f("m:fName"), this.e("mo", ["\u2061"]), f("m:e")];
       case "m:limLow":
-        return [this.#e("munder", [f("m:e"), f("m:lim")])];
+        return [this.e("munder", [f("m:e"), f("m:lim")])];
       case "m:limUpp":
-        return [this.#e("mover", [f("m:e"), f("m:lim")])];
+        return [this.e("mover", [f("m:e"), f("m:lim")])];
       case "m:acc":
-        return [this.#e("mover", [f("m:e"), this.#e("mo", [valor(pr("m:chr")) ?? "\u0302"], { stretchy: "false" })], { accent: "true" })];
+        return [this.e("mover", [f("m:e"), this.e("mo", [valor(pr("m:chr")) ?? "\u0302"], { stretchy: "false" })], { accent: "true" })];
       case "m:bar":
-        return [valor(pr("m:pos")) === "top" ? this.#e("mover", [f("m:e"), this.#e("mo", ["\u00af"], { stretchy: "true" })]) : this.#e("munder", [f("m:e"), this.#e("mo", ["_"], { stretchy: "true" })])];
+        return [valor(pr("m:pos")) === "top" ? this.e("mover", [f("m:e"), this.e("mo", ["\u00af"], { stretchy: "true" })]) : this.e("munder", [f("m:e"), this.e("mo", ["_"], { stretchy: "true" })])];
       case "m:groupChr": {
         const emCima = valor(pr("m:pos")) === "top";
-        return [this.#e(emCima ? "mover" : "munder", [f("m:e"), this.#e("mo", [valor(pr("m:chr")) ?? (emCima ? "⏞" : "⏟")], { stretchy: "true" })])];
+        return [this.e(emCima ? "mover" : "munder", [f("m:e"), this.e("mo", [valor(pr("m:chr")) ?? (emCima ? "⏞" : "⏟")], { stretchy: "true" })])];
       }
       case "m:m":
-        return [this.#e("mtable", filhos(e, "m:mr").map((l) => this.#e("mtr", filhos(l, "m:e").map((c) => this.#e("mtd", this.#dentro(c))))))];
+        return [this.e("mtable", filhos(e, "m:mr").map((l) => this.e("mtr", filhos(l, "m:e").map((c) => this.e("mtd", this.#dentro(c))))))];
       case "m:eqArr":
-        return [this.#e("mtable", filhos(e, "m:e").map((l) => this.#e("mtr", [this.#e("mtd", this.#dentro(l), { style: "text-align:left" })])))];
+        return [this.e("mtable", filhos(e, "m:e").map((l) => this.e("mtr", [this.e("mtd", this.#dentro(l), { style: "text-align:left" })])))];
       case "m:borderBox":
-        return [this.#e("mrow", this.#dentro(filho(e, "m:e")), { style: "border:1px solid" })];
+        return [this.e("mrow", this.#dentro(filho(e, "m:e")), { style: "border:1px solid" })];
       case "m:box":
         return this.#dentro(filho(e, "m:e"));
       case "m:phant":
-        return [this.#e("mphantom", this.#dentro(filho(e, "m:e")))];
+        return [this.e("mphantom", this.#dentro(filho(e, "m:e")))];
       case "m:oMath":
       case "w:ins":
       case "w:hyperlink":

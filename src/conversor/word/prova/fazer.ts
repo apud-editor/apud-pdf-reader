@@ -10,6 +10,7 @@ const ESPACOS = [
   'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"',
   'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"',
   'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"',
+  'xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk"',
   'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"',
 ].join(" ");
 const CAB = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -19,7 +20,7 @@ export interface Partes {
   /** O `sectPr` do fim. Sem ele, uma folha de 400 × 400 pontos, com margem de 50: cabem 21 linhas de 12. */
   secao?: string;
   estilos?: string;
-  /** Uma nota de rodapé para cada texto; a primeira é a de número 1. */
+  /** Uma nota de rodapé para cada texto, ou para cada corrida pronta; a primeira é a de número 1. */
   notas?: string[];
   /** `rId` e o que ele é: outra parte, com o corpo dela, ou um endereço de fora. */
   ligadas?: Record<string, { tipo: string; corpo?: string | Uint8Array; fora?: string }>;
@@ -39,6 +40,26 @@ export const tabela = (larguras: number[], ...ls: string[]) =>
   `<w:tbl><w:tblPr><w:tblW w:w="${larguras.reduce((s, l) => s + l, 0) * 20}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${larguras.map((l) => `<w:gridCol w:w="${l * 20}"/>`).join("")}</w:tblGrid>${ls.join("")}</w:tbl>`;
 export const fila = (casas: string[], trPr = "", tcPr = "") => `<w:tr>${trPr && `<w:trPr>${trPr}</w:trPr>`}${casas.map((c) => `<w:tc>${tcPr && `<w:tcPr>${tcPr}</w:tcPr>`}${c || p()}</w:tc>`).join("")}</w:tr>`;
 
+const EMU = 12_700;
+const WPS = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
+export const WPG = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";
+const grafico = (uri: string, dentro: string) => `<wp:docPr id="1" name="x"/><a:graphic><a:graphicData uri="${uri}">${dentro}</a:graphicData></a:graphic>`;
+/** Uma forma, com texto ou sem. `pintura` e `txbx` trocam o que ela teria. */
+export const forma = (texto: string, l: number, a: number, { pintura = '<a:solidFill><a:srgbClr val="FFF2CC"/></a:solidFill>', txbx = texto && `<wps:txbx><w:txbxContent>${texto}</w:txbxContent></wps:txbx>` } = {}) =>
+  `<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${l * EMU}" cy="${a * EMU}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${pintura}</wps:spPr>${txbx}<wps:bodyPr lIns="36000" tIns="36000" rIns="36000" bIns="36000"/></wps:wsp>`;
+export const grupo = (dentro: string, l: number, a: number) =>
+  `<wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${l * EMU}" cy="${a * EMU}"/><a:chOff x="0" y="0"/><a:chExt cx="${l * EMU}" cy="${a * EMU}"/></a:xfrm></wpg:grpSpPr>${dentro}</wpg:wgp>`;
+/** "Alinhado com o texto". */
+export const naLinha = (dentro: string, l: number, a: number, uri = WPS) => `<w:r><w:drawing><wp:inline><wp:extent cx="${l * EMU}" cy="${a * EMU}"/>${grafico(uri, dentro)}</wp:inline></w:drawing></w:r>`;
+/** Solta na página, a `x` e `y` pontos do canto do papel. */
+export const naPagina = (dentro: string, l: number, a: number, x: number, y: number, uri = WPS) =>
+  `<w:r><w:drawing><wp:anchor behindDoc="0" relativeHeight="2" distL="0" distR="0"><wp:positionH relativeFrom="page"><wp:posOffset>${x * EMU}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${y * EMU}</wp:posOffset></wp:positionV><wp:extent cx="${l * EMU}" cy="${a * EMU}"/><wp:wrapNone/>${grafico(uri, dentro)}</wp:anchor></w:drawing></w:r>`;
+/** Do jeito antigo. */
+export const pict = (dentro: string) => `<w:r><w:pict>${dentro}</w:pict></w:r>`;
+/** Sem `resultado`, como o Word grava os que ele desenha na hora. */
+export const campo = (escrito: string, resultado?: string) =>
+  `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${escrito} </w:instrText></w:r>${resultado === undefined ? "" : `<w:r><w:fldChar w:fldCharType="separate"/></w:r>${resultado}`}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+
 export function docx(corpo: string, { secao: fim = secao(), estilos = "", notas, ligadas = {}, ajustes = "", compat = 15, por = "Prova" }: Partes = {}): Uint8Array {
   const arquivos: Record<string, Uint8Array> = {};
   const escrever = (nome: string, texto: string) => void (arquivos[nome] = strToU8(CAB + texto));
@@ -52,13 +73,13 @@ export function docx(corpo: string, { secao: fim = secao(), estilos = "", notas,
     else {
       const nome = typeof dela === "string" ? `${id}.xml` : `media/${id}.bin`;
       daqui.push([id, tipo, nome]);
-      if (typeof dela === "string") escrever(`word/${nome}`, dela.startsWith("<c:") ? dela : parte(tipo === "header" ? "hdr" : "ftr", dela));
+      if (typeof dela === "string") escrever(`word/${nome}`, /^<(c|dgm|dsp):/.test(dela) ? dela : parte(tipo === "header" ? "hdr" : "ftr", dela));
       else arquivos[`word/${nome}`] = dela!;
     }
   }
   if (notas) {
     daqui.push(["e4", "footnotes", "footnotes.xml"]);
-    escrever("word/footnotes.xml", parte("footnotes", `<w:footnote w:type="separator" w:id="-1">${p("<w:r><w:separator/></w:r>")}</w:footnote>${notas.map((n, i) => `<w:footnote w:id="${i + 1}">${p(`<w:r><w:footnoteRef/></w:r>${t(` ${n}`)}`)}</w:footnote>`).join("")}`));
+    escrever("word/footnotes.xml", parte("footnotes", `<w:footnote w:type="separator" w:id="-1">${p("<w:r><w:separator/></w:r>")}</w:footnote>${notas.map((n, i) => `<w:footnote w:id="${i + 1}">${p(`<w:r><w:footnoteRef/></w:r>${n.startsWith("<") ? n : t(` ${n}`)}`)}</w:footnote>`).join("")}`));
   }
   escrever("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>');
   escrever("_rels/.rels", relacoes([["r1", "officeDocument", "word/document.xml"], ["r2", "extended-properties", "docProps/app.xml"]]));

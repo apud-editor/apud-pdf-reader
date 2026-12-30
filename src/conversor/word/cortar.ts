@@ -228,7 +228,12 @@ function cortarTabela(t: HTMLTableElement, limite: number, infos: Infos, { forca
   const corpo = t.ownerDocument.createElement("tbody");
   nova.append(corpo);
   infos.set(nova, { ...infos.get(t), continua: true });
-  for (const c of tabela?.cabeca ?? []) corpo.append(c.cloneNode(true));
+  for (const c of tabela?.cabeca ?? []) {
+    const outra = c.cloneNode(true) as HTMLElement;
+    // A nota chamada no título fica na página em que ele aparece primeiro.
+    for (const n of outra.querySelectorAll("[data-nota]")) n.removeAttribute("data-nota");
+    corpo.append(outra);
+  }
   const primeira = parte ?? (linhas[i]!);
   // Uma casa que atravessa várias linhas também se parte.
   for (const [q, l] of linhas.slice(0, i + (parte ? 1 : 0)).entries()) {

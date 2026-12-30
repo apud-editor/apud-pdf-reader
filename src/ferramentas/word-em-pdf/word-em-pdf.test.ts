@@ -145,6 +145,7 @@ it("as frases, no singular e no plural", () => {
   expect(dasPalavras(["a", "b", "c"])[0]!.texto).toBe("As palavras “a”, “b” e “c” não apareceram no PDF");
   expect(dasPalavras(["a", "b", "c", "d", "e", "f"])[0]!.texto).toBe("6 palavras não apareceram no PDF, como “a”, “b” e “c”");
   expect(dasLetras(["Lora", "Inter"])[0]!.texto).toBe("As letras Lora e Inter foram trocadas por parecidas");
+  expect(dasFaltas([{ qual: "numero", quantas: 2, paginas: [1, 3] }])).toEqual([{ texto: "Os números automáticos não apareceram", paginas: [1, 3] }]);
   expect(dasFaltas([{ qual: "desenho", quantas: 1, paginas: [4] }, { qual: "figura", quantas: 2, paginas: [2] }])).toEqual([
     { texto: "As figuras não apareceram", paginas: [2] },
     { texto: "O desenho não saiu como no Word", paginas: [4] },

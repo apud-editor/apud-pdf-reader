@@ -148,7 +148,34 @@ const POR_NUMERO: Record<number, string> = {
   1: "rect", 2: "roundRect", 3: "ellipse", 4: "diamond", 5: "triangle", 6: "rtTriangle", 7: "parallelogram", 8: "trapezoid", 9: "hexagon", 10: "octagon", 11: "plus", 12: "star5", 13: "rightArrow", 15: "homePlate", 16: "cube", 19: "arc", 20: "line", 21: "plaque", 22: "can", 23: "donut", 32: "line", 33: "bentConnector2", 34: "bentConnector3", 38: "curvedConnector3", 55: "chevron", 56: "pentagon", 58: "star8", 61: "wedgeRectCallout", 62: "wedgeRoundRectCallout", 65: "foldedCorner", 66: "leftArrow", 67: "downArrow", 68: "upArrow", 69: "leftRightArrow", 74: "heart", 84: "bevel", 85: "leftBracket", 86: "rightBracket", 87: "leftBrace", 88: "rightBrace", 93: "stripedRightArrow", 94: "notchedRightArrow", 109: "rect", 110: "diamond", 111: "parallelogram", 112: "rect", 113: "rect", 114: "flowChartDocument", 116: "flowChartTerminator", 117: "hexagon", 120: "ellipse", 127: "triangle", 132: "can", 176: "roundRect", 177: "homePlate", 185: "bracketPair", 187: "star4", 202: "rect",
 };
 const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+/** Os que dizem por onde passam, e não o tamanho: o risco, a curva e a linha quebrada. Os pontos se contam do canto da caixa deles. */
+export function pontasDe(v: Element, medir: (t: string) => number): { x: number; y: number; largura: number; altura: number; pontos: [number, number][] } | null {
+  const escritos = { line: ["from", "to"], curve: ["from", "control1", "control2", "to"], polyline: ["points"] }[v.localName];
+  if (!escritos) return null;
+  const ns = escritos.flatMap((q) => (v.getAttribute(q) ?? "0,0").trim().split(/[\s,]+/).map(medir));
+  const pontos = Array.from({ length: ns.length >> 1 }, (_, i): [number, number] => [ns[2 * i]!, ns[2 * i + 1]!]);
+  const [xs, ys] = [pontos.map((p) => p[0]), pontos.map((p) => p[1])];
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, largura: Math.max(...xs) - x, altura: Math.max(...ys) - y, pontos: pontos.map((p) => [p[0] - x, p[1] - y]) };
+}
+
 export function contornoAntigo(v: Element, l: number, a: number): Contorno | null {
+  if (v.localName === "curve" || v.localName === "polyline") {
+    const p = pontasDe(v, (t) => parseFloat(t) || 0)!;
+    const [primeiro, ...outros] = p.pontos.map(([x, y]) => `${(x / (p.largura || 1)) * l} ${(y / (p.altura || 1)) * a}`);
+    return outros.length ? { d: `M${primeiro}${v.localName === "curve" ? "C" : "L"}${outros.join(" ")}`, aberta: outros.at(-1) !== primeiro } : null;
+  }
+  if (v.localName === "arc") {
+    // Zero é em cima, e os graus andam como os ponteiros do relógio.
+    const grau = (q: string, padrao: number) => ((numero(v.getAttribute(q)) ?? padrao) * Math.PI) / 180;
+    const [de, ate] = [grau("startangle", 0), grau("endangle", 90)];
+    const curto = (n: number) => Math.round(n * 1000) / 1000;
+    const ponto = (g: number) => `${curto((l / 2) * (1 + Math.sin(g)))} ${curto((a / 2) * (1 - Math.cos(g)))}`;
+    const anda = (((ate - de) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) || 2 * Math.PI;
+    const passos = [0.5, 1].map((x) => `A${l / 2} ${a / 2} 0 0 1 ${ponto(de + anda * x)}`);
+    return l && a ? { d: `M${ponto(de)}${passos.join("")}`, aberta: true } : null;
+  }
   const qual = v.localName === "shape" ? POR_NUMERO[Number(/_t(\d+)$/.exec(v.getAttribute("type") ?? "")?.[1])] : ({ oval: "ellipse", roundrect: "roundRect", line: "line", rect: "rect" } as Record<string, string>)[v.localName];
   if (qual) {
     const [pai, g] = [document.createElementNS(A, "a:spPr"), document.createElementNS(A, "a:prstGeom")];
