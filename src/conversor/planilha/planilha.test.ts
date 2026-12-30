@@ -57,6 +57,13 @@ it("o nome de cada aba é o título dela: o de cima, o do lado dela, e não o da
   expect(await nomes("presenca")).toEqual(["Lista de presença"]);
 });
 
+it("o nome da coluna fica do lado dos números dela, e não no meio, quando as divisas são deduzidas", async () => {
+  const [aba] = (await converter("planilhas/extrato.pdf")).abas;
+  const estilo = (casa: string) => new RegExp(`r="${casa}" s="(\\d+)"`).exec(aba!.xml)?.[1];
+  expect(estilo("D1")).toBe(estilo("E1"));
+  expect(estilo("C1")).toBe(estilo("A1"));
+});
+
 it("o total que atravessa as colunas passa por cima das casas vazias, sem juntá-las: juntas, o Excel não ordena", async () => {
   const [aba] = (await converter("planilhas/fatura.pdf")).abas;
   expect(aba!.casas.at(-1)![0]).toBe("Total dos dois meses juntos");

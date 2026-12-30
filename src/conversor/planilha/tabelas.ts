@@ -197,11 +197,17 @@ function acabada(a: Achada, casas: (Celula | null)[][], costume: Costume): Tabel
   const valores = Array.from({ length: n }, (_, c) => valoresDaColuna(casas.map((l) => (l[c] ? textoDaCelula(l[c]) : "")), costume));
   // Numa coluna de contas, o cabeçalho e o traço de "não houve" ficam do lado dos números.
   const deContas = valores.map((v) => v.filter((x) => x.tipo === "numero" && !ehQuando(x)).length > v.filter((x) => x.tipo !== "vazio").length / 2);
+  const escrito = (cel: Celula) => emFila(cel.blocos).find((b): b is Paragrafo => b.tipo === "paragrafo" && !!textoDo(b).trim());
+  // Sem linhas desenhadas, as divisas são nossas: uma casa sozinha no meio delas é acaso. A coluna toda no meio, não.
+  const noCentro = valores.map((_, c) => {
+    const ditas = casas.flatMap((l) => (l[c]?.colunas === 1 ? [escrito(l[c])] : [])).filter((p) => !!p);
+    return a.certa || ditas.filter((p) => p.alinhamento === "centro").length > ditas.length / 2;
+  });
   const linhas = casas.map((l, i) => l.map((cel, c): CelulaDaPlanilha | null => {
     // Numa tabela deduzida, juntar células de verdade só atrapalharia quem vai ordenar: o texto passa por cima das vazias.
     const passa = !!cel && !a.certa && cel.colunas > 1 && cel.linhas === 1;
     if (!cel) return !a.certa && l.slice(0, c).findLast((k) => k)?.linhas === 1 ? VAZIA : null;
-    const p = emFila(cel.blocos).find((b): b is Paragrafo => b.tipo === "paragrafo" && !!textoDo(b).trim());
+    const p = escrito(cel);
     const trechos = p?.trechos.filter(temEstilo) ?? [];
     const daLetra = trechos[0]?.estilo.cor;
     // Letra clara sobre um fundo que não veio sumiria na folha branca.
@@ -210,7 +216,7 @@ function acabada(a: Achada, casas: (Celula | null)[][], costume: Costume): Tabel
       valor: valores[c]![i]!, colunas: passa ? 1 : cel.colunas, ...(passa && { solta: true as const }), linhas: Math.min(cel.linhas, casas.length - i),
       negrito: trechos.length > 0 && trechos.every((t) => t.estilo.letra.negrito),
       ...(cel.fundo ? { fundo: cel.fundo } : {}), ...(cor ? { cor } : {}),
-      lado: p?.alinhamento === "centro" ? "centro" : p?.alinhamento === "direita" || (deContas[c] && cel.colunas === 1) ? "direita" : ehQuando(valores[c]![i]!) ? "esquerda" : null,
+      lado: p?.alinhamento === "centro" && noCentro[c] ? "centro" : p?.alinhamento === "direita" || (deContas[c] && cel.colunas === 1) ? "direita" : ehQuando(valores[c]![i]!) ? "esquerda" : null,
       bordas: { cima: !!cel.bordas.cima, baixo: !!cel.bordas.baixo, esquerda: !!cel.bordas.esquerda, direita: !!cel.bordas.direita },
     };
   }));
