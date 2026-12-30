@@ -1,7 +1,7 @@
 // NENHUMA PALAVRA SOME CALADA: lê de novo o texto do arquivo do Word, por um caminho que não é o de quem monta as páginas, e
 // procura cada palavra dele no PDF que saiu. Vale para os dois caminhos: o do Word e o do leitor.
 import { Estilos } from "./estilos.ts";
-import { atr, atrDe, dentro, filho, filhos, ligado, nome, valor, type Pacote } from "./pacote.ts";
+import { atr, atrDe, dentro, filho, filhos, ligado, nome, valor, Pacote } from "./pacote.ts";
 
 /** Os campos cujo resultado muda de uma página, ou de um dia, para outro. */
 const MUDA = /^\s*(PAGE|NUMPAGES|SECTION|SECTIONPAGES|PAGEREF|STYLEREF|DATE|TIME|CREATEDATE|SAVEDATE|PRINTDATE|EDITTIME|FILENAME|NUMWORDS|NUMCHARS|FILESIZE|ASK|FILLIN|SET|TC|XE|RD)\b/i;
@@ -133,4 +133,10 @@ export function palavrasQueFaltam({ texto }: PalavrasDoWord, paginas: string[]):
     for (let i = corrido.indexOf(p); i >= 0 && n < quantas; i = corrido.indexOf(p, i + p.length)) n++;
     return n < quantas;
   }).map(([p]) => p);
+}
+
+/** O mesmo, do arquivo ao fim. Sem `cadaVez`, basta que a palavra apareça uma vez. */
+export function palavrasSumidas(bytes: Uint8Array, paginas: string[], cadaVez: boolean): string[] {
+  const { texto } = palavrasDoWord(new Pacote(bytes));
+  return palavrasQueFaltam({ texto: cadaVez ? texto : new Map([...texto.keys()].map((p) => [p, 1])) }, paginas);
 }

@@ -144,7 +144,8 @@ export class Letras {
       const ajuste = conhecida ? conhecida[2] / largura : 1;
       const cresce = conhecida ? conhecida[1] / ((sobe + desce) * ajuste) : 1;
       m = { nomes, sobe: sobe * ajuste * cresce, desce: desce * ajuste * cresce, ajuste, trocada: true };
-      if (nome) this.trocadas.set(nome, nomes[0] ?? "");
+      // As de sinais não contam: cada sinal delas vira o mesmo, de outra letra (`sinal`).
+      if (nome && !deSinais(nome)) this.trocadas.set(nome, nomes[0] ?? "");
     }
     this.#medidas.set(chave, m);
     return m;

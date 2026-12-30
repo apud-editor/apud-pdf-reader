@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { usarLoja } from "../../pecas/loja.ts";
 import { usarSessao, type QualquerSessao } from "./contexto.ts";
 import { Papel, Pilha } from "./Pagina.tsx";
+import { temVarias } from "./sessao.ts";
 import { dizer } from "./tipos.ts";
 import css from "./Espera.module.css";
 
@@ -34,10 +35,12 @@ interface NaMesa {
 
 const daVezDe = ({ prontas, total }: { prontas: number; total: number }) => Math.min(prontas, total - 1);
 
+const CONTA = { pdf: "Página", imagem: "Imagem", word: "Arquivo" };
+
 /** "Página 3 de 12", ou nada enquanto não se sabe quantas são. */
 export function contaDe(sessao: QualquerSessao): string {
   const { andamento } = sessao.estado;
-  return andamento.contando ? `${sessao.molde.aceita.tipo === "imagem" ? "Imagem" : "Página"} ${daVezDe(andamento) + 1} de ${andamento.total}` : "";
+  return andamento.contando ? `${CONTA[sessao.molde.aceita.tipo]} ${daVezDe(andamento) + 1} de ${andamento.total}` : "";
 }
 
 export function Espera() {
@@ -49,7 +52,7 @@ export function Espera() {
   const conta = contaDe(sessao);
   return (
     <div className={css.espera} style={{ "--feito": total > 1 ? (daVez + 0.5) / total : 0.5 } as CSSProperties}>
-      <Folhas sessao={sessao} daVez={daVez} varias={arquivos.length > 1 || total > 1} />
+      <Folhas sessao={sessao} daVez={daVez} varias={arquivos.length > 1 || total > 1 || arquivos.some(temVarias)} />
       <h2 className={css.frase}>{frase}</h2>
       <p className={css.conta}>{conta || "\u00a0"}</p>
       <div

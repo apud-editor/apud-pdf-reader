@@ -36,12 +36,11 @@ mod no_windows {
     use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant};
 
-    /// Como as do conversor: tudo dez vezes maior, encolhido na impressão, e uma regra `@page` para cada tamanho.
+    /// Como as do conversor: tudo dez vezes maior, para a impressão encolher, e uma regra `@page` para cada tamanho.
     const ESTILO: &str = "*{margin:0;padding:0}html,body{font-size:0;line-height:0}\
         .folha{position:relative;overflow:hidden;contain:strict}\
-        .papel{position:absolute;left:0;top:0;width:5950px;height:8420px;transform:scale(calc(4 / 30));transform-origin:0 0}\
-        @page p1{size:595pt 842pt;margin:0}.p1{page:p1;width:595pt;height:842pt}\
-        @page p2{size:842pt 595pt;margin:0}.p2{page:p2;width:842pt;height:595pt}\
+        @page p1{size:595pt 842pt;margin:0}.p1{page:p1;width:5950px;height:8418px}\
+        @page p2{size:842pt 595pt;margin:0}.p2{page:p2;width:8420px;height:5948px}\
         .folha+.folha{break-before:page}h1,p{font:400 120px/160px Arial,sans-serif;position:absolute;left:700px}";
 
     fn figura() -> Vec<u8> {

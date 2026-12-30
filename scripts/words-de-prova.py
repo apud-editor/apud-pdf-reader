@@ -457,6 +457,17 @@ def com_senha():
     with open(ata_, "rb") as a, open(os.path.join(SAIDA, "com-senha.docx"), "wb") as b: OOXMLFile(a).encrypt("vaso", b)
 
 @word
+def pao_da_tia_neusa():
+    """A receita da tela aprovada (Ferramentas 17)."""
+    tit = lambda x, tam: p(t(x, b=1, tam=tam, fonte="Arial"), antes=0 if tam > 15 else 16, depois=6 if tam < 16 else 14, junto=1)
+    c = tit("Pão da tia Neusa", 24) + p("Rende dois pães médios. A massa é mole mesmo, não ponha mais farinha.", depois=10)
+    c += tit("Ingredientes", 14) + p("<w:r><w:br/></w:r>".join(t(x) for x in ("1 kg de farinha de trigo", "600 ml de água morna", "10 g de fermento seco", "20 g de sal", "3 colheres de óleo")), depois=10)
+    c += tit("Preparo", 14) + p("Misture a farinha com o fermento, junte a água aos poucos e deixe descansar por vinte minutos. Acrescente o sal e o óleo e sove até a massa desgrudar da mão.", depois=10)
+    c += p("Cubra com um pano e espere dobrar de tamanho. Divida em dois, modele e deixe crescer de novo na forma.", depois=10) + p("Asse em forno bem quente por uns quarenta minutos, até a casca dourar.", depois=10)
+    c += p(t("Para guardar", b=1, tam=14, fonte="Arial"), depois=6, quebra=1) + p("Depois de frio, embrulhe num pano limpo. Dura quatro dias fora da geladeira, e fatiado pode ir para o congelador.", depois=12) + p(naLinha("sitio", 420, 280, "O sítio da tia Neusa"))
+    gravar("Pão da tia Neusa", c + secao(), folha=estilos("Georgia", 13), figuras={"sitio": foto(700, 466, 7)})
+
+@word
 def comprido():
     """Duzentas páginas, para medir: não fica no repositório. Só sai quando se pede pelo nome."""
     g = random.Random(29); c, n = "", 0; notas = []

@@ -25,6 +25,8 @@ const CASA: &str = "https://folhas.invalid/";
 const REGRA: &str = "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'";
 /// Nem nome de site o navegador procura, e ele não fala com ninguém por conta própria.
 const SEM_REDE: &str = "--host-resolver-rules=\"MAP * ~NOTFOUND\" --disable-background-networking --disable-component-update --disable-domain-reliability --disable-sync --no-pings --no-first-run --disable-features=msSmartScreenProtection";
+/// Quanto encolhe: as folhas vêm com dez pontos de tela para cada ponto do papel (`ESCALA`, em src/conversor/word/index.ts).
+const ESCALA: f64 = 4.0 / 30.0;
 /// Quanto se espera pelas letras depois que a página carregou.
 const LETRAS: Duration = Duration::from_secs(20);
 
@@ -174,7 +176,7 @@ impl Navegador {
         let pagina = self.pagina.clone();
         let como = serde_json::json!({
             "preferCSSPageSize": true, "printBackground": true, "generateTaggedPDF": true, "generateDocumentOutline": true,
-            "marginTop": 0, "marginBottom": 0, "marginLeft": 0, "marginRight": 0,
+            "scale": ESCALA, "marginTop": 0, "marginBottom": 0, "marginLeft": 0, "marginRight": 0,
         });
         let como = HSTRING::from(como.to_string());
         let resposta: String = esperar(|manda| {

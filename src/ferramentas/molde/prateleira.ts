@@ -2,12 +2,17 @@
 // memória: ficam os últimos usados. Quem está sendo usado não fecha.
 import type { MotorDeTela, Pagina, PdfAberto } from "../../contratos/pdf.ts";
 import type { TipoDeArquivo } from "../../ponte/escolher.ts";
+import { conversorDoWord } from "../../ponte/word-em-pdf.ts";
 import { ErroDeFoto, lerCabecalho, type Foto } from "./foto.ts";
+import type { ArquivoDaLista } from "./tipos.ts";
+import { abrirWord } from "./word.ts";
 
 /** O que a tela precisa de um arquivo aberto. Uma imagem é um arquivo de uma página. */
 export type Aberto = Pick<PdfAberto, "paginas" | "pagina" | "desenhar" | "texto" | "fotos" | "fechar"> & Partial<Pick<PdfAberto, "informacoes">> & {
   /** Só numa imagem. */
   foto?: Foto;
+  /** Só num Word. */
+  word?: ArquivoDaLista["word"];
 };
 
 interface Guardado {
@@ -92,5 +97,6 @@ export const abrirCom =
   (tipo: TipoDeArquivo, motor: MotorDeTela, ler: (caminho: string) => Promise<ArrayBuffer>) =>
   async (caminho: string, senha?: string): Promise<Aberto> => {
     const dados = await ler(caminho);
+    if (tipo === "word") return abrirWord(dados, conversorDoWord.temWord);
     return tipo === "imagem" ? abrirImagem(dados) : motor.abrir(dados, senha);
   };

@@ -21,6 +21,7 @@ mod rascunho;
 mod reconhecido;
 mod salvar;
 mod senhas;
+mod word_em_pdf;
 
 use tauri::Manager;
 
@@ -121,6 +122,12 @@ pub fn run() {
             senhas::cancelar_senha,
             senhas::colocar_senha,
             senhas::tirar_senha,
+            word_em_pdf::abrir_word_em_pdf,
+            word_em_pdf::imprimir_folhas,
+            word_em_pdf::largar_word_em_pdf,
+            word_em_pdf::ler_word,
+            word_em_pdf::pdf_pelo_word,
+            word_em_pdf::tem_word,
         ])
         .run(contexto)
         .expect("o programa não abriu");

@@ -4,9 +4,11 @@ import { Montador } from "./montar.ts";
 import { NaoEDoWord, Pacote } from "./pacote.ts";
 import { Paginador, Parou, type Como } from "./paginar.ts";
 import { esquecerGuias } from "./tabulacoes.ts";
-import type { Falta } from "./tipos.ts";
+import { px, type Falta } from "./tipos.ts";
 
 export { NaoEDoWord, Parou };
+export { desenharFolha, type Desenho } from "./desenhar.ts";
+export { palavrasSumidas } from "./palavras.ts";
 export { queWordE } from "./que-word-e.ts";
 
 export interface Recurso {
@@ -19,13 +21,22 @@ export interface Folhas {
   recursos: Recurso[];
   /** O tamanho de cada página, em pontos. */
   tamanhos: { largura: number; altura: number }[];
+  /** Com `ateAPagina`: há outras além dessas. */
+  temMais: boolean;
   /** O que não deu para fazer igual, com as páginas em que está. */
-  faltas: { qual: Falta; paginas: number[] }[];
+  faltas: { qual: Falta; quantas: number; paginas: number[] }[];
   /** As letras que o computador não tem. */
   letras: string[];
 }
 
-/** A folha de estilos comum. `papel` tem dez vezes o tamanho: só encolhe na impressão. */
+/**
+ * Quanto a impressão encolhe as folhas, que se montam com dez pontos de tela para cada ponto do papel. O mesmo número está em
+ * src-tauri/caixas/oficina/src/folhas/navegador.rs. Encolher por `transform` daria o mesmo desenho, mas cada página do PDF
+ * viraria um bloco só, que os outros programas não sabem mudar.
+ */
+export const ESCALA = 4 / 30;
+
+/** A folha de estilos comum. */
 const COMUM = `
 *{margin:0;padding:0}
 html,body{font-size:0;line-height:0}
@@ -72,7 +83,6 @@ mtd:last-child{padding-right:0}
 `;
 const SO_NA_IMPRESSAO = `
 .folha{position:relative;overflow:hidden;contain:strict}
-.papel{position:absolute;left:0;top:0;transform:scale(calc(4 / 30));transform-origin:0 0}
 `;
 
 const FIGURA = "figuras/";
@@ -113,14 +123,14 @@ export async function wordEmFolhas(bytes: Uint8Array, como: Como = {}): Promise<
     const nomes = new Map((recursos as (Recurso & { endereco: string })[]).map((r) => [r.endereco, r.nome]));
     const trocar = (t: string) => t.replace(/blob:[^"')\s&]+/g, (e) => nomes.get(e) ?? "");
 
-    const faltas = new Map<Falta, Set<number>>();
+    const faltas = new Map<Falta, number[]>();
     const tamanhos: Folhas["tamanhos"] = [];
     const paginas = new Map<string, string>();
     const partes: string[] = [];
     for (const [i, f] of folhas.entries()) {
       for (const e of f.papel.querySelectorAll<HTMLElement>("[data-falta]")) {
         const qual = e.dataset.falta as Falta;
-        faltas.set(qual, (faltas.get(qual) ?? new Set()).add(i + 1));
+        faltas.set(qual, [...(faltas.get(qual) ?? []), i + 1]);
       }
       const { largura, altura } = f.secao;
       tamanhos.push({ largura, altura });
@@ -132,11 +142,12 @@ export async function wordEmFolhas(bytes: Uint8Array, como: Como = {}): Promise<
     }
     const tamanho = [...paginas].map(([chave, nome]) => {
       const [l, a] = chave.split("x");
-      return `@page ${nome}{size:${l}pt ${a}pt;margin:0}\n.${nome}{page:${nome};width:${l}pt;height:${a}pt}\n`;
+      // Um fio a menos na altura: o papel do PDF se arredonda, e a sobra abriria uma página em branco.
+      return `@page ${nome}{size:${l}pt ${a}pt;margin:0}\n.${nome}{page:${nome};width:${px(Number(l))};height:calc(${px(Number(a))} - 2px)}\n`;
     });
     const estilos = `${m.letras.texto}${COMUM}${SO_NA_IMPRESSAO}${tamanho.join("")}.folha+.folha{break-before:page}\n${m.texto}`;
     const html = `<!doctype html><html lang="${m.lingua.replace(/[^\w-]/g, "")}"><head><meta charset="utf-8"><title></title><style>${trocar(estilos)}</style></head><body>${partes.join("\n")}</body></html>`;
-    return { html, recursos: recursos.map(({ nome, tipo, bytes: b }) => ({ nome, tipo, bytes: b })), tamanhos, faltas: [...faltas].map(([qual, p]) => ({ qual, paginas: [...p] })), letras: [...m.letras.trocadas.keys()] };
+    return { html, recursos: recursos.map(({ nome, tipo, bytes: b }) => ({ nome, tipo, bytes: b })), tamanhos, temMais: como.ateAPagina !== undefined && folhas.length > como.ateAPagina, faltas: [...faltas].map(([qual, p]) => ({ qual, quantas: p.length, paginas: [...new Set(p)] })), letras: [...m.letras.trocadas.keys()] };
   } finally {
     m?.figuras.soltar();
     m?.letras.soltar();
