@@ -192,3 +192,26 @@ fn o_que_nao_se_entende_inteiro_o_word_nao_abre() {
     assert!(docx(&documento("", &rels(&[("rId1", "aFChunk", "a.html", "")]))).is_none());
     assert!(docx(&zipado(&[("word/document.xml", b"<?xml version=\"1.0\" encoding=\"windows-1252\"?><a/>")])).is_none());
 }
+
+#[test]
+fn os_arquivos_de_prova_saem_inteiros_e_sem_nada_de_fora() {
+    let pasta = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../testes/words");
+    let textos = |b: &[u8]| String::from_utf8_lossy(b).split("<w:t").skip(1).filter_map(|t| t.split_once('>')?.1.split_once("</w:t>")).map(|(t, _)| t.to_string()).collect::<Vec<_>>();
+    let mut quantos = 0;
+    for arquivo in std::fs::read_dir(pasta).unwrap().map(|a| a.unwrap().path()) {
+        let nome = arquivo.file_name().unwrap().to_string_lossy().into_owned();
+        if !nome.ends_with(".docx") || nome == "com-senha.docx" {
+            continue;
+        }
+        let bytes = std::fs::read(&arquivo).unwrap();
+        let l = docx(&bytes).unwrap_or_else(|| panic!("{nome} não se entendeu"));
+        let (antes, depois) = (aberto(&bytes), aberto(&l.bytes));
+        assert_eq!(textos(&antes["word/document.xml"]), textos(&depois["word/document.xml"]), "{nome}");
+        assert_eq!(l.cortou, nome == "busca-fora.docx", "{nome}");
+        for (parte, dentro) in &depois {
+            assert!(!String::from_utf8_lossy(dentro).contains("espia"), "{nome}: {parte}");
+        }
+        quantos += 1;
+    }
+    assert!(quantos > 12);
+}
