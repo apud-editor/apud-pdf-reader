@@ -1,9 +1,12 @@
 // @vitest-environment node
 // O PDF em Word num Chrome de verdade, montado como no programa e com a regra de segurança dele.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { abrirChrome } from "../reconhecer/prova/servir.ts";
 import { abrirWord } from "./para-testes.ts";
+import { abrirExcel } from "./planilha/para-testes.ts";
 import type { Prova } from "./prova/prova.ts";
 import { servirProva } from "./prova/servir.ts";
 
@@ -73,3 +76,15 @@ it("uma página escaneada vira texto com o reconhecimento do programa", async ()
   expect(w.imagens).toBe(0);
   expect(w.conferir.map((v) => v.motivo)).toEqual(["texto-reconhecido", "texto-reconhecido"]);
 }, 90_000);
+
+it("o Excel de uma página escaneada, um pouco torta: acha as linhas e as colunas, e lê quase tudo", async () => {
+  const r = await pagina.evaluate(() => window.prova.planilha("/pdfs/planilhas/escaneada.pdf"));
+  const [aba] = abrirExcel(new Uint8Array(r.excel!));
+  const certo = (JSON.parse(readFileSync(join(import.meta.dirname, "../../testes/pdfs/planilhas/escaneada.json"), "utf8")) as unknown[][][])[0]!;
+  expect(aba!.casas).toHaveLength(certo.length);
+  expect(aba!.casas[0]).toHaveLength(5);
+  const iguais = certo.flat().filter((c, i) => JSON.stringify(c) === JSON.stringify(aba!.casas.flat()[i])).length;
+  expect(iguais / certo.flat().length).toBeGreaterThan(0.9);
+  expect(r.conferir.map((c) => c.motivo)).toContain("texto-reconhecido");
+  expect(deFora).toEqual([]);
+}, 120_000);

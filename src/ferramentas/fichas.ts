@@ -13,6 +13,7 @@ export const FICHAS = {
   numerar: { id: "numerar", ordem: 50, grupo: "organizar", nome: "Numerar páginas", noMenu: "Numerar páginas…" },
   "pdf-em-word": { id: "pdf-em-word", ordem: 110, grupo: "converter", nome: "PDF em Word", noMenu: "Converter em Word…" },
   "pdf-em-imagens": { id: "pdf-em-imagens", ordem: 120, grupo: "converter", nome: "PDF em imagens", noMenu: "Converter em imagens…" },
+  "pdf-em-excel": { id: "pdf-em-excel", ordem: 130, grupo: "converter", nome: "PDF em Excel", noMenu: "Converter em Excel…" },
   // Começa por imagens: não serve para o PDF que está aberto.
   "imagens-em-pdf": { id: "imagens-em-pdf", ordem: 150, grupo: "converter", nome: "Imagens em PDF", noMenu: "Imagens em PDF…", aparece: () => false },
   cobrir: { id: "cobrir", ordem: 210, grupo: "proteger", nome: "Cobrir dados", noMenu: "Cobrir dados…" },

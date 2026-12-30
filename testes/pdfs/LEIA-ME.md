@@ -39,3 +39,24 @@ Parecidos com os que as pessoas mais convertem em Word. Inventados por `scripts/
 | `folheto.pdf` | Folha deitada em três partes, com fundo colorido e mapa desenhado |
 | `nota-fiscal.pdf` | Muitas tabelas justas, código de barras e um produto por linha sem traço entre eles |
 | `misturado.pdf` | Uma página de texto, uma escaneada e uma em branco de propósito |
+
+## `planilhas/`
+Para o PDF em Excel. Inventados por `scripts/pdfs-de-planilha.py` (pede o LibreOffice, o Chrome e `reportlab`, `openpyxl`, `pikepdf` e `playwright`; com nomes na linha de comando, só refaz esses). Ao lado de cada um, o `.json` diz o que cada casa da planilha tem de ter.
+
+| Arquivo | Para quê |
+|---|---|
+| `extrato.pdf` | 3 páginas de banco sem linhas desenhadas, com valores negativos e documentos que começam com zero |
+| `precos.pdf` | 2 páginas com linhas desenhadas e o cabeçalho repetido; códigos com zero na frente, CEP, data, preço e desconto |
+| `balanco.pdf` | Sem linhas, duas de nomes em cima (2026 e 2025), despesas entre parênteses e traço onde não houve |
+| `relatorio.pdf` | Duas tabelas listradas da mesma largura, impressas de um site |
+| `escala.pdf` | Folha deitada com horários, casas vazias e o título junto com a tabela |
+| `escaneada.pdf` | A primeira página do extrato, em imagem |
+| `sem-tabela.pdf` | Uma carta: não pode virar planilha |
+| `holerite.pdf` | Um traço só entre as colunas e nenhum entre as linhas, sem negrito nos nomes delas |
+| `fatura.pdf` | A mesma lista em duas metades da folha, "R$" longe do número e um total que atravessa as colunas |
+| `lado-a-lado.pdf` | Duas tabelas uma ao lado da outra, cada uma com o seu título |
+| `turmas.pdf` | O mesmo cabeçalho em três páginas, com três títulos: são três |
+| `presenca.pdf` | Listras de cor que passam de página, com a primeira linha sem cor |
+| `ingles.pdf` | Ponto nos centavos e o mês antes do dia, numa folha deitada escrita de lado |
+| `titulos.pdf` | Relatório de sistema antigo: letra de máquina e réguas feitas de tracinhos |
+| `indice.pdf` | Índice do fim de um livro e lista de compras, alinhados em três colunas: não podem virar planilha |

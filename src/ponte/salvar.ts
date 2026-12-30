@@ -37,7 +37,7 @@ export class ErroAoSalvar extends Error {
 }
 
 export interface ParaSalvar {
-  /** Com o final: "Horta em vasos.docx". Só `pdf`, `docx`, `png` e `jpg`. */
+  /** Com o final: "Horta em vasos.docx". Só `pdf`, `docx`, `xlsx`, `png` e `jpg`. */
   nome: string;
   bytes: Uint8Array | Blob;
 }

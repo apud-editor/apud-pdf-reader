@@ -18,15 +18,20 @@ const FRASES: [Motivo, Frase][] = [
 ];
 /** Quem escolheu "Deixar como imagem" já sabe que ela ficou assim; o que importa é o que não dá para fazer. */
 const DE_PROPOSITO: Frase = ["O texto não dá para editar", "O texto não dá para editar"];
+/** Na planilha não há página em branco nem imagem: o que falta são as tabelas dela. */
+const NO_EXCEL: Partial<Record<Motivo, Frase>> = {
+  "pagina-nao-abriu": ["A página não abriu e ficou de fora", "As páginas não abriram e ficaram de fora"],
+  "pagina-virou-imagem": ["O texto da página não foi lido", "O texto das páginas não foi lido"],
+};
 
 /** Mais que isto ninguém confere: ficam de fora os que menos atrapalham. */
 const NO_MAXIMO = 4;
 
-export function emFrases(conferir: readonly ValeConferir[], { deixouComoImagem, arquivo }: { deixouComoImagem: boolean; arquivo?: string }): Conferir[] {
+export function emFrases(conferir: readonly ValeConferir[], { deixouComoImagem = false, para = "word", arquivo }: { deixouComoImagem?: boolean; para?: "word" | "excel"; arquivo?: string }): Conferir[] {
   return FRASES.flatMap(([motivo, frase]) => {
     const paginas = [...new Set(conferir.filter((c) => c.motivo === motivo).map((c) => c.pagina))].sort((a, b) => a - b);
     if (!paginas.length) return [];
-    const [uma, varias] = motivo === "pagina-virou-imagem" && deixouComoImagem ? DE_PROPOSITO : frase;
+    const [uma, varias] = motivo === "pagina-virou-imagem" && deixouComoImagem ? DE_PROPOSITO : ((para === "excel" && NO_EXCEL[motivo]) || frase);
     return [{ texto: paginas.length === 1 ? uma : varias, paginas, ...(arquivo !== undefined && { arquivo }) }];
   }).slice(0, NO_MAXIMO);
 }

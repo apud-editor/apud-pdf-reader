@@ -1,0 +1,902 @@
+[
+[
+[
+"Data",
+"Histórico",
+"Documento",
+"Valor (R$)",
+"Saldo (R$)"
+],
+[
+{
+"data": "2026-10-01"
+},
+"SALDO ANTERIOR",
+null,
+null,
+2480.35
+],
+[
+{
+"data": "2026-10-01"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"414002",
+1801.36,
+null
+],
+[
+{
+"data": "2026-10-01"
+},
+"PIX RECEBIDO BIA NUNES",
+"561913",
+145.05,
+null
+],
+[
+{
+"data": "2026-10-01"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"060816",
+-699.88,
+3726.88
+],
+[
+{
+"data": "2026-10-03"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"454710",
+-78.94,
+null
+],
+[
+{
+"data": "2026-10-03"
+},
+"SAQUE 24 HORAS",
+"095119",
+-140.17,
+null
+],
+[
+{
+"data": "2026-10-03"
+},
+"SAQUE 24 HORAS",
+"592921",
+-119.84,
+3387.93
+],
+[
+{
+"data": "2026-10-04"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"611316",
+-1201.14,
+null
+],
+[
+{
+"data": "2026-10-04"
+},
+"PIX RECEBIDO BIA NUNES",
+"415949",
+1099.88,
+null
+],
+[
+{
+"data": "2026-10-04"
+},
+"PIX RECEBIDO BIA NUNES",
+"048845",
+1855.07,
+5141.74
+],
+[
+{
+"data": "2026-10-06"
+},
+"COMPRA CARTÃO PADARIA DO LARGO",
+"151262",
+-555.94,
+null
+],
+[
+{
+"data": "2026-10-06"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"587472",
+-1088.17,
+null
+],
+[
+{
+"data": "2026-10-06"
+},
+"COMPRA CARTÃO PADARIA DO LARGO",
+"598951",
+-202.98,
+3294.65
+],
+[
+{
+"data": "2026-10-08"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"574351",
+-712.58,
+null
+],
+[
+{
+"data": "2026-10-08"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"649078",
+-1075.78,
+null
+],
+[
+{
+"data": "2026-10-08"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"557549",
+-947.22,
+559.07
+],
+[
+{
+"data": "2026-10-09"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"968298",
+888.92,
+null
+],
+[
+{
+"data": "2026-10-09"
+},
+"PAGAMENTO DE BOLETO",
+"260494",
+-692.11,
+null
+],
+[
+{
+"data": "2026-10-09"
+},
+"COMPRA CARTÃO PADARIA DO LARGO",
+"255953",
+-1330.5,
+-574.62
+],
+[
+{
+"data": "2026-10-10"
+},
+"DÉBITO AUT. LUZ E FORÇA SERRA CLARA",
+"917648",
+-1001.67,
+null
+],
+[
+{
+"data": "2026-10-10"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"301924",
+1388.11,
+null
+],
+[
+{
+"data": "2026-10-10"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"438433",
+-231.38,
+-419.56
+],
+[
+{
+"data": "2026-10-11"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"512714",
+295.55,
+null
+],
+[
+{
+"data": "2026-10-11"
+},
+"SAQUE 24 HORAS",
+"700675",
+-82.18,
+null
+],
+[
+{
+"data": "2026-10-11"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"600861",
+-1454.57,
+-1660.76
+],
+[
+{
+"data": "2026-10-12"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"623241",
+1323.5,
+null
+],
+[
+{
+"data": "2026-10-12"
+},
+"PAGAMENTO DE BOLETO",
+"478365",
+-1105.16,
+null
+],
+[
+{
+"data": "2026-10-12"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"990569",
+-1597.22,
+-3039.64
+],
+[
+{
+"data": "2026-10-13"
+},
+"PAGAMENTO DE BOLETO",
+"068157",
+-1326.8,
+null
+],
+[
+{
+"data": "2026-10-13"
+},
+"PIX RECEBIDO BIA NUNES",
+"324646",
+1391.35,
+null
+],
+[
+{
+"data": "2026-10-13"
+},
+"PAGAMENTO DE BOLETO",
+"404531",
+-546.45,
+-3521.54
+],
+[
+{
+"data": "2026-10-15"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"484122",
+50.69,
+null
+],
+[
+{
+"data": "2026-10-15"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"122783",
+325.95,
+null
+],
+[
+{
+"data": "2026-10-15"
+},
+"PAGAMENTO DE BOLETO",
+"805550",
+-119.54,
+-3264.44
+],
+[
+{
+"data": "2026-10-16"
+},
+"COMPRA CARTÃO PADARIA DO LARGO",
+"417225",
+-1404.98,
+null
+],
+[
+{
+"data": "2026-10-16"
+},
+"SAQUE 24 HORAS",
+"520625",
+-1742.62,
+null
+],
+[
+{
+"data": "2026-10-16"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"421154",
+-322.77,
+-6734.81
+],
+[
+{
+"data": "2026-10-18"
+},
+"DÉBITO AUT. LUZ E FORÇA SERRA CLARA",
+"859077",
+-1679.36,
+null
+],
+[
+{
+"data": "2026-10-18"
+},
+"SAQUE 24 HORAS",
+"291945",
+-1642.66,
+null
+],
+[
+{
+"data": "2026-10-18"
+},
+"SAQUE 24 HORAS",
+"715887",
+-1874.4,
+-11931.23
+],
+[
+{
+"data": "2026-10-19"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"184777",
+-293.54,
+null
+],
+[
+{
+"data": "2026-10-19"
+},
+"COMPRA CARTÃO PADARIA DO LARGO",
+"244670",
+-446.86,
+null
+],
+[
+{
+"data": "2026-10-19"
+},
+"PIX RECEBIDO BIA NUNES",
+"617740",
+925.55,
+-11746.08
+],
+[
+{
+"data": "2026-10-20"
+},
+"DÉBITO AUT. LUZ E FORÇA SERRA CLARA",
+"152752",
+-541.41,
+null
+],
+[
+{
+"data": "2026-10-20"
+},
+"SAQUE 24 HORAS",
+"639434",
+-1019.45,
+null
+],
+[
+{
+"data": "2026-10-20"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"724035",
+1811.26,
+-11495.68
+],
+[
+{
+"data": "2026-10-22"
+},
+"PIX RECEBIDO BIA NUNES",
+"913288",
+871.97,
+null
+],
+[
+{
+"data": "2026-10-22"
+},
+"SAQUE 24 HORAS",
+"413264",
+-761.15,
+null
+],
+[
+{
+"data": "2026-10-22"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"419894",
+-919.04,
+-12303.9
+],
+[
+{
+"data": "2026-10-23"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"218904",
+-135.42,
+null
+],
+[
+{
+"data": "2026-10-23"
+},
+"PAGAMENTO DE BOLETO",
+"356572",
+-315.08,
+null
+],
+[
+{
+"data": "2026-10-23"
+},
+"PIX RECEBIDO BIA NUNES",
+"594315",
+201.7,
+-12552.7
+],
+[
+{
+"data": "2026-10-24"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"643550",
+-1803.41,
+null
+],
+[
+{
+"data": "2026-10-24"
+},
+"PIX RECEBIDO BIA NUNES",
+"218054",
+141.04,
+null
+],
+[
+{
+"data": "2026-10-24"
+},
+"SAQUE 24 HORAS",
+"264511",
+-289.06,
+-14504.13
+],
+[
+{
+"data": "2026-10-25"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"120956",
+905.09,
+null
+],
+[
+{
+"data": "2026-10-25"
+},
+"PAGAMENTO DE BOLETO",
+"488625",
+-1886.95,
+null
+],
+[
+{
+"data": "2026-10-25"
+},
+"PAGAMENTO DE BOLETO",
+"090056",
+-923.42,
+-16409.41
+],
+[
+{
+"data": "2026-10-26"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"776314",
+-1426.38,
+null
+],
+[
+{
+"data": "2026-10-26"
+},
+"DÉBITO AUT. LUZ E FORÇA SERRA CLARA",
+"725674",
+-913.55,
+null
+],
+[
+{
+"data": "2026-10-26"
+},
+"COMPRA CARTÃO PADARIA DO LARGO",
+"215183",
+-984.9,
+-19734.24
+],
+[
+{
+"data": "2026-10-28"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"569557",
+285.37,
+null
+],
+[
+{
+"data": "2026-10-28"
+},
+"PIX RECEBIDO BIA NUNES",
+"312569",
+1442.41,
+null
+],
+[
+{
+"data": "2026-10-28"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"273799",
+-1325.2,
+-19331.66
+],
+[
+{
+"data": "2026-10-30"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"372974",
+1726.43,
+null
+],
+[
+{
+"data": "2026-10-30"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"816898",
+-1015.66,
+null
+],
+[
+{
+"data": "2026-10-30"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"643016",
+1212.15,
+-17408.74
+],
+[
+{
+"data": "2026-10-31"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"775813",
+-1556.29,
+null
+],
+[
+{
+"data": "2026-10-31"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"516719",
+-386.24,
+null
+],
+[
+{
+"data": "2026-10-31"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"029294",
+1391.06,
+-17960.21
+],
+[
+{
+"data": "2026-11-01"
+},
+"PAGAMENTO DE BOLETO",
+"726161",
+-498.36,
+null
+],
+[
+{
+"data": "2026-11-01"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"982537",
+854.15,
+null
+],
+[
+{
+"data": "2026-11-01"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"382348",
+1814.86,
+-15789.56
+],
+[
+{
+"data": "2026-11-02"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"492914",
+-201.28,
+null
+],
+[
+{
+"data": "2026-11-02"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"506098",
+-647.0,
+null
+],
+[
+{
+"data": "2026-11-02"
+},
+"PIX RECEBIDO BIA NUNES",
+"684697",
+915.16,
+-15722.68
+],
+[
+{
+"data": "2026-11-03"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"125728",
+-1587.16,
+null
+],
+[
+{
+"data": "2026-11-03"
+},
+"SAQUE 24 HORAS",
+"786579",
+-1488.12,
+null
+],
+[
+{
+"data": "2026-11-03"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"187193",
+-912.44,
+-19710.4
+],
+[
+{
+"data": "2026-11-04"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"992126",
+172.13,
+null
+],
+[
+{
+"data": "2026-11-04"
+},
+"SAQUE 24 HORAS",
+"779461",
+-884.3,
+null
+],
+[
+{
+"data": "2026-11-04"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"178261",
+-1379.32,
+-21801.89
+],
+[
+{
+"data": "2026-11-05"
+},
+"PIX RECEBIDO BIA NUNES",
+"948806",
+293.98,
+null
+],
+[
+{
+"data": "2026-11-05"
+},
+"PAGAMENTO DE BOLETO",
+"153274",
+-1533.9,
+null
+],
+[
+{
+"data": "2026-11-05"
+},
+"PAGAMENTO DE BOLETO",
+"367428",
+-1251.55,
+-24293.36
+],
+[
+{
+"data": "2026-11-06"
+},
+"COMPRA CARTÃO PADARIA DO LARGO",
+"838186",
+-48.48,
+null
+],
+[
+{
+"data": "2026-11-06"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"978976",
+-1004.29,
+null
+],
+[
+{
+"data": "2026-11-06"
+},
+"COMPRA CARTÃO PADARIA DO LARGO",
+"914088",
+-828.77,
+-26174.9
+],
+[
+{
+"data": "2026-11-07"
+},
+"TARIFA PACOTE DE SERVIÇOS",
+"223115",
+-60.96,
+null
+],
+[
+{
+"data": "2026-11-07"
+},
+"DÉBITO AUT. LUZ E FORÇA SERRA CLARA",
+"800776",
+-956.2,
+null
+],
+[
+{
+"data": "2026-11-07"
+},
+"TED RECEBIDA CONDOMÍNIO DAS ACÁCIAS",
+"439366",
+498.72,
+-26693.34
+],
+[
+{
+"data": "2026-11-08"
+},
+"PIX RECEBIDO BIA NUNES",
+"370969",
+1729.75,
+null
+],
+[
+{
+"data": "2026-11-08"
+},
+"PAGAMENTO DE BOLETO",
+"854638",
+-1261.4,
+null
+],
+[
+{
+"data": "2026-11-08"
+},
+"SAQUE 24 HORAS",
+"920826",
+-1572.95,
+-27797.94
+],
+[
+{
+"data": "2026-11-10"
+},
+"COMPRA CARTÃO PADARIA DO LARGO",
+"548936",
+-1014.21,
+null
+],
+[
+{
+"data": "2026-11-10"
+},
+"PIX RECEBIDO BIA NUNES",
+"814225",
+1659.35,
+null
+],
+[
+{
+"data": "2026-11-10"
+},
+"COMPRA CARTÃO PADARIA DO LARGO",
+"813735",
+-1159.39,
+-28312.19
+],
+[
+{
+"data": "2026-11-11"
+},
+"COMPRA CARTÃO PADARIA DO LARGO",
+"649174",
+-275.83,
+null
+],
+[
+{
+"data": "2026-11-11"
+},
+"PIX ENVIADO MERCADO DA PRAÇA",
+"341817",
+-1060.85,
+null
+]
+]
+]
