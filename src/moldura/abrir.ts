@@ -1,3 +1,4 @@
+import type { Ponto } from "../ponte/arrastar.ts";
 import { ponte, type ArquivoEscolhido } from "../ponte/index.ts";
 import { abrirPdf, abrirPdfs } from "./abas.ts";
 
@@ -41,7 +42,7 @@ export function abrirDeFora(arquivos: readonly ArquivoEscolhido[]) {
   });
 }
 
-type Recebe = (arquivos: readonly ArquivoEscolhido[]) => boolean;
+type Recebe = (arquivos: readonly ArquivoEscolhido[], onde?: Ponto) => boolean;
 const donos = new Set<Recebe>();
 
 /**
@@ -54,8 +55,8 @@ export function receberArrastados(recebe: Recebe): () => void {
 }
 
 /** O que a pessoa solta na janela. Vindo junto com PDFs, o resto fica de fora; sozinho, a aba diz que não é PDF. */
-export function abrirArrastados(arquivos: readonly ArquivoEscolhido[]) {
-  if ([...donos].some((recebe) => recebe(arquivos))) return;
+export function abrirArrastados(arquivos: readonly ArquivoEscolhido[], onde?: Ponto) {
+  if ([...donos].some((recebe) => recebe(arquivos, onde))) return;
   const pdfs = arquivos.filter((a) => /\.pdf$/i.test(a.nome));
   abrirDeFora(pdfs.length ? pdfs : arquivos.slice(0, 1));
 }

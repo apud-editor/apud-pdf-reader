@@ -24,6 +24,48 @@ const embaixoDoNome = (a: ArquivoDaLista, tipo: TipoDeArquivo) => {
   return tipo === "pdf" && a.estado === "pronto" ? quantasPaginas(a) : "\u00a0";
 };
 
+/** A primeira página do arquivo, na mesa. */
+export function CapaDoArquivo({ arquivo: a }: { arquivo: ArquivoDaLista }) {
+  const sessao = usarSessao();
+  const Folha = a.estado === "pronto" ? sessao.molde.Papel : undefined;
+  return <Pilha varias={temVarias(a)}>{Folha ? <Folha arquivo={a} opcoes={sessao.estado.opcoes} capa={sessao.capa(a.id)} largura={LARGURA} /> : <Papel imagem={sessao.capa(a.id)} largura={LARGURA} />}</Pilha>;
+}
+
+/** Não serve como está. O que só pede a senha no painel não é um problema do cartão. */
+const temProblema = (a: ArquivoDaLista, senhaNoPainel: boolean) => a.estado !== "pronto" && a.estado !== "lendo" && !(estaTrancado(a) && senhaNoPainel);
+
+/** Embaixo da capa: o nome, e quantas páginas tem, o que há de errado ou o campo da senha. */
+export function DizeresDoArquivo({ arquivo: a }: { arquivo: ArquivoDaLista }) {
+  const sessao = usarSessao();
+  const { senhaNoPainel, aceita } = sessao.molde;
+  const ruim = temProblema(a, !!senhaNoPainel);
+  return (
+    <span className={css.dizeres}>
+      <strong>{semFinal(a.nome)}</strong>
+      {/* Enquanto a senha é conferida, o campo continua ali, com o que a pessoa escreveu. */}
+      {estaTrancado(a) && !senhaNoPainel ? (
+        <SenhaDoArquivo arquivo={a} aoDar={(senha) => sessao.darSenha(a.id, senha)} />
+      ) : (
+        <span className={ruim ? css.problema : css.paginas}>{ruim ? noCartao(a.estado as Problema, aceita.tipo) : embaixoDoNome(a, aceita.tipo)}</span>
+      )}
+    </span>
+  );
+}
+
+export const Cadeado = () => (
+  <span className={css.cadeado} aria-hidden="true">
+    <Icone nome="senha" tamanho={22} />
+  </span>
+);
+
+export const BotaoDeTirar = ({ arquivo, aoTirar }: { arquivo: ArquivoDaLista; aoTirar: () => void }) => (
+  <button type="button" data-tirar="" className={css.tirar} aria-label={`Tirar ${semFinal(arquivo.nome)} da lista`} onClick={aoTirar}>
+    <Icone nome="fechar" tamanho={16} />
+  </button>
+);
+
+export const classesDoCartao = (a: ArquivoDaLista, senhaNoPainel: boolean) => [css.cartao, temProblema(a, senhaNoPainel) && css.ruim, estaTrancado(a) && css.trancado].filter(Boolean).join(" ");
+
 interface Arrasto {
   id: string;
   x: number;
@@ -154,21 +196,13 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
 
   const cartao = (a: ArquivoDaLista, i: number) => {
     const nome = semFinal(a.nome);
-    // Enquanto a senha é conferida, o campo continua ali, com o que a pessoa escreveu.
-    const trancado = estaTrancado(a);
-    const { senhaNoPainel } = sessao.molde;
-    const ruim = a.estado !== "pronto" && a.estado !== "lendo" && !(trancado && senhaNoPainel);
-    const Folha = a.estado === "pronto" ? sessao.molde.Papel : undefined;
-    const pilha = (
-      <Pilha varias={temVarias(a)}>
-        {Folha ? <Folha arquivo={a} opcoes={sessao.estado.opcoes} capa={sessao.capa(a.id)} largura={LARGURA} /> : <Papel imagem={sessao.capa(a.id)} largura={LARGURA} />}
-      </Pilha>
-    );
+    const senhaNoPainel = !!sessao.molde.senhaNoPainel;
+    const pilha = <CapaDoArquivo arquivo={a} />;
     return (
       <li
         key={a.id}
         data-cartao=""
-        className={[css.cartao, ruim && css.ruim, trancado && css.trancado, arrasto?.id === a.id && css.naMao].filter(Boolean).join(" ")}
+        className={`${classesDoCartao(a, senhaNoPainel)} ${arrasto?.id === a.id ? css.naMao : ""}`}
         style={{ transform: desvio(i) }}
         aria-busy={a.estado === "lendo"}
       >
@@ -192,30 +226,15 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
           ) : (
             pilha
           )}
-          {(trancado || (senhaNoPainel && a.temSenha)) && (
-            <span className={css.cadeado} aria-hidden="true">
-              <Icone nome="senha" tamanho={22} />
-            </span>
-          )}
-          {ordem && !ruim && (
+          {(estaTrancado(a) || (senhaNoPainel && a.temSenha)) && <Cadeado />}
+          {ordem && !temProblema(a, senhaNoPainel) && (
             <span className={css.numero} aria-hidden="true">
               {numeroDe(i)}
             </span>
           )}
-          <button type="button" data-tirar="" className={css.tirar} aria-label={`Tirar ${nome} da lista`} onClick={() => tirar(a, i)}>
-            <Icone nome="fechar" tamanho={16} />
-          </button>
+          <BotaoDeTirar arquivo={a} aoTirar={() => tirar(a, i)} />
         </span>
-        <span className={css.dizeres}>
-          <strong>{nome}</strong>
-          {trancado && !senhaNoPainel ? (
-            <SenhaDoArquivo arquivo={a} aoDar={(senha) => sessao.darSenha(a.id, senha)} />
-          ) : (
-            <span className={ruim ? css.problema : css.paginas}>
-              {ruim ? noCartao(a.estado as Problema, sessao.molde.aceita.tipo) : embaixoDoNome(a, sessao.molde.aceita.tipo)}
-            </span>
-          )}
-        </span>
+        <DizeresDoArquivo arquivo={a} />
       </li>
     );
   };

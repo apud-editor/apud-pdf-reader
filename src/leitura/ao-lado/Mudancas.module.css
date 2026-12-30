@@ -1,0 +1,212 @@
+/* na página: o traço diz o que é; a cor, só ajuda */
+.marcas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: var(--mistura);
+}
+.marcas i {
+  position: absolute;
+  border-radius: 2px;
+  background: var(--cor);
+}
+.marcas i::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  bottom: -2px;
+  border-bottom: 1.5px solid var(--pg-texto);
+}
+.marcas [data-jeito="saiu"] {
+  --cor: var(--grifo-rosa);
+  --traco: var(--traco-rosa);
+}
+.marcas [data-jeito="saiu"]::after {
+  bottom: 42%;
+}
+.marcas [data-jeito="entrou"] {
+  --cor: var(--grifo-verde);
+  --traco: var(--traco-verde);
+}
+.marcas [data-jeito="mudou-de-lugar"] {
+  --cor: var(--grifo-azul);
+  --traco: var(--traco-azul);
+}
+.marcas [data-jeito="mudou-de-lugar"]::after {
+  border-bottom-style: dashed;
+}
+.marcas [data-jeito="incerta"] {
+  --cor: var(--grifo-lilas);
+  --traco: var(--traco-lilas);
+}
+.marcas [data-jeito="incerta"]::after {
+  border-bottom-style: dotted;
+  border-bottom-width: 2px;
+}
+.marcas [data-jeito="figura"] {
+  outline: 2px dashed var(--pg-texto);
+  outline-offset: 3px;
+}
+.marcas [data-jeito="figura"]::after {
+  content: none;
+}
+/* A que a pessoa está vendo: mais forte, como o grifo aceso (Pintura.module.css). */
+.marcas [data-atual] {
+  background: color-mix(in srgb, var(--traco) 58%, var(--cor));
+}
+[data-pagina="escura"] .marcas [data-atual] {
+  background: color-mix(in srgb, var(--traco) 34%, var(--cor));
+}
+.marcas [data-atual]::after {
+  border-bottom-width: 2.5px;
+}
+.marcas [data-jeito="figura"][data-atual] {
+  background: transparent;
+  outline: 3px solid var(--pg-texto);
+}
+
+/* o painel */
+.painel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  min-height: 0;
+  border-left: 1px solid var(--linha);
+}
+.alto {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  height: 42px;
+  padding: 0 var(--esp-20);
+}
+.alto h2 {
+  margin: 0;
+  font: var(--titulo-painel);
+}
+.quantas {
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.andar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--esp-10) var(--esp-10) var(--esp-12);
+}
+.conta {
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+.rola {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: var(--esp-24);
+  border-top: 1px solid var(--linha);
+  overflow: auto;
+}
+.frase {
+  margin: var(--esp-16) var(--esp-20);
+  font: var(--letra-campo);
+}
+.fora {
+  margin: var(--esp-12) var(--esp-12) var(--esp-4);
+  padding: var(--esp-12) var(--esp-16);
+  border: var(--contorno);
+  border-radius: var(--canto-g);
+  background: var(--conferir);
+  color: var(--conferir-texto);
+}
+.fora h3 {
+  margin: 0 0 var(--esp-4);
+  font: var(--letra-base);
+  font-weight: 600;
+}
+.fora ul {
+  margin: 0;
+  padding: 0;
+  font: var(--letra-base);
+  list-style: none;
+}
+.fora li {
+  padding: var(--esp-2) 0;
+}
+.titulo {
+  margin: 0;
+  padding: var(--esp-16) var(--esp-20) var(--esp-6);
+  border-top: 1px solid var(--linha);
+  font: var(--letra-base);
+  font-weight: 600;
+}
+.lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* O que está fora da vista não se desenha: numa lista comprida, é o que deixa a rolagem lisa. */
+.lista li {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 62px;
+}
+.item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  width: 100%;
+  padding: 9px 20px 10px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.item:hover {
+  background: var(--sob);
+}
+.item[aria-current] {
+  background: var(--marcado);
+}
+.item:focus-visible {
+  outline-offset: -2px;
+}
+.onde {
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+}
+.oque {
+  font: var(--letra-painel);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.oque b {
+  font-weight: 600;
+}
+.oque del {
+  color: var(--texto-2);
+  text-decoration: line-through 1.5px;
+}
+.oque ins {
+  text-decoration: underline 1.5px;
+  text-underline-offset: 3px;
+}
+@media (max-width: 1150px) {
+  .painel {
+    width: 248px;
+  }
+  .alto {
+    padding: 0 var(--esp-16);
+  }
+  .item {
+    padding-right: var(--esp-16);
+    padding-left: var(--esp-16);
+  }
+  .andar {
+    padding-right: var(--esp-4);
+    padding-left: var(--esp-6);
+  }
+}

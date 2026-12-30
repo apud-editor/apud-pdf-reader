@@ -9,6 +9,7 @@ import { CaixaDeMarcar } from "../../pecas/Escolher.tsx";
 import { usarLoja } from "../../pecas/loja.ts";
 import { comparacoes, escolhendo, porLugar, verUmSo, type Comparacao } from "./comparando.ts";
 import { EscolherOutro } from "./EscolherOutro.tsx";
+import { PainelDasMudancas } from "./PainelDasMudancas.tsx";
 import css from "./AoLado.module.css";
 
 /** Tudo do lado a lado que mora na aba de um PDF: a janela de escolher o outro, e a tela, quando ela está comparando. */
@@ -49,7 +50,6 @@ function Tela({ c }: { c: Comparacao }) {
   const lugarA = useCallback((el: HTMLElement | null) => porLugar(c.aba, 0, el), [c.aba]);
   const lugarB = useCallback((el: HTMLElement | null) => porLugar(c.aba, 1, el), [c.aba]);
 
-
   const puxar = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -78,22 +78,25 @@ function Tela({ c }: { c: Comparacao }) {
           <h1 className={css.titulo}>Dois PDFs lado a lado</h1>
           <CaixaDeMarcar nome="Rolar juntos" marcada={juntos} aoMudar={(v) => c.juntos.mudar(v)} />
         </div>
-        <div ref={meio} className={css.meio}>
-          <div ref={lugarA} className={css.lado} style={{ flexGrow: divisor }} />
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Largura dos dois lados"
-            aria-valuenow={Math.round(divisor * 100)}
-            aria-valuemin={MENOR * 100}
-            aria-valuemax={(1 - MENOR) * 100}
-            tabIndex={0}
-            className={css.divisor}
-            onPointerDown={puxar}
-            onPointerMove={arrastar}
-            onKeyDown={tecla}
-          />
-          <div ref={lugarB} className={css.lado} style={{ flexGrow: 1 - divisor }} />
+        <div className={css.meio}>
+          <div ref={meio} className={css.dois}>
+            <div ref={lugarA} className={css.lado} style={{ flexGrow: divisor }} />
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Largura dos dois lados"
+              aria-valuenow={Math.round(divisor * 100)}
+              aria-valuemin={MENOR * 100}
+              aria-valuemax={(1 - MENOR) * 100}
+              tabIndex={0}
+              className={css.divisor}
+              onPointerDown={puxar}
+              onPointerMove={arrastar}
+              onKeyDown={tecla}
+            />
+            <div ref={lugarB} className={css.lado} style={{ flexGrow: 1 - divisor }} />
+          </div>
+          {c.mudancas && <PainelDasMudancas mudancas={c.mudancas} />}
         </div>
       </main>
     </Camada>,

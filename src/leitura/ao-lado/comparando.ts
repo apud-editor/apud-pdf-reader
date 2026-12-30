@@ -2,12 +2,15 @@
 // outra aba: abre do mesmo jeito que abriria nela (senha, estragado, sumido), com a mesma lista de anotações, e é essa
 // aba que o desenha, num lugar que a comparação lhe empresta. Assim, um arquivo nunca tem duas listas.
 import { useSyncExternalStore } from "react";
-import { abas, abrirAoFundo, chave, ouvirAbas, type AbaDePdf } from "../../moldura/abas.ts";
+import type { Resultado } from "../../comparar/tipos.ts";
+import { abas, abrirAoFundo, abrirPdf, chave, ouvirAbas, type AbaDePdf } from "../../moldura/abas.ts";
 import { telaCheia } from "../../moldura/tela-cheia.ts";
 import { mudouDeLugar } from "../../pecas/Aviso.tsx";
 import { criarLoja, usarLoja } from "../../pecas/loja.ts";
 import { ponte } from "../../ponte/index.ts";
+import { lembrarSenha } from "../senhas.ts";
 import { Juntos, type Qual } from "./juntos.ts";
+import { Mudancas } from "./mudancas.ts";
 
 export interface Comparacao {
   /** A aba em que a tela está. */
@@ -19,20 +22,40 @@ export interface Comparacao {
   divisor: ReturnType<typeof criarLoja<number>>;
   /** O lado em que a pessoa mexeu por último: é nele que o Ctrl+F procura e que as setas viram a página. */
   emUso: ReturnType<typeof criarLoja<Qual>>;
+  /** O que mudou do primeiro para o segundo, quando foi isso que a pessoa pediu. */
+  mudancas?: Mudancas;
 }
 
 export const comparacoes = criarLoja<readonly Comparacao[]>([]);
 /** A aba que está com a janela de escolher aberta. */
 export const escolhendo = criarLoja<AbaDePdf | null>(null);
 
-export const comparar = (aba: string, outra: string) => {
+export const comparar = (aba: string, outra: string, resultado?: Resultado) => {
   const abertas = new Set(abas().pdfs.map((p) => p.id));
   if (aba === outra || !abertas.has(aba) || !abertas.has(outra)) return;
   telaCheia(false);
   mudouDeLugar();
   escolhendo.mudar(() => null);
-  comparacoes.mudar((cs) => [...cs.filter((c) => c.aba !== aba), { aba, outra, juntos: new Juntos(), divisor: criarLoja(0.5), emUso: criarLoja<Qual>(0) }]);
+  const juntos = new Juntos(resultado?.pares);
+  const mudancas = resultado && new Mudancas(resultado, juntos);
+  comparacoes.mudar((cs) => [...cs.filter((c) => c.aba !== aba), { aba, outra, juntos, divisor: criarLoja(0.5), emUso: criarLoja<Qual>(0), mudancas }]);
 };
+
+interface ParaMostrar {
+  caminho: string;
+  nome: string;
+  /** Quem já a escreveu para comparar não a escreve de novo aqui. */
+  senha?: string;
+}
+/** Abre os dois lado a lado, cada um na sua aba, com o que mudou marcado. */
+export function mostrarMudancas({ antigo, novo }: { antigo: ParaMostrar; novo: ParaMostrar }, resultado: Resultado) {
+  for (const { caminho, senha } of [antigo, novo]) if (senha !== undefined) lembrarSenha(caminho, senha);
+  abrirPdf(antigo.caminho, antigo.nome);
+  comparar(abas().ativa, abrirAoFundo(novo.caminho, novo.nome), resultado);
+}
+
+/** Um dos dois foi aberto de novo, e pode ser outro: o que se comparou já não vale, e eles ficam só lado a lado. */
+export const esquecerMudancas = (c: Comparacao) => comparacoes.mudar((cs) => cs.map((x) => (x === c ? { ...c, mudancas: undefined } : x)));
 export const verUmSo = (aba: string) => comparacoes.mudar((cs) => cs.filter((c) => c.aba !== aba));
 
 // Fechada uma das duas abas, a comparação acaba, e a que ficou mostra o PDF dela como sempre.

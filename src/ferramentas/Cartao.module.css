@@ -29,7 +29,8 @@
 }
 .alto {
   gap: 14px;
-  height: clamp(138px, calc((100vh - 366px) / 3), 208px);
+  /* As quatro fileiras cabem numa janela de 880 px de altura. */
+  height: clamp(118px, calc((100vh - 402px) / 4), 208px);
   font-size: 14.5px;
 }
 .alto svg {
@@ -44,7 +45,10 @@
   width: 56px;
   height: 56px;
 }
-@media (max-height: 780px) {
+@media (max-height: 960px) {
+  .alto {
+    gap: var(--esp-8);
+  }
   .alto svg {
     width: 64px;
     height: 64px;

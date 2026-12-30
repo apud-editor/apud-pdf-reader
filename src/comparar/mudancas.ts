@@ -74,7 +74,7 @@ export function compararDocumentos(antigo: Documento, novo: Documento, figuras: 
       for (const s of e.aoLadoDaDeFora(t)) guardar(s, conferir, s.a0 === s.a1 ? "entrou" : "saiu");
       continue;
     }
-    if ( (!t.tipo && e.eOMesmo(t))) continue;
+    if (!t.tipo && e.eOMesmo(t)) continue;
     const tipo = t.tipo ?? (t.a0 === t.a1 ? "entrou" : t.b0 === t.b1 ? "saiu" : "trocou");
     guardar(t, e.podeSerDaLeitura(t) ? conferir : mudancas, tipo);
   }

@@ -1,0 +1,102 @@
+// O PAINEL "MUDANÇAS": a lista do que mudou, na ordem do texto, e o que ficou fora da comparação. O que não se leu vem
+// antes de tudo: a pessoa não pode achar que os dois são iguais sem saber disso.
+import { useEffect, useRef, type ReactNode } from "react";
+import type { Mudanca } from "../../comparar/tipos.ts";
+import { BotaoDeBarra } from "../../pecas/Botao.tsx";
+import { usarLoja } from "../../pecas/loja.ts";
+import { usarAtalhos } from "../../pecas/teclado.ts";
+import { comeco, deFora, encurtar, onde, type Mudancas } from "./mudancas.ts";
+import css from "./Mudancas.module.css";
+
+/** Quanto do trecho se mostra na mudança em que a pessoa está. */
+const INTEIRO = 1200;
+
+export function PainelDasMudancas({ mudancas }: { mudancas: Mudancas }) {
+  const { resultado, lista } = mudancas;
+  const atual = usarLoja(mudancas.atual);
+  const certas = resultado.mudancas.length;
+  const fora = [...(resultado.comFiguras || resultado.nadaEmComum ? [] : ["As figuras"]), ...deFora(resultado.fora)];
+  const andar = (passo: 1 | -1) => () => mudancas.andar(passo);
+  usarAtalhos({ F8: andar(1), "Shift+F8": andar(-1) }, lista.length > 0);
+
+  const itens = (de: number, ate: number) => (
+    <ol className={css.lista}>
+      {lista.slice(de, ate).map((m, k) => (
+        <Item key={de + k} mudanca={m} atual={de + k === atual} aoIr={() => void mudancas.ir(de + k)} />
+      ))}
+    </ol>
+  );
+
+  return (
+    <section aria-label="Mudanças" className={css.painel}>
+      <div className={css.alto}>
+        <h2>Mudanças</h2>
+        {certas > 0 && <span className={css.quantas}>{certas}</span>}
+      </div>
+      {lista.length > 0 && (
+        <div className={css.andar}>
+          <BotaoDeBarra nome="Anterior" atalho="Shift+F8" icone="seta-cima" disabled={atual <= 0} onClick={andar(-1)} />
+          <span className={css.conta}>
+            {atual + 1} de {lista.length}
+          </span>
+          <BotaoDeBarra nome="Próxima" atalho="F8" icone="seta-baixo" disabled={atual >= lista.length - 1} onClick={andar(1)} />
+        </div>
+      )}
+      <div className={css.rola}>
+        {fora.length > 0 && (
+          <section aria-labelledby="fora-da-comparacao" className={css.fora}>
+            <h3 id="fora-da-comparacao">Ficou fora da comparação</h3>
+            <ul>
+              {fora.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {!certas && <p className={css.frase}>{semMudancas(mudancas)}</p>}
+        {certas > 0 && itens(0, certas)}
+        {lista.length > certas && (
+          <>
+            <h3 className={css.titulo}>Vale conferir</h3>
+            {itens(certas, lista.length)}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Só diz que é igual quando tudo se leu, e nada ficou em dúvida. */
+function semMudancas({ resultado }: Mudancas): string {
+  if (resultado.nadaEmComum) return "Os dois não têm quase nada em comum.";
+  return resultado.fora.length || resultado.conferir.length ? "Nenhuma mudança no que deu para ler." : "O texto dos dois é igual.";
+}
+
+function Item({ mudanca: m, atual, aoIr }: { mudanca: Mudanca; atual: boolean; aoIr: () => void }) {
+  const peca = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (atual) peca.current!.scrollIntoView?.({ block: "nearest" });
+  }, [atual]);
+  const escrito = (texto: string) => encurtar(texto, atual ? INTEIRO : undefined);
+  const [saiu, entrou] = [escrito(m.antigo.texto), escrito(m.novo.texto)];
+  // "Entrou" e "Saiu" já dizem. Os traços da página servem para separar os dois pedaços de "isto virou aquilo".
+  const trecho: ReactNode =
+    m.tipo === "trocou" || m.tipo === "numeracao" ? (
+      <>
+        <del>{saiu}</del> virou <ins>{entrou}</ins>
+      </>
+    ) : (
+      entrou || saiu
+    );
+  return (
+    <li ref={peca}>
+      <button type="button" className={css.item} aria-current={atual || undefined} onClick={aoIr}>
+        <span className={css.onde}>{onde(m)}</span>
+        <span className={css.oque}>
+          <b>{comeco(m)}</b>
+          {trecho}
+        </span>
+      </button>
+    </li>
+  );
+}

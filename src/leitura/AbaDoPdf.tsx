@@ -30,7 +30,7 @@ import { NaoDeuParaAbrir, type Motivo } from "./NaoDeuParaAbrir.tsx";
 import { chaveDoCaminho, copiarParada } from "./onde-parou.ts";
 import { PedirSenha } from "./PedirSenha.tsx";
 import { Recados } from "./Recados.tsx";
-import { lembrarSenha } from "./senhas.ts";
+import { lembrarSenha, senhaDe } from "./senhas.ts";
 
 /** Vem quando a pessoa o pede pela primeira vez: traz junto o que lê e entende o texto. */
 const SoTexto = lazy(() => import("./so-texto/no-programa.tsx"));
@@ -69,7 +69,8 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     let vale = true;
     let aberta: Aberta | null = null;
     let esquecerSenha: (() => void) | null = null;
-    const { senha, vez, semPressa } = tentativa;
+    // A pessoa pode já a ter escrito numa ferramenta.
+    const { senha = senhaDe(aba.caminho), vez, semPressa } = tentativa;
     void (async () => {
       try {
         dados.current ??= await ponte.lerArquivo(aba.caminho);

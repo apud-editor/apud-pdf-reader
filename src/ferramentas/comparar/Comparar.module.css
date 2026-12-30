@@ -1,0 +1,8 @@
+.idioma {
+  margin-top: var(--esp-24);
+}
+.recado {
+  margin: 0;
+  color: var(--atencao);
+  font: var(--letra-painel);
+}

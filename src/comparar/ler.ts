@@ -14,6 +14,8 @@ export interface ParaLer {
   senha?: string;
   /** Lê o texto de uma página que é imagem. Sem isto, ela fica de fora. */
   reconhecido?: PedidoDeWord["reconhecido"];
+  /** Páginas que se perderam num PDF estragado. Estão em branco em `pdf`, e o branco não é o que havia nelas. */
+  perdidas?: readonly number[];
 }
 
 interface Ajuda {
@@ -24,7 +26,7 @@ interface Ajuda {
   aoAbrir?(paginas: number): void;
 }
 
-export async function lerParaComparar(motor: MotorDoPdf, { pdf, senha, reconhecido }: ParaLer, { receber, parar, comFiguras, aoAbrir }: Ajuda): Promise<void> {
+export async function lerParaComparar(motor: MotorDoPdf, { pdf, senha, reconhecido, perdidas = [] }: ParaLer, { receber, parar, comFiguras, aoAbrir }: Ajuda): Promise<void> {
   parar?.throwIfAborted();
   const { doc, estragos, fechar } = await abrir(motor, pdf, senha);
   try {
@@ -32,7 +34,7 @@ export async function lerParaComparar(motor: MotorDoPdf, { pdf, senha, reconheci
     const leitor = new LeitorDoPdf(motor.pdfjs, doc, estragos);
     for (let numero = 1; numero <= doc.numPages; numero++) {
       parar?.throwIfAborted();
-      receber(await umaFolha(leitor, numero, reconhecido, !!comFiguras, parar));
+      receber(perdidas.includes(numero) ? queNaoAbriu(numero) : await umaFolha(leitor, numero, reconhecido, !!comFiguras, parar));
     }
   } finally {
     await fechar();

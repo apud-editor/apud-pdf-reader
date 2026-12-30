@@ -10,11 +10,16 @@ import type { Foto } from "./foto.ts";
 /** Por que um arquivo da lista não pode ser usado. Os outros seguem sem ele. */
 export type Problema = "pede-senha" | "senha-errada" | "estragado" | "sumiu" | "nao-serve" | "heic" | "sem-word" | "outro";
 
+/** O primeiro lugar ou o segundo. */
+export type Qual = 0 | 1;
+
 export interface ArquivoDaLista {
   id: string;
   caminho: string;
   nome: string;
   estado: "lendo" | "pronto" | Problema;
+  /** Só com `aceita.lugares`: em qual deles está. */
+  lugar?: Qual;
   /** Zero enquanto está lendo. Uma imagem tem uma, e um Word conta como uma. */
   paginas: number;
   escaneado: boolean;
@@ -53,6 +58,8 @@ export interface ArquivoDoTrabalho {
   foto?: Foto;
   /** As que são imagem (`acharImagens`). Pode chegar no meio do trabalho. */
   imagens?: readonly number[];
+  /** O do texto dele (`acharImagens`). */
+  idioma?: string | null;
   /** As que se perderam num PDF estragado (`inteiro`). Estão em branco no que `ler` traz. */
   perdidas: readonly number[];
   /** Lê do disco na hora. Peça um arquivo de cada vez, para não ter todos na memória. */
@@ -97,10 +104,12 @@ export interface Feito {
   mostrar?: number;
   /** O arquivo pronto se abre sozinho, sem ninguém escolher. Chamado antes, já com o lugar em que ele ficou. */
   aoAbrir?: (salvo: { caminho: string; nome: string }) => void;
+  /** Quando não sai arquivo: leva a pessoa ao que se achou. Chamado quando ela está vendo a tela da ferramenta. */
+  mostrarAqui?: () => void;
 }
 
 export interface Saida {
-  /** Os nomes dos arquivos novos, com o final (`pdf`, `docx`, `xlsx`, `png` ou `jpg`). Pelo menos um. */
+  /** Os nomes dos arquivos novos, com o final (`pdf`, `docx`, `xlsx`, `png` ou `jpg`). */
   nomes: readonly string[];
   /** Quando são vários: "2 arquivos do Word". */
   resumo?: string;
@@ -145,6 +154,8 @@ export interface Molde<O extends object> {
     varios?: boolean;
     /** A ordem importa: os arquivos ganham número, mudam de lugar, e o mesmo pode entrar duas vezes. */
     ordem?: boolean;
+    /** São dois, cada um no seu lugar, com este nome em cima. Os lugares aparecem mesmo vazios, e se trocam. */
+    lugares?: readonly [string, string];
   };
   /** Mostra "Páginas: Todas ou Só algumas" quando há um PDF só. "depois": embaixo das opções da ferramenta. */
   paginas?: boolean | "depois";
@@ -186,18 +197,19 @@ export interface Molde<O extends object> {
     espera: Frase<O>;
     /** "Não deu para converter" */
     falha: Frase<O>;
-    /** "Abrir no Word". Com vários arquivos, o botão é "Abrir a pasta", a não ser que haja `abrirVarios`. */
-    abrir: Frase<O>;
+    /** "Abrir no Word". Com vários arquivos, o botão é "Abrir a pasta", a não ser que haja `abrirVarios`. Só falta quando não sai arquivo. */
+    abrir?: Frase<O>;
     /** "Ver as imagens": abre o primeiro, e "Mostrar na pasta" continua ao lado. */
     abrirVarios?: string;
     /** Começar de novo. Sem isto, "Fazer com outro PDF…" ou "Fazer com outras imagens…". */
     outro?: string;
   };
+  /** Sem nenhum nome, a ferramenta não faz arquivo: o que ela achou se vê no programa (`mostrarAqui`). */
   saida(preparo: Preparo<O>): Saida;
   /** A caixa "Abrir no Word ao terminar", já marcada. Só com um arquivo de saída. */
   abrirAoTerminar?: string;
   /** Em cima do arquivo pronto. */
-  selo: NomeDoSelo;
+  selo?: NomeDoSelo;
   /**
    * O arquivo pronto se mostra como um leque: `true`, das capas dos originais (Juntar); "prontos", dos primeiros arquivos
    * novos.
