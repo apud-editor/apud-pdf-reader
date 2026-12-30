@@ -19,7 +19,6 @@ concurrency:
 
 jobs:
   testes:
-    if: false
     runs-on: ubuntu-latest
     outputs:
       programa: ${{ steps.mudou.outputs.programa }}
@@ -71,6 +70,8 @@ jobs:
 
   # O programa inteiro só se monta no Windows, que é onde ele roda.
   windows:
+    needs: testes
+    if: needs.testes.outputs.programa == 'sim'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -95,19 +96,20 @@ jobs:
           key: programa-${{ runner.os }}-${{ steps.rust.outputs.versao }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/**/Cargo.toml') }}
           restore-keys: programa-${{ runner.os }}-${{ steps.rust.outputs.versao }}-
       - run: npm ci
+      - run: npm run build
+      # O PDFium vai dentro do instalador, e sem ele o programa nem se monta.
       - run: node scripts/pdfium.mjs
-      - run: cargo test --manifest-path src-tauri/caixas/oficina/Cargo.toml --test word
-        continue-on-error: true
-      - shell: bash
+      - run: cargo check --manifest-path src-tauri/Cargo.toml
+      # O teste vai direto ao rustc: o binário de teste do programa inteiro não abre no Windows (falta nele o
+      # manifesto que os diálogos do Tauri pedem).
+      - name: Caminhos da linha de comando
         run: |
-          cat "$(cygpath "$TEMP")/diario-do-word.txt" || true
-          for f in "src-tauri/caixas/oficina/target/tmp/word de mentira/"*.txt; do echo "== $f"; cat "$f"; done
-          rm -f "$(cygpath "$TEMP")/diario-do-word.txt"
-          f=src-tauri/caixas/oficina/tests/prova/word.rs
-          (echo '#![windows_subsystem = "windows"]'; grep -v '^//!' $f) > /tmp/w.rs && cp /tmp/w.rs $f
-      - run: cargo test --manifest-path src-tauri/caixas/oficina/Cargo.toml --test word
-        continue-on-error: true
-      - shell: bash
-        run: |
-          cat "$(cygpath "$TEMP")/diario-do-word.txt" || true
-          for f in "src-tauri/caixas/oficina/target/tmp/word de mentira/"*.txt; do echo "== $f"; cat "$f"; done
+          rustc --edition 2021 --test src-tauri/src/abrir/linha_de_comando.rs -o teste-linha.exe
+          ./teste-linha.exe
+      # Aqui é que valem os atributos do OneDrive, os atalhos e os caminhos compridos do Windows.
+      - run: node scripts/testar-rust.mjs src-tauri/src/janela/caber.rs
+      - run: node scripts/testar-rust.mjs src-tauri/src/leitor_padrao/endereco.rs
+      - run: node scripts/testar-rust.mjs src-tauri/src/pastas/disco.rs
+      - run: cargo test --manifest-path src-tauri/caixas/atualizacao/Cargo.toml
+      - run: cargo test --manifest-path src-tauri/caixas/guarda/Cargo.toml
+      - run: cargo test --manifest-path src-tauri/caixas/oficina/Cargo.toml

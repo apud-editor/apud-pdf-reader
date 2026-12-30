@@ -1,5 +1,7 @@
 //! Um Word de mentira: responde pela automação do Windows como o de verdade, escreve tudo o que lhe pedem e tem defeitos
 //! de propósito. Quem o usa é tests/word.rs, que o copia com o nome WINWORD.EXE.
+// Como o de verdade, não abre a janela preta: uma janela à vista quer dizer que a pessoa está usando o Word.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(not(windows))]
 fn main() {}
@@ -120,8 +122,10 @@ mod falso {
                     VARIANT::default()
                 }
                 ("Open", _) => {
-                    if DEFEITO.starts_with("trava") {
-                        std::thread::sleep(Duration::from_secs(60));
+                    match DEFEITO.as_str() {
+                        "trava" => std::thread::sleep(Duration::from_secs(60)),
+                        "demora" => std::thread::sleep(Duration::from_secs(8)),
+                        _ => {}
                     }
                     std::fs::copy(dizer(&valores[0]), AQUI.join(format!("{}.aberto", *DEFEITO))).unwrap();
                     ABERTOS.fetch_add(1, Ordering::Relaxed);

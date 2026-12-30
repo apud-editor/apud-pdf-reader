@@ -108,35 +108,8 @@ fn tem_janela(numero: u32) -> bool {
     busca.1
 }
 
-fn diario(o_que: String) {
-    use std::io::Write;
-    if let Ok(mut a) = std::fs::OpenOptions::new().append(true).create(true).open(std::env::temp_dir().join("diario-do-word.txt")) {
-        let _ = writeln!(a, "{:?} {} {o_que}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis(), std::process::id());
-    }
-}
-
-fn janelas(numero: u32) -> String {
-    use windows::Win32::UI::WindowsAndMessaging::GetClassNameW;
-    struct Busca(u32, String);
-    unsafe extern "system" fn uma(janela: HWND, busca: LPARAM) -> BOOL {
-        let busca = &mut *(busca.0 as *mut Busca);
-        let mut dono = 0;
-        GetWindowThreadProcessId(janela, Some(&mut dono));
-        if dono == busca.0 {
-            let mut nome = [0u16; 200];
-            let n = GetClassNameW(janela, &mut nome);
-            busca.1 += &format!("[{} {}]", String::from_utf16_lossy(&nome[..n as usize]), IsWindowVisible(janela).as_bool());
-        }
-        true.into()
-    }
-    let mut busca = Busca(numero, String::new());
-    let _ = unsafe { EnumWindows(Some(uma), LPARAM(&mut busca as *mut Busca as isize)) };
-    busca.1
-}
-
 /// Só um Word que nós abrimos, e que ninguém está vendo.
 fn matar(p: Processo) {
-    diario(format!("matar {p:?} nasceu {:?} janelas {}", nascimento(p.numero), janelas(p.numero)));
     if nascimento(p.numero) != Some(p.nasceu) || tem_janela(p.numero) {
         return;
     }
@@ -398,11 +371,9 @@ impl Word {
 impl Drop for Word {
     fn drop(&mut self) {
         // Se a pessoa abriu um arquivo dela justo neste Word, ele agora é dela: aparece e fica.
-        diario(format!("largar {:?} quantos {:?} janelas {}", self.processo, self.quantos(), janelas(self.processo.numero)));
         let livre = self.quantos().is_ok_and(|n| n == 0) && !tem_janela(self.processo.numero);
         if livre {
-            let saiu = self.app.fazer("Quit", vec![0.into()]);
-            diario(format!("Quit {:?}", saiu.map(drop)));
+            let _ = self.app.fazer("Quit", vec![0.into()]);
             let inicio = Instant::now();
             while nascimento(self.processo.numero) == Some(self.processo.nasceu) && inicio.elapsed() < SAIDA {
                 std::thread::sleep(Duration::from_millis(50));

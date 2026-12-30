@@ -184,11 +184,11 @@ fn o_word_que_trava_nao_trava_o_leitor_nem_fica_para_tras() {
 
 #[test]
 fn cancelar_responde_na_hora() {
-    let (falso, parar, pediu) = (Falso::novo("trava-cancelado"), segue(), std::sync::Mutex::new(None));
+    let (falso, parar, pediu) = (Falso::novo("demora"), segue(), std::sync::Mutex::new(None));
     let mut word = falso.escondido();
     std::thread::scope(|s| {
         s.spawn(|| {
-            ate(|| !falso.subiram().is_empty(), "o Word subir");
+            ate(|| falso.pediram().iter().any(|l| l.starts_with("Open ")), "o Word começar a abrir o arquivo");
             *pediu.lock().unwrap() = Some(Instant::now());
             parar.store(true, Ordering::Relaxed);
         });
@@ -197,8 +197,12 @@ fn cancelar_responde_na_hora() {
     });
     let demorou = pediu.lock().unwrap().unwrap().elapsed();
     assert!(demorou < Duration::from_secs(1), "{demorou:?}");
+    assert_eq!(falso.vivos(), 1, "ele ainda está abrindo o arquivo");
     drop(word);
+    // Quando ele termina de abrir, se fecha direito, sem fazer o PDF.
+    falso.esperar("Quit 0");
     ate(|| falso.vivos() == 0, "o Word fechar depois do cancelar");
+    assert!(!falso.pediram().iter().any(|l| l.starts_with("Export")));
 }
 
 #[test]
