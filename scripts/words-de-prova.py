@@ -398,6 +398,23 @@ def cardapio():
     gravar("cardapio", c.replace('w:pos="8800"', 'w:pos="6400"') + s, folha=estilos("Georgia", 11), partes={"header1": (p(marca, "Cabealho"), [])})
 
 @word
+def jornal():
+    """Caixas de texto na linha e ligadas umas às outras, e as fórmulas de antes do editor de equações, num campo."""
+    g = random.Random(31); azul = "1F4E79"; WPS = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+    def wsp(l, a, dentro, cor="EAF1F8"): return f'<wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{emu(l)}" cy="{emu(a)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{cor}"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="{azul}"/></a:solidFill></a:ln></wps:spPr>{dentro}<wps:bodyPr lIns="91440" tIns="45720" rIns="91440" bIns="45720"/></wps:wsp>'
+    caixa = lambda l, a, dentro, **k: f'<a:graphic><a:graphicData uri="{WPS}">{wsp(l, a, dentro, **k)}</a:graphicData></a:graphic>'
+    cheia = lambda x, id="": f'<wps:txbx{id}><w:txbxContent>{x}</w:txbxContent></wps:txbx>'
+    def ligada(dentro, x, ordem): return f'<w:r><w:drawing>{solta(caixa(150, 190, dentro), 150, 190, ("margin", x), ("paragraph", 20), ordem=ordem)}</w:drawing></w:r>'
+    eq = lambda x: "".join(f"<w:r>{y}</w:r>" for y in ('<w:fldChar w:fldCharType="begin"/>', f'<w:instrText xml:space="preserve"> EQ {escape(x)} </w:instrText>', '<w:fldChar w:fldCharType="end"/>'))
+    c = p(t("Jornal da Rua das Laranjeiras", b=1, tam=24, cor=azul), jc="center", depois=2) + p("Número 7, julho, Aracaju", jc="center", depois=10)
+    c += p(t("Aviso: ") + naLinha(None, 230, 52, "", caixa(230, 52, cheia(p(t("Sábado não tem feira.", b=1), depois=0, linha=1) + p("A praça vai estar em obras.", depois=0, linha=1)), cor="FFF2CC")) + t(" e volta no outro."), depois=10)
+    conta_ = "".join(p(f"Trecho {i}. " + texto(g, 24), depois=4, linha=1) for i in range(1, 7))
+    c += p("A história da feira", "Ttulo1") + p(ligada(cheia(conta_, ' id="1"'), 0, 3) + ligada('<wps:linkedTxbx id="1" seq="1"/>', 166, 4) + ligada('<wps:linkedTxbx id="1" seq="2"/>', 332, 5) + t("O senhor Raimundo conta como tudo começou."), depois=218)
+    c += p("A conta do bolo", "Ttulo1") + p(t("Para meia receita, use ") + eq(r"\f(1;2)") + t(" quilo de farinha. O lado da forma é ") + eq(r"\r(900) = 30") + t(" centímetros."))
+    c += tabela([200, 281], linha(casa(p(naLinha(None, 150, 40, "", caixa(150, 40, cheia(p("Vende-se bicicleta", depois=0, linha=1))))), 200), casa("Aro 26, com cesta. Falar com a Dona Zilda.", 281)))
+    gravar("jornal", c + secao(m=(56.7, 56.7, 56.7, 56.7)), folha=estilos(tam=11, depois=6))
+
+@word
 def relatorio():
     """Tabela comprida com o estilo do Word, título que se repete, e o que o leitor não sabe desenhar: gráfico, SmartArt e figura antiga."""
     g = random.Random(19); L = [60, 190, 70, 70, 92]

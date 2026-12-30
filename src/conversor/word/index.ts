@@ -46,8 +46,8 @@ body{font-kerning:none;font-variant-ligatures:none;text-rendering:geometricPreci
 .bloco{white-space:pre-wrap;overflow-wrap:break-word;text-align:start;text-indent:0;font-size:0;line-height:0;hyphens:manual}
 span.bloco{display:block}
 .quadro{display:flow-root}
-p,h1,h2,h3,h4,h5,h6{font-weight:400;font-size:0;line-height:0;position:relative}
-span,a,p,h1,h2,h3,h4,h5,h6{text-decoration-skip-ink:none}
+p,.p,h1,h2,h3,h4,h5,h6{font-weight:400;font-size:0;line-height:0;position:relative}
+span,a,p,.p,h1,h2,h3,h4,h5,h6{text-decoration-skip-ink:none}
 a{color:inherit;text-decoration:none}
 .t{display:inline-block;overflow-x:clip;overflow-y:visible;white-space:pre;text-align:right;text-indent:0;text-align-last:auto;vertical-align:baseline}
 .t:empty::before{content:"\\a0"}
@@ -138,6 +138,7 @@ export async function wordEmFolhas(bytes: Uint8Array, como: Como = {}): Promise<
       let nome = paginas.get(chave);
       if (!nome) paginas.set(chave, (nome = `p${paginas.size + 1}`));
       f.e.classList.add(nome);
+      emTexto(f.e);
       partes.push(trocar(f.e.outerHTML));
     }
     const tamanho = [...paginas].map(([chave, nome]) => {
@@ -153,6 +154,27 @@ export async function wordEmFolhas(bytes: Uint8Array, como: Como = {}): Promise<
     m?.letras.soltar();
     fechar();
   }
+}
+
+/**
+ * Prepara a folha para virar texto. Ao ler de volta, o navegador fecha um `<p>` assim que encontra dentro dele outro bloco, e um
+ * `<a>` quando encontra outro: o texto de uma caixa que está na linha sairia de dentro dela.
+ */
+function emTexto(folha: HTMLElement) {
+  const trocar = (e: Element, por: string) => {
+    const novo = e.ownerDocument.createElement(por);
+    for (const { name, value } of e.attributes) novo.setAttribute(name, value);
+    novo.append(...e.childNodes);
+    e.replaceWith(novo);
+    return novo;
+  };
+  for (const p of folha.querySelectorAll("p")) {
+    if (!p.querySelector("p,h1,h2,h3,h4,h5,h6,div,table")) continue;
+    const novo = trocar(p, "div");
+    novo.classList.add("p");
+    novo.setAttribute("role", "paragraph");
+  }
+  for (const a of folha.querySelectorAll("a a")) trocar(a, "span").removeAttribute("href");
 }
 
 /** Só o Word de verdade anota onde cada página dele começou. */

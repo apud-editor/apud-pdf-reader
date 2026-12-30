@@ -11,6 +11,7 @@ const FALTAS: [Folhas["faltas"][number]["qual"], Frase][] = [
   ["figura", ["A figura não apareceu", "As figuras não apareceram"]],
   ["grafico", ["O gráfico não apareceu", "Os gráficos não apareceram"]],
   ["formula", ["A fórmula não saiu como no Word", "As fórmulas não saíram como no Word"]],
+  ["numero", ["O número automático não apareceu", "Os números automáticos não apareceram"]],
   ["desenho", ["O desenho não saiu como no Word", "Os desenhos não saíram como no Word"]],
 ];
 

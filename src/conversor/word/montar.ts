@@ -2,6 +2,7 @@
 // Só se criam elementos por aqui: nada que venha escrito no arquivo entra como HTML.
 import { escura } from "./cores.ts";
 import { Estilos, type Borda, type Letra, type Paragrafo } from "./estilos.ts";
+import { campoEq, type Escrita } from "./campo-eq.ts";
 import { Figuras } from "./figuras.ts";
 import { Formulas } from "./formulas.ts";
 import { deSinais, Letras, sinal } from "./letras.ts";
@@ -15,9 +16,17 @@ const APERTA = 0.25;
 
 /** Os campos que se escrevem de novo, porque dependem da página. */
 const DA_PAGINA = /^(PAGE|NUMPAGES|SECTIONPAGES|SECTION|PAGEREF|STYLEREF)$/;
+/** Os que o Word desenha na hora: o arquivo não traz o que eles mostram. */
+const NA_HORA = /^\s*(EQ|SYMBOL|MACROBUTTON|GOTOBUTTON|AUTONUM|AUTONUMLGL|AUTONUMOUT|LISTNUM)\b/i;
 
 interface Campo {
   texto: string;
+  /** O mesmo texto, com a letra de cada pedaço. */
+  escrita: Escrita[];
+  /** Outro campo escrito no meio deste. */
+  temOutro?: boolean;
+  /** O que já havia no lugar quando o resultado começou. */
+  havia?: number;
   resultado: boolean;
   /** Onde o resultado se escreve: um "a" de link, um lugar de número de página, ou o de antes. */
   volta: HTMLElement;
@@ -57,6 +66,8 @@ export class Montador {
   #regras: CSSStyleSheet;
   texto = "";
   #campos: Campo[] = [];
+  /** O que separa os itens de uma lista no computador de quem escreveu: ";" aqui, "," em outros países. */
+  readonly separa: string | null;
   #ultimo: Feito | null = null;
   #secaoAtual = 0;
   #contaDasNotas = { f: 0, e: 0 };
@@ -77,6 +88,7 @@ export class Montador {
     const ajustes = pacote.ligada("settings");
     const s = ajustes ? (pacote.xml(ajustes)?.documentElement ?? null) : null;
     this.paradaDeSempre = pontos(valor(filho(s, "w:defaultTabStop"))) || 36;
+    this.separa = valor(filho(s, "w:listSeparator"));
     const compat = filho(s, "w:compat");
     this.folhaDeRosto = {
       compat: numero(valor(filhos(compat, "w:compatSetting").find((c) => atr(c, "name") === "compatibilityMode"))) ?? 12,
@@ -189,7 +201,9 @@ export class Montador {
   }
   escolher(e: Element): Element | null {
     const boa = filhos(e, "mc:Choice").find((c) => (c.getAttribute("Requires") ?? "").split(/\s+/).every((p) => /^(wps|wpg|wpc|w14|wp14|a14|pic14|w15|w16\w*|v)$/.test(p) || /wordprocessing(Shape|Group|Canvas)$|word\/20\d\d\//.test(c.lookupNamespaceURI(p) ?? "")));
-    return boa ?? filho(e, "mc:Fallback");
+    const reserva = filho(e, "mc:Fallback");
+    // O risco feito à caneta não se desenha, mas costuma vir com uma figura dele.
+    return boa && !(reserva?.childElementCount && dentro(boa, "w14:contentPart").length) ? boa : reserva;
   }
 
   /** Um parágrafo ou uma tabela. */
@@ -206,6 +220,14 @@ export class Montador {
       case "w:subDoc":
         yield { tipo: "bloco", e: this.falta("anexo") };
         break;
+      case "m:oMathPara":
+      case "m:oMath": {
+        // Fora de um parágrafo, vale por um.
+        const p = e.ownerDocument.createElementNS(e.parentElement!.namespaceURI, "w:p");
+        p.append(e.cloneNode(true));
+        yield* this.#paragrafo(p, onde);
+        break;
+      }
     }
   }
   /** Enche uma casa, uma caixa ou uma nota. */
@@ -621,7 +643,7 @@ class Escritor {
           break;
         }
         case "w:fldSimple": {
-          const campo: Campo = { texto: atr(e, "instr") ?? "", resultado: false, volta: this.onde, letra: null, ffData: null, aberto: true };
+          const campo: Campo = { texto: atr(e, "instr") ?? "", escrita: [{ texto: atr(e, "instr") ?? "", letra: null }], resultado: false, volta: this.onde, letra: null, ffData: null, aberto: true };
           campos.push(campo);
           this.#comecarResultado(campo);
           this.escrever(e, campos);
@@ -640,11 +662,10 @@ class Escritor {
           this.escrever(e, campos);
           break;
         case "mc:AlternateContent":
-          this.escrever(filho(e, "mc:Fallback") ?? e, campos);
+          this.escrever(this.#m.escolher(e) ?? e, campos);
           break;
         case "m:oMathPara": {
-          const j = valor(filho(filho(e, "m:oMathParaPr"), "m:jc"));
-          for (const f of filhos(e, "m:oMath")) this.#formula(f, true, j);
+          this.#formulasSoltas(e, valor(filho(filho(e, "m:oMathParaPr"), "m:jc")), campos);
           break;
         }
         case "m:oMath":
@@ -684,6 +705,22 @@ class Escritor {
     return a;
   }
 
+  /** As de um parágrafo só de fórmulas, também as que alguém pôs depois, com as revisões ligadas. */
+  #formulasSoltas(pai: Element, alinhar: string | null, campos: Campo[]) {
+    for (const e of filhos(pai)) {
+      const n = nome(e);
+      if (n === "m:oMath") this.#formula(e, true, alinhar);
+      else if (n === "w:r") this.#corrida(e, campos);
+      else if (!/^(m:oMathParaPr|w:del|w:moveFrom|w:sdtPr|w:rPr)$/.test(n)) this.#formulasSoltas(e, alinhar, campos);
+    }
+  }
+  /** Sozinha na linha, a fórmula ocupa ao menos a altura que o texto teria. */
+  #pilar(f: Formulas, l: Letra): Element {
+    const fonte = l.fonte || "Times New Roman";
+    const [altura, desce] = [this.#m.letras.altura(fonte), this.#m.letras.desce(fonte)];
+    const mais = this.#linha.regra === "auto" ? Math.max(0, this.#linha.valor - 1) * altura : 0;
+    return f.e("mspace", [], this.#linha.regra === "exact" ? {} : { height: px((altura - desce) * (l.corpo ?? 10)), depth: px((desce + mais) * (l.corpo ?? 10)) });
+  }
   #formula(e: Element, solta: boolean, alinhar: string | null) {
     const f = this.#m.formulas();
     const feita = f.formula(e, solta) as HTMLElement;
@@ -692,7 +729,10 @@ class Escritor {
     feita.style.fontSize = px(corpo ? corpo / 2 : (l.corpo ?? 10));
     if (l.cor && l.cor !== "auto") feita.style.color = l.cor;
     if (f.falhou) feita.dataset.falta = "formula";
-    if (solta) feita.style.textAlign = { left: "left", right: "right" }[alinhar ?? ""] ?? "center";
+    if (solta) {
+      feita.style.textAlign = { left: "left", right: "right" }[alinhar ?? ""] ?? "center";
+      feita.prepend(this.#pilar(f, l));
+    }
     this.onde.append(feita);
     this.#anterior = null;
   }
@@ -700,8 +740,10 @@ class Escritor {
   // OS CAMPOS
 
   #escondido = (campos: Campo[]) => campos.some((c) => !c.resultado);
+  #quantoHa = () => this.onde.textContent!.length + this.onde.getElementsByTagName("*").length;
   #comecarResultado(c: Campo) {
     c.resultado = true;
+    if (NA_HORA.test(c.texto)) c.havia = this.#quantoHa();
     c.volta = this.onde;
     const [qual = "", ...resto] = c.texto.trim().match(/"[^"]*"|\S+/g) ?? [];
     const tipo = qual.toUpperCase();
@@ -730,6 +772,7 @@ class Escritor {
     if (!c) return;
     const tipo = c.texto.trim().split(/\s+/)[0]?.toUpperCase() ?? "";
     const antes = this.onde;
+    const vazio = NA_HORA.test(c.texto) && !this.#escondido(campos) && (!c.resultado || c.havia === this.#quantoHa());
     if (!c.resultado) {
       c.resultado = true;
       if (DA_PAGINA.test(tipo)) this.#comecarResultado(c);
@@ -738,12 +781,41 @@ class Escritor {
       if (this.onde.dataset.campo !== undefined && !this.onde.textContent) this.#texto("0", this.#letra(c.letra));
     }
     if (c.ffData) this.#campoDeFormulario(c, tipo);
-    else if (tipo === "SYMBOL" && !this.#temResultado) this.#simbolo(c);
+    else if (vazio && !this.#letra(c.letra).oculto) this.#semResultado(c, tipo);
     // Volta a escrever onde estava, a menos que uma quebra de página tenha mudado de parágrafo.
     if (c.volta.isConnected || c.volta.contains(this.onde)) this.onde = c.volta;
     this.#anterior = null;
   }
-  #temResultado = false;
+  #semResultado(c: Campo, tipo: string) {
+    if (tipo === "SYMBOL") this.#simbolo(c);
+    else if (tipo === "MACROBUTTON" || tipo === "GOTOBUTTON") this.#texto(c.texto.trim().split(/\s+/).slice(2).join(" "), this.#letra(c.letra));
+    else if (tipo === "EQ") this.#formulaDeCampo(c);
+    else {
+      const numero = this.#m.novo("span");
+      numero.dataset.falta = "numero";
+      this.onde.append(numero);
+    }
+  }
+  #formulaDeCampo(c: Campo) {
+    const f = this.#m.formulas();
+    f.falhou = !!c.temOutro;
+    const pular = /^\s*EQ\s*/i.exec(c.texto)![0].length;
+    let falta = pular;
+    const escrita = c.escrita.map(({ texto, letra }) => {
+      const de = Math.min(falta, texto.length);
+      falta -= de;
+      return { texto: texto.slice(de), letra };
+    });
+    while (escrita.length && !(escrita.at(-1)!.texto = escrita.at(-1)!.texto.trimEnd())) escrita.pop();
+    const simples = { regra: "auto", valor: 1 } as const;
+    const nos = campoEq(escrita, { formulas: f, separa: this.#m.separa, escrever: (t, letra) => this.#m.pedaco(t, this.#letra(letra ?? c.letra), simples, this.#escuro) });
+    const feita = f.e("math", nos, { displaystyle: "true" }) as HTMLElement;
+    const l = this.#letra(c.letra);
+    feita.style.fontSize = px(l.corpo ?? 10);
+    if (l.cor && l.cor !== "auto") feita.style.color = l.cor;
+    if (f.falhou) feita.dataset.falta = "formula";
+    this.onde.append(feita);
+  }
   #simbolo(c: Campo) {
     const [, codigo, , fonte] = /SYMBOL\s+(\S+)(.*?\\f\s*"?([^"\\]+)"?)?/i.exec(c.texto) ?? [];
     const n = codigo ? Number(codigo) : NaN;
@@ -778,7 +850,9 @@ class Escritor {
     const n = nome(e);
     if (n === "w:fldChar") {
       const tipo = atr(e, "fldCharType");
-      if (tipo === "begin") campos.push({ texto: "", resultado: false, volta: this.onde, letra: rPr, ffData: filho(e, "w:ffData"), aberto: true });
+      const dono = campos.at(-1);
+      if (tipo === "begin" && dono && !dono.resultado) dono.temOutro = true;
+      if (tipo === "begin") campos.push({ texto: "", escrita: [], resultado: false, volta: this.onde, letra: rPr, ffData: filho(e, "w:ffData"), aberto: true });
       else if (tipo === "separate") {
         const c = campos.at(-1);
         if (c && !campos.slice(0, -1).some((x) => !x.resultado)) this.#comecarResultado(c);
@@ -789,7 +863,10 @@ class Escritor {
     }
     if (n === "w:instrText") {
       const c = campos.at(-1);
-      if (c && !c.resultado) c.texto += e.textContent ?? "";
+      if (c && !c.resultado) {
+        c.texto += e.textContent ?? "";
+        c.escrita.push({ texto: e.textContent ?? "", letra: rPr });
+      }
       return;
     }
     if (n === "w:rPr" || this.#escondido(campos)) return;
@@ -867,7 +944,11 @@ class Escritor {
         break;
       case "w:pict":
       case "w:object":
-        if (filhos(e).some((f) => /^v:/.test(nome(f)))) this.#figura(this.#m.figuras.pict(e, this.#lugar), l);
+        for (const f of this.#m.figuras.pict(e, this.#lugar)) this.#figura(f, l);
+        break;
+      case "w14:contentPart":
+      case "w:contentPart":
+        this.#figura(this.#m.figuras.desconhecido(), l);
         break;
       case "mc:AlternateContent": {
         const boa = this.#m.escolher(e);

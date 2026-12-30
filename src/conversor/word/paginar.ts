@@ -120,6 +120,7 @@ export class Paginador {
     this.#assentar();
     this.#fecharFolha();
     this.#acabarNotas();
+    this.#correrPelasCaixas();
     this.#escreverCampos();
     return this.folhas;
   }
@@ -345,6 +346,49 @@ export class Paginador {
       for (const p of b.querySelectorAll("p,h1,h2,h3,h4,h5,h6")) juntar(p, (p.closest<HTMLElement>(".bloco")?.clientWidth || largura * PT) / PT);
     }
     if (comP.length) resolverParadas(comP, this.#m.paradaDeSempre);
+    for (const b of blocos) for (const m of b.querySelectorAll<HTMLElement>("math")) this.#dobrar(m);
+  }
+
+  /** Uma fórmula mais larga que o lugar dela continua na linha de baixo, a partir de um sinal, como no Word. A que ainda não cabe encolhe. */
+  #dobrar(m: HTMLElement) {
+    const p = m.closest<HTMLElement>("p,h1,h2,h3,h4,h5,h6");
+    if (!p) return;
+    let lugar = m.parentElement!;
+    while (lugar !== p && !lugar.clientWidth) lugar = lugar.parentElement!;
+    const { paddingLeft, paddingRight } = getComputedStyle(lugar);
+    const cabe = lugar.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+    const mede = (es: Element[]) => {
+      const rs = es.map(naTela).filter((r) => r.width);
+      return rs.length ? Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left)) : 0;
+    };
+    if (cabe <= 0 || mede([...m.children]) <= cabe + 1) return;
+    const solta = m.getAttribute("display") === "block";
+    const pilar = solta ? m.firstElementChild! : null;
+    pilar?.remove();
+    const partes: Element[][] = [[]];
+    for (const e of [...m.children].flatMap((x) => (m.childElementCount === 1 && x.localName === "mrow" ? [...x.children] : [x]))) {
+      if (/^(mo|mtext)$/.test(e.localName) && /^[=<>≤≥≠≈≡∼≅∝→⇒⇔+\-−±∓×·⋅÷]$/.test(e.textContent!.trim()) && partes.at(-1)!.length) partes.push([]);
+      partes.at(-1)!.push(e);
+    }
+    const linhas = partes.map((es) => {
+      const parte = m.cloneNode(false) as HTMLElement;
+      parte.removeAttribute("display");
+      if (solta) parte.setAttribute("displaystyle", "true");
+      // No começo da linha, o sinal guarda o respiro que tinha no meio.
+      if (es[0]!.localName === "mo") es[0]!.setAttribute("form", "infix");
+      parte.append(...(pilar ? [pilar.cloneNode()] : []), ...es);
+      return parte;
+    });
+    linhas.slice(1).forEach((l) => delete l.dataset.falta);
+    if (solta) {
+      const bloco = this.#m.novo("span");
+      bloco.style.cssText = `display:block;text-indent:0;text-align:${m.style.textAlign}`;
+      bloco.append(...linhas);
+      m.replaceWith(bloco);
+    } else m.replaceWith(...linhas);
+    const maior = Math.max(...linhas.map((l) => mede([...l.children])));
+    if (maior > cabe) for (const l of linhas) l.style.zoom = String(cabe / maior);
+    if (maior > cabe * 2) linhas[0]!.dataset.falta = "formula";
   }
 
   /** Mede o que entrou por último e, enquanto passar da folha, leva o resto para a seguinte. */
@@ -666,7 +710,7 @@ export class Paginador {
         antes = recipiente.firstElementChild!;
         de = (r.top - papel.top) / PT;
       }
-      const e = f.papel.contains(marca) && marca.closest(".cabeca,.pe") ? (s.e.cloneNode(true) as HTMLElement) : s.e;
+      const e = f.papel.contains(marca) ? this.#queVai(s, f, marca) : s.e;
       e.style.position = "absolute";
       const largura = lado === "cheio" ? colL : lado === "esquerdo" ? x + s.largura + s.longe.direita : colL - x + s.longe.esquerda;
       // Um que ainda não acabou empurraria este para baixo: os dois viram um só, com um degrau para cada.
@@ -717,9 +761,31 @@ export class Paginador {
 
   /** Os que ficam por cima ou por baixo do texto, depois que cada parágrafo achou o lugar dele. */
   #soltar(f: Folha) {
+    const camadas = this.#porSoltos(f, f.papel);
+    camadas.sort((a, b) => Number(a.doCorpo) - Number(b.doCorpo) || a.s.ordem - b.s.ordem);
+    const atras = camadas.filter((c) => c.s.atras || !c.doCorpo).map((c) => c.e);
+    f.papel.prepend(...atras);
+    f.papel.append(...camadas.filter((c) => !c.s.atras && c.doCorpo).map((c) => c.e));
+    // Dentro de uma caixa solta pode haver outra, que só agora tem de onde se contar.
+    for (let novas = camadas.map((c) => c.e); novas.length; ) {
+      novas = novas.flatMap((dona) => {
+        this.#parar([dona], 0);
+        this.#cercar([dona], f);
+        const dela = this.#porSoltos(f, dona).sort((a, b) => a.s.ordem - b.s.ordem).map((c) => c.e);
+        dona.after(...dela);
+        return dela;
+      });
+    }
+  }
+  /** O de um cabeçalho, ou de um título de tabela que se repete, aparece em cada página: vai uma cópia. */
+  #queVai(s: Solto, f: Folha, marca: Element): HTMLElement {
+    const noutra = s.e.closest(".folha");
+    return marca.closest(".cabeca,.pe") || (noutra && noutra !== f.e) ? (s.e.cloneNode(true) as HTMLElement) : s.e;
+  }
+  #porSoltos(f: Folha, onde: HTMLElement) {
     const papel = naTela(f.papel);
     const camadas: { s: Solto; e: HTMLElement; doCorpo: boolean }[] = [];
-    for (const marca of this.#marcas([f.papel])) {
+    for (const marca of this.#marcas([onde])) {
       if (marca.dataset.posto !== undefined) continue;
       const s = this.#m.soltos.get(marca.dataset.solto!);
       if (!s) continue;
@@ -728,7 +794,7 @@ export class Paginador {
       let p: Element = marca;
       while (p.parentElement && p.parentElement !== recipiente) p = p.parentElement;
       const daCabeca = !!marca.closest(".cabeca,.pe");
-      const e = daCabeca ? (s.e.cloneNode(true) as HTMLElement) : s.e;
+      const e = this.#queVai(s, f, marca);
       const [x, y] = [this.#x(s, f, recipiente, marca), this.#y(s, f, p, marca)];
       e.style.position = "absolute";
       e.style.left = px(x);
@@ -736,10 +802,36 @@ export class Paginador {
       marca.dataset.posto = "";
       camadas.push({ s, e, doCorpo: !daCabeca });
     }
-    camadas.sort((a, b) => Number(a.doCorpo) - Number(b.doCorpo) || a.s.ordem - b.s.ordem);
-    const atras = camadas.filter((c) => c.s.atras || !c.doCorpo).map((c) => c.e);
-    f.papel.prepend(...atras);
-    f.papel.append(...camadas.filter((c) => !c.s.atras && c.doCorpo).map((c) => c.e));
+    return camadas;
+  }
+
+  /** O texto que não coube numa caixa segue na que está ligada a ela. O que passa da última o Word não mostra. */
+  #correrPelasCaixas() {
+    const caixas = this.folhas.flatMap((f) => [...f.papel.querySelectorAll<HTMLElement>("[data-caixa]")]);
+    const texto = (c: HTMLElement) => c.firstElementChild as HTMLElement;
+    for (const primeira of caixas.filter((c) => texto(c).childElementCount)) {
+      const vistas = new Set<HTMLElement>();
+      for (let aqui = primeira; !vistas.has(aqui); ) {
+        vistas.add(aqui);
+        const iguais = aqui.dataset.proxima ? caixas.filter((c) => c.dataset.caixa === aqui.dataset.proxima) : [];
+        const proxima = iguais.find((c) => c.closest(".folha") === aqui.closest(".folha")) ?? iguais[0];
+        const { paddingTop, paddingBottom, paddingLeft, paddingRight } = getComputedStyle(aqui);
+        const dePe = !aqui.style.writingMode;
+        const cabe = dePe ? aqui.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom) : aqui.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+        const passa = (dePe ? texto(aqui).offsetHeight : texto(aqui).offsetWidth) - cabe;
+        // Por pouco, pode ser só a diferença de uma letra trocada: nada se corta.
+        if (passa <= (proxima ? 1 : aqui.dataset.cresce !== undefined ? Infinity : 30 * PT)) break;
+        // Numa caixa virada não se sabe onde partir.
+        const virada = !dePe || !!aqui.closest('[style*="transform"]');
+        const resto = virada ? null : cortar(texto(aqui), naTela(texto(aqui)).top + cabe, this.#infos, { forca: true });
+        if (virada || (!proxima && resto?.querySelector("img,svg,math,[data-falta]"))) aqui.dataset.falta = "desenho";
+        if (!resto || !proxima) break;
+        if (texto(proxima).textContent) texto(proxima).prepend(resto);
+        else texto(proxima).replaceChildren(resto);
+        this.#parar([proxima], 0);
+        aqui = proxima;
+      }
+    }
   }
 
   // OS CAMPOS QUE DEPENDEM DA PÁGINA

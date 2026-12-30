@@ -15,6 +15,7 @@ Todos inventados por `scripts/words-de-prova.py`. **Nunca ponha aqui um document
 | `do-google-docs.docx` | Como o Google Docs escreve: tudo em cada parágrafo, sem tema |
 | `do-libreoffice.docx` | Gravado pelo LibreOffice |
 | `cardapio.docx` | Caixas de texto, marca d'água, moldura na página e fundo colorido |
+| `jornal.docx` | Caixas de texto na linha e ligadas umas às outras, e fórmulas escritas num campo |
 | `relatorio.docx` | Tabela de três páginas com o título que se repete, e o que o leitor não desenha: um gráfico e uma figura antiga |
 | `letra-que-falta.docx` | Em Montserrat e Garamond |
 | `busca-fora.docx` | Tenta avisar quem o mandou: figura, modelo e campo que moram noutro endereço |
