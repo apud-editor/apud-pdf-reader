@@ -245,7 +245,8 @@ pub fn acabar(numeros: &[Numero], imagens: &[Imagem], desenhos: &[Desenho], marc
 fn ler_ou_lembrar(fonte: &Origem, abrir: impl Fn(&Path) -> Result<Vec<u8>, Falha>) -> Result<Arc<Lida>, Falha> {
     let mudou = std::fs::metadata(&fonte.caminho).and_then(|m| m.modified()).ok();
     let mut ultima = aberto(&ULTIMA);
-    if let Some(l) = ultima.as_ref().filter(|l| l.caminho == fonte.caminho && l.senha == fonte.senha && mudou.is_some() && l.mudou == mudou) {
+    let a_mesma = |l: &&Arc<Lida>| l.caminho == fonte.caminho && l.senha == fonte.senha && mudou.is_some() && l.mudou == mudou && l.folhas.len() == fonte.total as usize;
+    if let Some(l) = ultima.as_ref().filter(a_mesma) {
         return Ok(l.clone());
     }
     *ultima = None;

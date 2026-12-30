@@ -489,6 +489,8 @@ fn recusa_o_que_nao_pode() {
     assert_eq!(motivo(&todas(vec![fonte("estragado.pdf", 1)])), Motivo::Estragado);
     // A tela contou outro número de páginas: melhor parar do que perder uma.
     assert_eq!(motivo(&todas(vec![fonte("horta.pdf", 5)])), Motivo::Estrutura);
+    // Também quando ele é o último que se leu, e ainda está na memória.
+    assert_eq!(motivo(&todas(vec![fonte("horta.pdf", 6), fonte("horta.pdf", 5)])), Motivo::Estrutura);
     for errada in [algumas("horta.pdf", 6, &[]), algumas("horta.pdf", 6, &[0]), algumas("horta.pdf", 6, &[7]), algumas("horta.pdf", 6, &[2, 2])] {
         assert_eq!(motivo(&errada), Motivo::PedidoErrado);
     }
