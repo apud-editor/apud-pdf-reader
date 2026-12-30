@@ -242,6 +242,34 @@ describe("tabelas", () => {
     expect(d.conferir).toEqual([{ pagina: 1, motivo: "tabela-incerta" }]);
   });
 
+  describe("só com listras de cor, como as que os sites imprimem", () => {
+    /** Uma linha a cada 20 pontos, a partir de `y`. As de `cor` têm a listra. */
+    const listrada = (y: number, linhas: string[][], cor: (i: number) => boolean, x = [78, 206, 306]) => ({
+      textos: linhas.flatMap((l, i) => l.map((t, c) => escrita(t, x[c]!, y + i * 20 + 13, { negrito: i === 0 }))),
+      fundos: linhas.flatMap((_, i) => (cor(i) ? [fundo(72, y + i * 20, 520, y + (i + 1) * 20, "eef3ef")] : [])),
+    });
+    const meses = [["Mês", "Visitas", "Pedidos"], ["Janeiro", "12.840", "312"], ["Fevereiro", "11.902", "287"], ["Março", "14.377", "356"], ["Abril", "15.010", "401"]];
+    const tarefas = [["Quem", "Tarefa", "Prazo"], ["Bia", "Comprar vasos", "12/06"], ["Caio", "Pintar a placa", "20/06"], ["Davi", "Contar o estoque", "30/06"], ["Eva", "Ligar para a loja", "01/07"]];
+
+    it("duas da mesma largura, uma embaixo da outra, são duas, e o texto do meio não entra em nenhuma", () => {
+      const [a, b] = [listrada(100, meses, (i) => i % 2 === 0), listrada(260, tarefas, (i) => i % 2 === 0)];
+      const d = entendidas([pagina(1, { textos: [...a.textos, escrita("Próximos passos", 72, 226, { negrito: true }), escrita(L1, 72, 246), ...b.textos], fundos: [...a.fundos, ...b.fundos] })]);
+      expect(tabelasDe(d).map(celulasDe)).toEqual([meses, tarefas]);
+      expect(textosDe(d)).toEqual(["Próximos passos", L1]);
+    });
+
+    it("o cabeçalho em cima de uma primeira linha sem cor não se perde", () => {
+      const a = listrada(100, meses, (i) => i > 0 && i % 2 === 0);
+      expect(celulasDe(tabelasDe(entendidas([pagina(1, a)]))[0]!)).toEqual(meses);
+    });
+
+    it("a divisa das colunas não corta o nome comprido de uma delas", () => {
+      const pesos = [["Dia", "Peso medido (kg)", "Hora"], ...["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"].map((d, i) => [d, `${60 + i},3`, "07:30"])];
+      const a = listrada(100, pesos, (i) => i % 2 === 0, [78, 206, 300]);
+      expect(celulasDe(tabelasDe(entendidas([pagina(1, a)]))[0]!)[0]).toEqual(pesos[0]);
+    });
+  });
+
   it("a que atravessa a página é uma só, e o cabeçalho repetido sai", () => {
     const parte = (n: number, de: string[], y0: number) => {
       const nomes = ["Peça", ...de];

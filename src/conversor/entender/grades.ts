@@ -195,11 +195,23 @@ export function vaosDoTexto(linhas: { x1: number; x2: number }[][], x1: number, 
     if (conta[k]! <= tolera) {
       if (comeco < 0) comeco = k;
     } else {
-      if (comeco > 0 && k - comeco >= menor) cortes.push(x1 + (comeco + k) / 2);
+      if (comeco > 0 && k - comeco >= menor) cortes.push(x1 + meioDoVao(conta, comeco, k));
       comeco = -1;
     }
   }
   return cortes;
+}
+
+/** O meio do vão. Se um título mais comprido entra por um lado dele, o meio do que sobrou: a divisa não pode cortar o título. */
+function meioDoVao(conta: number[], de: number, ate: number): number {
+  const menos = Math.min(...conta.slice(de, ate));
+  let melhor = [de, de];
+  for (let k = de, c = de; k <= ate; k++) {
+    if (k < ate && conta[k] === menos) continue;
+    if (k - c > melhor[1]! - melhor[0]!) melhor = [c, k];
+    c = k + 1;
+  }
+  return (melhor[0]! + melhor[1]!) / 2;
 }
 
 /** Texto corrido dentro das "células" quer dizer que não é tabela, é página em colunas. */
@@ -285,8 +297,9 @@ export function acharGradesDeitadas(tracos: Traco[], fundos: Fundo[], textos: Pe
       }
       ysFinais.sort((a, b) => a - b);
     }
-    // O cabeçalho sem traço por cima, ou a última linha sem traço por baixo, também são da tabela.
-    for (const lado of [-1, 1]) {
+    // O cabeçalho sem traço por cima, ou a última linha sem traço por baixo, também são da tabela. Numa listrada sem traço
+    // nenhum, a primeira linha pode ser das que não têm cor, e o cabeçalho está em cima dela.
+    for (const lado of g.some((r) => r.partes.some((t) => t.grossura > 0)) ? [-1, 1] : [-1, -1, 1]) {
       const borda = lado < 0 ? ysFinais[0]! : ysFinais[ysFinais.length - 1]!;
       const vizinhos = textos.filter((p) => !p.torto && p.xs[p.xs.length - 1]! > caixa.x1 - 2 && p.xs[0]! < caixa.x2 + 2);
       const alturas = ysFinais.slice(1).map((y, i) => y - ysFinais[i]!);

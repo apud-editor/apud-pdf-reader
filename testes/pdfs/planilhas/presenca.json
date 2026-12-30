@@ -1,0 +1,460 @@
+[
+[
+[
+"Nome",
+"Cidade",
+"Presenças",
+"%"
+],
+[
+"Davi Rocha 1",
+"Vale Alto",
+17,
+0.17
+],
+[
+"Bia Rocha 2",
+"Serra Clara",
+21,
+0.64
+],
+[
+"Davi Rocha 3",
+"Serra Clara",
+21,
+0.7
+],
+[
+"Ana Rocha 4",
+"Vale Alto",
+10,
+0.9
+],
+[
+"Davi Rocha 5",
+"Vale Alto",
+10,
+0.21
+],
+[
+"Bia Nunes 6",
+"Serra Clara",
+8,
+0.64
+],
+[
+"Ana Rocha 7",
+"Vale Alto",
+6,
+0.37
+],
+[
+"Bia Rocha 8",
+"Serra Clara",
+26,
+0.11
+],
+[
+"Caio Nunes 9",
+"Vale Alto",
+17,
+0.43
+],
+[
+"Ana Nunes 10",
+"Serra Clara",
+26,
+0.07
+],
+[
+"Davi Lima 11",
+"Serra Clara",
+1,
+0.3
+],
+[
+"Davi Rocha 12",
+"Serra Clara",
+38,
+0.0
+],
+[
+"Ana Rocha 13",
+"Serra Clara",
+12,
+0.42
+],
+[
+"Ana Nunes 14",
+"Serra Clara",
+34,
+0.02
+],
+[
+"Ana Rocha 15",
+"Vale Alto",
+34,
+0.25
+],
+[
+"Davi Nunes 16",
+"Vale Alto",
+12,
+0.81
+],
+[
+"Ana Rocha 17",
+"Serra Clara",
+11,
+0.77
+],
+[
+"Ana Nunes 18",
+"Vale Alto",
+35,
+0.87
+],
+[
+"Bia Rocha 19",
+"Vale Alto",
+36,
+0.04
+],
+[
+"Ana Rocha 20",
+"Vale Alto",
+15,
+0.2
+],
+[
+"Ana Rocha 21",
+"Vale Alto",
+33,
+0.75
+],
+[
+"Ana Lima 22",
+"Serra Clara",
+37,
+0.46
+],
+[
+"Davi Nunes 23",
+"Vale Alto",
+12,
+0.73
+],
+[
+"Ana Lima 24",
+"Vale Alto",
+0,
+0.55
+],
+[
+"Ana Nunes 25",
+"Serra Clara",
+28,
+0.34
+],
+[
+"Caio Nunes 26",
+"Vale Alto",
+40,
+0.36
+],
+[
+"Ana Rocha 27",
+"Serra Clara",
+1,
+0.48
+],
+[
+"Davi Lima 28",
+"Vale Alto",
+15,
+0.72
+],
+[
+"Ana Lima 29",
+"Serra Clara",
+6,
+0.97
+],
+[
+"Davi Rocha 30",
+"Vale Alto",
+35,
+0.47
+],
+[
+"Bia Rocha 31",
+"Vale Alto",
+10,
+0.88
+],
+[
+"Caio Nunes 32",
+"Serra Clara",
+11,
+0.33
+],
+[
+"Bia Nunes 33",
+"Serra Clara",
+0,
+0.06
+],
+[
+"Ana Lima 34",
+"Serra Clara",
+24,
+0.37
+],
+[
+"Ana Lima 35",
+"Vale Alto",
+9,
+0.61
+],
+[
+"Caio Nunes 36",
+"Serra Clara",
+35,
+0.37
+],
+[
+"Ana Nunes 37",
+"Vale Alto",
+28,
+0.18
+],
+[
+"Davi Rocha 38",
+"Serra Clara",
+17,
+0.98
+],
+[
+"Davi Lima 39",
+"Serra Clara",
+3,
+0.35
+],
+[
+"Bia Nunes 40",
+"Serra Clara",
+10,
+0.99
+],
+[
+"Bia Nunes 41",
+"Serra Clara",
+11,
+0.6
+],
+[
+"Davi Rocha 42",
+"Vale Alto",
+5,
+0.22
+],
+[
+"Davi Rocha 43",
+"Vale Alto",
+34,
+0.08
+],
+[
+"Ana Rocha 44",
+"Vale Alto",
+34,
+0.39
+],
+[
+"Ana Rocha 45",
+"Vale Alto",
+4,
+0.92
+],
+[
+"Bia Rocha 46",
+"Serra Clara",
+6,
+0.12
+],
+[
+"Davi Lima 47",
+"Serra Clara",
+31,
+0.81
+],
+[
+"Ana Rocha 48",
+"Serra Clara",
+23,
+0.31
+],
+[
+"Davi Nunes 49",
+"Vale Alto",
+36,
+0.79
+],
+[
+"Davi Nunes 50",
+"Serra Clara",
+39,
+0.76
+],
+[
+"Ana Rocha 51",
+"Serra Clara",
+26,
+0.52
+],
+[
+"Ana Nunes 52",
+"Serra Clara",
+2,
+0.77
+],
+[
+"Bia Nunes 53",
+"Serra Clara",
+1,
+0.45
+],
+[
+"Davi Rocha 54",
+"Vale Alto",
+1,
+0.9
+],
+[
+"Ana Lima 55",
+"Serra Clara",
+20,
+0.01
+],
+[
+"Davi Lima 56",
+"Serra Clara",
+24,
+0.61
+],
+[
+"Bia Nunes 57",
+"Vale Alto",
+14,
+0.57
+],
+[
+"Bia Nunes 58",
+"Serra Clara",
+6,
+0.14
+],
+[
+"Ana Nunes 59",
+"Serra Clara",
+5,
+0.47
+],
+[
+"Ana Rocha 60",
+"Serra Clara",
+29,
+0.8
+],
+[
+"Bia Lima 61",
+"Serra Clara",
+15,
+0.0
+],
+[
+"Caio Rocha 62",
+"Serra Clara",
+0,
+0.56
+],
+[
+"Caio Rocha 63",
+"Serra Clara",
+6,
+0.66
+],
+[
+"Davi Nunes 64",
+"Vale Alto",
+30,
+0.4
+],
+[
+"Bia Rocha 65",
+"Serra Clara",
+17,
+0.16
+],
+[
+"Caio Nunes 66",
+"Serra Clara",
+22,
+1.0
+],
+[
+"Davi Nunes 67",
+"Vale Alto",
+6,
+0.03
+],
+[
+"Caio Lima 68",
+"Serra Clara",
+26,
+0.77
+],
+[
+"Caio Lima 69",
+"Vale Alto",
+25,
+0.55
+],
+[
+"Bia Nunes 70",
+"Vale Alto",
+19,
+0.59
+],
+[
+"Davi Rocha 71",
+"Vale Alto",
+28,
+0.49
+],
+[
+"Bia Lima 72",
+"Vale Alto",
+3,
+0.41
+],
+[
+"Ana Nunes 73",
+"Vale Alto",
+34,
+0.03
+],
+[
+"Bia Nunes 74",
+"Vale Alto",
+8,
+0.8
+],
+[
+"Ana Lima 75",
+"Vale Alto",
+38,
+0.76
+]
+]
+]

@@ -1,6 +1,6 @@
 // O arquivo do Excel, escrito à mão: é um zip com meia dúzia de XMLs. Só tem o que uma tabela de PDF precisa.
 import { strToU8, zipSync } from "fflate";
-import type { CelulaDaPlanilha, TabelaDaPlanilha } from "./tabelas.ts";
+import { VAZIA, type CelulaDaPlanilha, type TabelaDaPlanilha } from "./tabelas.ts";
 import { ehQuando } from "./valores.ts";
 
 const TIPO = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -45,14 +45,12 @@ function daCadaUma(tabelas: TabelaDaPlanilha[]): Aba[] {
 export function nomeDaAba(pedido: string, reserva: string, usados: Set<string>): string {
   const limpo = pedido.replace(/[[\]:*?/\\\p{Cc}]+/gu, " ").replace(/\s+/g, " ").replace(/^[\s']+|[\s'.,;]+$/g, "");
   const cortar = (n: string, max: number) => (n.length <= max ? n : (n.slice(0, max + 1).replace(/\s+\S*$/, "") || n).slice(0, max).trim());
-  const base = cortar(limpo, 31) || reserva;
+  const base = cortar(limpo, 31).replace(/'+$/, "") || reserva;
   let nome = base;
   for (let k = 2; usados.has(nome.toLowerCase()) || /^hist(?:ory|órico)$/i.test(nome); k++) nome = `${cortar(base, 31 - ` (${k})`.length)} (${k})`;
   usados.add(nome.toLowerCase());
   return nome;
 }
-
-const VAZIA: CelulaDaPlanilha = { valor: { tipo: "vazio" }, colunas: 1, linhas: 1, negrito: false, lado: null, bordas: { cima: false, baixo: false, esquerda: false, direita: false } };
 
 function empilhar(tabelas: TabelaDaPlanilha[]): Aba {
   const linhas = tabelas.flatMap((t, i): (CelulaDaPlanilha | null)[][] => [...(i ? [[]] : []), [{ ...VAZIA, valor: { tipo: "texto", texto: t.nome ?? `Tabela ${i + 1}` }, negrito: true, solta: true }], ...t.linhas]);
@@ -62,10 +60,13 @@ function empilhar(tabelas: TabelaDaPlanilha[]): Aba {
 // ---- Uma folha ----
 export const letraDa = (c: number): string => (c < 26 ? "" : letraDa(Math.floor(c / 26) - 1)) + String.fromCharCode(65 + (c % 26));
 
+/** Um `Math.max(...)` com cem mil linhas estoura a pilha. */
+const maiorDe = <T>(itens: readonly T[], medida: (i: T) => number, minimo = 0) => itens.reduce((m, i) => Math.max(m, medida(i)), minimo);
+
 function folha(aba: Aba, estilos: Estilos, primeira: boolean): string {
-  const n = Math.max(1, ...aba.linhas.map((l) => l.length));
+  const n = maiorDe(aba.linhas, (l) => l.length, 1);
   const larguras = Array.from({ length: n }, (_, c) => {
-    const maior = Math.max(0, ...aba.linhas.map((l) => (l[c] && l[c].colunas === 1 && !l[c].solta ? letrasDe(l[c]) * (l[c].negrito ? 1.1 : 1) : 0)));
+    const maior = maiorDe(aba.linhas, (l) => (l[c] && l[c].colunas === 1 && !l[c].solta ? letrasDe(l[c]) * (l[c].negrito ? 1.1 : 1) : 0));
     return Math.min(MAIS_LARGA, Math.max(8, Math.ceil(maior) + 2));
   });
   const juntas: string[] = [];
@@ -110,7 +111,7 @@ function letrasDe({ valor }: CelulaDaPlanilha): number {
   const casas = /0\.(0+)/.exec(f)?.[1]!.length ?? 0;
   const n = f.includes("%") ? valor.numero * 100 : valor.numero;
   const corpo = f === "General" ? String(n) : n.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
-  return corpo.length + [...f.matchAll(/"([^"]*)"/g)].reduce((s, m) => s + m[1]!.length, 0) + (f.includes("%") ? 1 : 0) + (valor.formato.includes(";(") ? 1 : 0);
+  return corpo.length + [...f.matchAll(/"([^"]*)"/g)].reduce((s, m) => s + m[1]!.length, 0) + (f.includes("%") ? 1 : 0) + (/^\+|;\(/.test(valor.formato) ? 1 : 0);
 }
 
 const SINAIS: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
