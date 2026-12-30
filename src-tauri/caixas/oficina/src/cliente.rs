@@ -3,12 +3,14 @@
 use crate::cobrir::{Coberto, Trecho};
 use crate::diminuir::Diminuido;
 use crate::falha::{Falha, Motivo};
+use crate::folhas::Parte;
 use crate::imagens_em_pdf::FolhaDeImagem;
 use crate::mensagens::{escrever, receber};
 use crate::impressora::{Impressora, OQueFaz, Situacao};
 use crate::imprimir::{ParaImprimir, Trabalho};
 use crate::copia::Levar;
 use crate::montar::{Aviso, Montagem};
+use crate::pasta::Pasta;
 use crate::pedidos::{Copiado, Jeito, Lido, Pedido, Perdidas};
 use crate::processo::Numerado;
 use crate::reconhecido::PaginaLida;
@@ -61,9 +63,11 @@ pub struct Oficina {
     programa: PathBuf,
     tempo: Duration,
     viva: Mutex<Option<Viva>>,
+    /// Depois da `viva`: só se apaga quando ela já largou o que usava.
+    pasta: Mutex<Option<Pasta>>,
 }
 
-struct Viva {
+pub(crate) struct Viva {
     filho: Child,
     entrada: ChildStdin,
     respostas: Receiver<Resposta>,
@@ -79,7 +83,7 @@ impl Oficina {
     }
 
     pub fn com_tempo(programa: PathBuf, tempo: Duration) -> Self {
-        Self { programa, tempo, viva: Mutex::new(None) }
+        Self { programa, tempo, viva: Mutex::new(None), pasta: Mutex::new(None) }
     }
 
     pub fn ler(&self, caminho: &Path, senha: &str) -> Result<Aberto, Falha> {
@@ -199,6 +203,24 @@ impl Oficina {
             ao_andar(i + 1);
         }
         passo(Pedido::AcabarImagens).map(|(_, pdf)| pdf)
+    }
+
+    /// Imprime em PDF as páginas que a interface montou. `bytes`: as partes, na ordem, uma atrás da outra.
+    ///
+    /// Use uma oficina só para isto: o navegador fica aberto nela, com uma pasta temporária, até ela se fechar.
+    pub fn imprimir_folhas(&self, paginas: usize, partes: Vec<Parte>, bytes: &[u8], parar: &AtomicBool) -> Result<Vec<u8>, Falha> {
+        let pasta = self.pasta()?;
+        self.pedir_ate(Pedido::ImprimirFolhas { pasta, paginas, partes }, bytes, SEM_PRESSA.max(self.tempo), Some(parar)).map(|((), pdf)| pdf)
+    }
+
+    /// A pasta temporária desta oficina, criada na primeira vez.
+    fn pasta(&self) -> Result<PathBuf, Falha> {
+        let mut vaga = self.pasta.lock().unwrap_or_else(|e| e.into_inner());
+        let pasta = match &mut *vaga {
+            Some(p) => p,
+            vazia => vazia.insert(Pasta::nova().map_err(|e| Falha::nova(Motivo::Outro, format!("a pasta temporária: {e}")))?),
+        };
+        Ok(pasta.caminho().into())
     }
 
     /// Uma cópia que só abre com a senha `nova`. Num PDF grande demora: use uma oficina só para isto, e `parar` desiste.
@@ -325,7 +347,7 @@ impl Oficina {
 }
 
 impl Viva {
-    fn subir(programa: &Path) -> Result<Self, Falha> {
+    pub(crate) fn subir(programa: &Path) -> Result<Self, Falha> {
         let mut comando = Command::new(programa);
         comando.arg("--oficina").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         #[cfg(windows)]
@@ -351,11 +373,11 @@ impl Viva {
     }
 
     /// `Err` quando esta oficina não serve mais. Se a pessoa mandar parar, espera só mais um pouco pela resposta.
-    fn perguntar(&mut self, pedido: Pedido, anexo: &[u8], tempo: Duration, parar: Option<&AtomicBool>) -> Result<(Result<Value, Falha>, Vec<u8>), Falha> {
+    pub(crate) fn perguntar(&mut self, pedido: Pedido, anexo: &[u8], tempo: Duration, parar: Option<&AtomicBool>) -> Result<(Result<Value, Falha>, Vec<u8>), Falha> {
         self.ultimo += 1;
         let caiu = |o_que: &str| Falha::nova(Motivo::Caiu, o_que);
-        // Montar um PDF não deixa nada pela metade fora deste processo: pode acabar na hora.
-        let monta = matches!(pedido, Pedido::LargarMontagem | Pedido::Montar { .. } | Pedido::AcabarMontagem { .. });
+        // Montar um PDF não deixa nada pela metade fora deste processo: pode acabar na hora. O Word se fecha por trás.
+        let monta = matches!(pedido, Pedido::LargarMontagem | Pedido::Montar { .. } | Pedido::AcabarMontagem { .. } | Pedido::ImprimirFolhas { .. } | Pedido::AbrirWord { .. } | Pedido::ConverterNoWord { .. });
         let desiste = if monta { Duration::ZERO } else { DESISTE };
         escrever(&mut self.entrada, &Numerado { numero: self.ultimo, conteudo: pedido }, anexo).map_err(|e| caiu(&e.to_string()))?;
         let (inicio, mut parou) = (Instant::now(), None);
@@ -374,6 +396,17 @@ impl Viva {
             Ok(_) => Err(caiu("respondeu a outro pedido")),
             Err(RecvTimeoutError::Timeout) => Err(Falha::nova(Motivo::Demorou, "a oficina não respondeu a tempo")),
             Err(RecvTimeoutError::Disconnected) => Err(caiu("a oficina caiu no meio do pedido")),
+        }
+    }
+}
+
+impl Viva {
+    /// O último pedido: espera por ele, mesmo que ela ainda esteja respondendo a outro.
+    pub(crate) fn despedir(&mut self, pedido: Pedido, tempo: Duration) {
+        self.ultimo += 1;
+        let inicio = Instant::now();
+        if escrever(&mut self.entrada, &Numerado { numero: self.ultimo, conteudo: pedido }, &[]).is_ok() {
+            while self.respostas.recv_timeout(tempo.saturating_sub(inicio.elapsed())).is_ok_and(|(r, _)| r.numero != self.ultimo) {}
         }
     }
 }

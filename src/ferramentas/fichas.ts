@@ -14,7 +14,8 @@ export const FICHAS = {
   "pdf-em-word": { id: "pdf-em-word", ordem: 110, grupo: "converter", nome: "PDF em Word", noMenu: "Converter em Word…" },
   "pdf-em-imagens": { id: "pdf-em-imagens", ordem: 120, grupo: "converter", nome: "PDF em imagens", noMenu: "Converter em imagens…" },
   "pdf-em-excel": { id: "pdf-em-excel", ordem: 130, grupo: "converter", nome: "PDF em Excel", noMenu: "Converter em Excel…" },
-  // Começa por imagens: não serve para o PDF que está aberto.
+  // Estas começam por outro arquivo: não servem para o PDF que está aberto.
+  "word-em-pdf": { id: "word-em-pdf", ordem: 140, grupo: "converter", nome: "Word em PDF", noMenu: "Word em PDF…", aparece: () => false },
   "imagens-em-pdf": { id: "imagens-em-pdf", ordem: 150, grupo: "converter", nome: "Imagens em PDF", noMenu: "Imagens em PDF…", aparece: () => false },
   cobrir: { id: "cobrir", ordem: 210, grupo: "proteger", nome: "Cobrir dados", noMenu: "Cobrir dados…" },
   "colocar-senha": { id: "colocar-senha", ordem: 220, grupo: "proteger", nome: "Colocar senha", noMenu: "Colocar senha…", aparece: (l) => !l.pdf.temSenha },

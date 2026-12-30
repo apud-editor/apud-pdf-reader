@@ -23,6 +23,7 @@ mod documento;
 pub mod envelope;
 mod falha;
 mod folha;
+mod folhas;
 mod formulario;
 mod fotos;
 mod imagens_em_pdf;
@@ -35,6 +36,7 @@ mod mensagens;
 mod montar;
 mod onde;
 pub mod pedidos;
+mod pasta;
 mod pdfium;
 mod processo;
 pub mod reconhecido;
@@ -42,12 +44,14 @@ mod recusa;
 mod remontar;
 pub mod senha;
 mod verificar;
+mod word;
 
 pub use anotar::Mudanca;
 pub use assinado::{Espera, Veredito};
 pub use cliente::{Aberto, Fonte, Oficina, Remontado};
 pub use copia::Levar;
 pub use falha::{Falha, Motivo};
+pub use folhas::Parte;
 pub use formulario::{Alinhar, Campo, LugarDoCampo, Opcao, TipoDeCampo};
 pub use imagens_em_pdf::{FolhaDeImagem, Retangulo};
 pub use impressora::{Impressora, OQueFaz, Papel, Situacao, Util};
@@ -57,6 +61,7 @@ pub use pedidos::Copiado;
 pub use processo::servir;
 pub use reconhecido::PaginaLida;
 pub use verificar::{Assinatura, Porque, Quem, Verificado};
+pub use word::{instalado as word_instalado, DoWord, WordEscondido, WORD};
 use serde::{Deserialize, Serialize};
 
 /// Em pontos do PDF, com a origem embaixo, à esquerda, na página sem giro.

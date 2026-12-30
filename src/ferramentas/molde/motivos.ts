@@ -5,6 +5,7 @@ import { ErroDeFoto } from "./foto.ts";
 import { ErroDaOficina, type Motivo } from "../../ponte/oficina.ts";
 import { ErroAoSalvar } from "../../ponte/salvar.ts";
 import { ErroDaFerramenta, type Problema } from "./tipos.ts";
+import { ErroDoWord } from "./word.ts";
 
 /** Embaixo do arquivo, na lista. */
 const NO_CARTAO: Record<Problema, string> = {
@@ -14,11 +15,17 @@ const NO_CARTAO: Record<Problema, string> = {
   sumiu: "Não está mais na pasta",
   "nao-serve": "Não é um PDF",
   heic: "HEIC, do iPhone: não entra",
+  "sem-word": "Para converter um arquivo .doc antigo, é preciso ter o Word neste computador.",
   outro: "Não abriu",
 };
 
-export const noCartao = (problema: Problema, tipo: TipoDeArquivo) =>
-  problema === "estragado" && tipo === "imagem" ? "Está estragada" : NO_CARTAO[problema];
+/** O que muda quando o arquivo não é um PDF. */
+const DE_OUTRO_TIPO: Partial<Record<TipoDeArquivo, Partial<Record<Problema, string>>>> = {
+  imagem: { estragado: "Está estragada" },
+  word: { "nao-serve": "Não é um arquivo do Word", "pede-senha": "Este arquivo do Word tem senha. Tire a senha no Word e tente de novo." },
+};
+
+export const noCartao = (problema: Problema, tipo: TipoDeArquivo) => DE_OUTRO_TIPO[tipo]?.[problema] ?? NO_CARTAO[problema];
 
 const GERAL = "Nada foi salvo, e o original continua como estava.";
 
@@ -79,8 +86,9 @@ export const escolhaResolve = (erro: unknown) => (erro instanceof ErroDaFerramen
 /** O que `lerArquivo` e o motor rejeitam, na palavra do cartão. */
 export function problemaDe(erro: unknown): Problema {
   if (erro instanceof ErroAoAbrir) return erro.motivo;
-  if (erro instanceof ErroDeFoto) return erro.problema;
-  if (erro === "sumiu" || erro === "nao-e-pdf") return erro === "sumiu" ? "sumiu" : "nao-serve";
+  if (erro instanceof ErroDeFoto || erro instanceof ErroDoWord) return erro.problema;
+  if (erro === "sumiu") return "sumiu";
+  if (erro === "nao-e-pdf" || erro === "nao-e-word") return "nao-serve";
   // O navegador não conseguiu ler a imagem.
   if (erro instanceof DOMException) return "estragado";
   return "outro";

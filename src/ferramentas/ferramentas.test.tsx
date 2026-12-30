@@ -36,5 +36,5 @@ it("toda ferramenta tem desenho, e nenhuma ordem se repete", () => {
   }
   expect(new Set(fichas.map((f) => f.ordem)).size).toBe(fichas.length);
   // A que está desenhada e ficou para depois da primeira versão.
-  expect(COM_DESENHO.filter((id) => !(id in FICHAS))).toEqual(["word-em-pdf"]);
+  expect(COM_DESENHO.filter((id) => !(id in FICHAS))).toEqual([]);
 });

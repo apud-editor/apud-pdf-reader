@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { Selo } from "../desenhos.tsx";
 import { usarSessao } from "./contexto.ts";
 import { Papel, Pilha } from "./Pagina.tsx";
-import type { ArquivoPronto } from "./sessao.ts";
+import { temVarias, type ArquivoPronto } from "./sessao.ts";
 import css from "./Pronto.module.css";
 
 const LARGURA = 196;
@@ -14,7 +14,7 @@ export function Pronto({ feito }: { feito: ArquivoPronto }) {
   const { molde, estado } = usarSessao();
   const selo = <Selo nome={molde.selo} className={css.selo} />;
   // Uma imagem é uma folha só; um Word ou um PDF, quase sempre várias.
-  const varias = !/\.(png|jpg)$/i.test(feito.salvos[0]!.nome) && estado.arquivos.some((a) => a.paginas > 1);
+  const varias = !/\.(png|jpg)$/i.test(feito.salvos[0]!.nome) && estado.arquivos.some(temVarias);
   const noLeque = feito.capas.slice(0, NO_LEQUE);
   return (
     <div className={css.pronto}>

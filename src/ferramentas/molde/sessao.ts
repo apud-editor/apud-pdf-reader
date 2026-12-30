@@ -264,12 +264,13 @@ export class Sessao<O extends object> {
         const capa = await this.desenhar({ caminho, senha }, 1, LARGURA_DA_CAPA).catch(() => null);
         if (capa) this.#capas.set(id, capa);
         const idioma = this.molde.acharImagens ? (await aberto.informacoes?.().catch(() => null))?.idioma : undefined;
-        return { estado: "pronto", paginas: aberto.paginas, escaneado, idioma, foto: aberto.foto, ...(senha !== undefined && { temSenha: true }) };
+        return { estado: "pronto", paginas: aberto.paginas, escaneado, idioma, foto: aberto.foto, word: aberto.word, ...(senha !== undefined && { temSenha: true }) };
       });
     } catch (erro) {
       const estado = problemaDe(erro);
       if (estado === "outro") console.error("abrir na ferramenta:", erro);
-      const temSenha = estado === "pede-senha" || estado === "senha-errada";
+      // A de um Word não se pede aqui.
+      const temSenha = this.molde.aceita.tipo === "pdf" && (estado === "pede-senha" || estado === "senha-errada");
       return { estado, senha: undefined, ...(temSenha && { temSenha }) };
     }
   }
@@ -567,6 +568,9 @@ export class Sessao<O extends object> {
     this.#prateleira.fechar();
   }
 }
+
+/** O papel aparece com outras folhas embaixo. */
+export const temVarias = (a: ArquivoDaLista) => a.paginas > 1 || !!a.word?.temMais;
 
 /** Tem senha, e ainda não se deu a certa. */
 export const trancado = (a: ArquivoDaLista) => !!a.temSenha && a.estado !== "pronto";

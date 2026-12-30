@@ -8,14 +8,14 @@ import type { NomeDoSelo } from "../desenhos.tsx";
 import type { Foto } from "./foto.ts";
 
 /** Por que um arquivo da lista não pode ser usado. Os outros seguem sem ele. */
-export type Problema = "pede-senha" | "senha-errada" | "estragado" | "sumiu" | "nao-serve" | "heic" | "outro";
+export type Problema = "pede-senha" | "senha-errada" | "estragado" | "sumiu" | "nao-serve" | "heic" | "sem-word" | "outro";
 
 export interface ArquivoDaLista {
   id: string;
   caminho: string;
   nome: string;
   estado: "lendo" | "pronto" | Problema;
-  /** Zero enquanto está lendo. Uma imagem tem uma. */
+  /** Zero enquanto está lendo. Uma imagem tem uma, e um Word conta como uma. */
   paginas: number;
   escaneado: boolean;
   /** As que são imagem, sem texto que se leia. Só com `acharImagens`, e só depois de procurar em todas. */
@@ -28,6 +28,8 @@ export interface ArquivoDaLista {
   senha?: string;
   /** Só numa imagem que abriu. */
   foto?: Foto;
+  /** Só num Word que abriu: o tamanho em bytes, e se há mais que a primeira página. Quantas são, só depois de converter. */
+  word?: { tamanho: number; temMais: boolean };
 }
 
 /** O que a pessoa escolheu até aqui. */
