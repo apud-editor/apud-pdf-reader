@@ -43,6 +43,7 @@ pub fn servir(atender: impl Fn(Pedido, Vec<u8>) -> Atendido) -> ! {
 
 /// Sem despedidas: sair do jeito comum espera o PDFium, que pode estar preso num PDF estragado.
 fn sumir() -> ! {
+    crate::word::ao_sumir();
     #[cfg(windows)]
     // SAFETY: encerra só este processo.
     unsafe {

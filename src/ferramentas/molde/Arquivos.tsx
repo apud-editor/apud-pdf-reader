@@ -1,15 +1,17 @@
 // OS ARQUIVOS ESCOLHIDOS, em cima da mesa. Quando a ordem importa, eles têm número e mudam de lugar, com o mouse ou com
 // Ctrl e as setas. O arrastar é feito aqui, e não com o do navegador, porque a janela já usa aquele para os arquivos de fora.
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { tamanhoDoArquivo } from "../../informacoes/dizer.ts";
 import { semFinal } from "../../ponte/salvar.ts";
 import { Icone } from "../../pecas/icones.tsx";
 import { usarAtalhos } from "../../pecas/teclado.ts";
 import { usarSessao } from "./contexto.ts";
 import { noCartao } from "./motivos.ts";
-import { trancado as estaTrancado } from "./sessao.ts";
+import { temVarias, trancado as estaTrancado } from "./sessao.ts";
 import { Papel, Pilha } from "./Pagina.tsx";
 import { SenhaDoArquivo } from "./SenhaDoArquivo.tsx";
 import type { ArquivoDaLista, Problema } from "./tipos.ts";
+import type { TipoDeArquivo } from "../../ponte/escolher.ts";
 import css from "./Arquivos.module.css";
 
 const LARGURA = 180;
@@ -24,6 +26,11 @@ export const Adicionar = ({ aoClicar }: { aoClicar: () => void }) => (
     Adicionar
   </button>
 );
+
+const embaixoDoNome = (a: ArquivoDaLista, tipo: TipoDeArquivo) => {
+  if (a.word) return `Word, ${tamanhoDoArquivo(a.word.tamanho)}`;
+  return tipo === "pdf" && a.estado === "pronto" ? quantasPaginas(a) : "\u00a0";
+};
 
 interface Arrasto {
   id: string;
@@ -161,7 +168,7 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
     const ruim = a.estado !== "pronto" && a.estado !== "lendo" && !(trancado && senhaNoPainel);
     const Folha = a.estado === "pronto" ? sessao.molde.Papel : undefined;
     const pilha = (
-      <Pilha varias={a.paginas > 1}>
+      <Pilha varias={temVarias(a)}>
         {Folha ? <Folha arquivo={a} opcoes={sessao.estado.opcoes} capa={sessao.capa(a.id)} largura={LARGURA} /> : <Papel imagem={sessao.capa(a.id)} largura={LARGURA} />}
       </Pilha>
     );
@@ -213,7 +220,7 @@ export function Arquivos({ arquivos, aoAdicionar, aoDizer }: Props) {
             <SenhaDoArquivo arquivo={a} aoDar={(senha) => sessao.darSenha(a.id, senha)} />
           ) : (
             <span className={ruim ? css.problema : css.paginas}>
-              {ruim ? noCartao(a.estado as Problema, sessao.molde.aceita.tipo) : a.estado === "lendo" || trancado || sessao.molde.aceita.tipo === "imagem" ? "\u00a0" : quantasPaginas(a)}
+              {ruim ? noCartao(a.estado as Problema, sessao.molde.aceita.tipo) : embaixoDoNome(a, sessao.molde.aceita.tipo)}
             </span>
           )}
         </span>

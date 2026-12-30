@@ -34,6 +34,15 @@ async function exemplo(errado: boolean) {
   await botao(p, "Fazer o exemplo").click();
   return p;
 }
+async function comWords(...nomes: string[]) {
+  const p = await telas.abrir();
+  await p.getByRole("link", { name: "Ferramentas" }).or(botao(p, "Ferramentas")).first().click();
+  await p.getByRole("main").getByRole("button", { name: /^Word.em.PDF/ }).click();
+  const [escolha] = await Promise.all([p.waitForEvent("filechooser"), botao(p, "Escolher arquivo…").click()]);
+  await escolha.setFiles(nomes.map((n) => `testes/words/${n}`));
+  await p.getByText(/^Word, \d+ KB$/).first().waitFor();
+  return p;
+}
 async function digitar(p: Page) {
   await botao(p, "Assinatura…").click();
   await p.getByRole("radio", { name: "Digitar" }).check({ force: true });
@@ -215,6 +224,21 @@ const TELAS: Record<string, () => Promise<Page>> = {
   "Nova assinatura, digitada": async () => {
     const p = await naFerramenta(/Assinar/, "dia-a-dia/contrato.pdf");
     await digitar(p);
+    return p;
+  },
+  "Word em PDF, com um que não dá": async () => {
+    const p = await comWords("pao-da-tia-neusa.docx", "antigo.doc", "com-senha.docx");
+    await p.getByText("Para converter um arquivo .doc antigo, é preciso ter o Word neste computador.").waitFor();
+    await p.getByText("Este arquivo do Word tem senha. Tire a senha no Word e tente de novo.").waitFor();
+    return p;
+  },
+  "Word em PDF, pronto": async () => {
+    const p = await comWords("relatorio.docx");
+    await botao(p, "Converter em PDF").click();
+    await p.getByText("3 páginas, em Documentos › Casa", { exact: true }).waitFor();
+    // Nenhuma palavra a menos: só o que ele não desenha. As letras dependem do computador que roda o teste.
+    const conferir = await p.getByRole("region", { name: "Vale conferir" }).getByRole("listitem").allInnerTexts();
+    expect(conferir.map((c) => c.replace(/\s+/g, " ")).filter((c) => !/^As? letras? /.test(c))).toEqual(["A figura não apareceu p. 3", "O gráfico não apareceu p. 1", "O PDF pode sair um pouco diferente do que o Word mostra"]);
     return p;
   },
   "a espera": async () => {

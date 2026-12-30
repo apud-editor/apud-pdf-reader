@@ -25,12 +25,14 @@ const PALAVRAS = {
   pdf: { arraste: "Arraste o PDF para cá", escolher: "Escolher PDF…", outro: "Fazer com outro PDF…" },
   pdfs: { arraste: "Arraste os PDFs para cá", escolher: "Escolher PDFs…", outro: "Fazer com outro PDF…" },
   imagem: { arraste: "Arraste a imagem para cá", escolher: "Escolher imagem…", outro: "Fazer com outra imagem…" },
+  word: { arraste: "Arraste o arquivo do Word para cá", escolher: "Escolher arquivo…", outro: "Fazer com outro arquivo…" },
   imagens: { arraste: "Arraste as imagens para cá", escolher: "Escolher imagens…", outro: "Fazer com outras imagens…" },
 };
 /** "Arraste os PDFs" só quando é preciso mais de um (Juntar); converter vários é possível, mas o comum é um. */
 const palavras = ({ molde }: QualquerSessao) => {
   const { tipo, varios, ordem } = molde.aceita;
   if (tipo === "pdf") return ordem ? PALAVRAS.pdfs : PALAVRAS.pdf;
+  if (tipo === "word") return PALAVRAS.word;
   return varios ? PALAVRAS.imagens : PALAVRAS.imagem;
 };
 
