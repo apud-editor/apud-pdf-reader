@@ -12,7 +12,7 @@ afterAll(() => telas?.fechar());
 const PRAZO = { timeout: 60_000 };
 type Jeito = Parameters<Telas["abrir"]>[1];
 
-async function comparar(antigo: string, novo: string, jeito?: Jeito) {
+async function comparar(antigo: string, novo: string, jeito?: Jeito, lados = 2) {
   const p = await telas.abrir("", jeito);
   await p.getByRole("button", { name: "Ferramentas" }).first().click();
   await p.getByRole("main").getByRole("button", { name: "Comparar dois PDFs" }).click();
@@ -22,13 +22,25 @@ async function comparar(antigo: string, novo: string, jeito?: Jeito) {
   }
   await p.getByRole("button", { name: "Comparar", exact: true }).click();
   await painel(p).waitFor();
-  await parada(p);
+  await parada(p, lados);
   return p;
 }
 const painel = (p: Page) => p.getByRole("region", { name: "Mudanças" });
 const itens = async (p: Page) => (await painel(p).getByRole("listitem").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-/** Espera as folhas pararem e a marca da vez aparecer nos dois lados em que ela existe. */
-const parada = (p: Page) => p.waitForTimeout(400);
+const NA_VEZ = "[data-lado] [data-jeito][data-atual]";
+/** Espera as folhas pararem, com a marca da vez já desenhada nos `lados` em que ela existe. Numa máquina lenta isso demora. */
+async function parada(p: Page, lados = 2) {
+  const onde = () => p.evaluate((q) => [...document.querySelectorAll(q)].map((m) => [m.closest("[data-lado]")!.getAttribute("aria-label"), m.getBoundingClientRect().top] as const), NA_VEZ);
+  let antes = "";
+  await expect
+    .poll(async () => {
+      const agora = await onde();
+      const parou = JSON.stringify(agora) === antes;
+      antes = JSON.stringify(agora);
+      return parou && new Set(agora.map(([lado]) => lado)).size;
+    }, { timeout: 20_000, interval: 250 })
+    .toBe(lados);
+}
 
 /** O texto que está debaixo das marcas da mudança em que a pessoa está, em cada lado, e a altura delas na tela. */
 const debaixo = (p: Page) =>
@@ -112,9 +124,9 @@ it("escaneado contra digital: o texto se reconhece antes, e só a palavra trocad
 });
 
 it("igual só se diz quando tudo se leu", PRAZO, async () => {
-  const igual = await comparar("comparar/contrato", "comparar/letra-e-margens");
+  const igual = await comparar("comparar/contrato", "comparar/letra-e-margens", {}, 0);
   await expect.poll(() => painel(igual).getByText("O texto dos dois é igual.").count()).toBe(1);
-  const faltou = await comparar("horta", "pagina-estragada");
+  const faltou = await comparar("horta", "pagina-estragada", {}, 0);
   await painel(faltou).getByText("O novo, p. 4: não abriu").waitFor();
   expect(await painel(faltou).getByText(/igual/).count()).toBe(0);
   await Promise.all([igual, faltou].map((p) => p.context().close()));
