@@ -47,7 +47,8 @@
     "Tem alergia a algum remédio?",
     "Tem alergia a algum remédio?"
    ]
-  ]
+  ],
+  "navegador": true
  },
  "cabecalho-de-uma": {
   "o_que_e": "o cabeçalho muda só na página 3, para um que já existia",

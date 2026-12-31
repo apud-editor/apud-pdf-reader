@@ -7,7 +7,7 @@ import { documentoDe, type Folha } from "./documento.ts";
 import { separar } from "../conversor/entender/separar.ts";
 import type { PaginaLida } from "../conversor/ler/tipos.ts";
 import { compararDocumentos } from "./mudancas.ts";
-import { curta, lerFolhas } from "./para-testes.ts";
+import { curta, lerPdf } from "./para-testes.ts";
 
 /** Sempre o mesmo acaso: um teste que falha hoje e passa amanhã não prova nada. */
 let semente = 2026;
@@ -51,7 +51,7 @@ function mudar(folhas: Inteira[], { onde, faz }: (typeof MUDANCAS)[string]): str
 
 /** Os textos sem o que o trabalhador não recebe, mas com o que `separar` pede. */
 async function inteiras(pdf: string): Promise<Inteira[]> {
-  const folhas = await lerFolhas(`testes/pdfs/${pdf}`);
+  const { folhas } = await lerPdf(`testes/pdfs/${pdf}`);
   return folhas.map((f) => ({ ...f, lida: { tracos: f.separada.tracosDaPagina, fundos: [], desenhos: [], imagens: [], estrutura: null, comentarios: [], rabiscos: [], estragada: false, largura: f.separada.largura, altura: f.separada.altura, ...f.lida } }));
 }
 

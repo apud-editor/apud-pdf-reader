@@ -2,11 +2,14 @@
 Cada par é um jeito de a comparação errar e dizer que os dois são iguais. Em pares.json, o que é cada um.
 Tudo inventado: nomes, números e endereços não são de ninguém.
 
-Uso: python3 scripts/pdfs-que-nao-sao-iguais.py [nomes]  (precisa de reportlab, pikepdf e Pillow)
+E o contrário, em testes/pdfs/comparar/salvos: PDFs de prova salvos de novo por outro programa. Nenhum deles mudou.
+
+Uso: python3 scripts/pdfs-que-nao-sao-iguais.py [nomes]  (precisa de reportlab, pikepdf e Pillow, e do pdftocairo para os salvos)
 """
 import io
 import json
 import os
+import subprocess
 import sys
 import zlib
 
@@ -21,7 +24,10 @@ from reportlab.pdfgen import canvas
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SAIDA = os.path.join(AQUI, "..", "testes", "pdfs", "comparar", "disfarces")
 LETRAS = "/usr/share/fonts/truetype/liberation/"
+SALVOS = os.path.join(AQUI, "..", "testes", "pdfs", "comparar", "salvos")
+DE_NOVO = ["comparar/tabela-antiga", "comparar/figura-antiga", "colunas", "formulario", "dia-a-dia/nota-fiscal", "dia-a-dia/folheto", "planilhas/extrato", "planilhas/ingles"]
 os.makedirs(SAIDA, exist_ok=True)
+os.makedirs(SALVOS, exist_ok=True)
 pdfmetrics.registerFont(TTFont("Sans", LETRAS + "LiberationSans-Regular.ttf"))
 L, A = 595.0, 842.0
 
@@ -157,7 +163,7 @@ def _(novo):
     return Folhas().corrido().texto(330, 230, "Sim").texto(420, 230, "Não").texto(70, 250, "Autoriza o uso da imagem?").texto(424 if novo else 334, 250, "X").pronto()
 
 
-@par("xis-desenhado", "o X é feito de dois riscos, e passa de uma casa para a outra", mudancas=[["sinal", "Tem alergia a algum remédio?", "Tem alergia a algum remédio?"]])
+@par("xis-desenhado", "o X é feito de dois riscos, e passa de uma casa para a outra", mudancas=[["sinal", "Tem alergia a algum remédio?", "Tem alergia a algum remédio?"]], navegador=True)
 def _(novo):
     xis = lambda f, x, y: f.risco(x - 3, y - 3, x + 3, y + 3, 1).risco(x - 3, y + 3, x + 3, y - 3, 1)
     r = lambda sim: [xis, ""] if sim else ["", xis]
@@ -453,9 +459,15 @@ def _(novo):
 
 if __name__ == "__main__":
     for nome in sys.argv[1:] or PARES:
+        if nome not in PARES:
+            continue
         for novo in (False, True):
             with open(os.path.join(SAIDA, f"{nome}-{'novo' if novo else 'antigo'}.pdf"), "wb") as f:
                 f.write(PARES[nome][0](novo))
     with open(os.path.join(SAIDA, "pares.json"), "w", encoding="utf-8") as f:
         json.dump({n: c for n, (_, c) in PARES.items()}, f, ensure_ascii=False, indent=1)
         f.write("\n")
+    for caminho in DE_NOVO:
+        nome = os.path.basename(caminho)
+        if not sys.argv[1:] or nome in sys.argv[1:]:
+            subprocess.run(["pdftocairo", "-pdf", os.path.join(AQUI, "..", "testes", "pdfs", f"{caminho}.pdf"), os.path.join(SALVOS, f"{nome}.pdf")], check=True)

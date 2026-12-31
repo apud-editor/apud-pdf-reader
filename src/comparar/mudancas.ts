@@ -104,7 +104,7 @@ export class Comparacao {
         for (const s of e.aoLadoDaDeFora(t)) guardar(s, s.a0 === s.a1 ? "entrou" : "saiu", "ao-lado");
         continue;
       }
-      if (!t.tipo && e.eOMesmo(t)) continue;
+      if (!t.tipo && (e.eOMesmo(t) || (vistas && e.veemSeIguais(t, vistas.mesmas)))) continue;
       const sinal = t.tipo ? null : e.soSinal(t);
       if (sinal) achados.push(sinal);
       else guardar(t, t.tipo ?? (t.a0 === t.a1 ? "entrou" : t.b0 === t.b1 ? "saiu" : "trocou"), e.podeSerDaLeitura(t) ? "leitura" : undefined);
@@ -548,6 +548,15 @@ class Encontro {
     const espacadas = (ps: Palavra[]) => ps.filter((p) => p.letras).length >= 4 && ps.every((p) => !p.letras || [...p.chave].length === 1);
     const semEspaco = (ps: Palavra[]) => ps.map((p) => p.chave).join("");
     return (espacadas(daqui) || espacadas(dela)) && semEspaco(daqui) === semEspaco(dela) && mesmosVaos(daqui, dela);
+  }
+
+  /** Todas as que não casaram, neste trecho, estão à vista no mesmo lugar do outro. */
+  veemSeIguais(t: Trecho, mesmas: Vistas["mesmas"]): boolean {
+    const todas = (de: number, ate: number, par: Int32Array, quais: ReadonlySet<number>) => {
+      for (let i = de; i < ate; i++) if (par[i]! < 0 && !quais.has(i)) return false;
+      return true;
+    };
+    return todas(t.a0, t.a1, this.par, mesmas.a) && todas(t.b0, t.b1, this.rap, mesmas.b);
   }
 
   /** Só a bolinha ou o quadradinho de uma linha: sozinhos não dizem nada a ninguém. Vai com o que está escrito ao lado. */
