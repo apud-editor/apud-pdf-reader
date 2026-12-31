@@ -487,7 +487,7 @@ export class Sessao<O extends object> {
           capas,
           leque: !!leque,
           resumo: titulo ?? (um ? salvos[0]!.nome : (resumo ?? `${salvos.length} arquivos`)),
-          nome: titulo && salvos[0]!.nome,
+          nome: titulo && (um ? salvos[0]!.nome : (resumo ?? `${salvos.length} arquivos`)),
           varias,
           legenda: daFerramenta ?? `${imagens ? "Salva" : "Salvo"}${um ? "" : "s"} em ${escrita}`,
         },

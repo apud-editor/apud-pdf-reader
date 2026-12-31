@@ -19,6 +19,8 @@ export const MOTIVOS = [
   // Quem fez o PDF não deixa anotar.
   "protegido",
   "grande-demais",
+  // Nem com as páginas como imagem ele passaria na conferência do PDF/A.
+  "nao-vira-pdf-a",
   // Era para tirar a senha, e ele não tem.
   "sem-senha",
   // A senha nova tem um sinal que nem todo leitor entende, ou é comprida demais.

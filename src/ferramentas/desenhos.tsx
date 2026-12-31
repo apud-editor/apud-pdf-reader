@@ -219,6 +219,15 @@ const DESENHOS = {
       </Quadrado>
     </>
   ),
+  "pdf-a": (
+    <>
+      <Pagina />
+      <Quadrado>
+        <rect x="43.6" y="42.6" width="18.8" height="5.6" rx="1.9" fill={NA_TINTA} />
+        <path d="M46.2 50V57.2A2.6 2.6 0 0 0 48.8 59.8H57.2A2.6 2.6 0 0 0 59.8 57.2V50M50.8 53.2H55.2" stroke={NA_TINTA} strokeWidth="2.6" {...traco} />
+      </Quadrado>
+    </>
+  ),
 };
 
 export const COM_DESENHO = Object.keys(DESENHOS) as (keyof typeof DESENHOS)[];
