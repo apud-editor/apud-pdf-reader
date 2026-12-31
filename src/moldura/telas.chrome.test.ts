@@ -213,6 +213,19 @@ const TELAS: Record<string, () => Promise<Page>> = {
     await p.getByRole("checkbox", { name: "Rubricar as outras páginas" }).waitFor();
     return p;
   },
+  "Marca-d'água": async () => {
+    const p = await naFerramenta(/marca-d'água/, "dia-a-dia/contrato.pdf");
+    await p.locator("[data-marca]").first().waitFor();
+    return p;
+  },
+  "Marca-d'água, com uma imagem": async () => {
+    const p = await naFerramenta(/marca-d'água/, "dia-a-dia/contrato.pdf");
+    await p.getByRole("radio", { name: "Imagem" }).check({ force: true });
+    const [escolha] = await Promise.all([p.waitForEvent("filechooser"), botao(p, "Escolher imagem…").click()]);
+    await escolha.setFiles("testes/fotos/1-boa.jpg");
+    await botao(p, "Escolher outra…").waitFor();
+    return p;
+  },
   "Nova assinatura": async () => {
     const p = await naFerramenta(/Assinar/, "dia-a-dia/contrato.pdf");
     await botao(p, "Assinatura…").click();

@@ -1,7 +1,7 @@
 //! Montar um PDF novo com páginas de outros: nada do que o original tinha se perde calado, e o que saiu saiu mesmo.
 
 use leitor_oficina::pedidos::{anotar, atender, ler, remontar, Jeito, Pedido};
-use leitor_oficina::{Anotacao, Aviso, Desenho, Falha, Imagem, Montagem, Motivo, Mudanca, Numero, Oficina, Origem, Pagina};
+use leitor_oficina::{Anotacao, Aviso, Desenho, Falha, Imagem, Lugar, Marca, Montagem, Motivo, Mudanca, Numero, Oficina, Origem, Pagina};
 use lopdf::{decode_text_string, dictionary, Dictionary, Document, Object, ObjectId};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -34,7 +34,7 @@ fn pagina(fonte: usize, numero: u32) -> Pagina {
     Pagina { fonte, numero, giro: 0 }
 }
 
-const NADA_A_MAIS: Montagem = Montagem { fontes: vec![], paginas: vec![], numeros: vec![], imagens: vec![], desenhos: vec![] };
+const NADA_A_MAIS: Montagem = Montagem { fontes: vec![], paginas: vec![], numeros: vec![], imagens: vec![], desenhos: vec![], marca: None };
 
 /// Todas as páginas de todas as fontes, em ordem.
 fn todas(fontes: Vec<Origem>) -> Montagem {
@@ -55,8 +55,8 @@ fn montar(m: &Montagem) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
     for passo in m.em_passos()? {
         atender(Pedido::Montar { passo }, Vec::new())?;
     }
-    let Montagem { numeros, imagens, desenhos, .. } = m.clone();
-    let (avisos, bytes) = atender(Pedido::AcabarMontagem { numeros, imagens, desenhos }, Vec::new())?;
+    let Montagem { numeros, imagens, desenhos, marca, .. } = m.clone();
+    let (avisos, bytes) = atender(Pedido::AcabarMontagem { numeros, imagens, desenhos, marca }, Vec::new())?;
     Ok((serde_json::from_value(avisos).unwrap(), bytes))
 }
 
@@ -489,6 +489,8 @@ fn recusa_o_que_nao_pode() {
     assert_eq!(motivo(&todas(vec![fonte("estragado.pdf", 1)])), Motivo::Estragado);
     // A tela contou outro número de páginas: melhor parar do que perder uma.
     assert_eq!(motivo(&todas(vec![fonte("horta.pdf", 5)])), Motivo::Estrutura);
+    // Também quando ele é o último que se leu, e ainda está na memória.
+    assert_eq!(motivo(&todas(vec![fonte("horta.pdf", 6), fonte("horta.pdf", 5)])), Motivo::Estrutura);
     for errada in [algumas("horta.pdf", 6, &[]), algumas("horta.pdf", 6, &[0]), algumas("horta.pdf", 6, &[7]), algumas("horta.pdf", 6, &[2, 2])] {
         assert_eq!(motivo(&errada), Motivo::PedidoErrado);
     }
@@ -521,7 +523,7 @@ fn escreve_os_numeros_no_lugar() {
 /// Quem vê a imagem de cabeça para baixo ou espelhada percebe: só o lado esquerdo e o pé dela são cheios.
 fn assinatura() -> Imagem {
     let alfa = (0..40 * 20).map(|i| if i % 40 < 8 || i / 40 >= 16 { 255 } else { 0 }).collect();
-    Imagem { cor: [29, 47, 92], largura: 40, altura: 20, alfa }
+    Imagem { cor: [29, 47, 92], largura: 40, altura: 20, alfa, cores: None }
 }
 
 /// Uma página branca com esta caixa e este giro.
@@ -641,7 +643,7 @@ fn a_assinatura_fica_por_cima_dos_campos() {
 fn a_rubrica_repetida_entra_uma_vez() {
     let fontes = |quantas: usize| (0..quantas).map(|_| fonte("horta.pdf", 6)).collect::<Vec<_>>();
     let livro = novo("trezentas", &todas(fontes(50)));
-    let assinatura = Imagem { cor: [29, 47, 92], largura: 1600, altura: 500, alfa: (0..1600 * 500).map(|i: u32| if i / 1600 % 40 < i % 23 { 200 } else { 0 }).collect() };
+    let assinatura = Imagem { cor: [29, 47, 92], largura: 1600, altura: 500, alfa: (0..1600 * 500).map(|i: u32| if i / 1600 % 40 < i % 23 { 200 } else { 0 }).collect(), cores: None };
     let desenhos = (1..=300).map(|pagina| Desenho { pagina, imagem: 0, x: 400.0, y: 30.0, largura: 57.0, altura: 18.0, giro: 0 }).collect();
     let livro = Origem { caminho: livro.2, ..fonte("horta.pdf", 300) };
     let sem = std::fs::metadata(novo("trezentas-sem", &todas(vec![livro.clone()])).2).unwrap().len();
@@ -682,6 +684,234 @@ fn recusa_uma_assinatura_errada() {
     let pedido = |alfa: &str| serde_json::from_str::<Imagem>(&format!(r#"{{"cor":[1,2,3],"largura":2,"altura":1,"alfa":"{alfa}"}}"#));
     assert_eq!(pedido("AP8=").unwrap().alfa, [0, 255]);
     assert!(pedido("não é").is_err());
+}
+
+/// Como a marca aparece na página, para cada ponto dela: `u` da esquerda para a direita e `v` do alto para o pé, de 0 a 1.
+fn na_marca((x, y): (f64, f64), (l, a): (f64, f64), previa: &serde_json::Value) -> (f64, f64) {
+    let n = |c: &str| previa[c].as_f64().unwrap();
+    let (seno, cosseno) = n("graus").to_radians().sin_cos();
+    let (dx, dy) = (x - l / 2.0, y - a / 2.0);
+    ((dx * cosseno - dy * seno) / n("largura") + 0.5, (dx * seno + dy * cosseno) / n("altura") + 0.5)
+}
+
+/// Os mesmos exemplos da conta da tela (src/ferramentas/marca-dagua/conta.ts), todos num PDF só: folhas giradas, deitadas,
+/// cortadas, noutra unidade e de tamanhos misturados.
+#[test]
+fn a_marca_cai_onde_a_previa_mostra() {
+    let exemplos: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../testes/contratos/marca-dagua.json")).unwrap()).unwrap();
+    assert!(exemplos.len() > 20);
+    let n = |o: &serde_json::Value| o.as_f64().unwrap_or(0.0);
+    let unidade = |f: &serde_json::Value| f["unidade"].as_f64().unwrap_or(1.0);
+    let folhas = exemplos.iter().map(|e| {
+        let f = &e["folha"];
+        let pdf = folha(n(&f["giro"]) as i64, [n(&f["origem"]["x"]), n(&f["origem"]["y"]), n(&f["largura"]), n(&f["altura"])], unidade(f));
+        Origem { caminho: pdf, ..fonte("horta.pdf", 1) }
+    });
+    let lugares = exemplos.iter().zip(1..).map(|(e, pagina)| Lugar { pagina, conta: serde_json::from_value(e["conta"].clone()).unwrap() }).collect();
+    let novo = novo("marca-no-lugar", &Montagem { marca: Some(Marca { imagem: assinatura(), forca: 0.5, lugares }), ..todas(folhas.collect()) });
+    for (e, pagina) in exemplos.iter().zip(1..) {
+        let (f, nome) = (&e["folha"], e["nome"].as_str().unwrap());
+        let (l, a) = (n(&f["largura"]) * unidade(f), n(&f["altura"]) * unidade(f));
+        let (l, a) = if n(&f["giro"]) as i64 % 180 == 0 { (l, a) } else { (a, l) };
+        let vista = retrato(&novo.2, "", pagina, (l as u32, a as u32));
+        let (mut conferidos, mut com_tinta) = (0, 0);
+        for i in 0..l as usize * a as usize {
+            let (u, v) = na_marca(((i % l as usize) as f64 + 0.5, (i / l as usize) as f64 + 0.5), (l, a), &e["previa"]);
+            // Na beirada, o ponto fica entre uma cor e outra.
+            let folga = |v: f64, medida: &str| v * n(&e["previa"][medida]);
+            let perto = |v: f64, medida: &str, de: &[f64]| de.iter().any(|b| folga(v - b, medida).abs() < 2.5);
+            if perto(u, "largura", &[0.0, 0.2, 1.0]) || perto(v, "altura", &[0.0, 0.8, 1.0]) {
+                continue;
+            }
+            // Em pé e sem espelhar: só o lado esquerdo e o pé dela são cheios.
+            let tinta = (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v) && (u < 0.2 || v > 0.8);
+            let quer = if tinta { [142, 151, 174] } else { [255; 3] };
+            let ponto = &vista[i * 4..][..3];
+            assert!(ponto.iter().zip(quer).all(|(p, q)| p.abs_diff(q) < 4), "{nome}: em {}, {} há {ponto:?}, e não {quer:?}", i % l as usize, i / l as usize);
+            conferidos += 1;
+            com_tinta += usize::from(tinta);
+        }
+        assert!(conferidos > (l * a * 0.9) as usize && com_tinta > 500, "{nome}: {conferidos}, {com_tinta}");
+    }
+}
+
+/// Uma marca sem girar, que cabe na menor das folhas de prova.
+fn no_meio(pagina: u32) -> Lugar {
+    Lugar { pagina, conta: [300.0, 0.0, 0.0, 150.0, 50.0, 100.0] }
+}
+
+fn com_marca(m: Montagem, paginas: &BTreeSet<u32>) -> Montagem {
+    Montagem { marca: Some(Marca { imagem: assinatura(), forca: 0.2, lugares: paginas.iter().map(|n| no_meio(*n)).collect() }), ..m }
+}
+
+/// Os textos de uma página, como a busca e o copiar os leem.
+fn textos(caminho: &Path, numero: u32) -> String {
+    let documento = Document::load(caminho).unwrap();
+    documento.extract_text(&[numero]).unwrap_or_default()
+}
+
+/// Com a marca na primeira e na última página: o original não muda, as outras saem iguais, e o texto, os campos, os links e
+/// as anotações continuam.
+#[test]
+fn a_marca_nao_perde_nada() {
+    for (nome, total) in [("horta.pdf", 6), ("giradas.pdf", 6), ("ficha.pdf", 3), ("ficha-preenchida.pdf", 1), ("respostas.pdf", 6), ("senha.pdf", 6), ("escaneado.pdf", 2), ("formulas.pdf", 2), ("inteiro.pdf", 6)] {
+        let original = std::fs::read(prova(nome)).unwrap();
+        let sem = novo(&format!("sem-marca-{nome}"), &todas(vec![fonte(nome, total)]));
+        let com = novo(&format!("com-marca-{nome}"), &com_marca(todas(vec![fonte(nome, total)]), &BTreeSet::from([1, total])));
+        assert_eq!(std::fs::read(prova(nome)).unwrap(), original, "{nome}: o original mudou");
+        for n in 1..=total {
+            let (antes, depois) = (retrato(&sem.2, "", n, (500, 700)), retrato(&com.2, "", n, (500, 700)));
+            let mudaram = antes.chunks(4).zip(depois.chunks(4)).filter(|(a, b)| a != b).count();
+            if n == 1 || n == total {
+                assert!(mudaram > 1000, "{nome}, página {n}: a marca não aparece");
+                // Clara: nada do que estava lá se apaga.
+                assert_eq!(diferentes(&antes, &depois), 0, "{nome}, página {n}");
+            } else {
+                assert_eq!(mudaram, 0, "{nome}, página {n}");
+            }
+            assert_eq!(textos(&com.2, n), textos(&sem.2, n), "{nome}, página {n}");
+        }
+        let miolo = |n: &Novo| {
+            let paginas = 1..=n.1.len();
+            let marcas = |p: usize| n.lista(n.campo(n.pagina(p), "Annots")).len();
+            (n.sumario(), paginas.clone().map(|p| n.links(p)).collect::<Vec<_>>(), n.campos(), paginas.map(marcas).collect::<Vec<_>>(), n.rotulos())
+        };
+        assert_eq!(miolo(&com), miolo(&sem), "{nome}");
+    }
+}
+
+/// Ela atravessa a folha: se os campos que toca virassem desenho, como debaixo de uma assinatura, a ficha não se preencheria.
+#[test]
+fn a_marca_deixa_todos_os_campos_vivos() {
+    let com = novo("ficha-com-marca", &com_marca(todas(vec![fonte("ficha.pdf", 3)]), &BTreeSet::from([1, 2, 3])));
+    let campos = |onde: &Path| ler(&std::fs::read(onde).unwrap(), "").unwrap().formulario.campos.iter().map(|c| (c.nome.clone(), c.valor.clone(), c.so_leitura)).collect::<Vec<_>>();
+    let depois = campos(&com.2);
+    assert!(depois.len() > 5);
+    assert_eq!(depois, campos(&prova("ficha.pdf")));
+}
+
+/// Em 300 páginas, a imagem entra uma vez só.
+#[test]
+fn a_marca_em_300_paginas_entra_uma_vez() {
+    let livro = novo("marca-300", &todas((0..50).map(|_| fonte("horta.pdf", 6)).collect()));
+    let livro = Origem { caminho: livro.2, ..fonte("horta.pdf", 300) };
+    let sem = std::fs::metadata(novo("marca-300-sem", &todas(vec![livro.clone()])).2).unwrap().len();
+    // Do tamanho que o texto tem na tela (figura.ts), com beiradas de letra.
+    let imagem = Imagem { largura: 1200, altura: 330, alfa: (0..1200 * 330).map(|i: u32| if (i % 1200 + i / 1200) % 170 < 60 { 255 } else { 0 }).collect(), ..assinatura() };
+    let marca = Marca { imagem, forca: 0.2, lugares: (1..=300).map(no_meio).collect() };
+    let comeco = std::time::Instant::now();
+    let com = novo("marca-300-com", &Montagem { marca: Some(marca), ..todas(vec![livro]) });
+    let cresceu = std::fs::metadata(&com.2).unwrap().len() - sem;
+    println!("300 páginas: {:?}, mais {cresceu} bytes", comeco.elapsed());
+    let largura = |o: &Object| o.as_stream().ok().and_then(|s| s.dict.get(b"Width").ok()?.as_i64().ok());
+    assert_eq!(com.0.objects.values().filter(|o| largura(o) == Some(1200)).count(), 1);
+    assert!(cresceu < 60_000, "cresceu {cresceu}");
+    assert!((1..=300).all(|n| com.dic(com.campo(com.pagina(n), "Resources")).get(b"XObject").is_ok_and(|x| com.dic(x).has(b"Marca"))));
+}
+
+/// Um logotipo: cada ponto com a sua cor, e o que é transparente deixa ver a página. Uma foto grande entra em JPEG.
+#[test]
+fn a_marca_colorida_sai_com_as_cores_dela() {
+    for (lado, em) in [(40_u32, "FlateDecode"), (900, "DCTDecode")] {
+        // Vermelha à esquerda e azul à direita, com um degradê de verde e um grão que não se comprime; a faixa do alto não se vê.
+        let embaralhar = |i: u32| (i ^ (i >> 15)).wrapping_mul(2_246_822_507);
+        let grao = |i: u32| if lado > 100 { (embaralhar(embaralhar(i + 1)) >> 27) as u8 } else { 16 };
+        let cores = (0..lado * lado).flat_map(|i| if i % lado < lado / 2 { [220 + grao(i), 30, 30] } else { [30, (i / lado * 100 / lado) as u8, 220 + grao(i)] }).collect();
+        let imagem = Imagem { cor: [0, 0, 0], largura: lado, altura: lado, alfa: (0..lado * lado).map(|i| if i / lado < lado / 4 { 0 } else { 255 }).collect(), cores: Some(cores) };
+        let branca = Origem { caminho: folha(0, [0.0, 0.0, 400.0, 400.0], 1.0), ..fonte("horta.pdf", 1) };
+        let lugares = vec![Lugar { pagina: 1, conta: [200.0, 0.0, 0.0, 200.0, 100.0, 100.0] }];
+        let n = novo(&format!("marca-colorida-{lado}"), &Montagem { marca: Some(Marca { imagem, forca: 0.5, lugares }), ..todas(vec![branca]) });
+        let vista = retrato(&n.2, "", 1, (400, 400));
+        let perto = |x: usize, y: usize, quer: [u8; 3]| {
+            let ponto = &vista[(y * 400 + x) * 4..][..3];
+            assert!(ponto.iter().zip(quer).all(|(p, q)| p.abs_diff(q) < 8), "{lado}: em {x}, {y} há {ponto:?}, e não {quer:?}");
+        };
+        perto(150, 200, [245, 142, 142]);
+        perto(250, 200, [142, 152, 245]);
+        perto(250, 290, [142, 175, 245]);
+        perto(150, 120, [255; 3]);
+        perto(50, 200, [255; 3]);
+        let filtro = n.0.objects.values().filter_map(|o| o.as_stream().ok()).find(|s| s.dict.has(b"SMask")).map(|s| String::from_utf8_lossy(s.dict.get(b"Filter").unwrap().as_name().unwrap()).into_owned());
+        assert_eq!(filtro.as_deref(), Some(em));
+    }
+}
+
+/// Uma página de 400 × 400 com este desenho, e com uma camada oculta à mão.
+fn com_desenho(desenho: &str) -> PathBuf {
+    let onde = folha(0, [0.0, 0.0, 400.0, 400.0], 1.0);
+    let mut doc = Document::load(&onde).unwrap();
+    let camada = doc.add_object(dictionary! { "Type" => "OCG", "Name" => Object::string_literal("Oculta") });
+    let conteudo = doc.add_object(lopdf::Stream::new(Dictionary::new(), desenho.as_bytes().to_vec()));
+    let pagina = doc.page_iter().next().unwrap();
+    let pagina = doc.get_dictionary_mut(pagina).unwrap();
+    pagina.set("Contents", conteudo);
+    pagina.set("Resources", dictionary! { "Properties" => dictionary! { "Oc" => camada } });
+    doc.catalog_mut().unwrap().set("OCProperties", dictionary! { "OCGs" => vec![camada.into()], "D" => dictionary! { "OFF" => vec![camada.into()] } });
+    let onde = onde.with_extension("desenho.pdf");
+    doc.save(&onde).unwrap();
+    onde
+}
+
+/// Um desenho malfeito deixa coisas abertas, ou fecha o que não abriu. O que se põe por cima cai no mesmo lugar que numa
+/// página limpa, e o que já se via continua onde estava.
+#[test]
+fn o_que_vai_por_cima_nao_sai_torto_nem_some_num_desenho_malfeito() {
+    let quadro = "1 0 0 rg 20 320 60 60 re f";
+    let casos = [
+        ("limpo", quadro.to_string()),
+        ("Q a mais, e gira", format!("{quadro} Q 0.5 0.2 -0.2 0.5 150 30 cm")),
+        ("gira, e Q a mais", format!("0.5 0 0 0.5 10 160 cm Q 1 0 0 rg 20 320 120 120 re f")),
+        ("três Q a mais", format!("Q q Q Q {quadro} Q 3 0 0 3 0 0 cm q")),
+        ("camada oculta aberta", format!("{quadro} /OC /Oc BDC 0 0 1 rg 200 300 50 50 re f")),
+        ("tudo aberto", format!("{quadro} q /OC /Oc BDC q 0.1 0 0 0.1 0 0 cm /P BMC BT")),
+    ];
+    type Por = fn(Montagem) -> Montagem;
+    let jeitos: [(&str, Por); 3] = [
+        ("marca", |m| Montagem { marca: Some(Marca { imagem: assinatura(), forca: 0.5, lugares: vec![no_meio(1)] }), ..m }),
+        ("número", |m| Montagem { numeros: vec![Numero { pagina: 1, texto: "Página 2".into(), x: 150.0, y: 100.0, tamanho: 30.0, giro: 0 }], ..m }),
+        ("assinatura", |m| Montagem { imagens: vec![assinatura()], desenhos: vec![Desenho { pagina: 1, imagem: 0, x: 100.0, y: 60.0, largura: 200.0, altura: 100.0, giro: 0 }], ..m }),
+    ];
+    for (jeito, por) in jeitos {
+        let mut certo = None;
+        for (caso, desenho) in &casos {
+            let pdf = com_desenho(desenho);
+            let antes = retrato(&pdf, "", 1, (400, 400));
+            let n = novo("malfeito", &por(todas(vec![Origem { caminho: pdf, ..fonte("horta.pdf", 1) }])));
+            let depois = retrato(&n.2, "", 1, (400, 400));
+            // Em cima fica o que já havia; embaixo, o que se pôs.
+            let (alto, pe) = depois.split_at(400 * 4 * 150);
+            assert_eq!(diferentes(&antes[..alto.len()], alto), 0, "{jeito}, {caso}: mudou o que já havia");
+            let certo = certo.get_or_insert_with(|| pe.to_vec());
+            assert!(diferentes(certo, &vec![255; certo.len()]) > 200, "{jeito}: não aparece");
+            assert_eq!(diferentes(certo, pe), 0, "{jeito}, {caso}: fora do lugar");
+        }
+    }
+}
+
+#[test]
+fn recusa_uma_marca_errada() {
+    let com = |marca: Marca| montar(&Montagem { marca: Some(marca), ..todas(vec![fonte("horta.pdf", 6)]) });
+    let certa = Marca { imagem: assinatura(), forca: 0.2, lugares: vec![no_meio(1)] };
+    assert!(com(certa.clone()).is_ok());
+    let no_lugar = |conta| Marca { lugares: vec![Lugar { pagina: 1, conta }], ..certa.clone() };
+    let erradas = [
+        Marca { imagem: Imagem { largura: 41, ..assinatura() }, ..certa.clone() },
+        Marca { imagem: Imagem { cores: Some(vec![0; 40 * 20]), ..assinatura() }, ..certa.clone() },
+        Marca { forca: 0.0, ..certa.clone() },
+        Marca { forca: 1.1, ..certa.clone() },
+        Marca { forca: f64::NAN, ..certa.clone() },
+        Marca { lugares: vec![no_meio(0)], ..certa.clone() },
+        Marca { lugares: vec![no_meio(7)], ..certa.clone() },
+        no_lugar([f64::NAN, 0.0, 0.0, 1.0, 0.0, 0.0]),
+        no_lugar([1.0, 0.0, 0.0, 1.0, f64::INFINITY, 0.0]),
+        no_lugar([1.0, 1.0, 1.0, 1.0, 0.0, 0.0]),
+    ];
+    for (i, m) in erradas.into_iter().enumerate() {
+        assert_eq!(com(m).map(|_| ()).unwrap_err().motivo, Motivo::PedidoErrado, "{i}");
+    }
+    // Como a interface escreve (src/ponte/montar.ts).
+    let pedido = r#"{"imagem":{"cor":[0,0,0],"largura":1,"altura":1,"alfa":"/w==","cores":"AQID"},"forca":0.2,"lugares":[{"pagina":1,"conta":[1,0,0,1,0,0]}]}"#;
+    assert_eq!(serde_json::from_str::<Marca>(pedido).unwrap().imagem.cores, Some(vec![1, 2, 3]));
 }
 
 /// Pelo caminho de verdade: noutro processo, com o andamento e o parar.

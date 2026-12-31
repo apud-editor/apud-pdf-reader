@@ -1,4 +1,5 @@
-//! Montar um PDF novo com páginas de um ou mais PDFs: é o que junta, organiza, divide e numera (src/ferramentas/).
+//! Montar um PDF novo com páginas de um ou mais PDFs: é o que junta, organiza, divide, numera, assina e põe
+//! marca-d'água (src/ferramentas/).
 //!
 //! Quem copia é a lopdf, e o PDFium confere. O PDFium também sabe copiar páginas, mas perde calado o sumário, os
 //! destinos com nome, a lista dos campos, os rótulos, as camadas, a língua e a estrutura para leitor de tela.
@@ -16,6 +17,7 @@ mod debaixo;
 mod destinos;
 mod estrutura;
 mod imagens;
+mod marca;
 mod repetidos;
 
 use crate::documento::Documento;
@@ -29,6 +31,7 @@ use copia::{Copia, Nova, Objetos};
 use destinos::Capitulo;
 use estrutura::Estrutura;
 pub use imagens::{Desenho, Imagem};
+pub use marca::{Lugar, Marca};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, SaveOptions, StringFormat};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -51,6 +54,9 @@ pub struct Montagem {
     pub imagens: Vec<Imagem>,
     #[serde(default)]
     pub desenhos: Vec<Desenho>,
+    /// A marca-d'água, por cima do resto.
+    #[serde(default)]
+    pub marca: Option<Marca>,
 }
 
 /// Um dos PDFs de onde vêm as páginas.
@@ -148,6 +154,7 @@ impl Montagem {
             return Err(errado("número fora da página"));
         }
         imagens::conferir(&self.imagens, &self.desenhos, self.paginas.len())?;
+        self.marca.as_ref().map_or(Ok(()), |m| m.conferir(self.paginas.len()))?;
         let fontes = paginas.iter().filter(|p| !p.is_empty()).count();
         let passos = paginas.into_iter().enumerate().filter(|(_, p)| !p.is_empty());
         Ok(passos.map(|(fonte, paginas)| Passo { fonte, fontes, lugares: self.paginas.len(), de: self.fontes[fonte].clone(), paginas }).collect())
@@ -228,17 +235,18 @@ pub fn largar() {
     *aberto(&ANDANDO) = None;
 }
 
-pub fn acabar(numeros: &[Numero], imagens: &[Imagem], desenhos: &[Desenho]) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
+pub fn acabar(numeros: &[Numero], imagens: &[Imagem], desenhos: &[Desenho], marca: Option<&Marca>) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
     com_folga(|| {
         let livro = aberto(&ANDANDO).take().ok_or_else(|| Falha::nova(Motivo::Caiu, "não há PDF começado"))?;
-        livro.acabar(numeros, imagens, desenhos)
+        livro.acabar(numeros, imagens, desenhos, marca)
     })
 }
 
 fn ler_ou_lembrar(fonte: &Origem, abrir: impl Fn(&Path) -> Result<Vec<u8>, Falha>) -> Result<Arc<Lida>, Falha> {
     let mudou = std::fs::metadata(&fonte.caminho).and_then(|m| m.modified()).ok();
     let mut ultima = aberto(&ULTIMA);
-    if let Some(l) = ultima.as_ref().filter(|l| l.caminho == fonte.caminho && l.senha == fonte.senha && mudou.is_some() && l.mudou == mudou) {
+    let a_mesma = |l: &&Arc<Lida>| l.caminho == fonte.caminho && l.senha == fonte.senha && mudou.is_some() && l.mudou == mudou && l.folhas.len() == fonte.total as usize;
+    if let Some(l) = ultima.as_ref().filter(a_mesma) {
         return Ok(l.clone());
     }
     *ultima = None;
@@ -440,12 +448,15 @@ impl Livro {
         Ok(())
     }
 
-    fn acabar(mut self, numeros: &[Numero], imagens: &[Imagem], desenhos: &[Desenho]) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
+    fn acabar(mut self, numeros: &[Numero], imagens: &[Imagem], desenhos: &[Desenho], marca: Option<&Marca>) -> Result<(Vec<Aviso>, Vec<u8>), Falha> {
         let paginas: Option<Vec<ObjectId>> = self.paginas.iter().copied().collect();
         let paginas = paginas.ok_or_else(|| Falha::nova(Motivo::PedidoErrado, "faltou uma página"))?;
         numerar(&mut self.novos, &paginas, numeros)?;
         let refaz = self.formularios.iter().any(|f| f.refazer_o_desenho);
         imagens::desenhar(&mut self.novos, &paginas, imagens, desenhos, refaz)?;
+        if let Some(marca) = marca {
+            marca.por(&mut self.novos, &paginas)?;
+        }
 
         let novos = &mut self.novos;
         let mut catalogo = self.catalogo;

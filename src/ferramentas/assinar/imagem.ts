@@ -23,8 +23,8 @@ export const emCss = (cor: Cor) => `rgb(${cor.join(" ")})`;
 /** Uma imagem maior que isto não fica mais nítida no papel. */
 export const MAIOR_LARGURA = 1600;
 
-/** A imagem como ela sai de um desenho feito numa tela, recortada rente. Nula quando não há nada nela. */
-export function recortar(alfa: ArrayLike<number>, largura: number, altura: number, cor: Cor): Imagem | null {
+/** O menor retângulo com tudo o que se vê. Nulo quando não há nada. */
+export function oQueSeVe(alfa: ArrayLike<number>, largura: number, altura: number): { x: number; y: number; largura: number; altura: number } | null {
   let [x1, y1, x2, y2] = [largura, altura, -1, -1];
   for (let y = 0, i = 0; y < altura; y++)
     for (let x = 0; x < largura; x++, i++) {
@@ -34,10 +34,16 @@ export function recortar(alfa: ArrayLike<number>, largura: number, altura: numbe
       if (y < y1) y1 = y;
       y2 = y;
     }
-  if (x2 < 0) return null;
-  const [l, a] = [x2 - x1 + 1, y2 - y1 + 1];
+  return x2 < 0 ? null : { x: x1, y: y1, largura: x2 - x1 + 1, altura: y2 - y1 + 1 };
+}
+
+/** A imagem como ela sai de um desenho feito numa tela, recortada rente. Nula quando não há nada nela. */
+export function recortar(alfa: ArrayLike<number>, largura: number, altura: number, cor: Cor): Imagem | null {
+  const visto = oQueSeVe(alfa, largura, altura);
+  if (!visto) return null;
+  const { largura: l, altura: a } = visto;
   const rente = new Uint8Array(l * a);
-  for (let y = 0; y < a; y++) for (let x = 0; x < l; x++) rente[y * l + x] = alfa[(y + y1) * largura + x + x1]!;
+  for (let y = 0; y < a; y++) for (let x = 0; x < l; x++) rente[y * l + x] = alfa[(y + visto.y) * largura + x + visto.x]!;
   return { cor, largura: l, altura: a, alfa: rente };
 }
 

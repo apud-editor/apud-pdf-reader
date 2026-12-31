@@ -119,8 +119,8 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
               </div>
             ) : lugares ? (
               <Lugares nomes={lugares} porCima={porCima} aoEscolher={(lugar) => void escolher(lugar)} aoDizer={falar} />
-            ) : Centro && passar.arquivos.length > 0 ? (
-              <Centro {...passar} />
+            ) : Centro && passar.arquivos.length > 0 && !(sessao.molde.centroDeUm && arquivos.length > 1) ? (
+              <Centro {...passar} adicionar={sessao.molde.aceita.varios ? () => void escolher() : undefined} />
             ) : estado.quais === "algumas" && um?.estado === "pronto" ? (
               <GradeDePaginas arquivo={um} />
             ) : (

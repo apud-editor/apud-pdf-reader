@@ -21,6 +21,7 @@ export const FICHAS = {
   "colocar-senha": { id: "colocar-senha", ordem: 220, grupo: "proteger", nome: "Colocar senha", noMenu: "Colocar senha…", aparece: (l) => !l.pdf.temSenha },
   "tirar-senha": { id: "tirar-senha", ordem: 230, grupo: "proteger", nome: "Tirar a senha", noMenu: "Tirar a senha…", aparece: (l) => l.pdf.temSenha },
   assinar: { id: "assinar", ordem: 250, grupo: "proteger", nome: "Assinar", noMenu: "Assinar…" },
+  "marca-dagua": { id: "marca-dagua", ordem: 260, grupo: "proteger", nome: "Marca-d'água", noMenu: "Pôr marca-d'água…" },
   reconhecer: { id: "reconhecer", ordem: 310, grupo: "conferir", nome: "Reconhecer o texto", noMenu: "Reconhecer o texto…", aparece: (l) => l.escaneado || !!textoLidoDe(l.pdf)?.temImagens, quandoMudar: aoAcharImagens },
   comparar: { id: "comparar", ordem: 320, grupo: "conferir", nome: "Comparar dois PDFs", noMenu: "Comparar com outro PDF…" },
 } satisfies Record<string, Ficha>;

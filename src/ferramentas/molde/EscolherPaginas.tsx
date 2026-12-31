@@ -1,5 +1,5 @@
 // "SÓ ALGUMAS": as páginas do PDF em cima da mesa, para marcar clicando, e o campo do painel, para escrever.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usarLoja } from "../../pecas/loja.ts";
 import { Campo } from "../../pecas/Campo.tsx";
 import { Escolha } from "../../pecas/Escolher.tsx";
@@ -11,18 +11,34 @@ import { todasAsPaginas } from "./paginas.ts";
 import type { ArquivoDaLista } from "./tipos.ts";
 import css from "./EscolherPaginas.module.css";
 
-export function GradeDePaginas({ arquivo }: { arquivo: ArquivoDaLista }) {
+interface DaGrade {
+  arquivo: ArquivoDaLista;
+  /** O que vai por cima de cada página marcada, para a pessoa ver como ela sai. */
+  naMarcada?: (tamanho: { largura: number; altura: number }) => ReactNode;
+}
+
+export function GradeDePaginas({ arquivo, naMarcada }: DaGrade) {
   const sessao = usarSessao();
   usarLoja(sessao.loja);
   const marcadas = new Set(sessao.paginasLidas().paginas);
+  const certo = (
+    <span className={css.certo}>
+      <Icone nome="certo" tamanho={16} />
+    </span>
+  );
   return (
     <div role="group" aria-label="Páginas do PDF" className={css.grade}>
       {todasAsPaginas(arquivo.paginas).map((n) => (
         <button key={n} type="button" aria-pressed={marcadas.has(n)} aria-label={`Página ${n}`} className={css.pagina} onClick={() => sessao.alternarPagina(n)}>
           <PaginaDoArquivo arquivo={arquivo} numero={n} largura={172}>
-            <span className={css.certo}>
-              <Icone nome="certo" tamanho={16} />
-            </span>
+            {naMarcada && marcadas.has(n)
+              ? (tamanho) => (
+                  <>
+                    {naMarcada(tamanho)}
+                    {certo}
+                  </>
+                )
+              : certo}
           </PaginaDoArquivo>
           <span className={css.numero}>{n}</span>
         </button>
