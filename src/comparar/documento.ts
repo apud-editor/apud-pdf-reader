@@ -5,11 +5,14 @@ import { emLinhas, maisComum, meio, segmentar } from "../conversor/entender/linh
 import { acharMargens, lerRomano } from "../conversor/entender/margens.ts";
 import { textoDaLinha } from "../conversor/entender/paragrafos.ts";
 import type { PaginaSeparada } from "../conversor/entender/separar.ts";
+import type { Foto } from "../conversor/ler/index.ts";
 import { semNome } from "../conversor/ler/letras.ts";
-import type { PaginaLida, Pedaco } from "../conversor/ler/tipos.ts";
+import type { Caixa, PaginaLida, Pedaco } from "../conversor/ler/tipos.ts";
 import { emOrdem, type Paragrafo } from "./em-ordem.ts";
 import { DE_PAGINA, palavrasDe, type Palavra } from "./palavras.ts";
 import type { Figura } from "./figuras.ts";
+import type { FotoGuardada } from "./foto.ts";
+import { linhasDasMargens, semRepetir } from "./margens.ts";
 import type { MotivoDeFora } from "./tipos.ts";
 
 /** Uma página como chega da leitura. */
@@ -22,8 +25,16 @@ export interface Folha {
   fora?: MotivoDeFora;
   /** As figuras dela, já desenhadas. Sem isto, não deu para comparar as figuras. */
   figuras?: readonly Omit<Figura, "pagina">[];
-  /** Alguém comentou, grifou, riscou ou carimbou a página. */
-  anotada?: boolean;
+  /** O que alguém comentou, grifou, riscou ou carimbou na página: cada anotação, com tudo o que a faz ser ela. */
+  anotacoes?: readonly string[];
+  /** Os endereços dos links dela, também os que não estão em cima de texto nenhum. */
+  links?: readonly string[];
+  /** A página como se vê. */
+  foto?: Foto | FotoGuardada;
+  /** Onde estão os campos de preencher. */
+  campos?: readonly Caixa[];
+  /** Leu-se, mas não se sabe se inteira. */
+  duvidas?: readonly MotivoDeFora[];
 }
 
 /** No lugar da página que não se leu: o que houver nele, do outro lado, não se sabe se mudou. */
@@ -34,13 +45,17 @@ export interface Documento {
   /** Onde cada corrente começa e acaba: margens, texto, notas. */
   correntes: [de: number, ate: number][];
   folhas: readonly Folha[];
+  /** As linhas do alto e do pé de cada página. */
+  margens: Palavra[][][];
+  /** Os arquivos que vão dentro do PDF. */
+  anexos: readonly string[];
   /** As que têm letras que ninguém sabe quais são. */
   letras: number[];
 }
 
 const FIM_DE_FRASE = /[.!?:;…][)"”»’'\]]*$/u;
 
-export function documentoDe(folhas: readonly Folha[]): Documento {
+export function documentoDe(folhas: readonly Folha[], anexos: readonly string[] = []): Documento {
   const paginas = folhas.map((f) => f.separada);
   const antes = paginas.map((p) => p.textos);
   const margens = acharMargens(paginas, folhas.length, folhasDeAbertura(comPoucoTexto(paginas)));
@@ -69,11 +84,12 @@ export function documentoDe(folhas: readonly Folha[]): Documento {
     texto.splice(n < 0 ? texto.length : n, 0, { chave: `${FORA}${i}`, texto: "", pagina: i, caixas: [{ pagina: i, x1: 0, y1: 0, x2: f.separada.largura, y2: f.separada.altura }], colada: false, abre: true, letras: false });
   });
   sumario(texto);
-  const partes = [repetidas(daMargem, margens.map((m) => m.numero), folhas.length), texto, notas.flatMap((p) => palavrasDe(p))];
+  const margensDe = linhasDasMargens(daMargem, margens.map((m) => m.numero));
+  const partes = [semRepetir(margensDe), texto, notas.flatMap((p) => palavrasDe(p))];
   const correntes: Documento["correntes"] = [];
   let de = 0;
   for (const p of partes) correntes.push([de, (de += p.length)]);
-  return { palavras: partes.flat(), correntes, folhas, letras: folhas.flatMap((f, i) => (!f.fora && f.lida.textos.some((t) => !t.invisivel && semNome(t.texto)) ? [i] : [])) };
+  return { palavras: partes.flat(), correntes, folhas, margens: margensDe, anexos, letras: folhas.flatMap((f, i) => (!f.fora && f.lida.textos.some((t) => !t.invisivel && semNome(t.texto)) ? [i] : [])) };
 }
 
 /**
@@ -162,14 +178,14 @@ function emendarTabela(corrido: Paragrafo[], novos: Paragrafo[], antiga: number,
   corrido.push(...novos.filter((p) => !fora.has(p)));
 }
 
-const DA_PAGINA = /^(?:(?:p[áa]gina|p[áa]g|page|p)\s*\.?\s*)?(\d+)\s*(?:de|of|\/)\s*(\d+)$|^(?:p[áa]gina|p[áa]g\.?|page)\s*(\d+)$/i;
+const DIZ_A_PAGINA = /^(?:(?:p[áa]gina|p[áa]g|page|p)\s*\.?\s*)?(\d+)\s*(?:de|of|\/)\s*(\d+)$|^(?:p[áa]gina|p[áa]g\.?|page)\s*(\d+)$/i;
 
 /** "Página 1 de 1": num PDF de uma página nada se repete, e o conversor deixa o número no texto. */
 function numerosSozinhos(paginas: PaginaSeparada[], daMargem: Pedaco[][]): void {
   paginas.forEach((pg, i) => {
     const linhas = emLinhas(segmentar(pg.textos.filter((p) => !p.torto)));
     for (const l of new Set([linhas[0], linhas.at(-1)])) {
-      const m = l && DA_PAGINA.exec(textoDaLinha(l).trim());
+      const m = l && DIZ_A_PAGINA.exec(textoDaLinha(l).trim());
       if (!m || Number(m[1] ?? m[3]) !== i + 1 || (m[2] && Number(m[2]) !== paginas.length)) continue;
       const dela = pg.textos.filter((p) => !p.torto && Math.abs(p.base - l.base) < l.tamanho / 2);
       daMargem[i]!.push(...dela);
@@ -189,27 +205,5 @@ function soltarCarimbos(paginas: PaginaSeparada[], daMargem: Pedaco[][]): void {
     if (!fora.length) return;
     daMargem[i]!.push(...fora);
     pg.textos = pg.textos.filter((p) => !fora.includes(p));
-  });
-}
-
-const SO_NUMERO = new RegExp(`^(?:página|pagina|pág|pag|p|page|de|of|/|-|\\||\\.|:|${DE_PAGINA})$`, "i");
-
-/** As linhas do alto e do pé, cada uma só da primeira vez em que aparece. O número da página não conta. */
-function repetidas(daMargem: Pedaco[][], numeros: (number | null)[], total: number): Palavra[] {
-  const vistas = new Set<string>();
-  return daMargem.flatMap((ps, i) => {
-    const linhas = [...emLinhas(segmentar(ps.filter((p) => !p.torto))), ...ps.filter((p) => p.torto).map((p) => ({ x1: p.xs[0]!, x2: p.xs.at(-1)!, y1: p.base - p.tamanho, y2: p.base, base: p.base, tamanho: p.tamanho, pedacos: [p] }))];
-    return linhas.flatMap((l) => {
-      const palavras = palavrasDe({ linhas: [{ ...l, pagina: i }] }, true);
-      const e = (n: number) => palavras.flatMap((p, k) => (p.chave === String(n) ? [k] : []));
-      // "Página 4 de 4": o último é o total.
-      const t = e(total).findLast((k) => /^(?:de|of|\/)$/i.test(palavras[k - 1]?.chave ?? ""));
-      const n = e(numeros[i] ?? i + 1).findLast((k) => k !== t);
-      for (const k of [n, n === undefined ? undefined : t]) if (k !== undefined) palavras[k]!.chave = DE_PAGINA;
-      const chave = palavras.map((p) => p.chave).join(" ");
-      if (vistas.has(chave) || palavras.every((p) => SO_NUMERO.test(p.chave))) return [];
-      vistas.add(chave);
-      return palavras;
-    });
   });
 }

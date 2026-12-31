@@ -8,6 +8,7 @@ import type { FiguraPedida, PaginaSeparada, Quadro } from "../conversor/entender
 import type { Caixa, PaginaLida, Pedaco } from "../conversor/ler/tipos.ts";
 import { area, caixaDo, contem, recortar } from "../conversor/ler/tipos.ts";
 import { emCasas } from "./casas.ts";
+import { linhasTortas } from "./tortas.ts";
 
 /** Um parágrafo pode começar numa página e acabar na outra: cada linha diz a sua, pela posição na lista. */
 export type LinhaDaPagina = Linha & { pagina: number };
@@ -149,13 +150,13 @@ export function emOrdem(lida: Pick<PaginaLida, "textos">, pg: PaginaSeparada, pa
     for (const p of partes.slice(n)) notas.push({ ...p, nota: true, noAlto: false });
   }
 
-  // O texto de lado: cada pedaço numa linha, na ordem em que foi escrito.
-  let anterior: Pedaco | undefined;
-  for (const p of todos.filter((o) => o.torto)) {
-    const linha: Linha = { ...caixaDo(p), pedacos: [p], base: p.base, tamanho: p.tamanho };
-    if (anterior && p.op - anterior.op < 12 && Math.abs(p.tamanho - anterior.tamanho) < 0.5) corrido.at(-1)!.linhas.push(linha);
+  // O texto de lado, na ordem em que foi escrito.
+  let anterior: Linha | undefined;
+  for (const linha of linhasTortas(todos)) {
+    const [p, antes] = [linha.pedacos[0]!, anterior?.pedacos.at(-1)];
+    if (antes && p.op - antes.op < 12 && Math.abs(p.tamanho - antes.tamanho) < 0.5) corrido.at(-1)!.linhas.push(linha);
     else corrido.push({ linhas: [linha] });
-    anterior = p;
+    anterior = linha;
   }
   const naPagina = (ps: Parte[]): Paragrafo[] => ps.map((p) => ({ ...p, linhas: p.linhas.map((l) => ({ ...l, pagina })) }));
   return { corrido: naPagina(corrido), notas: naPagina(notas) };

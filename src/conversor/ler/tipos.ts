@@ -37,6 +37,8 @@ export interface Pedaco {
   enfeite?: boolean;
   /** Escrito mais de um grau torto em relação à maior parte da página. */
   torto?: boolean;
+  /** Para onde vai a escrita de um pedaço torto, em radianos: `xs` são distâncias nesta direção. */
+  angulo?: number;
   /** Está na página, mas não aparece: é o texto reconhecido por trás de uma imagem. */
   invisivel?: boolean;
   /** O pedido do desenho que o escreveu. */

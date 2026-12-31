@@ -1,0 +1,368 @@
+{
+ "coluna": {
+  "o_que_e": "o valor passa de Entrada para Saída",
+  "mudancas": [
+   [
+    "mudou-de-coluna",
+    "450,00",
+    "450,00"
+   ]
+  ]
+ },
+ "coluna-sem-riscos": {
+  "o_que_e": "o mesmo, numa tabela sem linhas desenhadas",
+  "mudancas": [
+   [
+    "mudou-de-coluna",
+    "450,00",
+    "450,00"
+   ]
+  ]
+ },
+ "sim-nao": {
+  "o_que_e": "o X passa de Sim para Não",
+  "mudancas": [
+   [
+    "mudou-de-coluna",
+    "X",
+    "X"
+   ]
+  ]
+ },
+ "sim-nao-solto": {
+  "o_que_e": "o mesmo, em duas linhas sem tabela nenhuma",
+  "conferir": [
+   [
+    "mudou-de-coluna",
+    "X",
+    "X"
+   ]
+  ]
+ },
+ "xis-desenhado": {
+  "o_que_e": "o X é feito de dois riscos, e passa de uma casa para a outra",
+  "mudancas": [
+   [
+    "mudou-de-coluna",
+    "✕",
+    "✕"
+   ]
+  ]
+ },
+ "cabecalho-de-uma": {
+  "o_que_e": "o cabeçalho muda só na página 3, para um que já existia",
+  "mudancas": [
+   [
+    "saiu",
+    "Versão aprovada em 12/03",
+    ""
+   ],
+   [
+    "entrou",
+    "",
+    "Versão em estudo"
+   ]
+  ]
+ },
+ "cabecalho-some": {
+  "o_que_e": "o cabeçalho some da página 2",
+  "mudancas": [
+   [
+    "saiu",
+    "Documento sigiloso",
+    ""
+   ]
+  ]
+ },
+ "anexo-no-cabecalho": {
+  "o_que_e": "o número do anexo é, por acaso, o da página",
+  "mudancas": [
+   [
+    "trocou",
+    "4",
+    "5"
+   ]
+  ]
+ },
+ "parcela": {
+  "o_que_e": "um carnê: a parcela da página 4 vira a 3",
+  "mudancas": [
+   [
+    "trocou",
+    "4",
+    "3"
+   ]
+  ]
+ },
+ "parcelas-andam": {
+  "o_que_e": "todas as parcelas do carnê andam uma",
+  "mudancas": [
+   [
+    "trocou",
+    "1",
+    "2"
+   ]
+  ]
+ },
+ "figura-letra-miuda": {
+  "o_que_e": "um número trocado numa tabela que é imagem, com letra de 8 pontos",
+  "mudancas": [
+   [
+    "figura",
+    "",
+    ""
+   ]
+  ],
+  "navegador": true
+ },
+ "bolinhas": {
+  "o_que_e": "a bolinha cheia passa de uma opção para a outra",
+  "mudancas": [
+   [
+    "sinal",
+    "Mensal",
+    "Mensal"
+   ],
+   [
+    "sinal",
+    "Anual",
+    "Anual"
+   ]
+  ]
+ },
+ "quadradinho": {
+  "o_que_e": "um quadradinho de marcar, sozinho, passa de vazio a cheio",
+  "mudancas": [
+   [
+    "sinal",
+    "Aceito",
+    "Aceito"
+   ]
+  ]
+ },
+ "letra-nula": {
+  "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para o nulo",
+  "declara": [
+   "letras"
+  ],
+  "navegador": true
+ },
+ "letra-de-controle": {
+  "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para um sinal de controle",
+  "declara": [
+   "letras"
+  ],
+  "navegador": true
+ },
+ "letra-sem-largura": {
+  "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para um sinal sem largura",
+  "declara": [
+   "letras"
+  ],
+  "navegador": true
+ },
+ "letra-espaco": {
+  "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para um espaço",
+  "declara": [
+   "letras"
+  ],
+  "navegador": true
+ },
+ "letra-mentirosa": {
+  "o_que_e": "o PDF desenha 8.500 e diz que é 3.500",
+  "conferir": [
+   [
+    "aparencia",
+    "",
+    ""
+   ]
+  ],
+  "navegador": true
+ },
+ "cortada": {
+  "o_que_e": "o desenho da página está cortado no meio: do resto, nada se sabe",
+  "declara": [
+   "pela-metade"
+  ]
+ },
+ "riscada": {
+  "o_que_e": "uma linha riscada por um traço",
+  "mudancas": [
+   [
+    "riscado",
+    "A multa por atraso é de dois por cento ao mês.",
+    "A multa por atraso é de dois por cento ao mês."
+   ]
+  ]
+ },
+ "coberta": {
+  "o_que_e": "uma linha coberta por uma caixa preta",
+  "mudancas": [
+   [
+    "coberto",
+    "A multa por atraso é de dois por cento ao mês.",
+    "A multa por atraso é de dois por cento ao mês."
+   ]
+  ],
+  "navegador": true
+ },
+ "coberta-de-branco": {
+  "o_que_e": "uma linha coberta por uma caixa branca",
+  "mudancas": [
+   [
+    "coberto",
+    "A multa por atraso é de dois por cento ao mês.",
+    "A multa por atraso é de dois por cento ao mês."
+   ]
+  ],
+  "navegador": true
+ },
+ "letra-branca": {
+  "o_que_e": "uma linha escrita em branco no papel branco",
+  "mudancas": [
+   [
+    "coberto",
+    "A multa por atraso é de dois por cento ao mês.",
+    "A multa por atraso é de dois por cento ao mês."
+   ]
+  ],
+  "navegador": true
+ },
+ "coberta-por-imagem": {
+  "o_que_e": "uma linha coberta por uma imagem",
+  "mudancas": [
+   [
+    "coberto",
+    "A multa por atraso é de dois por cento ao mês.",
+    "A multa por atraso é de dois por cento ao mês."
+   ]
+  ],
+  "navegador": true
+ },
+ "algarismo-desenhado": {
+  "o_que_e": "o número do quarto é um desenho, sozinho",
+  "mudancas": [
+   [
+    "trocou",
+    "✎",
+    "✎"
+   ]
+  ]
+ },
+ "escaneado-com-texto-antigo": {
+  "o_que_e": "o texto por trás da imagem é o de antes: na imagem, quatrocentos virou novecentos",
+  "conferir": [
+   [
+    "aparencia",
+    "",
+    ""
+   ]
+  ],
+  "declara": [
+   "reconhecida"
+  ],
+  "navegador": true
+ },
+ "escaneado-em-branco": {
+  "o_que_e": "o reconhecimento não lê nada na folha",
+  "declara": [
+   "imagem"
+  ]
+ },
+ "escaneado-em-parte": {
+  "o_que_e": "o reconhecimento só leu o começo da folha, e a mudança está no resto",
+  "conferir": [
+   [
+    "aparencia",
+    "",
+    ""
+   ]
+  ],
+  "declara": [
+   "em-parte"
+  ],
+  "navegador": true
+ },
+ "link": {
+  "o_que_e": "o endereço do link é outro",
+  "mudancas": [
+   [
+    "link",
+    "https://vila-do-cedro.example/pagar",
+    "https://vila-do-cedro.example/pagar-aqui"
+   ]
+  ]
+ },
+ "anexo": {
+  "o_que_e": "o arquivo que vai dentro do PDF é outro",
+  "declara": [
+   "anexos"
+  ]
+ },
+ "tarja-por-aplicar": {
+  "o_que_e": "uma tarja marcada, e ainda não aplicada",
+  "declara": [
+   "anotacoes"
+  ]
+ },
+ "ponto-do-meio": {
+  "o_que_e": "3 · 4 e 3 4",
+  "mudancas": [
+   [
+    "saiu",
+    "·",
+    ""
+   ]
+  ]
+ },
+ "menos-no-comeco": {
+  "o_que_e": "- x vale 5 e x vale 5",
+  "mudancas": [
+   [
+    "saiu",
+    "-",
+    ""
+   ]
+  ]
+ },
+ "letras-soltas": {
+  "o_que_e": "A B C D E e AB CD E",
+  "mudancas": [
+   [
+    "trocou",
+    "A B C D E",
+    "AB CD E"
+   ]
+  ]
+ },
+ "mc-ao-cubo": {
+  "o_que_e": "mc² e mc³",
+  "mudancas": [
+   [
+    "trocou",
+    "mc²",
+    "mc³"
+   ]
+  ]
+ },
+ "pagina-em-dobro": {
+  "o_que_e": "a página 2 aparece duas vezes",
+  "mudancas": [
+   [
+    "entrou",
+    "",
+    "Segunda folha"
+   ]
+  ]
+ },
+ "marca-dagua": {
+  "o_que_e": "a marca-d'água atravessada muda de MINUTA para MINUTO",
+  "mudancas": [
+   [
+    "trocou",
+    "MINUTA",
+    "MINUTO"
+   ]
+  ]
+ }
+}

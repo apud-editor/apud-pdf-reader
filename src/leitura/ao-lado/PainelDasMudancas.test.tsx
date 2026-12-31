@@ -45,7 +45,7 @@ const lado = (texto: string, pagina = 1, y = 700): Lado => ({
 });
 const semNada = (pagina = 1): Lado => ({ texto: "", marcas: [], lugar: { pagina, y: 700 } });
 const mudanca = (tipo: TipoDaMudanca, antigo: Lado, novo: Lado): Mudanca => ({ tipo, antigo, novo });
-const resultado = (mais: Partial<Resultado> = {}): Resultado => ({ mudancas: [], conferir: [], fora: [], nadaEmComum: false, comFiguras: true, comAnotacoes: false, pares: [], ...mais });
+const resultado = (mais: Partial<Resultado> = {}): Resultado => ({ mudancas: [], conferir: [], fora: [], nadaEmComum: false, naoComparados: [], pares: [], ...mais });
 
 const TRES = [mudanca("trocou", lado("dez"), lado("quinze")), mudanca("entrou", semNada(2), lado("Cláusula 21. Da bicicleta", 3)), mudanca("saiu", lado("salvo", 4), semNada(5))];
 
@@ -127,20 +127,28 @@ it("sem diferença nenhuma, diz que o texto é igual, e não há por onde andar"
 });
 
 const FORA: readonly DeFora[] = [{ qual: "novo", pagina: 4, motivo: "nao-abriu" }];
+const NADA = "Nenhuma mudança no que foi comparado.";
 it.each<[string, Partial<Resultado>, string]>([
-  ["uma página não se leu", { fora: FORA }, "MudançasFicou fora da comparaçãoO novo, p. 4: não abriuNenhuma mudança no que deu para ler."],
-  ["as figuras não se compararam", { comFiguras: false }, "MudançasFicou fora da comparaçãoAs figurasO texto dos dois é igual."],
-  ["alguém anotou num dos dois", { comAnotacoes: true }, "MudançasFicou fora da comparaçãoAs anotaçõesO texto dos dois é igual."],
-  ["os dois não têm nada em comum", { nadaEmComum: true, comFiguras: false }, "MudançasOs dois não têm quase nada em comum."],
-])("quando %s, a tela diz", async (_, r, frase) => {
+  ["uma página não se leu", { fora: FORA }, `MudançasFicou fora da comparaçãoO novo, p. 4: não abriu${NADA}`],
+  ["as figuras não se compararam", { naoComparados: ["figuras"] }, `MudançasFicou fora da comparaçãoAs figuras: não foram comparadas${NADA}`],
+  ["alguém anotou num dos dois", { naoComparados: ["anotacoes"] }, `MudançasFicou fora da comparaçãoAs anotações: não são as mesmas nos dois${NADA}`],
+  ["os links e os anexos são outros", { naoComparados: ["links", "anexos"] }, `MudançasFicou fora da comparaçãoOs links: não são os mesmos nos doisOs arquivos anexados: não são os mesmos nos dois${NADA}`],
+  ["os dois não têm nada em comum", { nadaEmComum: true, naoComparados: ["figuras"] }, "MudançasOs dois não têm quase nada em comum."],
+])("quando %s, a tela diz, e não diz que é igual", async (_, r, frase) => {
   await comparados(resultado(r));
   expect(painel()!.textContent).toBe(frase);
 });
 
-it("a dúvida do reconhecimento vai para Vale conferir, com outra marca, e nunca some atrás de um igual", async () => {
-  await comparados(resultado({ conferir: [mudanca("trocou", lado("rn"), lado("m"))] }));
-  expect(painel()!.textContent).toBe("MudançasAnterior1 de 1PróximaNenhuma mudança no que deu para ler.Vale conferirp. 1rn virou m");
+it("a dúvida do reconhecimento vai para Vale conferir, com o motivo e outra marca, e nunca some atrás de um igual", async () => {
+  await comparados(resultado({ conferir: [{ ...mudanca("trocou", lado("rn"), lado("m")), duvida: "leitura" }] }));
+  expect(painel()!.textContent).toBe("MudançasAnterior1 de 1PróximaNenhuma mudança certa.Vale conferirp. 1rn virou mPode ser só uma letra lida errado.");
   expect([marcas(0), marcas(1)]).toEqual([["incerta (atual)"], ["incerta (atual)"]]);
+});
+
+it("quando as palavras são as mesmas, a marca é um contorno, e a frase diz o que mudou", async () => {
+  await comparados(resultado({ mudancas: [{ ...mudanca("riscado", lado("A multa"), lado("A multa")), em: "novo" }, mudanca("mudou-de-coluna", lado("450,00", 1, 600), lado("450,00", 1, 600)), mudanca("sinal", lado("Mensal", 1, 500), lado("Mensal", 1, 500))] }));
+  expect(itens().map(escrito)).toEqual(["p. 1 | Está riscado no novo: A multa", "p. 1 | Mudou de coluna: 450,00", "p. 1 | Mudou uma marca ao lado de: Mensal"]);
+  for (const qual of [0, 1] as const) expect(marcas(qual)).toEqual(["contorno (atual)", "mudou-de-lugar", "contorno"]);
 });
 
 it("as que valem conferir vêm depois das certas, e o F8 passa de umas para as outras", async () => {

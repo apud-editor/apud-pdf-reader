@@ -4,7 +4,7 @@
 // Aspas, travessão e espaço de outro tipo dão a mesma chave. Maiúscula, número e pontuação, não. A pontuação é uma palavra à
 // parte, e o espaço junto dela não conta: "R$ 10" e "R$10" saem iguais. Entre duas palavras ele conta: "se não" não é "senão".
 import { emendar, Vocabulario } from "../conversor/entender/trechos.ts";
-import type { Caixa } from "../conversor/ler/tipos.ts";
+import type { Caixa, LinkLido, Pedaco } from "../conversor/ler/tipos.ts";
 import type { LinhaDaPagina, Paragrafo } from "./em-ordem.ts";
 import { porRotulos, type Rotulo } from "./rotulos.ts";
 
@@ -28,10 +28,21 @@ export interface Palavra {
   dePagina?: string;
   /** O número que abre um parágrafo ("22.1", "b)"), que cita uma cláusula ("a cláusula 22") ou que chama uma nota. */
   rotulo?: Rotulo;
+  /** Tem um traço por cima: está escrita, e não vale mais. */
+  riscada?: true;
+  /** Escrita de lado, ou atravessada: a caixa dela não diz onde está cada letra. */
+  torta?: true;
+  /** Para onde leva o link em que está. */
+  link?: LinkLido;
 }
 
 /** A chave do número de uma página: ele não conta. */
 export const DE_PAGINA = "\u0001página";
+/** O número que anda junto com as páginas numa linha que não diz que é a página: segue quanto ele está adiante dela. */
+export const DA_PAGINA = "\u0001página:";
+
+/** A bolinha que abre um item: cada programa desenha a sua, mas ter ou não ter uma faz diferença. */
+export const DA_LISTA = "\u0001•";
 
 export type NaPagina = Caixa & { pagina: number };
 
@@ -59,15 +70,23 @@ interface Letra {
   alto: boolean;
   /** O hífen que parte a palavra no fim da linha. */
   parte?: boolean;
-  dentroDoPdf?: boolean;
+  de: Pedaco;
 }
 
-const caixaDaLetra = (l: LinhaDaPagina, p: LinhaDaPagina["pedacos"][number], i: number): NaPagina => ({ pagina: l.pagina, x1: p.xs[i]!, y1: p.base - p.tamanho * 0.75, x2: p.xs[i + 1]!, y2: p.base + p.tamanho * 0.22 });
+function caixaDaLetra(l: LinhaDaPagina, p: LinhaDaPagina["pedacos"][number], de: number, ate = de + 1): NaPagina {
+  const [cima, baixo] = [p.tamanho * 0.75, p.tamanho * 0.22];
+  if (!p.torto) return { pagina: l.pagina, x1: p.xs[de]!, y1: p.base - cima, x2: p.xs[ate]!, y2: p.base + baixo };
+  // Atravessada: a menor caixa em que ela cabe.
+  const [cos, sen] = [Math.cos(p.angulo ?? 0), Math.sin(p.angulo ?? 0)];
+  const cantos = [de, ate].flatMap((k) => [cima, -baixo].map((u) => [p.xs[0]! + (p.xs[k]! - p.xs[0]!) * cos + u * sen, p.base + (p.xs[k]! - p.xs[0]!) * sen - u * cos] as const));
+  const [xs, ys] = [cantos.map((c) => c[0]), cantos.map((c) => c[1])];
+  return { pagina: l.pagina, x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) };
+}
 
 function letrasDe(linhas: readonly LinhaDaPagina[]): Letra[] {
   const saida: Letra[] = [];
-  const espaco = (linha: number, caixa: NaPagina) => {
-    if (saida.length && saida.at(-1)!.n !== " ") saida.push({ c: " ", n: " ", linha, caixa, alto: false });
+  const espaco = (linha: number, caixa: NaPagina, de: Pedaco) => {
+    if (saida.length && saida.at(-1)!.n !== " ") saida.push({ c: " ", n: " ", linha, caixa, alto: false, de });
   };
   linhas.forEach((l, linha) => {
     let fim: number | null = null;
@@ -78,22 +97,21 @@ function letrasDe(linhas: readonly LinhaDaPagina[]): Letra[] {
         const a = saida.at(-2);
         const hifen = u && a && /^[-\u2010\u00ad]$/.test(u.c) && LETRA.test(a.c) && /^[\p{L}\d]/u.test(p.texto);
         if (hifen) u.parte = true;
-        else espaco(linha, caixaDaLetra(l, p, 0));
-      } else if (fim !== null && p.xs[0]! - fim > Math.max(p.tamanho, l.tamanho * 0.7) * 0.15) espaco(linha, caixaDaLetra(l, p, 0));
+        else espaco(linha, caixaDaLetra(l, p, 0), p);
+      } else if (fim !== null && p.xs[0]! - fim > Math.max(p.tamanho, l.tamanho * 0.7) * 0.15) espaco(linha, caixaDaLetra(l, p, 0), p);
       for (let i = 0; i < p.texto.length; ) {
         // Uma letra pode ocupar dois lugares no texto do JavaScript; e o acento solto é da letra de antes.
         let c = String.fromCodePoint(p.texto.codePointAt(i)!);
         const de = i;
         i += c.length;
         while (i < p.texto.length && /\p{M}/u.test(p.texto[i]!)) c += p.texto[i++]!;
-        const caixa = { ...caixaDaLetra(l, p, de), x2: p.xs[i]! };
+        const caixa = caixaDaLetra(l, p, de, i);
         if (/^\s$/u.test(c)) {
-          espaco(linha, caixa);
+          espaco(linha, caixa, p);
           continue;
         }
         const noAlto = NO_ALTO[c];
-        const letra: Letra = { c, n: noAlto ?? ASPAS[c] ?? c.normalize("NFC").replace(/[\u200b-\u200f\u2060\ufeff]/g, ""), linha, caixa, alto: noAlto !== undefined || (sobe && /[\p{L}\p{N}*†‡§]/u.test(c)) };
-        if (p.link && "dentro" in p.link) letra.dentroDoPdf = true;
+        const letra: Letra = { c, n: noAlto ?? ASPAS[c] ?? c.normalize("NFC").replace(/[\u200b-\u200f\u2060\ufeff]/g, ""), linha, caixa, alto: noAlto !== undefined || (sobe && /[\p{L}\p{N}*†‡§]/u.test(c)), de: p };
         saida.push(letra);
       }
       fim = p.xs[p.xs.length - 1]!;
@@ -106,12 +124,12 @@ function letrasDe(linhas: readonly LinhaDaPagina[]): Letra[] {
 type Classe = "letra" | "numero" | "sinal" | "espaco";
 const classeDe = (l: Letra): Classe => (l.n === " " ? "espaco" : LETRA.test(l.n) ? "letra" : NUMERO.test(l.n) ? "numero" : "sinal");
 
-/** As caixas de umas letras: uma para cada linha. */
+/** As caixas de umas letras: uma para cada linha. Atravessadas, uma para cada letra: a caixa da palavra seria meia página. */
 function caixasDe(letras: Letra[]): NaPagina[] {
   const saida: { linha: number; c: NaPagina }[] = [];
   for (const l of letras) {
     const u = saida.at(-1);
-    if (u?.linha === l.linha) u.c = { pagina: u.c.pagina, x1: Math.min(u.c.x1, l.caixa.x1), y1: Math.min(u.c.y1, l.caixa.y1), x2: Math.max(u.c.x2, l.caixa.x2), y2: Math.max(u.c.y2, l.caixa.y2) };
+    if (u?.linha === l.linha && !l.de.torto) u.c = { pagina: u.c.pagina, x1: Math.min(u.c.x1, l.caixa.x1), y1: Math.min(u.c.y1, l.caixa.y1), x2: Math.max(u.c.x2, l.caixa.x2), y2: Math.max(u.c.y2, l.caixa.y2) };
     else saida.push({ linha: l.linha, c: { ...l.caixa } });
   }
   return saida.map((s) => s.c);
@@ -124,6 +142,10 @@ export function palavrasDe({ linhas, casa, nota }: Paragrafo, continua = false):
   let espaco = true;
   const por = (ls: Letra[], chave: string, mais: Partial<Palavra> = {}) => {
     if (!chave) return;
+    const link = ls.find((l) => l.de.link)?.de.link;
+    if (ls.filter((l) => l.de.riscado).length * 2 > ls.length) mais.riscada = true;
+    if (link) mais.link = link;
+    if (ls[0]!.de.torto) mais.torta = true;
     saida.push({ chave, texto: ls.map((l) => l.c).join(""), pagina: ls[0]!.caixa.pagina, caixas: caixasDe(ls), colada: !espaco, abre: false, letras: false, ...(casa ? { casa } : {}), ...mais });
     espaco = false;
   };
@@ -177,14 +199,10 @@ export function palavrasDe({ linhas, casa, nota }: Paragrafo, continua = false):
         continue;
       }
       const seguinte = letras[i + 1];
-      const abre = !saida.length && seguinte?.n === " ";
-      if (BOLINHA.test(l.c) && (abre || !saida.length || espaco)) {
+      // No começo de uma linha é a de um item. No meio dela, um ponto é um ponto: "3 · 4" não é "3 4".
+      if (BOLINHA.test(l.c) && letras.slice(0, i).findLast((o) => o.n !== " " && !BOLINHA.test(o.c))?.linha !== l.linha) {
+        por([l], DA_LISTA);
         espaco = true;
-        i++;
-        continue;
-      }
-      // "- item": o traço de uma lista. "- 5,00" é um valor negativo, e fica.
-      if (abre && l.n === "-" && letras[i + 2] && classeDe(letras[i + 2]!) === "letra") {
         i++;
         continue;
       }
@@ -217,8 +235,11 @@ export function palavrasDe({ linhas, casa, nota }: Paragrafo, continua = false):
   saida[0]!.abre = true;
   // Num sumário sem pontinhos, o número no fim da linha é o da página: a linha inteira é um link para dentro do PDF.
   const u = saida.at(-1)!;
-  if (saida.length > 2 && /^\d{1,4}$/.test(u.chave) && !u.colada && letras.every((o) => o.n === " " || o.dentroDoPdf)) u.dePagina = u.chave;
-  return porRotulos(saida, { nota: !!nota, continua });
+  if (saida.length > 2 && /^\d{1,4}$/.test(u.chave) && !u.colada && letras.every((o) => o.n === " " || (o.de.link && "dentro" in o.de.link))) u.dePagina = u.chave;
+  // "• 3. Do prazo": o número abre o item, depois da bolinha.
+  const n = saida.findIndex((p) => p.chave !== DA_LISTA);
+  if (n < 0) return saida;
+  return [...saida.slice(0, n), ...porRotulos(saida.slice(n), { nota: !!nota, continua })];
 }
 
 /** As palavras que um documento usa: decidem se a que se partiu no fim da linha leva hífen. */

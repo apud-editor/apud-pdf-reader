@@ -22,7 +22,7 @@ vi.mock("../molde/imagens.ts", () => ({
 }));
 
 const CASA = "C:\\Casa\\";
-const RESULTADO: Resultado = { mudancas: [], conferir: [], fora: [], nadaEmComum: false, comFiguras: true, comAnotacoes: false, pares: [] };
+const RESULTADO: Resultado = { mudancas: [], conferir: [], fora: [], nadaEmComum: false, naoComparados: [], pares: [] };
 let apoio: ApoioDeMentira;
 let compara: ReturnType<typeof vi.fn<typeof comparar>>;
 let mostra: ReturnType<typeof vi.fn<Pecas["mostrar"]>>;

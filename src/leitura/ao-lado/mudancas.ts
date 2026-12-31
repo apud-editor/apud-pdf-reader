@@ -1,5 +1,5 @@
 // AS MUDANÇAS DE UM LADO A LADO: a lista delas, em qual a pessoa está, e como os dois lados vão até ela.
-import type { DeFora, Lado, Marca, MotivoDeFora, Mudanca, Resultado } from "../../comparar/tipos.ts";
+import type { DeFora, Duvida, Lado, Marca, MotivoDeFora, Mudanca, NaoComparado, Resultado, TipoDaMudanca } from "../../comparar/tipos.ts";
 import type { PdfAberto } from "../../contratos/pdf.ts";
 import { escreverPaginas } from "../../ferramentas/molde/paginas.ts";
 import { falar } from "../../pecas/falar.tsx";
@@ -19,8 +19,19 @@ export interface NaPagina extends Marca {
   i: number;
   jeito: Jeito;
 }
-/** `incerta`: pode ser só uma letra lida errado. */
-export type Jeito = "saiu" | "entrou" | "mudou-de-lugar" | "figura" | "incerta";
+/** `contorno`: o texto é o mesmo, e o que mudou está em volta dele, ou por cima. `incerta`: vale conferir. */
+export type Jeito = "saiu" | "entrou" | "mudou-de-lugar" | "contorno" | "incerta";
+
+const JEITO: Partial<Record<TipoDaMudanca, Jeito>> = {
+  "mudou-de-lugar": "mudou-de-lugar",
+  "mudou-de-coluna": "mudou-de-lugar",
+  figura: "contorno",
+  riscado: "contorno",
+  coberto: "contorno",
+  sinal: "contorno",
+  link: "contorno",
+  aparencia: "contorno",
+};
 
 export class Mudancas {
   /** Na ordem do texto; no fim, as que valem conferir. */
@@ -33,7 +44,7 @@ export class Mudancas {
     readonly resultado: Resultado,
     private readonly juntos: Juntos,
     /** Quantas páginas cada um dos dois tinha quando se compararam. */
-    private readonly paginas: readonly [antigo: number, novo: number],
+    readonly paginas: readonly [antigo: number, novo: number],
   ) {
     this.lista = [...resultado.mudancas, ...resultado.conferir];
     this.#marcas = [this.#porPagina(0), this.#porPagina(1)];
@@ -43,7 +54,7 @@ export class Mudancas {
   #porPagina(qual: Qual) {
     const mapa = new Map<number, NaPagina[]>();
     this.lista.forEach((m, i) => {
-      const jeito = i >= this.resultado.mudancas.length ? "incerta" : m.tipo === "mudou-de-lugar" || m.tipo === "figura" ? m.tipo : qual === 0 ? "saiu" : "entrou";
+      const jeito = i >= this.resultado.mudancas.length ? "incerta" : (JEITO[m.tipo] ?? (qual === 0 ? "saiu" : "entrou"));
       for (const marca of ladoDe(m, qual).marcas) mapa.set(marca.pagina, [...(mapa.get(marca.pagina) ?? []), { ...marca, i, jeito }]);
     });
     return mapa;
@@ -90,43 +101,94 @@ export function encurtar(texto: string, maior = MAIOR): string {
   return `${texto.slice(0, corte > maior / 2 ? corte : maior)}…`;
 }
 
-/** O começo da frase, antes do trecho. Em `trocou` e na numeração, a frase é "isto virou aquilo". */
-export function comeco({ tipo, antigo, novo }: Mudanca): string {
+/** As que se dizem como "isto virou aquilo". */
+export const virou = (m: Mudanca) => m.tipo === "trocou" || m.tipo === "numeracao" || m.tipo === "link";
+
+/** O começo da frase, antes do trecho. */
+export function comeco(m: Mudanca): string {
+  const { tipo, antigo, novo } = m;
+  const texto = antigo.texto || novo.texto;
   switch (tipo) {
+    case "trocou":
+      return "";
     case "entrou":
       return "Entrou: ";
     case "saiu":
       return "Saiu: ";
     case "mudou-de-lugar":
       return "Mudou de lugar: ";
+    case "mudou-de-coluna":
+      return "Mudou de coluna: ";
     case "numeracao":
       return "A numeração mudou a partir daqui: ";
+    case "link":
+      return "O link mudou: ";
+    case "riscado":
+      return `Está riscado no ${m.em}: `;
+    case "coberto":
+      return `Não se vê no ${m.em}: `;
+    case "sinal":
+      return "Mudou uma marca ao lado de: ";
+    case "aparencia":
+      return texto ? "Não se vê igual nos dois: " : "Um pedaço da página não se vê igual nos dois";
     case "figura":
       return antigo.marcas.length && novo.marcas.length ? "Uma figura mudou" : novo.marcas.length ? "Entrou uma figura" : "Saiu uma figura";
-    default:
-      return "";
   }
 }
+/** O fim da frase. */
+export const fim = (m: Mudanca) => (m.tipo === "numeracao" ? " (o texto é o mesmo)" : "");
+
+const PODE_SER: Record<Duvida, string> = {
+  leitura: "Pode ser só uma letra lida errado.",
+  "ao-lado": "Pode estar na página que não se leu.",
+  desenho: "",
+  figura: "Pode ser a mesma, salva de outro jeito.",
+  lugar: "Pode ser só o jeito de um dos dois.",
+};
+/** Por que esta vale conferir, em vez de ser certa. */
+export const porque = (m: Mudanca) => (m.duvida ? PODE_SER[m.duvida] : "");
+
 export const emPalavras = (m: Mudanca) => {
   const [a, b] = [encurtar(m.antigo.texto), encurtar(m.novo.texto)];
-  return comeco(m) + (m.tipo === "trocou" || m.tipo === "numeracao" ? `${a} virou ${b}` : m.tipo === "saiu" ? a : b);
+  return [comeco(m) + (virou(m) ? `${a} virou ${b}` : m.tipo === "saiu" ? a : b) + fim(m), porque(m)].filter(Boolean).join(". ");
 };
 
 /** "p. 3" ou, quando não é o mesmo número nos dois, "p. 3 do antigo e p. 4 do novo". */
 export const onde = ({ antigo: { lugar: a }, novo: { lugar: b } }: Mudanca) => (a.pagina === b.pagina ? `p. ${b.pagina}` : `p. ${a.pagina} do antigo e p. ${b.pagina} do novo`);
 
-const PORQUE: Record<MotivoDeFora, readonly [uma: string, varias: string]> = {
-  "nao-abriu": ["não abriu", "não abriram"],
-  imagem: ["é uma imagem", "são imagens"],
-  letras: ["tem letras que não se leem", "têm letras que não se leem"],
+/** De uma página, de várias, e do PDF inteiro. */
+const PORQUE: Record<MotivoDeFora, readonly [uma: string, varias: string, inteiro: string]> = {
+  "nao-abriu": ["não abriu", "não abriram", "não abriu"],
+  "pela-metade": ["só abriu em parte", "só abriram em parte", "só abriu em parte"],
+  imagem: ["é uma imagem, e o texto não foi lido", "são imagens, e o texto não foi lido", "é escaneado, e o texto não foi lido"],
+  "em-parte": ["é uma imagem, e só uma parte do texto foi lida", "são imagens, e só uma parte do texto foi lida", "é escaneado, e só uma parte do texto foi lida"],
+  reconhecida: ["é uma imagem, e alguma palavra pode ter sido lida errado", "são imagens, e alguma palavra pode ter sido lida errado", "é escaneado, e alguma palavra pode ter sido lida errado"],
+  letras: ["tem letras que o programa não consegue ler", "têm letras que o programa não consegue ler", "tem letras que o programa não consegue ler"],
 };
 
-/** "O novo, p. 2 e 3: são imagens". Todas as páginas são ditas: quem assina tem de saber o que não se leu. */
-export function deFora(fora: readonly DeFora[]): string[] {
+/** "O novo, p. 2 e 3: são imagens, e o texto não foi lido". Todas as páginas são ditas: quem assina tem de saber o que não se leu. */
+export function deFora(fora: readonly DeFora[], total: readonly [antigo: number, novo: number]): string[] {
   return (["antigo", "novo"] as const).flatMap((qual, i) =>
     (Object.keys(PORQUE) as MotivoDeFora[]).flatMap((motivo) => {
       const paginas = fora.filter((f) => f.qual === qual && f.motivo === motivo).map((f) => f.pagina);
-      return paginas.length ? [`${NOMES[i]}, p. ${escreverPaginas(paginas).replaceAll("-", " a ")}: ${PORQUE[motivo][paginas.length > 1 ? 1 : 0]}`] : [];
+      const [uma, varias, inteiro] = PORQUE[motivo];
+      if (!paginas.length) return [];
+      if (paginas.length === total[i]) return [`${NOMES[i]} ${inteiro}`];
+      return [`${NOMES[i]}, p. ${porExtenso(paginas)}: ${paginas.length > 1 ? varias : uma}`];
     }),
   );
 }
+
+/** "1 a 3 e 9", "1 e 2". */
+const porExtenso = (paginas: number[]) =>
+  escreverPaginas(paginas)
+    .replace(/(\d+)-(\d+)/g, (_, de: string, ate: string) => `${de} ${Number(ate) === Number(de) + 1 ? "e" : "a"} ${ate}`)
+    .replace(/, (\d+(?: a \d+)?)$/, " e $1");
+
+/** O que não é texto. Das figuras não se sabe; do resto, sabe-se que não é o mesmo, mas não o que mudou. */
+export const NAO_COMPARADOS: Record<NaoComparado, string> = {
+  figuras: "As figuras: não foram comparadas",
+  anotacoes: "As anotações: não são as mesmas nos dois",
+  links: "Os links: não são os mesmos nos dois",
+  anexos: "Os arquivos anexados: não são os mesmos nos dois",
+};

@@ -1,7 +1,7 @@
 // LER UM PDF PARA COMPARAR: uma página de cada vez, com o leitor do conversor.
 import { separar, type PaginaSeparada } from "../conversor/entender/separar.ts";
-import { LeitorDoPdf, type FolhaLida } from "../conversor/ler/index.ts";
-import { abrir, type MotorDoPdf } from "../conversor/ler/pdfjs.ts";
+import { LeitorDoPdf, type AnotacaoDoPdf, type FolhaLida } from "../conversor/ler/index.ts";
+import { abrir, type DocumentoPdf, type MotorDoPdf } from "../conversor/ler/pdfjs.ts";
 import { desentortar, emPe, paraPedacos } from "../conversor/ler/reconhecido.ts";
 import type { PaginaLida } from "../conversor/ler/tipos.ts";
 import type { PedidoDeWord } from "../contratos/conversor.ts";
@@ -22,34 +22,46 @@ export interface ParaLer {
 interface Ajuda {
   receber(folha: Folha): void;
   parar?: AbortSignal | undefined;
-  /** Desenha as figuras, para também se compararem. Precisa de um navegador. */
+  /** Desenha as figuras, e fotografa cada página, para também se compararem. Precisa de um navegador. */
   comFiguras?: boolean;
   aoAbrir?(paginas: number): void;
 }
 
-export async function lerParaComparar(motor: MotorDoPdf, { pdf, senha, reconhecido, perdidas = [] }: ParaLer, { receber, parar, comFiguras, aoAbrir }: Ajuda): Promise<void> {
+/** O que não é de página nenhuma. */
+export interface LidoAFora {
+  anexos: string[];
+}
+
+export async function lerParaComparar(motor: MotorDoPdf, { pdf, senha, reconhecido, perdidas = [] }: ParaLer, { receber, parar, comFiguras, aoAbrir }: Ajuda): Promise<LidoAFora> {
   parar?.throwIfAborted();
   const { doc, estragos, fechar } = await abrir(motor, pdf, senha);
   try {
     aoAbrir?.(doc.numPages);
     const leitor = new LeitorDoPdf(motor.pdfjs, doc, estragos);
+    const comAnexo: string[] = [];
     for (let numero = 1; numero <= doc.numPages; numero++) {
       parar?.throwIfAborted();
-      receber(perdidas.includes(numero) ? queNaoAbriu(numero) : await umaFolha(leitor, numero, reconhecido, !!comFiguras, parar));
+      receber(perdidas.includes(numero) ? queNaoAbriu(numero) : await umaFolha(leitor, numero, reconhecido, !!comFiguras, comAnexo, parar));
     }
+    return { anexos: await anexosDe(doc, comAnexo) };
   } finally {
     await fechar();
   }
 }
 
-async function umaFolha(leitor: LeitorDoPdf, numero: number, reconhecido: ParaLer["reconhecido"], comFiguras: boolean, parar?: AbortSignal): Promise<Folha> {
+async function umaFolha(leitor: LeitorDoPdf, numero: number, reconhecido: ParaLer["reconhecido"], comFiguras: boolean, comAnexo: string[], parar?: AbortSignal): Promise<Folha> {
   let lida: FolhaLida | null = null;
   try {
     lida = await leitor.pagina(numero);
+    comAnexo.push(...lida.anotacoes.flatMap((a) => a.fileId ?? []));
     const folha = await comoFolha(lida, reconhecido);
     if (comFiguras && !folha.fora && !folha.separada.reconhecida) {
       const figuras = await desenhadas(lida, folha.separada, parar);
       if (figuras) folha.figuras = figuras;
+    }
+    if (comFiguras && folha.fora !== "nao-abriu") {
+      folha.foto = await lida.fotografar(PONTOS_DA_FOTO);
+      if (!folha.separada.reconhecida && !folha.fora && lida.escondeLetras()) folha.duvidas = [...(folha.duvidas ?? []), "letras"];
     }
     // O resto do que se leu (traços, fundos, a estrutura) já fez o seu papel: não viaja para o trabalhador.
     return { ...folha, lida: { numero, textos: folha.lida.textos }, separada: { ...folha.separada, figuras: folha.separada.figuras.map((f) => ({ ...f, oQue: "tudo" as const })), figurasDaGrade: [], fundosDaPagina: [], estrutura: null } };
@@ -63,6 +75,8 @@ async function umaFolha(leitor: LeitorDoPdf, numero: number, reconhecido: ParaLe
   }
 }
 
+/** Em cada ponto da página: o bastante para o "3" e o "8" de uma letra pequena não se confundirem. */
+const PONTOS_DA_FOTO = 1.5;
 /** Com este lado já se lê um número escrito numa planta. */
 const LADO_DA_FIGURA = 900;
 
@@ -88,13 +102,13 @@ async function desenhadas(lida: FolhaLida, pg: PaginaSeparada, parar?: AbortSign
 
 type FolhaInteira = Folha & { lida: PaginaLida };
 
-async function comoFolha({ lida: comoVeio, escala, naPagina, campos }: FolhaLida, reconhecido: ParaLer["reconhecido"]): Promise<FolhaInteira> {
-  const lida = { ...comoVeio, textos: comOsCampos(comoVeio.textos, campos) };
-  // Antes de `separar`, que também marca o texto sublinhado por um traço da própria página.
-  const anotada = lida.comentarios.length + lida.rabiscos.length > 0 || lida.textos.some((t) => t.grifo || t.riscado || t.sublinhado);
+async function comoFolha({ lida: comoVeio, escala, naPagina, campos, anotacoes, reclamou }: FolhaLida, reconhecido: ParaLer["reconhecido"]): Promise<FolhaInteira> {
+  // Os traços e as cores que alguém pôs por cima do texto não são do texto: disso cuidam as anotações.
+  const lida = { ...comoVeio, textos: comOsCampos(comoVeio.textos, campos).map(({ grifo: _g, riscado: _r, sublinhado: _s, comentarios: _c, ...p }) => p) };
   const separada = separar(lida);
-  const folha: FolhaInteira = { lida, separada, naPagina, anotada };
+  const folha: FolhaInteira = { lida, separada, naPagina, campos: campos.map((c) => c.caixa), anotacoes: anotacoes.filter((a) => !["Link", "Widget", "Popup", "FreeText"].includes(a.subtype)).map(porInteiro), links: anotacoes.flatMap((a) => (a.subtype === "Link" && !a.dest ? [a.unsafeUrl ?? a.url ?? "outro"] : [])) };
   if (lida.estragada) return { ...folha, fora: "nao-abriu" };
+  if (reclamou) folha.duvidas = ["pela-metade"];
   if (!separada.ehImagem && !(semTexto(separada) && !lida.textos.some((t) => !t.invisivel) && temDesenho(lida))) return folha;
   const texto = await reconhecido?.(lida.numero);
   if (!texto) return { ...folha, fora: "imagem" };
@@ -110,6 +124,27 @@ async function comoFolha({ lida: comoVeio, escala, naPagina, campos }: FolhaLida
     separada: { ...separada, largura: l, altura: a, textos, figuras: [], grades: [], quadros: [], paineis: [], reguas: [], figurasDaGrade: [], tracosDaPagina: [], fundosDaPagina: [], ehImagem: false, reconhecida: true },
     naPagina: vezes(naPagina, volta),
   };
+}
+
+/** Tudo o que faz uma anotação ser ela: duas iguais nisto são a mesma, ainda que o arquivo tenha sido salvo de novo. */
+function porInteiro(a: AnotacaoDoPdf): string {
+  const { id: _i, ...resto } = a as AnotacaoDoPdf & Record<string, unknown>;
+  const semNumeros = (v: unknown): unknown => (typeof v === "number" ? Math.round(v) : ArrayBuffer.isView(v) ? Array.from(v as Uint8Array, Math.round) : v);
+  const de = ["subtype", "rect", "contentsObj", "titleObj", "color", "quadPoints", "inkLists", "vertices", "lineCoordinates", "borderStyle", "backgroundColor", "name"];
+  return JSON.stringify(de.map((k) => semNumeros((resto as Record<string, unknown>)[k])), (_, v) => semNumeros(v));
+}
+
+/** Os arquivos que vão dentro do PDF: o nome de cada um e o resumo do que há nele. */
+async function anexosDe(doc: DocumentoPdf, dasPaginas: readonly string[]): Promise<string[]> {
+  const nomes = [...((await doc.getAttachments().catch(() => null))?.keys() ?? []), ...dasPaginas];
+  return Promise.all(
+    nomes.map(async (nome) => {
+      const dentro = await doc.getAttachmentContent(nome).catch(() => null);
+      if (!dentro) return `${nome} não se leu`;
+      const resumo = new Uint8Array(await crypto.subtle.digest("SHA-256", dentro as Uint8Array<ArrayBuffer>));
+      return `${dentro.length} ${Array.from(resumo, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+    }),
+  );
 }
 
 const semTexto = (p: PaginaSeparada) => !p.textos.some((t) => t.texto.trim());

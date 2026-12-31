@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { Lado, Mudanca, TipoDaMudanca } from "../../comparar/tipos.ts";
+import type { Lado, MotivoDeFora, Mudanca, TipoDaMudanca } from "../../comparar/tipos.ts";
 import { deFora, emPalavras, encurtar, onde } from "./mudancas.ts";
 
 const NADA: Lado = { texto: "", marcas: [], lugar: { pagina: 1 } };
@@ -11,10 +11,19 @@ it.each([
   [mudanca("entrou", NADA, lado("não")), "Entrou: não"],
   [mudanca("saiu", lado("salvo"), NADA), "Saiu: salvo"],
   [mudanca("mudou-de-lugar", lado("19.2. Quem mudar avisa."), lado("3.3. Quem mudar avisa.")), "Mudou de lugar: 3.3. Quem mudar avisa."],
-  [mudanca("numeracao", lado("21"), lado("22")), "A numeração mudou a partir daqui: 21 virou 22"],
+  [mudanca("numeracao", lado("21"), lado("22")), "A numeração mudou a partir daqui: 21 virou 22 (o texto é o mesmo)"],
   [mudanca("figura", lado(""), lado("")), "Uma figura mudou"],
   [mudanca("figura", NADA, lado("")), "Entrou uma figura"],
   [mudanca("figura", lado(""), NADA), "Saiu uma figura"],
+  [mudanca("mudou-de-coluna", lado("450,00"), lado("450,00")), "Mudou de coluna: 450,00"],
+  [mudanca("link", lado("https://a.example/pagar"), lado("https://a.example/pague")), "O link mudou: https://a.example/pagar virou https://a.example/pague"],
+  [{ ...mudanca("riscado", lado("A multa"), lado("A multa")), em: "antigo" as const }, "Está riscado no antigo: A multa"],
+  [{ ...mudanca("coberto", lado("A multa"), lado("A multa")), em: "novo" as const }, "Não se vê no novo: A multa"],
+  [mudanca("sinal", lado("Mensal"), lado("Mensal")), "Mudou uma marca ao lado de: Mensal"],
+  [{ ...mudanca("aparencia", lado("3.500"), lado("3.500")), duvida: "desenho" as const }, "Não se vê igual nos dois: 3.500"],
+  [{ ...mudanca("aparencia", lado(""), lado("")), duvida: "desenho" as const }, "Um pedaço da página não se vê igual nos dois"],
+  [{ ...mudanca("figura", lado(""), lado("")), duvida: "figura" as const }, "Uma figura mudou. Pode ser a mesma, salva de outro jeito."],
+  [{ ...mudanca("saiu", lado("A rega"), NADA), duvida: "ao-lado" as const }, "Saiu: A rega. Pode estar na página que não se leu."],
 ])("a mudança em palavras (%#)", (m, frase) => expect(emPalavras(m)).toBe(frase));
 
 it("diz a página uma vez quando é a mesma nos dois", () => {
@@ -37,6 +46,13 @@ it("o que ficou fora: de qual dos dois, todas as páginas, e por quê", () => {
       { qual: "antigo", pagina: 3, motivo: "imagem" },
       { qual: "antigo", pagina: 9, motivo: "imagem" },
       { qual: "novo", pagina: 7, motivo: "letras" },
-    ]),
-  ).toEqual(["O antigo, p. 1 a 3, 9: são imagens", "O novo, p. 4: não abriu", "O novo, p. 7: tem letras que não se leem"]);
+    ], [12, 12]),
+  ).toEqual(["O antigo, p. 1 a 3 e 9: são imagens, e o texto não foi lido", "O novo, p. 4: não abriu", "O novo, p. 7: tem letras que o programa não consegue ler"]);
+});
+
+it("quando são todas as páginas, diz do PDF inteiro", () => {
+  const todas = (motivo: MotivoDeFora) => [1, 2].map((pagina) => ({ qual: "novo" as const, pagina, motivo }));
+  expect(deFora(todas("reconhecida"), [3, 2])).toEqual(["O novo é escaneado, e alguma palavra pode ter sido lida errado"]);
+  expect(deFora(todas("em-parte"), [3, 2])).toEqual(["O novo é escaneado, e só uma parte do texto foi lida"]);
+  expect(deFora(todas("pela-metade"), [2, 3])).toEqual(["O novo, p. 1 e 2: só abriram em parte"]);
 });

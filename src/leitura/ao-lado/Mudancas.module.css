@@ -44,11 +44,11 @@
   border-bottom-style: dotted;
   border-bottom-width: 2px;
 }
-.marcas [data-jeito="figura"] {
+.marcas [data-jeito="contorno"] {
   outline: 2px dashed var(--pg-texto);
   outline-offset: 3px;
 }
-.marcas [data-jeito="figura"]::after {
+.marcas [data-jeito="contorno"]::after {
   content: none;
 }
 /* A que a pessoa está vendo: mais forte, como o grifo aceso (Pintura.module.css). */
@@ -62,7 +62,7 @@
 .marcas [data-atual]:not([data-jeito="saiu"])::after {
   border-bottom-width: 2.5px;
 }
-.marcas [data-jeito="figura"][data-atual] {
+.marcas [data-jeito="contorno"][data-atual] {
   background: transparent;
   outline: 3px solid var(--pg-texto);
 }

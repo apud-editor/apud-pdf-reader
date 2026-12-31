@@ -16,7 +16,8 @@ export function seguemAContagem(palavras: readonly Palavra[]): Uint8Array {
     const n = r.valor.at(-1)!;
     const prefixo = r.valor.slice(0, -1);
     const irmao = !!antes && antes.length === r.valor.length && prefixo.every((v, k) => v === antes[k]);
-    const seguinte = irmao ? n === antes.at(-1)! + 1 : n === 1 || !antes;
+    // A primeira chamada é a da nota 1: sem ela, o "²" de "mc²" é uma conta.
+    const seguinte = irmao ? n === antes.at(-1)! + 1 : n === 1 || (!antes && r.papel !== "chama");
     // O filho tem de ser do pai em que está: "22.1" dentro da cláusula 22.
     const doPai = prefixo.every((v, k) => (k === prefixo.length - 1 && pai.has(prefixo.length) ? v === pai.get(prefixo.length) : true));
     if (seguinte && doPai) seguem[i] = 1;

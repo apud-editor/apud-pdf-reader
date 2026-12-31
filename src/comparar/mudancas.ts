@@ -7,10 +7,15 @@
 import { casar } from "./casar.ts";
 import { FORA, type Documento } from "./documento.ts";
 import { conferirNumeracao } from "./numeracao.ts";
-import { DE_PAGINA, emendarPartidas, vocabularioDe, type NaPagina, type Palavra } from "./palavras.ts";
+import { margensQueFaltam } from "./margens.ts";
+import { outraColuna, outroLugarNaLinha, outrosLinks, riscadas, semBarra, type Achado, type Casadas } from "./mesma-palavra.ts";
+import { DA_LISTA, DA_PAGINA, DE_PAGINA, emendarPartidas, vocabularioDe, type NaPagina, type Palavra } from "./palavras.ts";
 import type { Quadro } from "../contratos/pdf.ts";
+import { encostam } from "../conversor/ler/tipos.ts";
+import { SINAL } from "./foto.ts";
+import type { Vistas } from "./pela-imagem.ts";
 import type { Figura, FiguraMudada } from "./figuras.ts";
-import type { DeFora, Lado, Marca, Mudanca, Qual, Resultado, TipoDaMudanca } from "./tipos.ts";
+import type { DeFora, Duvida, Lado, Marca, MotivoDeFora, Mudanca, NaoComparado, Qual, Resultado, TipoDaMudanca } from "./tipos.ts";
 
 /** De onde até onde, nos dois. Vazio num deles quando só entrou ou só saiu. */
 interface Trecho {
@@ -35,57 +40,107 @@ const letras = (ps: readonly Palavra[], de: number, ate: number) => {
 };
 
 /** `figuras`: as que mudaram, já comparadas. Nulo quando não deu para compará-las. */
-export function compararDocumentos(antigo: Documento, novo: Documento, figuras: readonly FiguraMudada[] | null = null): Resultado {
-  const [a, b] = emendados(antigo, novo);
-  const fora = deFora(antigo, novo);
-  const vazio: Resultado = { mudancas: [], conferir: [], fora, nadaEmComum: false, comFiguras: !!figuras, comAnotacoes: [antigo, novo].some((d) => d.folhas.some((f) => f.anotada)), pares: [] };
+export const compararDocumentos = (antigo: Documento, novo: Documento, figuras: readonly FiguraMudada[] | null = null): Resultado => new Comparacao(antigo, novo).resultado(figuras);
 
-  // ---- Quem é quem ----
-  const numeros = new Map<string, number>();
-  const emNumeros = (ps: readonly Palavra[]) => Int32Array.from(ps, (p) => numeros.get(p.chave) ?? (numeros.set(p.chave, numeros.size + 1), numeros.size));
-  const [ka, kb] = [emNumeros(a.palavras), emNumeros(b.palavras)];
-  const par = new Int32Array(ka.length).fill(-1);
-  a.correntes.forEach(([a0, a1], c) => {
-    const [b0, b1] = b.correntes[c]!;
-    const p = casar(ka.subarray(a0, a1), kb.subarray(b0, b1));
-    for (let i = 0; i < p.length; i++) if (p[i]! >= 0) par[a0 + i] = b0 + p[i]!;
-  });
-  if (nadaEmComum(a, b, par)) return { ...vazio, nadaEmComum: true };
+/** Primeiro, que palavra é qual; depois, com o que se viu nas páginas e nas figuras, o que mudou. */
+export class Comparacao {
+  /** As palavras dos dois, já casadas. Nulo quando os dois não têm nada em comum. */
+  readonly casadas: Casadas | null = null;
+  /** As que mudaram de aparência por um motivo que já se sabe. Das do antigo. */
+  readonly ditas: ReadonlySet<number> = new Set();
+  readonly #e: Encontro | null = null;
+  readonly #trechos: Trecho[] = [];
+  readonly #achados: Achado[] = [];
+  readonly #numeracao: [number, number][] = [];
 
-  const e = new Encontro(a, b, ka, kb, par);
-  e.margensNoTexto();
-  e.deslizar();
-  const mudaram = e.mudaramDeLugar();
-  const numeracao = e.numerar();
-  const trechos = [...e.trechos(), ...mudaram];
+  constructor(
+    readonly antigo: Documento,
+    readonly novo: Documento,
+  ) {
+    const [a, b] = emendados(antigo, novo);
+    const numeros = new Map<string, number>();
+    const emNumeros = (ps: readonly Palavra[]) => Int32Array.from(ps, (p) => numeros.get(p.chave) ?? (numeros.set(p.chave, numeros.size + 1), numeros.size));
+    const [ka, kb] = [emNumeros(a.palavras), emNumeros(b.palavras)];
+    const par = new Int32Array(ka.length).fill(-1);
+    a.correntes.forEach(([a0, a1], c) => {
+      const [b0, b1] = b.correntes[c]!;
+      const p = casar(ka.subarray(a0, a1), kb.subarray(b0, b1));
+      for (let i = 0; i < p.length; i++) if (p[i]! >= 0) par[a0 + i] = b0 + p[i]!;
+    });
+    if (nadaEmComum(a, b, par)) return;
+    const e = new Encontro(a, b, ka, kb, par);
+    e.margensNoTexto();
+    e.deslizar();
+    const mudaram = e.mudaramDeLugar();
+    this.#numeracao = e.numerar();
+    this.#trechos = [...e.trechos(), ...mudaram];
+    this.#e = e;
+    this.casadas = { a: a.palavras, b: b.palavras, par: e.par, mov: e.movA };
+    const riscos = riscadas(this.casadas);
+    this.ditas = new Set(riscos.flatMap((o) => Array.from({ length: o.a1 - o.a0 }, (_, k) => o.a0 + k)));
+    this.#achados = [...outraColuna(this.casadas), ...outroLugarNaLinha(this.casadas), ...riscos, ...outrosLinks(this.casadas)];
+  }
 
-  // ---- O que cada um é ----
-  const mudancas: Mudanca[] = [];
-  const conferir: Mudanca[] = [];
-  const ordem = new Map<Mudanca, number>();
-  const guardar = (t: Trecho, onde: Mudanca[], tipo: TipoDaMudanca) => {
-    const m: Mudanca = { tipo, antigo: lado(antigo, a.palavras, t.a0, t.a1), novo: lado(novo, b.palavras, t.b0, t.b1) };
-    ordem.set(m, e.posicao(t));
-    onde.push(m);
-  };
-  for (const t of trechos) {
-    if (e.naPaginaDeFora(t)) {
-      // O que está ao lado da página de fora, e não casou, não se cala: não se sabe no que virou.
-      for (const s of e.aoLadoDaDeFora(t)) guardar(s, conferir, s.a0 === s.a1 ? "entrou" : "saiu");
-      continue;
+  /** `vistas`: o que a foto das páginas mostrou. */
+  resultado(figuras: readonly FiguraMudada[] | null = null, vistas: Vistas | null = null): Resultado {
+    const { antigo, novo } = this;
+    const fora = deFora(antigo, novo, vistas);
+    const e = this.#e;
+    if (!e) return { mudancas: [], conferir: [], fora, nadaEmComum: true, naoComparados: naoComparados(antigo, novo, !!figuras, []), pares: [] };
+    const mudancas: Mudanca[] = [];
+    const conferir: Mudanca[] = [];
+    const ordem = new Map<Mudanca, number>();
+    const por = (m: Mudanca, posicao: number, duvida?: Duvida) => {
+      ordem.set(m, posicao);
+      if (duvida) m.duvida = duvida;
+      (duvida ? conferir : mudancas).push(m);
+      return m;
+    };
+    const guardar = (t: Omit<Trecho, "tipo">, tipo: TipoDaMudanca, duvida?: Duvida) => por({ tipo, antigo: lado(antigo, e.a, t.a0, t.a1), novo: lado(novo, e.b, t.b0, t.b1) }, e.posicao(t), duvida);
+    const achados = [...this.#achados, ...(vistas?.achados ?? [])];
+    for (const t of this.#trechos) {
+      if (e.naPaginaDeFora(t)) {
+        // O que está ao lado da página de fora, e não casou, não se cala: não se sabe no que virou.
+        for (const s of e.aoLadoDaDeFora(t)) guardar(s, s.a0 === s.a1 ? "entrou" : "saiu", "ao-lado");
+        continue;
+      }
+      if (!t.tipo && e.eOMesmo(t)) continue;
+      const sinal = t.tipo ? null : e.soSinal(t);
+      if (sinal) achados.push(sinal);
+      else guardar(t, t.tipo ?? (t.a0 === t.a1 ? "entrou" : t.b0 === t.b1 ? "saiu" : "trocou"), e.podeSerDaLeitura(t) ? "leitura" : undefined);
     }
-    if (!t.tipo && e.eOMesmo(t)) continue;
-    const tipo = t.tipo ?? (t.a0 === t.a1 ? "entrou" : t.b0 === t.b1 ? "saiu" : "trocou");
-    guardar(t, e.podeSerDaLeitura(t) ? conferir : mudancas, tipo);
+    // Uma figura que mudou diz-se uma vez, e não também o que se viu dentro dela.
+    const dasFiguras = (figuras ?? []).filter((f) => !vistas || !e.eSinal(f));
+    const jaDita = (o: Achado) => !!o.caixas && dasFiguras.some(({ antiga, nova }) => o.caixas![0].some((k) => antiga?.pagina === k.pagina && encostam(antiga.caixa, k)) || o.caixas![1].some((k) => nova?.pagina === k.pagina && encostam(nova.caixa, k)));
+    for (const o of achados) {
+      if (jaDita(o)) continue;
+      // "O 3 não se vê igual" não diz nada a ninguém: "3.500,00", sim.
+      const m = guardar(o.tipo === "aparencia" && !o.caixas ? e.crescer(o) : o, o.tipo, o.duvida);
+      if (o.em) m.em = o.em;
+      if (o.textos) [m.antigo, m.novo] = [{ ...m.antigo, texto: o.textos[0] }, { ...m.novo, texto: o.textos[1] }];
+      if (o.caixas) [m.antigo, m.novo] = [marcado(antigo, m.antigo, o.caixas[0]), marcado(novo, m.novo, o.caixas[1])];
+    }
+    for (const { em, linhas, falta } of margensQueFaltam(...e.margens, e.paginasDoNovo())) {
+      const [tem, naoTem] = em === "antigo" ? [antigo, novo] : [novo, antigo];
+      const dela = { ...lado(tem, linhas[0]!, 0, linhas[0]!.length), marcas: linhas.flatMap((l) => lado(tem, l, 0, l.length).marcas) };
+      const outra: Lado = { texto: "", marcas: [], lugar: { pagina: naoTem.folhas[falta]!.lida.numero } };
+      const m: Mudanca = em === "antigo" ? { tipo: "saiu", antigo: dela, novo: outra } : { tipo: "entrou", antigo: outra, novo: dela };
+      por(m, e.comecoDaPagina(em === "antigo" ? falta : linhas[0]![0]!.pagina));
+    }
+    for (const [i, j] of this.#numeracao) guardar({ a0: i, a1: i + 1, b0: j, b1: j + 1 }, "numeracao");
+    for (const { antiga, nova, duvida } of dasFiguras) {
+      const m: Mudanca = { tipo: "figura", antigo: antiga ? ladoDaFigura(antigo, antiga) : e.ladoSem("antigo", nova!), novo: nova ? ladoDaFigura(novo, nova) : e.ladoSem("novo", antiga!) };
+      por(m, nova ? e.depoisDa("novo", nova) : (e.parDe("antigo", e.depoisDa("antigo", antiga!)) ?? 0), duvida ? "figura" : undefined);
+    }
+    const emOrdem = (ms: Mudanca[]) => ms.sort((x, y) => ordem.get(x)! - ordem.get(y)!);
+    return { mudancas: emOrdem(mudancas), conferir: emOrdem(conferir), fora, nadaEmComum: false, naoComparados: naoComparados(antigo, novo, !!figuras, mudancas), pares: e.pares() };
   }
-  for (const [i, j] of numeracao) guardar({ a0: i, a1: i + 1, b0: j, b1: j + 1 }, mudancas, "numeracao");
-  for (const { antiga, nova, duvida } of figuras ?? []) {
-    const m: Mudanca = { tipo: "figura", antigo: antiga ? ladoDaFigura(antigo, antiga) : e.ladoSem("antigo", nova!), novo: nova ? ladoDaFigura(novo, nova) : e.ladoSem("novo", antiga!) };
-    ordem.set(m, nova ? e.depoisDa("novo", nova) : (e.parDe("antigo", e.depoisDa("antigo", antiga!)) ?? 0));
-    (duvida ? conferir : mudancas).push(m);
-  }
-  const emOrdem = (ms: Mudanca[]) => ms.sort((x, y) => ordem.get(x)! - ordem.get(y)!);
-  return { ...vazio, mudancas: emOrdem(mudancas), conferir: emOrdem(conferir), pares: e.pares() };
+}
+
+/** As marcas passam a ser estas, e não as palavras. */
+function marcado(doc: Documento, l: Lado, caixas: readonly NaPagina[]): Lado {
+  const marcas = caixas.map((k): Marca => ({ pagina: doc.folhas[k.pagina]!.lida.numero, quadro: naFolha(doc, k) }));
+  return { ...l, marcas, ...(marcas[0] ? { lugar: { pagina: marcas[0].pagina, x: marcas[0].quadro.x1, y: marcas[0].quadro.y2 } } : {}) };
 }
 
 interface Emendado {
@@ -105,13 +160,36 @@ function emendados(antigo: Documento, novo: Documento): [Emendado, Emendado] {
   return [emendar(antigo, va, vb), emendar(novo, vb, va)];
 }
 
-function deFora(antigo: Documento, novo: Documento): DeFora[] {
+function deFora(antigo: Documento, novo: Documento, vistas: Vistas | null): DeFora[] {
   return (
     [
       ["antigo", antigo],
       ["novo", novo],
     ] as const
-  ).flatMap(([qual, d]) => d.folhas.flatMap((f, i): DeFora[] => (f.fora ? [{ qual, pagina: f.lida.numero, motivo: f.fora }] : d.letras.includes(i) ? [{ qual, pagina: f.lida.numero, motivo: "letras" }] : [])));
+  ).flatMap(([qual, d]) =>
+    d.folhas.flatMap((f, i) => {
+      // O que não se lê e o que se leu de uma imagem deixam de ser dúvida quando a página, vista, é a mesma do outro.
+      const vista = !!vistas?.iguais[qual].has(i);
+      const duvidas: MotivoDeFora[] = [...(f.duvidas ?? []), ...(d.letras.includes(i) && !f.duvidas?.includes("letras") ? ["letras" as const] : []), ...(f.separada.reconhecida ? [vistas?.emParte[qual].has(i) ? ("em-parte" as const) : ("reconhecida" as const)] : [])];
+      return (f.fora ? [f.fora] : duvidas).filter((m) => !vista || m === "nao-abriu" || m === "pela-metade").map((motivo): DeFora => ({ qual, pagina: f.lida.numero, motivo }));
+    }),
+  );
+}
+
+/** O que um dos dois tem, o outro não tem igual, e não é nem texto nem figura. */
+function naoComparados(antigo: Documento, novo: Documento, comFiguras: boolean, mudancas: readonly Mudanca[]): NaoComparado[] {
+  const iguais = (x: readonly string[], y: readonly string[]) => x.length === y.length && [...x].sort().join("\n") === [...y].sort().join("\n");
+  const anotacoes = (d: Documento) => d.folhas.flatMap((f) => f.anotacoes ?? []);
+  // Os endereços que já saíram como mudança não contam de novo. Cada programa parte um link em quantos pedaços quer.
+  const ditos = new Set(mudancas.flatMap((m) => (m.tipo === "link" ? [m.antigo.texto, m.novo.texto] : [])));
+  const links = (d: Documento) => [...new Set(d.folhas.flatMap((f) => (f.links ?? []).map(semBarra)))].filter((l) => !ditos.has(l));
+  const saida: [NaoComparado, boolean][] = [
+    ["figuras", comFiguras],
+    ["anotacoes", iguais(anotacoes(antigo), anotacoes(novo))],
+    ["links", iguais(links(antigo), links(novo))],
+    ["anexos", iguais(antigo.anexos, novo.anexos)],
+  ];
+  return saida.flatMap(([o, comparou]) => (comparou ? [] : [o]));
 }
 
 /** Contam só os trechos de três ou mais palavras seguidas: "de", "a" e a vírgula qualquer par de textos tem. */
@@ -138,6 +216,8 @@ class Encontro {
   /** As que mudaram de lugar não são vizinhas de nada. */
   readonly movA: Uint8Array;
   readonly movB: Uint8Array;
+  /** As linhas do alto e do pé de cada página, também as que se leram como texto. */
+  readonly margens: [antigas: Palavra[][][], novas: Palavra[][][]];
 
   constructor(
     readonly da: Emendado,
@@ -152,6 +232,7 @@ class Encontro {
     par.forEach((j, i) => j >= 0 && (this.rap[j] = i));
     this.movA = new Uint8Array(ka.length);
     this.movB = new Uint8Array(kb.length);
+    this.margens = [da.doc.margens.map((ls) => [...ls]), db.doc.margens.map((ls) => [...ls])];
   }
 
   #casa(i: number, j: number) {
@@ -184,9 +265,11 @@ class Encontro {
             if (y > 0.14 && y < 0.84) continue;
             const igual = minhas.every((o, k) => {
               const q = para.palavras[j + k]!;
-              return livrePara(j + k) && (o.chave === q.chave || (o.chave === "\u0001página" && /^\d+$/.test(q.chave)));
+              return livrePara(j + k) && (o.chave === q.chave || (o.chave.startsWith(DE_PAGINA) && /^\d+$/.test(q.chave)));
             });
-            if (igual) minhas.forEach((_, k) => marcar(i + k, j + k));
+            if (!igual) continue;
+            minhas.forEach((_, k) => marcar(i + k, j + k));
+            this.margens[para === this.da ? 0 : 1][p.pagina]!.push(para.palavras.slice(j, j + minhas.length));
           }
         }
         i = fim;
@@ -386,7 +469,7 @@ class Encontro {
       else juntos.push({ ...t });
     }
     const saida: Trecho[] = [];
-    for (const t of juntos.map((o) => this.#crescer(o))) {
+    for (const t of juntos.map((o) => this.crescer(o))) {
       const u = saida.at(-1);
       // Ao crescer, dois podem ter se encostado, ou ficado perto: "1.500,00 (mil e quinhentos".
       const encostou = u && t.a0 <= u.a1 && t.b0 <= u.b1 && (t.a0 < u.a1 || t.b0 < u.b1);
@@ -420,7 +503,7 @@ class Encontro {
   }
 
   /** "1.[500],00" vira "[1.500,00]", e o ponto que virou ponto e vírgula leva a palavra de antes: sozinho, não se acha na página. */
-  #crescer({ a0, a1, b0, b1 }: Trecho): Trecho {
+  crescer({ a0, a1, b0, b1 }: Trecho): Trecho {
     const { a, b } = this;
     const LIGA = /^[.,/:'@_%&+-] ?$/;
     const colados = (i: number, j: number) => !!(a[i]?.colada && b[j]?.colada);
@@ -457,14 +540,38 @@ class Encontro {
     const daqui = this.a.slice(t.a0, t.a1);
     const dela = this.b.slice(t.b0, t.b1);
     // O número que abre um parágrafo num deles, e no outro ficou no meio de uma linha, é o mesmo número.
-    const chave = (p: Palavra) => (p.rotulo?.papel === "abre" ? p.texto.normalize("NFC") : p.rotulo?.papel === "chama" ? `^${p.rotulo.valor.join()}` : p.chave === DE_PAGINA ? (p.dePagina ?? p.texto) : p.chave);
+    const chave = (p: Palavra) => (p.rotulo?.papel === "abre" ? p.texto.normalize("NFC") : p.rotulo?.papel === "chama" ? `^${p.rotulo.valor.join()}` : p.chave === DE_PAGINA || p.chave.startsWith(DA_PAGINA) ? (p.dePagina ?? p.texto) : p.chave === DA_LISTA ? p.texto : p.chave);
     const texto = (ps: Palavra[], hifen: boolean) => ps.map((p, i) => (hifen && p.chave === "-" && p.colada ? "" : (i && !(hifen && ps[i - 1]!.chave === "-" && p.colada) && p.letras && ps[i - 1]!.letras ? " " : "") + chave(p))).join("");
     if (texto(daqui, false) === texto(dela, false)) return true;
     if ([...daqui, ...dela].some((p) => p.partida || p.caixas.length > 1) && texto(daqui, true) === texto(dela, true)) return true;
     // "C O N T R A T O": cada letra virou uma palavra.
     const espacadas = (ps: Palavra[]) => ps.filter((p) => p.letras).length >= 4 && ps.every((p) => !p.letras || [...p.chave].length === 1);
     const semEspaco = (ps: Palavra[]) => ps.map((p) => p.chave).join("");
-    return (espacadas(daqui) || espacadas(dela)) && semEspaco(daqui) === semEspaco(dela);
+    return (espacadas(daqui) || espacadas(dela)) && semEspaco(daqui) === semEspaco(dela) && mesmosVaos(daqui, dela);
+  }
+
+  /** Só a bolinha ou o quadradinho de uma linha: sozinhos não dizem nada a ninguém. Vai com o que está escrito ao lado. */
+  soSinal(t: Trecho): Achado | null {
+    const eSinal = (p: Palavra) => p.chave === DA_LISTA || /^[☐☒☑□■○●◯◉]$/u.test(p.chave);
+    if ((t.a0 < t.a1) === (t.b0 < t.b1) || ![...this.a.slice(t.a0, t.a1), ...this.b.slice(t.b0, t.b1)].every(eSinal)) return null;
+    // Uma bolinha cheia dentro de outra vazia são duas: a que ficou também se pula.
+    let [i, j] = [t.a1, t.b1];
+    while (this.par[i] === j && eSinal(this.a[i]!)) [i, j] = [i + 1, j + 1];
+    if (this.par[i] !== j || !this.a[i]?.letras) return null;
+    let n = 1;
+    while (n < 12 && this.par[i + n] === j + n && !this.a[i + n]!.abre && this.a[i + n]!.caixas[0]!.y1 === this.a[i]!.caixas[0]!.y1) n++;
+    // No que não o tem, a marca vai para onde ele estaria.
+    const [tem, de, ate, x, y] = t.a0 < t.a1 ? [this.a, t.a0, t.a1, this.a[i]!, this.b[j]!] : [this.b, t.b0, t.b1, this.b[j]!, this.a[i]!];
+    const minhas = tem.slice(de, ate).flatMap((p) => p.caixas);
+    const [cx, cy] = [x.caixas[0]!, y.caixas[0]!];
+    const la = minhas.map((k): NaPagina => ({ pagina: cy.pagina, x1: k.x1 + cy.x1 - cx.x1, x2: k.x2 + cy.x1 - cx.x1, y1: k.y1 + cy.y1 - cx.y1, y2: k.y2 + cy.y1 - cx.y1 }));
+    return { tipo: "sinal", a0: i, a1: i + n, b0: j, b1: j + n, caixas: tem === this.a ? [minhas, la] : [la, minhas], ...(this.podeSerDaLeitura(t) ? { duvida: "leitura" } : {}) };
+  }
+
+  /** Uma figura pequena ao lado do texto é um sinal dele, e já se conferiu na foto da página. */
+  eSinal({ antiga, nova }: FiguraMudada): boolean {
+    const pequena = (f: Figura | undefined, ps: Palavra[]) => !f || (Math.max(f.caixa.x2 - f.caixa.x1, f.caixa.y2 - f.caixa.y1) <= SINAL && ps.some((p) => p.pagina === f.pagina));
+    return pequena(antiga, this.a) && pequena(nova, this.b);
   }
 
   /** Tem no meio uma página que não se leu: não se sabe se mudou. */
@@ -472,24 +579,42 @@ class Encontro {
     const tem = (ps: Palavra[], de: number, ate: number) => ps.slice(de, ate).some((p) => p.chave.startsWith(FORA));
     if (tem(this.a, t.a0, t.a1) || tem(this.b, t.b0, t.b1)) return true;
     // O cabeçalho que só se vê num deles, quando do outro quase nada se leu.
-    const poucas = (e: Emendado) => e.doc.folhas.filter((f) => f.fora).length > e.doc.folhas.length / 2;
-    return (t.b0 === t.b1 && t.a1 <= this.da.correntes[0]![1] && poucas(this.db)) || (t.a0 === t.a1 && t.b1 <= this.db.correntes[0]![1] && poucas(this.da));
+    return (t.b0 === t.b1 && t.a1 <= this.da.correntes[0]![1] && this.#quaseTodaFora(this.db)) || (t.a0 === t.a1 && t.b1 <= this.db.correntes[0]![1] && this.#quaseTodaFora(this.da));
   }
 
-  /** As palavras que se leram e ficaram no mesmo vão que uma página de fora. */
+  /** As palavras que se leram e ficaram no mesmo vão que uma página de fora, e as que são demais para terem ido parar nela. */
   aoLadoDaDeFora(t: Trecho): Trecho[] {
-    const pedacos = (ps: Palavra[], de: number, ate: number) => {
-      if (!ps.slice(de, ate).some((p) => p.chave.startsWith(FORA))) return [];
+    const deFora = (p: Palavra) => p.chave.startsWith(FORA);
+    const quantas = (ps: Palavra[], de: number, ate: number) => ps.slice(de, ate).filter(deFora).length;
+    const pedacos = (e: Emendado, outra: Emendado, de: number, ate: number, foraNaOutra: number) => {
+      const ps = e.palavras;
+      const inicio = quantas(ps, de, ate) ? de : this.#depoisDe(e, de, ate, this.#quaseTodaFora(outra) ? Infinity : foraNaOutra);
       const saida: [number, number][] = [];
-      for (let i = de; i < ate; i++) {
-        if (ps[i]!.chave.startsWith(FORA)) continue;
+      for (let i = inicio; i < ate; i++) {
+        if (deFora(ps[i]!)) continue;
         const u = saida.at(-1);
-        if (u?.[1] === i) u[1]++;
+        if (u?.[1] === i && ps[i]!.pagina === ps[u[0]]!.pagina) u[1]++;
         else saida.push([i, i + 1]);
       }
       return saida.filter(([x, y]) => letras(ps, x, y));
     };
-    return [...pedacos(this.a, t.a0, t.a1).map(([a0, a1]) => ({ a0, a1, b0: t.b0, b1: t.b0 })), ...pedacos(this.b, t.b0, t.b1).map(([b0, b1]) => ({ a0: t.a0, a1: t.a0, b0, b1 }))];
+    return [
+      ...pedacos(this.da, this.db, t.a0, t.a1, quantas(this.b, t.b0, t.b1)).map(([a0, a1]) => ({ a0, a1, b0: t.b1, b1: t.b1 })),
+      ...pedacos(this.db, this.da, t.b0, t.b1, quantas(this.a, t.a0, t.a1)).map(([b0, b1]) => ({ a0: t.a1, a1: t.a1, b0, b1 })),
+    ];
+  }
+
+  #quaseTodaFora = (e: Emendado) => e.doc.folhas.filter((f) => f.fora).length > e.doc.folhas.length / 2;
+
+  /** Uma página que não abriu não explica o sumiço de três: onde começa, num trecho, o que passa de `paginas` cheias. */
+  #depoisDe({ palavras: ps }: Emendado, de: number, ate: number, paginas: number): number {
+    const daPagina = new Map<number, number>();
+    for (const p of ps) daPagina.set(p.pagina, (daPagina.get(p.pagina) ?? 0) + 1);
+    const cheias = (fim: number) => ps.slice(de, fim).reduce((n, p) => n + 1 / daPagina.get(p.pagina)!, 0);
+    if (cheias(ate) < paginas + 0.25) return ate;
+    let i = de;
+    for (let n = 0; i < ate && (n < paginas - 0.01 || !ps[i]!.abre); i++) n += 1 / daPagina.get(ps[i]!.pagina)!;
+    return i;
   }
 
   /** Uma diferença pequena numa página que era imagem pode ser só uma letra lida errado. */
@@ -506,7 +631,7 @@ class Encontro {
   }
 
   /** Para pôr em ordem: a posição no texto do novo. O que está nas margens e nas notas vai para a página em que está. */
-  posicao(t: Trecho): number {
+  posicao(t: Omit<Trecho, "tipo">): number {
     const [t0, t1] = this.db.correntes[1]!;
     const naPagina = (pagina: number, fim: boolean) => {
       let [de, ate] = [t0, t1];
@@ -523,6 +648,32 @@ class Encontro {
     if (t.b0 >= t0 && t.b0 <= t1 && !(t.b0 === t0 && t.b0 === t.b1 && t.a0 < this.da.correntes[1]![0])) return t.b0 + (t.a0 / (this.a.length + 1)) * 0.4 + 0.1;
     if (!perto) return 0;
     return t.b0 < m1 || t.b0 <= t0 ? naPagina(perto.pagina, false) + (t.b0 / (m1 + 1)) * 0.1 : naPagina(perto.pagina, true) - 0.1 + (t.b0 / (this.b.length + 1)) * 0.1;
+  }
+
+  /** Onde começa, no texto do novo, uma página dele. */
+  comecoDaPagina(pagina: number): number {
+    const [t0, t1] = this.db.correntes[1]!;
+    let i = t0;
+    while (i < t1 && this.b[i]!.pagina < pagina) i++;
+    return i;
+  }
+
+  /** Para cada página do novo, as do antigo em que está o texto dela. */
+  paginasDoNovo(): number[][] {
+    const [antigas, novas] = [this.da.doc.folhas.length, this.db.doc.folhas.length];
+    const vezes = Array.from({ length: novas }, () => new Map<number, number>());
+    const [t0, t1] = this.db.correntes[1]!;
+    for (let j = t0; j < t1; j++) {
+      const i = this.rap[j]!;
+      if (i < 0 || this.movB[j]) continue;
+      const v = vezes[this.b[j]!.pagina]!;
+      v.set(this.a[i]!.pagina, (v.get(this.a[i]!.pagina) ?? 0) + 1);
+    }
+    return vezes.map((v, q) => {
+      const mais = Math.max(0, ...v.values());
+      if (!mais) return antigas === novas ? [q] : [];
+      return [...v].filter(([, n]) => n > mais * 0.1).map(([p]) => p);
+    });
   }
 
   /** A primeira palavra do texto que vem depois de uma figura. */
@@ -566,6 +717,29 @@ class Encontro {
   }
 }
 
+/** Onde uma tem um espaço, a outra tem um vão maior que o de entre as letras: "A B C D E" não é "AB CD E". */
+function mesmosVaos(a: readonly Palavra[], b: readonly Palavra[]): boolean {
+  // Quanto falta de uma letra à outra, contado em letras do texto: só se compara onde as duas podem ter um espaço.
+  const vaos = (ps: readonly Palavra[]) => {
+    const saida = new Map<number, number>();
+    let n = 0;
+    ps.forEach((p, i) => {
+      const [k, u] = [p.caixas[0]!, ps[i - 1]?.caixas.at(-1)];
+      if (u) saida.set(n, u.pagina === k.pagina && k.x1 >= u.x2 - 1 ? k.x1 - u.x2 : Infinity);
+      n += p.chave.length;
+    });
+    return saida;
+  };
+  const [va, vb] = [vaos(a), vaos(b)];
+  const largos = (deUma: Map<number, number>, daOutra: Map<number, number>) => {
+    const certos = [...deUma].filter(([, v]) => v < Infinity).map(([, v]) => v).sort((x, y) => x - y);
+    const comum = certos[Math.floor(certos.length / 2)] ?? 0;
+    // O espaço que só esta tem é o de entre as letras; um igual a ele, onde a outra também tem um, seria espaço de verdade.
+    return [...deUma].every(([n, v]) => (daOutra.has(n) ? v > comum * 1.4 : v <= comum * 1.4));
+  };
+  return a.length > b.length ? largos(va, vb) : largos(vb, va);
+}
+
 /** Quantas letras é preciso trocar, pôr ou tirar para uma palavra virar a outra. */
 export function distancia(a: string, b: string): number {
   let antes = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -606,6 +780,9 @@ function lado(doc: Documento, ps: readonly Palavra[], de: number, ate: number): 
     lugar: c && q ? { pagina: doc.folhas[c.pagina]!.lida.numero, x: q.x1, y: q.y2 } : { pagina: doc.folhas[0]?.lida.numero ?? 1 },
   };
 }
+
+/** Tudo o que há num documento, como um lado só. */
+export const ladoInteiro = (doc: Documento): Lado => lado(doc, doc.palavras, 0, doc.palavras.length);
 
 /** Palavras seguidas na mesma linha viram uma faixa só: a marca passa também pelo espaço entre elas. */
 function faixas(ps: readonly Palavra[]): NaPagina[] {

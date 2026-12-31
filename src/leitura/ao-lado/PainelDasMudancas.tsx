@@ -1,11 +1,11 @@
 // O PAINEL "MUDANÇAS": a lista do que mudou, na ordem do texto, e o que ficou fora da comparação. O que não se leu vem
 // antes de tudo: a pessoa não pode achar que os dois são iguais sem saber disso.
 import { useEffect, useRef, type ReactNode } from "react";
-import type { Mudanca } from "../../comparar/tipos.ts";
+import { saoIguais, type Mudanca } from "../../comparar/tipos.ts";
 import { BotaoDeBarra } from "../../pecas/Botao.tsx";
 import { usarLoja } from "../../pecas/loja.ts";
 import { usarAtalhos } from "../../pecas/teclado.ts";
-import { comeco, deFora, encurtar, onde, type Mudancas } from "./mudancas.ts";
+import { comeco, deFora, encurtar, fim, NAO_COMPARADOS, onde, porque, virou, type Mudancas } from "./mudancas.ts";
 import css from "./Mudancas.module.css";
 
 /** Quanto do trecho se mostra na mudança em que a pessoa está. */
@@ -15,9 +15,7 @@ export function PainelDasMudancas({ mudancas }: { mudancas: Mudancas }) {
   const { resultado, lista } = mudancas;
   const atual = usarLoja(mudancas.atual);
   const certas = resultado.mudancas.length;
-  const semAsFiguras = !resultado.comFiguras && !resultado.nadaEmComum;
-  const semAsAnotacoes = resultado.comAnotacoes && !resultado.nadaEmComum;
-  const fora = [...(semAsFiguras ? ["As figuras"] : []), ...(semAsAnotacoes ? ["As anotações"] : []), ...deFora(resultado.fora)];
+  const fora = [...deFora(resultado.fora, mudancas.paginas), ...(resultado.nadaEmComum ? [] : resultado.naoComparados.map((o) => NAO_COMPARADOS[o]))];
   const andar = (passo: 1 | -1) => () => mudancas.andar(passo);
   usarAtalhos({ F8: andar(1), "Shift+F8": andar(-1) }, lista.length > 0);
 
@@ -68,10 +66,11 @@ export function PainelDasMudancas({ mudancas }: { mudancas: Mudancas }) {
   );
 }
 
-/** Só diz que é igual quando tudo se leu, e nada ficou em dúvida. */
+/** Só diz que é igual quando tudo se leu, tudo se comparou, e nada ficou em dúvida. */
 function semMudancas({ resultado }: Mudancas): string {
   if (resultado.nadaEmComum) return "Os dois não têm quase nada em comum.";
-  return resultado.fora.length || resultado.conferir.length ? "Nenhuma mudança no que deu para ler." : "O texto dos dois é igual.";
+  if (saoIguais(resultado)) return "O texto dos dois é igual.";
+  return resultado.conferir.length ? "Nenhuma mudança certa." : "Nenhuma mudança no que foi comparado.";
 }
 
 function Item({ mudanca: m, atual, aoIr }: { mudanca: Mudanca; atual: boolean; aoIr: () => void }) {
@@ -83,9 +82,10 @@ function Item({ mudanca: m, atual, aoIr }: { mudanca: Mudanca; atual: boolean; a
   const [saiu, entrou] = [escrito(m.antigo.texto), escrito(m.novo.texto)];
   // "Entrou" e "Saiu" já dizem. Os traços da página servem para separar os dois pedaços de "isto virou aquilo".
   const trecho: ReactNode =
-    m.tipo === "trocou" || m.tipo === "numeracao" ? (
+    virou(m) ? (
       <>
         <del>{saiu}</del> virou <ins>{entrou}</ins>
+        {fim(m)}
       </>
     ) : (
       entrou || saiu
@@ -98,6 +98,7 @@ function Item({ mudanca: m, atual, aoIr }: { mudanca: Mudanca; atual: boolean; a
           <b>{comeco(m)}</b>
           {trecho}
         </span>
+        {porque(m) && <span className={css.onde}>{porque(m)}</span>}
       </button>
     </li>
   );
