@@ -16,6 +16,7 @@ use crate::imagens_em_pdf::{self, FolhaDeImagem};
 use crate::impressora;
 use crate::imprimir::{self, Lado, Trabalho};
 use crate::montar;
+use crate::pdf_a;
 use crate::pdfium::{motor, Pdf};
 pub use crate::pdfium::Jeito;
 use crate::reconhecido::{self, PaginaLida};
@@ -80,6 +81,10 @@ pub enum Pedido {
     AndarDiminuir,
     EscolherTamanho { limite: usize },
     AcabarDiminuir { limite: usize },
+    /// Converter em PDF/A também: começar, andar até 1, acabar. O PDF vem no anexo, vazio se ele já era um PDF/A.
+    ComecarPdfA { caminho: PathBuf, senha: String },
+    AndarPdfA,
+    AcabarPdfA,
     /// Cobrir também, com o PDF do anexo: começar, ler as letras das páginas, e depois, quantas vezes se quiser, escolher,
     /// andar até 1 e acabar.
     ComecarCobrir { senha: String },
@@ -150,7 +155,11 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         }
         Pedido::Montar { passo } => sem_anexo(montar::passo(passo, abrir)?),
         Pedido::AcabarMontagem { numeros, imagens, desenhos, marca } => {
-            let (avisos, pdf) = montar::acabar(&numeros, &imagens, &desenhos, marca.as_ref())?;
+            let (mut avisos, pdf) = montar::acabar(&numeros, &imagens, &desenhos, marca.as_ref())?;
+            let (pdf, ainda_e) = pdf_a::marca::ainda_e(pdf);
+            if !ainda_e {
+                avisos.push(montar::Aviso::SemPdfA { fonte: 0 });
+            }
             Ok((json!(avisos), pdf))
         }
         Pedido::LargarMontagem => {
@@ -174,14 +183,23 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
             Ok((Value::Null, Vec::new()))
         }
         Pedido::ColocarSenha { caminho, senha, nova } => so_o_anexo(senha::colocar(&abrir(&caminho)?, &senha, &nova)?),
-        Pedido::TirarSenha { caminho, senha } => so_o_anexo(senha::tirar(&abrir(&caminho)?, &senha)?),
-        Pedido::PorTexto { senha, paginas } => so_o_anexo(reconhecido::por_texto(&anexo, &senha, &paginas)?),
+        Pedido::TirarSenha { caminho, senha } => so_o_anexo(pdf_a::marca::certa(senha::tirar(&abrir(&caminho)?, &senha)?, false)),
+        Pedido::PorTexto { senha, paginas } => so_o_anexo(pdf_a::marca::certa(reconhecido::por_texto(&anexo, &senha, &paginas)?, true)),
         Pedido::ComecarDiminuir { caminho, senha } => sem_anexo(diminuir::comecar(abrir(&caminho)?, &senha)?),
         Pedido::AndarDiminuir => sem_anexo(diminuir::com_o_aberto(|d| d.andar())?),
         Pedido::EscolherTamanho { limite } => sem_anexo(diminuir::com_o_aberto(|d| d.escolher(limite))?),
         Pedido::AcabarDiminuir { limite } => {
             let (resumo, pdf) = diminuir::com_o_aberto(|d| d.acabar(limite))?.unzip();
-            Ok((json!(resumo), pdf.unwrap_or_default()))
+            Ok((json!(resumo), pdf_a::marca::certa(pdf.unwrap_or_default(), false)))
+        }
+        Pedido::ComecarPdfA { caminho, senha } => {
+            pdf_a::comecar(abrir(&caminho)?, &senha);
+            sem_anexo(())
+        }
+        Pedido::AndarPdfA => sem_anexo(pdf_a::com_o_aberto(|c| c.andar())?),
+        Pedido::AcabarPdfA => {
+            let (dito, pdf) = pdf_a::com_o_aberto(|c| c.acabar())?;
+            Ok((json!(dito), pdf.unwrap_or_default()))
         }
         Pedido::ComecarCobrir { senha } => sem_anexo(cobrir::comecar(anexo, &senha)?),
         Pedido::LetrasParaCobrir { de } => {
@@ -192,7 +210,7 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         Pedido::AndarCobrir => sem_anexo(cobrir::andar()?),
         Pedido::AcabarCobrir => {
             let (resumo, pdf) = cobrir::acabar()?;
-            Ok((json!(resumo), pdf))
+            Ok((json!(resumo), pdf_a::marca::certa(pdf, true)))
         }
     }
 }

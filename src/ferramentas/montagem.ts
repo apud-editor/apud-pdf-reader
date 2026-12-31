@@ -13,6 +13,7 @@ export const fonteDe = ({ caminho, senha = "", total }: Pick<ArquivoDoTrabalho, 
 const FRASES = {
   "sem-senha": ["O PDF novo abre sem senha", "Os PDFs novos abrem sem senha"],
   "sem-assinatura": ["O PDF novo não tem a assinatura digital", "Os PDFs novos não têm a assinatura digital"],
+  "sem-pdf-a": ["O PDF novo não é PDF/A", "Os PDFs novos não são PDF/A"],
   "sem-anotacoes": ["As anotações que faltava gravar não foram para o PDF novo", "As anotações que faltava gravar não foram para os PDFs novos"],
   "pagina-em-branco": ["A página já estava estragada e ficou em branco", "As páginas já estavam estragadas e ficaram em branco"],
 } as const;
@@ -21,7 +22,7 @@ const FRASES = {
 export function aConferir(avisos: readonly AvisoDaMontagem[], novos = 1): Conferir[] {
   const brancas = [...new Set(avisos.flatMap((a) => (a.aviso === "pagina-em-branco" ? [a.pagina] : [])))].sort((a, b) => a - b);
   return [
-    ...(["sem-senha", "sem-assinatura", "sem-anotacoes"] as const).filter((qual) => avisos.some((a) => a.aviso === qual)).map((qual) => ({ texto: FRASES[qual][novos > 1 ? 1 : 0] })),
+    ...(["sem-senha", "sem-assinatura", "sem-pdf-a", "sem-anotacoes"] as const).filter((qual) => avisos.some((a) => a.aviso === qual)).map((qual) => ({ texto: FRASES[qual][novos > 1 ? 1 : 0] })),
     ...(brancas.length ? [{ texto: FRASES["pagina-em-branco"][brancas.length > 1 ? 1 : 0], paginas: brancas }] : []),
   ];
 }

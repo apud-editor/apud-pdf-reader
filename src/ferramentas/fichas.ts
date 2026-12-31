@@ -24,6 +24,7 @@ export const FICHAS = {
   "marca-dagua": { id: "marca-dagua", ordem: 260, grupo: "proteger", nome: "Marca-d'água", noMenu: "Pôr marca-d'água…" },
   reconhecer: { id: "reconhecer", ordem: 310, grupo: "conferir", nome: "Reconhecer o texto", noMenu: "Reconhecer o texto…", aparece: (l) => l.escaneado || !!textoLidoDe(l.pdf)?.temImagens, quandoMudar: aoAcharImagens },
   comparar: { id: "comparar", ordem: 320, grupo: "conferir", nome: "Comparar dois PDFs", noMenu: "Comparar com outro PDF…" },
+  "pdf-a": { id: "pdf-a", ordem: 340, grupo: "conferir", nome: "Converter em PDF/A", noMenu: "Converter em PDF/A…" },
 } satisfies Record<string, Ficha>;
 
 export const GRUPOS = [

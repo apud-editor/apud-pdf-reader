@@ -20,7 +20,7 @@ export interface ArquivoDaLista {
   estado: "lendo" | "pronto" | Problema;
   /** Só com `aceita.lugares`: em qual deles está. */
   lugar?: Qual;
-  /** Zero enquanto está lendo. Uma imagem tem uma, e um Word conta como uma. */
+  /** Zero enquanto está lendo e, com `aceita.estragado`, no que não abre. Uma imagem tem uma, e um Word conta como uma. */
   paginas: number;
   escaneado: boolean;
   /** As que são imagem, sem texto que se leia. Só com `acharImagens`, e só depois de procurar em todas. */
@@ -98,6 +98,12 @@ export interface Feito {
   arquivos: readonly (Uint8Array | Blob)[];
   /** O que saiu diferente do original: vira o "Vale conferir". */
   conferir?: readonly Conferir[];
+  /** No alto, no lugar do nome do arquivo, que desce para a linha de baixo. Uma frase inteira, com o ponto. */
+  titulo?: string;
+  /** O arquivo novo tem mais de uma página, e isso não se vê no original. */
+  varias?: boolean;
+  /** Não foi preciso fazer arquivo nenhum: esta frase diz por quê, e o original continua à mão. `arquivos` vem vazia. */
+  semArquivo?: string;
   /** A linha embaixo do nome, no lugar de "Salvo em Documentos › Casa". Recebe a pasta já escrita. */
   legenda?: (pasta: string) => string;
   /** A página do arquivo novo que a tela do pronto mostra, quando a que mudou não é a primeira. */
@@ -156,6 +162,8 @@ export interface Molde<O extends object> {
     varios?: boolean;
     /** A ordem importa: os arquivos ganham número, mudam de lugar, e o mesmo pode entrar duas vezes. */
     ordem?: boolean;
+    /** O PDF que não abre também serve, com zero páginas: é com ele que a ferramenta trabalha. */
+    estragado?: boolean;
     /** São dois, cada um no seu lugar, com este nome em cima. Os lugares aparecem mesmo vazios, e se trocam. */
     lugares?: readonly [string, string];
   };
@@ -235,12 +243,12 @@ export const dizer = <O>(frase: Frase<O>, preparo: Preparo<O>) => (typeof frase 
 
 /**
  * A frase aparece na tela, como está. `escolhaResolve`: repetir igual daria no mesmo, e "Tentar de novo" volta para as
- * escolhas, com tudo como estava.
+ * escolhas, com tudo como estava. "outro-arquivo": com este não há o que fazer, e só se oferece escolher outro.
  */
 export class ErroDaFerramenta extends Error {
   constructor(
     readonly frase: string,
-    readonly escolhaResolve?: true,
+    readonly escolhaResolve?: true | "outro-arquivo",
   ) {
     super(frase);
     this.name = "ErroDaFerramenta";

@@ -1,0 +1,2 @@
+# Um PDF pode parecer texto, e o Git do Windows trocaria as quebras de linha dele: chegaria estragado.
+*.pdf binary

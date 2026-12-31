@@ -7,7 +7,7 @@
 //!
 //! Na dúvida, nunca se diz que está certo. O que não se consulta é se o certificado foi cancelado: isso pede internet.
 
-mod asn1;
+pub(crate) mod asn1;
 mod confianca;
 mod depois;
 mod nomes;

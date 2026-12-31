@@ -1,0 +1,15 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <!-- Só para baixar o veraPDF, o validador de referência do PDF/A, na máquina de quem prova. Ele não entra no repositório nem no
+       programa. -->
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>apud</groupId>
+  <artifactId>prova-do-pdf-a</artifactId>
+  <version>1</version>
+  <dependencies>
+    <dependency>
+      <groupId>org.verapdf</groupId>
+      <artifactId>validation-model</artifactId>
+      <version>1.30.4</version>
+    </dependency>
+  </dependencies>
+</project>

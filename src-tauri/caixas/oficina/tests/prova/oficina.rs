@@ -29,6 +29,19 @@ fn main() {
         match caminho.file_name().and_then(|n| n.to_str()) {
             Some("derruba.pdf") => std::process::abort(),
             Some("prende.pdf") => presa(),
+            // Pede memória até não haver mais, e diz quanto conseguiu.
+            #[cfg(windows)]
+            Some("enche.pdf") => {
+                let mut blocos: Vec<Vec<u8>> = Vec::new();
+                while blocos.len() < 256 {
+                    let mut bloco = Vec::new();
+                    if bloco.try_reserve_exact(256 << 20).is_err() {
+                        break;
+                    }
+                    blocos.push(bloco);
+                }
+                return Err(Falha { motivo: Motivo::Outro, detalhe: blocos.len().to_string() });
+            }
             Some("suja.pdf") => println!("isto não é uma resposta, e é comprido o bastante para atrapalhar"),
             // Cai num instante qualquer: antes, durante ou depois do pedido.
             Some("azar.pdf") => {

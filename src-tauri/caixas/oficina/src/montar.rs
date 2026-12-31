@@ -9,10 +9,10 @@
 //! Vem em passos, um pedido por PDF e um para acabar: assim dá para parar no meio e dizer quanto falta. O que se vai
 //! montando mora em [`ANDANDO`].
 
-mod campos;
+pub(crate) mod campos;
 mod catalogo;
-mod conteudo;
-mod copia;
+pub(crate) mod conteudo;
+pub(crate) mod copia;
 mod debaixo;
 mod destinos;
 mod estrutura;
@@ -111,6 +111,8 @@ pub enum Aviso {
     SemAssinatura { fonte: usize },
     /// A página já não se lia, e está em branco. `pagina`: o lugar dela no PDF novo, a partir de 1.
     PaginaEmBranco { fonte: usize, pagina: u32 },
+    /// Dizia ser um PDF/A, e o novo não é.
+    SemPdfA { fonte: usize },
 }
 
 /// Uma página de uma fonte, como vai no pedido de um passo.

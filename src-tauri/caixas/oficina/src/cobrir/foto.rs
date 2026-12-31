@@ -50,11 +50,16 @@ pub struct Chapa {
 
 impl Chapa {
     pub fn nova(pdf: &Pdf, indice: usize, folha: Caixa, giro: i64) -> Result<Self, Falha> {
+        Self::da_pagina(pdf, indice, folha, giro, true)
+    }
+
+    /// `com_anotacoes`: também os comentários e os campos.
+    pub fn da_pagina(pdf: &Pdf, indice: usize, folha: Caixa, giro: i64, com_anotacoes: bool) -> Result<Self, Falha> {
         let (largura, altura) = pdf.tamanho(indice);
         let escala = lado(pdf, indice) / largura.max(altura).max(1.0);
         let medidas = medidas((largura, altura), lado(pdf, indice));
         let ruim = || Falha::nova(Motivo::Outro, "a página não se desenhou");
-        let pontos = pdf.desenho_inteiro(indice, medidas)?.ok_or_else(ruim)?;
+        let pontos = if com_anotacoes { pdf.desenho_inteiro(indice, medidas)? } else { pdf.desenho(indice, medidas, false)? }.ok_or_else(ruim)?;
         let lugar = da_tela(folha, giro);
         let da_imagem = Matriz([1.0 / f64::from(medidas.0), 0.0, 0.0, -1.0 / f64::from(medidas.1), 0.0, 1.0]).depois(lugar);
         Ok(Self { pontos, medidas, escala, lugar, da_imagem, volta: da_imagem.inversa().ok_or_else(ruim)? })

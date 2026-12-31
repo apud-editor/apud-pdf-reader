@@ -17,7 +17,7 @@ import css from "./Arquivos.module.css";
 const LARGURA = 180;
 
 export const quantasPaginas = ({ paginas, escaneado }: Pick<ArquivoDaLista, "paginas" | "escaneado">) =>
-  paginas === 1 ? (escaneado ? "1 página escaneada" : "1 página") : `${paginas} páginas${escaneado ? " escaneadas" : ""}`;
+  !paginas ? "Não abre" : paginas === 1 ? (escaneado ? "1 página escaneada" : "1 página") : `${paginas} páginas${escaneado ? " escaneadas" : ""}`;
 
 /** O lugar vazio do próximo arquivo. */
 export const Adicionar = ({ aoClicar }: { aoClicar: () => void }) => (

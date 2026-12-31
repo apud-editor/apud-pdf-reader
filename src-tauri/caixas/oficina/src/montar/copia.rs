@@ -16,6 +16,12 @@ pub struct Objetos {
 }
 
 impl Objetos {
+    /// Os de um PDF já lido, para se desenhar nele mesmo.
+    pub fn de(todos: BTreeMap<ObjectId, Object>) -> Self {
+        let ultimo = todos.keys().map(|id| id.0).max().unwrap_or(0);
+        Self { todos, repetiveis: HashSet::new(), ultimo }
+    }
+
     pub fn numero(&mut self) -> ObjectId {
         self.ultimo += 1;
         (self.ultimo, 0)

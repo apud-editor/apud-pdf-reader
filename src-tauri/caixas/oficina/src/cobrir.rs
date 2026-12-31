@@ -4,24 +4,24 @@
 mod ataque;
 mod conferencia;
 mod dado;
-mod desenho;
+pub(crate) mod desenho;
 mod enxuto;
 mod faxina;
-mod fechar;
-mod figuras;
-mod fontes;
-mod foto;
-mod geometria;
+pub(crate) mod fechar;
+pub(crate) mod figuras;
+pub(crate) mod fontes;
+pub(crate) mod foto;
+pub(crate) mod geometria;
 mod leitura;
-mod letra;
-mod limpo;
+pub(crate) mod letra;
+pub(crate) mod limpo;
 mod linhas;
-mod mapa;
-mod pagina;
+pub(crate) mod mapa;
+pub(crate) mod pagina;
 #[cfg(test)]
 mod provas;
 mod recortes;
-mod tipo1;
+pub(crate) mod tipo1;
 mod trabalho;
 mod tracos;
 

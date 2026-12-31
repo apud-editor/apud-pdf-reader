@@ -277,10 +277,11 @@ fn carregar(bytes: &[u8], senha: &str, refazer_indice: bool, filter: Option<lopd
     Ok((pdf, paginas))
 }
 
-/// O desenho das páginas não interessa aqui, e guardá-lo dobraria a memória de um PDF grande.
+/// O desenho das páginas não interessa aqui, e guardá-lo dobraria a memória de um PDF grande. A ficha fica: é ela que diz
+/// se é um PDF/A.
 fn so_o_esqueleto(id: ObjectId, objeto: &mut Object) -> Option<(ObjectId, Object)> {
     if let Object::Stream(s) = objeto {
-        if !s.dict.has_type(b"ObjStm") && !s.dict.has_type(b"XRef") && !letra::parece_o_arquivo(s) {
+        if !s.dict.has_type(b"ObjStm") && !s.dict.has_type(b"XRef") && !s.dict.has_type(b"Metadata") && !letra::parece_o_arquivo(s) {
             // Um byte, e não nenhum: a lopdf lê de novo os que parecem vazios.
             s.content = vec![b' '];
         }

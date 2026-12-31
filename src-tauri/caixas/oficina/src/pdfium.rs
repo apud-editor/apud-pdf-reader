@@ -692,6 +692,12 @@ pub struct LetraLida {
     pub angulo: f64,
     /// Só marca o lugar, sem tinta.
     pub invisivel: bool,
+    /// O tamanho da letra é negativo: ela corre para o lado oposto ao do ângulo.
+    pub ao_contrario: bool,
+    /// A letra não veio no PDF, e o desenho é de uma do computador, se ele tem uma que sirva.
+    pub emprestada: bool,
+    /// De que pedaço de texto da página ela é: as de um mesmo pedaço têm o mesmo número.
+    pub pedaco: usize,
 }
 
 impl Pagina<'_> {
@@ -724,6 +730,9 @@ impl Pagina<'_> {
                         tinta: Some(t).filter(|t| [t.x1, t.y1, t.x2, t.y2].iter().all(|n| n.is_finite()) && t.x2 > t.x1 && t.y2 > t.y1),
                         angulo: b.FPDFText_GetCharAngle(texto.cast(), i).into(),
                         invisivel: !peca.is_null() && b.FPDFTextObj_GetTextRenderMode(peca) == SEM_TINTA,
+                        ao_contrario: b.FPDFText_GetFontSize(texto.cast(), i) < 0.0,
+                        emprestada: !peca.is_null() && b.FPDFFont_GetIsEmbedded(b.FPDFTextObj_GetFont(peca)) == 0,
+                        pedaco: peca as usize,
                     }
                 })
                 .collect()

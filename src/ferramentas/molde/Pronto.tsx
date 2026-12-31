@@ -14,7 +14,7 @@ export function Pronto({ feito }: { feito: ArquivoPronto }) {
   const { molde, estado } = usarSessao();
   const selo = <Selo nome={molde.selo ?? "certo"} className={css.selo} />;
   // Uma imagem é uma folha só; um Word ou um PDF, quase sempre várias.
-  const varias = !/\.(png|jpg)$/i.test(feito.salvos[0]!.nome) && estado.arquivos.some(temVarias);
+  const varias = !/\.(png|jpg)$/i.test(feito.salvos[0]?.nome ?? "") && (feito.varias ?? estado.arquivos.some(temVarias));
   const noLeque = feito.capas.slice(0, NO_LEQUE);
   return (
     <div className={css.pronto}>
@@ -41,6 +41,7 @@ export function Pronto({ feito }: { feito: ArquivoPronto }) {
       )}
       <div className={css.dizeres}>
         <h2>{feito.resumo}</h2>
+        {feito.nome && <p className={css.nome}>{feito.nome}</p>}
         <p>{feito.legenda}</p>
       </div>
     </div>

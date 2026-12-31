@@ -12,12 +12,12 @@ const FUNDO: usize = 12;
 pub struct Tipo1 {
     /// O nome do sinal de cada código, como a letra diz.
     pub tabela: Vec<Vec<u8>>,
-    matriz: Vec<f64>,
+    pub matriz: Vec<f64>,
     caixa: Vec<f64>,
     /// As medidas que ajudam a desenhar em letra pequena: só números.
     ajustes: Vec<(&'static str, String)>,
-    pedacos: Vec<Vec<u8>>,
-    desenhos: HashMap<Vec<u8>, Vec<u8>>,
+    pub pedacos: Vec<Vec<u8>>,
+    pub desenhos: HashMap<Vec<u8>, Vec<u8>>,
 }
 
 fn abrir(b: &[u8], mut r: u16) -> Vec<u8> {
@@ -114,25 +114,31 @@ fn valores(b: &[u8], chave: &str) -> Option<Vec<f64>> {
     }
 }
 
+/// As duas partes de uma letra: a que vem às claras, com "eexec" no fim, e a de dentro, já aberta.
+pub fn partes(b: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let mut b = sem_marcas(b);
+    let corte = achar(&b, b"eexec")? + 5;
+    let de = corte + b[corte..].iter().position(|c| !c.is_ascii_whitespace())?;
+    let fechado = &b[de..];
+    let em_texto = fechado.get(..4)?.iter().all(u8::is_ascii_hexdigit);
+    let aberto = if em_texto {
+        let digitos: Vec<u8> = fechado.iter().filter_map(|c| (*c as char).to_digit(16).map(|d| d as u8)).collect();
+        abrir(&digitos.chunks_exact(2).map(|p| p[0] << 4 | p[1]).collect::<Vec<_>>(), DO_ARQUIVO)
+    } else {
+        abrir(fechado, DO_ARQUIVO)
+    };
+    b.truncate(corte);
+    Some((b, aberto.get(4..)?.to_vec()))
+}
+
 impl Tipo1 {
     pub fn ler(b: &[u8]) -> Option<Self> {
-        let b = sem_marcas(b);
-        let corte = achar(&b, b"eexec")? + 5;
-        let claro = &b[..corte];
+        let (claro, aberto) = partes(b)?;
+        let (claro, aberto) = (&claro[..], &aberto[..]);
         // As letras que mudam de grossura têm outra conta em cada desenho.
         if achar(claro, b"/WeightVector").is_some() {
             return None;
         }
-        let de = corte + b[corte..].iter().position(|c| !c.is_ascii_whitespace())?;
-        let fechado = &b[de..];
-        let em_texto = fechado.get(..4)?.iter().all(u8::is_ascii_hexdigit);
-        let aberto = if em_texto {
-            let digitos: Vec<u8> = fechado.iter().filter_map(|c| (*c as char).to_digit(16).map(|d| d as u8)).collect();
-            abrir(&digitos.chunks_exact(2).map(|p| p[0] << 4 | p[1]).collect::<Vec<_>>(), DO_ARQUIVO)
-        } else {
-            abrir(fechado, DO_ARQUIVO)
-        };
-        let aberto = aberto.get(4..)?;
 
         let folga = valores(aberto, "/lenIV").and_then(|v| v.first().copied()).unwrap_or(4.0);
         if !(0.0..=16.0).contains(&folga) {
