@@ -12,7 +12,7 @@ import { emOrdem, type Paragrafo } from "./em-ordem.ts";
 import { DE_PAGINA, palavrasDe, type Palavra } from "./palavras.ts";
 import type { Figura } from "./figuras.ts";
 import type { FotoGuardada } from "./foto.ts";
-import { devolverAsDaLista, linhasDasMargens, semRepetir, type NumeroEscrito } from "./margens.ts";
+import { devolverAsDaLista, devolverAsDoTexto, linhasDasMargens, repetidasNoTexto, semRepetir, type NumeroEscrito } from "./margens.ts";
 import type { MotivoDeFora } from "./tipos.ts";
 
 /** Uma página como chega da leitura. */
@@ -61,8 +61,19 @@ export interface Documento {
 
 const FIM_DE_FRASE = /[.!?:;…][)"”»’'\]]*$/u;
 
-export function documentoDe(folhas: readonly Folha[], anexos: readonly string[] = []): Documento {
+/** O que num dos dois é do texto também é no outro. */
+export function osDois(...dois: readonly [Lidas, Lidas]): [Documento, Documento] {
+  const doTexto = repetidasNoTexto(...dois.map((l) => l.folhas.map((f) => f.separada)));
+  return dois.map((l) => documentoDe(l.folhas, l.anexos, doTexto)) as [Documento, Documento];
+}
+interface Lidas {
+  folhas: readonly Folha[];
+  anexos?: readonly string[];
+}
+
+export function documentoDe(folhas: readonly Folha[], anexos: readonly string[] = [], doTexto?: ReadonlySet<string>): Documento {
   const paginas = folhas.map((f) => f.separada);
+  const repetidas = doTexto ?? repetidasNoTexto(paginas);
   const antes = paginas.map((p) => p.textos);
   const margens = acharMargens(paginas, folhas.length, folhasDeAbertura(comPoucoTexto(paginas)));
   const daMargem = paginas.map((p, i) => {
@@ -70,6 +81,7 @@ export function documentoDe(folhas: readonly Folha[], anexos: readonly string[] 
     return antes[i]!.filter((t) => !ficou.has(t));
   });
   devolverAsDaLista(paginas, daMargem);
+  devolverAsDoTexto(paginas, daMargem, repetidas);
   numerosSozinhos(paginas, daMargem);
   const corpo = maisComum(paginas.flatMap((p) => p.textos.map((t) => [meio(t.tamanho), t.texto.length] as [number, number]))) ?? 11;
   soltarCarimbos(paginas, daMargem);
@@ -164,11 +176,13 @@ function emendarTabela(corrido: Paragrafo[], novos: Paragrafo[], antiga: number,
   const escrita = (ps: Paragrafo[]) => ps.map((p) => `${p.casa!.coluna}:${p.linhas.map(textoDaLinha).join(" ")}`).join("|");
   const numeros = (ps: Paragrafo[]) => [...new Set(ps.map((p) => p.casa!.linha))].sort((a, b) => a - b);
   let [primeira, segunda] = numeros(daNova);
+  /** A mesma linha está também no meio da tabela: não é o cabeçalho dela, é mais uma. */
+  const noMeio = (n: number) => [...numeros(daAntiga).slice(1).map((k) => linha(daAntiga, k)), ...numeros(daNova).slice(1).map((k) => linha(daNova, k))].some((ps) => escrita(ps) === escrita(linha(daNova, n)));
   const ultima = linha(daAntiga, numeros(daAntiga).at(-1)!);
   const fora = new Set<Paragrafo>();
   // O cabeçalho que se repete em cada página é um só.
   let cabecalho: Paragrafo[] = [];
-  if (escrita(linha(daNova, primeira!)) === escrita(linha(daAntiga, numeros(daAntiga)[0]!)) && segunda !== undefined) {
+  if (escrita(linha(daNova, primeira!)) === escrita(linha(daAntiga, numeros(daAntiga)[0]!)) && segunda !== undefined && !noMeio(primeira!)) {
     cabecalho = linha(daNova, primeira!);
     for (const p of cabecalho) fora.add(p);
     primeira = segunda;

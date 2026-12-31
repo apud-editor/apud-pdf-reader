@@ -73,17 +73,28 @@ const SOLTA = 0.5;
 
 const noLugarDe = (a: Caixa, b: Caixa) => (["x1", "y1", "x2", "y2"] as const).every((k) => Math.abs(a[k] - b[k]) < 3);
 
-/** Boa parte do desenho desta figura, fora as letras, está onde nada se compara, que na `regra` é 1: ela é da foto `f`, a menos (`dx`, `dy`) daqui. */
-function escondida(P: Pagina, figura: Caixa, f: Foto, regra: Uint8Array, dx: number, dy: number): boolean {
-  const { x1, y1, x2, y2 } = naFoto(P.foto, figura);
+type Lugar = (x: number, y: number) => boolean;
+
+/** Nos pontos da foto de `P`: o que está numa destas caixas, com a folga de sempre. */
+const nas = (P: Pagina, caixas: readonly Caixa[]): Lugar => {
+  const [d, largas] = [P.foto.densidade, caixas.map(comFolga)];
+  return (x, y) => largas.some((c) => x >= c.x1 * d - 1 && x < c.x2 * d + 1 && y >= c.y1 * d - 1 && y < c.y2 * d + 1);
+};
+/** O mesmo, nesta máscara da foto `f`, que está a (`dx`, `dy`) dali. */
+const naMascara = (f: Foto, mascara: Uint8Array, dx = 0, dy = 0): Lugar => {
   const [sx, sy] = [Math.round(dx * f.densidade), Math.round(dy * f.densidade)];
+  return (x, y) => x + sx >= 0 && y + sy >= 0 && x + sx < f.largura && y + sy < f.altura && !!mascara[(y + sy) * f.largura + x + sx];
+};
+
+/** Boa parte do desenho desta figura cai atrás das palavras da `outra`, e disso nada se viu. As letras que são `dela` não contam. */
+function escondida(P: Pagina, figura: Caixa, dela: Lugar, outra: Lugar): boolean {
+  const { x1, y1, x2, y2 } = naFoto(P.foto, figura);
   let [tinta, tapada] = [0, 0];
   for (let y = y1; y < y2; y++) for (let x = x1; x < x2; x++) {
     const i = y * P.foto.largura + x;
-    if (P.foto.pontos[i]! > 200 || P.regraDasLetras[i]) continue;
+    if (P.foto.pontos[i]! > 200 || P.regraDasLetras[i] || dela(x, y)) continue;
     tinta++;
-    const [u, v] = [x - sx, y - sy];
-    if (u >= 0 && v >= 0 && u < f.largura && v < f.altura && regra[v * f.largura + u] === 1) tapada++;
+    if (outra(x, y)) tapada++;
   }
   return tapada > tinta / 3;
 }
@@ -408,7 +419,8 @@ class Visita {
     if (!outras.size) return;
     this.#procuradas[qual].add(n);
     const ditas = das[n]!.filter(dita).flatMap((i) => ps[i]!.caixas.filter((k) => k.pagina === n));
-    const achadas = naoAchados(aqui, (await this.#mascara(qual, n, aqui, true)).fora, ancoras, outras, mesmaFolha).filter((r) => !ditas.some((k) => longe(k, r) < 3));
+    const minha = await this.#mascara(qual, n, aqui, true);
+    const achadas = naoAchados(aqui, minha.fora, minha.letras, ancoras, outras, mesmaFolha).filter((r) => !ditas.some((k) => longe(k, r) < 3));
     const la = (r: Caixa): NaPagina | null => {
       const o = ancoras.reduce<Ancora | null>((x, y) => (!x || longe(y.caixa, r) < longe(x.caixa, r) ? y : x), null);
       return o ? { ...andar(r, o.dx, o.dy), pagina: o.p } : mesmaFolha === null ? null : { ...r, pagina: mesmaFolha };
@@ -445,10 +457,11 @@ class Visita {
       }
       const fora = new Uint8Array(aqui.foto.pontos.length).fill(1);
       encher(fora, aqui.foto, k, 0);
-      (await this.#mascara(qual, n, aqui, false)).fora.forEach((v, i) => v && (fora[i] = 1));
+      const minha = await this.#mascara(qual, n, aqui, false);
+      minha.fora.forEach((v, i) => v && (fora[i] = 1));
       if (!outras.size) continue;
       // A imagem que esconde um texto: isso já se diz.
-      const faltam = ditas.some((c) => longe(c, k) === 0) ? [] : naoAchados(aqui, fora, perto, outras, mesmaFolha);
+      const faltam = ditas.some((c) => longe(c, k) === 0) ? [] : naoAchados(aqui, fora, minha.letras, perto, outras, mesmaFolha);
       // Com outra no lugar dela, quem decide é figuras.ts, que as vê de perto. Isto só desfaz a dúvida.
       if (this.#noMesmoLugar.some((par) => par.includes(k))) {
         if (!faltam.length) this.#porPedacos.add(k);
@@ -456,7 +469,7 @@ class Visita {
       }
       if (faltam.length && !poucas(faltam, k)) continue;
       // Um selo posto entre duas linhas: onde ele está, a outra página só tem palavras, e nada dele se procurou.
-      if (perto.some((o) => outras.has(o.p) && escondida(aqui, k, outras.get(o.p)!.pagina.foto, outras.get(o.p)!.palavras, -o.dx, -o.dy))) continue;
+      if (perto.some((o) => outras.has(o.p) && escondida(aqui, k, naMascara(aqui.foto, minha.palavras), naMascara(outras.get(o.p)!.pagina.foto, outras.get(o.p)!.palavras, o.dx, o.dy)))) continue;
       this.#figurasVistas.add(k);
       for (const r of faltam) {
         const o = perto.reduce((x, y) => (longe(y.caixa, r) < longe(x.caixa, r) ? y : x));
@@ -694,11 +707,12 @@ class Visita {
         const outra = onde && (await this.#abrirA(onde.p));
         if (!onde || !outra || outra.folha.fora || outra.folha.separada.reconhecida) continue;
         const { dx, dy } = onde;
-        let regra = this.#regraDaFigura(B, caixa, q, onde);
+        const { regra: aprincipio, daqui, dela: deLa } = this.#regraDaFigura(B, caixa, q, onde);
+        let regra = aprincipio;
         const ver = (folga?: number) => faltas(outra.preparada, B.preparada, regra, dx, dy, caixa, folga);
         let nela = ver();
         // Coberta pelo que se tapou, nada dela se viu.
-        if (escondida(B, caixa, B.foto, regra, 0, 0)) continue;
+        if (deLa.length && escondida(B, caixa, nas(B, daqui), nas(B, deLa))) continue;
         // As palavras dentro dela têm outra letra, que não veio num dos dois PDFs: vê-se o resto.
         if (nela.length && outra.temReserva(andar(caixa, dx, dy)) !== B.temReserva(caixa)) {
           regra = regra.slice();
@@ -751,8 +765,10 @@ class Visita {
       const B = await this.#abrirB(n.pagina);
       const [dx, dy] = [m.x1 - n.x1, m.y1 - n.y1];
       const folga = B && emPontosInteiros(B.foto.densidade, dx, dy) ? 1 : 2;
-      const regra = B && this.#regraDaFigura(B, andar(k, -dx, -dy), n.pagina, { p, dx, dy });
-      if (B && regra && !escondida(A, k, B.foto, regra, dx, dy) && !faltas(A.preparada, B.preparada, regra, dx, dy, andar(k, -dx, -dy), folga).length) this.#figurasVistas.add(k);
+      if (!B) continue;
+      const { regra, daqui, dela } = this.#regraDaFigura(B, andar(k, -dx, -dy), n.pagina, { p, dx, dy });
+      const emA = (cs: readonly Caixa[]) => nas(A, cs.map((c) => andar(c, dx, dy)));
+      if (!(daqui.length && escondida(A, k, emA(dela), emA(daqui))) && !faltas(A.preparada, B.preparada, regra, dx, dy, andar(k, -dx, -dy), folga).length) this.#figurasVistas.add(k);
     }
   }
 
@@ -760,7 +776,7 @@ class Visita {
    * O que numa figura não é dela: a perna de um "p", da linha que mudou logo acima, no novo ou no mesmo lugar do antigo; e a palavra que
    * andou um pouco dentro dela, que se confere à parte. Nas medidas do novo, com as letras que não mudaram.
    */
-  #regraDaFigura(B: Pagina, caixa: Caixa, q: number, { p, dx, dy }: { p: number; dx: number; dy: number }): Uint8Array {
+  #regraDaFigura(B: Pagina, caixa: Caixa, q: number, { p, dx, dy }: { p: number; dx: number; dy: number }): { regra: Uint8Array; daqui: Caixa[]; dela: Caixa[] } {
     const { a, b } = this.c;
     const mudou = (i: number, j: number) => {
       const [k, m] = [a[i]?.caixas[0], b[j]?.caixas[0]];
@@ -769,14 +785,13 @@ class Visita {
       const andou = k.pagina === p && m.pagina === q ? Math.max(Math.abs(k.x1 - m.x1 - dx), Math.abs(k.y1 - m.y1 - dy)) : Infinity;
       return andou > JUNTAS && andou <= NO_FIM_DA_LINHA;
     };
-    const mudaram = [
-      ...this.#daB[q]!.flatMap((j) => (!eSinal(b[j]!) && mudou(this.#par(j), j) ? b[j]!.caixas.filter((c) => c.pagina === q) : [])),
-      ...this.#daA[p]!.flatMap((i) => (!eSinal(a[i]!) && mudou(i, this.#parDaA(i)) ? a[i]!.caixas.filter((c) => c.pagina === p).map((c) => andar(c, -dx, -dy)) : [])),
-    ].filter((c) => longe(c, caixa) < 3);
-    if (!mudaram.length) return B.regraDasLetras;
+    const junto = (c: Caixa) => longe(c, caixa) < 3;
+    const daqui = this.#daB[q]!.flatMap((j) => (!eSinal(b[j]!) && mudou(this.#par(j), j) ? b[j]!.caixas.filter((c) => c.pagina === q) : [])).filter(junto);
+    const dela = this.#daA[p]!.flatMap((i) => (!eSinal(a[i]!) && mudou(i, this.#parDaA(i)) ? a[i]!.caixas.filter((c) => c.pagina === p).map((c) => andar(c, -dx, -dy)) : [])).filter(junto);
+    if (!daqui.length && !dela.length) return { regra: B.regraDasLetras, daqui, dela };
     const regra = B.regraDasLetras.slice();
-    for (const c of mudaram) encher(regra, B.foto, comFolga(c), 1);
-    return regra;
+    for (const c of [...daqui, ...dela]) encher(regra, B.foto, comFolga(c), 1);
+    return { regra, daqui, dela };
   }
 
   /** Para onde vai, no antigo, um lugar do novo: tão longe da palavra mais perto dele quanto aqui. */

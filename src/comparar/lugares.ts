@@ -69,20 +69,24 @@ export function foraDoLugar(c: Casadas, ditas: ReadonlySet<number>): Achado[] {
   const longe = new Map<number, number>();
   /** O que está no meio da coluna, ou encostado à direita, anda quando a margem muda, e continua no meio, ou encostado. */
   const noMesmo = new Set<number>();
+  const comeca = (i: number) => va[i] === null && vb[par[i]!] === null;
   for (const [f, quais] of porFolhas) {
     // Com outra letra, ou outras margens, nada fica onde estava.
     if (quais.length < todas.get(f)! * 0.6) continue;
-    const comecos = quais.filter((i) => va[i] === null && vb[par[i]!] === null);
-    const base = maisComum((comecos.length ? comecos : quais).map(anda));
+    const comecos = quais.filter(comeca);
+    // Uma linha ou duas, sozinhas num par de páginas, não dizem quanto ele andou: quem diz são as outras páginas, se nenhuma andou.
+    const outras = comecos.length > 2 ? [] : [...porFolhas].flatMap(([g, os]) => (g === f ? [] : os.filter(comeca)));
+    const paradas = outras.length > 2 && outras.filter((i) => Math.abs(anda(i)) <= FOLGA).length > outras.length * 0.8;
+    const base = paradas ? 0 : maisComum((comecos.length ? comecos : quais).map(anda));
     for (const i of quais) longe.set(i, anda(i) - base);
     for (const i of quais) {
       const j = par[i]!;
       if (va[i] !== null || vb[j] !== null || Math.abs(longe.get(i)!) <= FOLGA) continue;
       const ultima = fimDaLinha(va, i);
       const [x, y] = [a[ultima]!.caixas[0]!.x2, b[fimDaLinha(vb, j)]!.caixas[0]!.x2];
-      // Até onde vão as outras linhas: a mais comprida da página não serve de medida para ela mesma.
+      // Até onde vão as outras linhas: a mais comprida da página não serve de medida para ela mesma, nem a que ganhou uma palavra.
       let [ae, ad, be, bd] = [Infinity, 0, Infinity, 0];
-      for (const k of quais) if (k < i || k > ultima) {
+      for (const k of quais) if ((k < i || k > ultima) && !ma[k] && !mb[par[k]!]) {
         const [m, n] = [a[k]!.caixas[0]!, b[par[k]!]!.caixas[0]!];
         [ae, ad, be, bd] = [Math.min(ae, m.x1), Math.max(ad, m.x2), Math.min(be, n.x1), Math.max(bd, n.x2)];
       }

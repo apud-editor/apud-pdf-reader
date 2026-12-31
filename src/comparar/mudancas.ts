@@ -8,7 +8,7 @@ import { casar } from "./casar.ts";
 import { FORA, type Documento } from "./documento.ts";
 import { conferirNumeracao } from "./numeracao.ts";
 import { foraDoLugar } from "./lugares.ts";
-import { asDeLinhasIguais, completarLinhas } from "./linhas.ts";
+import { asDeLinhasIguais, casarNoLugar, completarLinhas, deAltoABaixo, soLetras } from "./linhas.ts";
 import { margensQueFaltam, mesmoNumero, numerosTrocados } from "./margens.ts";
 import { Destinos, mesmosLinks, outrosLinks, paraFora } from "./links.ts";
 import { outraColuna, outroLugarNaLinha, riscadas, type Achado, type Casadas } from "./mesma-palavra.ts";
@@ -73,8 +73,11 @@ export class Comparacao {
     });
     if (nadaEmComum(a, b, par)) return;
     const e = new Encontro(a, b, ka, kb, par);
+    e.deslizar();
+    e.casarNoLugar();
     e.margensNoTexto();
     e.deslizar();
+    e.casarNoLugar();
     e.repetidasNoAlto();
     const daLinha = e.completar();
     const mudaram = e.mudaramDeLugar();
@@ -112,15 +115,16 @@ export class Comparacao {
     const achados = [...this.#achados];
     /** Os sinais de que já se disse, onde estão: o desenho deles também se viu diferente. */
     const sinais: NaPagina[] = [];
-    const iguais = this.#trechos.length ? asDeLinhasIguais(e.a, e.b, e.paginasDoNovo()) : null;
+    const iguais = this.#trechos.length ? asDeLinhasIguais(e.a, e.b, e.paginasDoNovo(true, vistas?.identicas.novo), e) : null;
     for (const t of this.#trechos.flatMap((o) => e.semOSinalDoFim(o))) {
       if (e.naPaginaDeFora(t)) {
         // O que está ao lado da página de fora, e não casou, não se cala: não se sabe no que virou.
         for (const s of e.aoLadoDaDeFora(t)) guardar(s, s.a0 === s.a1 ? "entrou" : "saiu", "ao-lado");
         continue;
       }
-      if (!t.tipo && (e.eOMesmo(t) || (vistas && e.veemSeIguais(t, vistas.mesmas)))) continue;
-      if ((iguais && e.naMesmaLinha(t, iguais)) || (vistas && e.naMesmaFolha(t, t.tipo === "mudou-de-lugar" ? vistas.paradas : vistas.identicas))) continue;
+      const falta = !t.tipo && !!iguais && e.temAlguma(t, iguais.faltam);
+      if (!t.tipo && (e.eOMesmo(t) || (!falta && vistas && e.veemSeIguais(t, vistas.mesmas)))) continue;
+      if (!falta && ((iguais && e.naMesmaLinha(t, iguais)) || (vistas && e.naMesmaFolha(t, t.tipo === "mudou-de-lugar" ? vistas.paradas : vistas.identicas)))) continue;
       const sinal = t.tipo ? null : e.soSinal(t);
       if (sinal && vistas?.mesmoDesenho(...sinal.caixas!)) continue;
       if (sinal || [...e.a.slice(t.a0, t.a1), ...e.b.slice(t.b0, t.b1)].some(eSinal)) sinais.push(...e.b.slice(t.b0, t.b1).flatMap((p) => p.caixas), ...(sinal?.caixas![1] ?? []));
@@ -154,7 +158,17 @@ export class Comparacao {
       const outra: Lado = { texto: "", marcas: [], lugar: { pagina: naoTem.folhas[falta]!.lida.numero } };
       const m: Mudanca = em === "antigo" ? { tipo: "saiu", antigo: dela, novo: outra } : { tipo: "entrou", antigo: outra, novo: dela };
       const [nela, naOutra] = [linhas[0]![0]!.pagina, falta];
+      // A mesma frase no começo de duas folhas é tomada por cabeçalho. No outro, se as folhas quebraram em outro ponto, está no texto.
+      if (e.estaNoTexto(em, linhas[0]!)) continue;
       por(m, e.comecoDaPagina(em === "antigo" ? naOutra : nela), em === "antigo" ? lidas(nela, naOutra) : lidas(naOutra, nela));
+    }
+    for (const { em, linha, pagina } of e.linhasQueFaltam()) {
+      const [tem, naoTem] = em === "antigo" ? [antigo, novo] : [novo, antigo];
+      const dela = lado(tem, linha, 0, linha.length);
+      if ([...mudancas, ...conferir].some((m) => m[em].texto.includes(dela.texto))) continue;
+      const outra: Lado = { texto: "", marcas: [], lugar: { pagina: naoTem.folhas[pagina]!.lida.numero } };
+      const m: Mudanca = em === "antigo" ? { tipo: "saiu", antigo: dela, novo: outra } : { tipo: "entrou", antigo: outra, novo: dela };
+      por(m, e.comecoDaPagina(em === "antigo" ? pagina : linha[0]!.pagina), "lugar");
     }
     for (const [x, y] of trocados) por({ tipo: "trocou", antigo: lado(antigo, [x], 0, 1), novo: lado(novo, [y], 0, 1) }, e.comecoDaPagina(y.pagina), lidas(x.pagina, y.pagina));
     const [deA, deB] = [antigo, novo].map((d) => d.folhas.at(-1)?.lida.numero ?? 0) as [number, number];
@@ -174,6 +188,19 @@ export class Comparacao {
     for (const { antiga, nova, duvida, outroLugar } of dasFiguras) {
       const m: Mudanca = { tipo: "figura", antigo: antiga ? ladoDaFigura(antigo, antiga) : e.ladoSem("antigo", nova!), novo: nova ? ladoDaFigura(novo, nova) : e.ladoSem("novo", antiga!) };
       por(m, nova ? e.depoisDa("novo", nova) : (e.parDe("antigo", e.depoisDa("antigo", antiga!)) ?? 0), outroLugar ? "lugar" : duvida ? "figura" : undefined);
+    }
+    // Entre muitas linhas iguais, a que mudou de lugar deixa outra igual no lugar dela. Antes de dizer que é igual, os dois se leem do
+    // começo ao fim: ou dão o mesmo texto, ou cada linha está onde estava. Senão, a tela mostra a primeira que não é a mesma. Com uma
+    // página de fora, que não se leu, não há o que ler do começo ao fim.
+    const divergem = mudancas.length || conferir.length || [...antigo.folhas, ...novo.folhas].some((f) => f.fora) ? null : e.ondeDivergem(iguais);
+    if (divergem) {
+      const [x, y] = divergem;
+      por({ tipo: !x.length ? "entrou" : !y.length ? "saiu" : "trocou", antigo: lado(antigo, x, 0, x.length), novo: lado(novo, y, 0, y.length) }, 0, "lugar");
+    }
+    // Uma página a mais, só com o que está no alto das outras: ninguém disse nada dela.
+    if (!mudancas.length && !conferir.length) for (const { em, linha } of e.soComMargens()) {
+      const [dela, outra]: [Lado, Lado] = [lado(em === "antigo" ? antigo : novo, linha, 0, linha.length), { texto: "", marcas: [], lugar: { pagina: (em === "antigo" ? novo : antigo).folhas.at(-1)!.lida.numero } }];
+      por(em === "antigo" ? { tipo: "saiu", antigo: dela, novo: outra } : { tipo: "entrou", antigo: outra, novo: dela }, 0, "lugar");
     }
     const emOrdem = (ms: Mudanca[]) => ms.sort((x, y) => ordem.get(x)! - ordem.get(y)!);
     return { mudancas: emOrdem(mudancas), conferir: emOrdem(conferir), fora, nadaEmComum: false, naoComparados: naoComparados(antigo, novo, !!figuras, e.linksDitos(mudancas), new Destinos(this.casadas!), e.paginasInteiras()), pares: e.pares() };
@@ -253,6 +280,11 @@ function nadaEmComum(a: Emendado, b: Emendado, par: Int32Array): boolean {
   return comuns < total * EM_COMUM;
 }
 
+/** O número que abre um parágrafo num deles, e no outro ficou no meio de uma linha, é o mesmo número. */
+const comoSeLe = (p: Palavra) => (p.rotulo?.papel === "abre" ? p.texto.normalize("NFC") : p.rotulo?.papel === "chama" ? `^${p.rotulo.valor.join()}` : p.chave === DE_PAGINA || p.chave.startsWith(DA_PAGINA) ? (p.dePagina ?? p.texto) : p.chave === DA_LISTA ? p.texto : p.chave);
+
+const chaveDe = (l: readonly Palavra[]) => l.map((p) => p.chave).join(" ");
+
 /** O encontro dos dois textos: que palavra é qual, e o que se tira disso. */
 class Encontro {
   /** A volta de `par`: para cada palavra do novo, a do antigo. */
@@ -262,6 +294,9 @@ class Encontro {
   /** As que mudaram de lugar não são vizinhas de nada. */
   readonly movA: Uint8Array;
   readonly movB: Uint8Array;
+  /** As que não têm par porque são de um cabeçalho, que conta uma vez só. */
+  readonly contadas: { a: Uint8Array; b: Uint8Array };
+  readonly #contadas: (readonly Palavra[])[] = [];
   /** As linhas do alto e do pé de cada página, também as que se leram como texto. */
   readonly margens: [antigas: Palavra[][][], novas: Palavra[][][]];
 
@@ -278,6 +313,7 @@ class Encontro {
     par.forEach((j, i) => j >= 0 && (this.rap[j] = i));
     this.movA = new Uint8Array(ka.length);
     this.movB = new Uint8Array(kb.length);
+    this.contadas = { a: new Uint8Array(ka.length), b: new Uint8Array(kb.length) };
     this.margens = [da.doc.margens.map((ls) => [...ls]), db.doc.margens.map((ls) => [...ls])];
   }
 
@@ -295,9 +331,20 @@ class Encontro {
    * no pé de uma folha do outro, é ele.
    */
   margensNoTexto() {
+    const ditas = (e: Emendado) => (e === this.da ? this.movA : this.movB);
     const tentar = (de: Emendado, para: Emendado, livreDe: (i: number) => boolean, livrePara: (j: number) => boolean, marcar: (i: number, j: number) => void) => {
       const [m0, m1] = de.correntes[0]!;
       const [t0, t1] = para.correntes[1]!;
+      /** Entre esta linha e a beirada da folha há texto: ela é dele também. */
+      const temTextoAntes = (j: number, n: number, y: number) => {
+        const { pagina, x1, y2 } = para.palavras[j]!.caixas[0]!;
+        const { x2 } = para.palavras[j + n - 1]!.caixas[0]!;
+        for (let k = t0; k < t1; k++) {
+          const c = para.palavras[k]!.caixas[0]!;
+          if (c.pagina === pagina && c.x1 < x2 && c.x2 > x1 && !ditas(para)[k] && (y < 0.5 ? c.y2 < y2 - 2 : c.y2 > y2 + 2)) return true;
+        }
+        return false;
+      };
       for (let i = m0; i < m1; ) {
         let fim = i + 1;
         while (fim < m1 && !de.palavras[fim]!.abre) fim++;
@@ -313,7 +360,7 @@ class Encontro {
               const q = para.palavras[j + k]!;
               return livrePara(j + k) && (o.chave === q.chave || (o.chave.startsWith(DE_PAGINA) && /^\d+$/.test(q.chave)));
             });
-            if (!igual) continue;
+            if (!igual || temTextoAntes(j, minhas.length, y)) continue;
             minhas.forEach((_, k) => marcar(i + k, j + k));
             this.margens[para === this.da ? 0 : 1][p.pagina]!.push(para.palavras.slice(j, j + minhas.length));
           }
@@ -339,23 +386,128 @@ class Encontro {
    * quantas eram.
    */
   repetidasNoAlto() {
-    this.#repetidas(this.a, this.par, this.movA, [...this.margens[0].flat(), ...this.da.doc.cabecalhos], [...this.margens[1].flat(), ...this.db.doc.cabecalhos]);
-    this.#repetidas(this.b, this.rap, this.movB, [...this.margens[1].flat(), ...this.db.doc.cabecalhos], [...this.margens[0].flat(), ...this.da.doc.cabecalhos]);
-  }
-  #repetidas(ps: readonly Palavra[], par: Int32Array, mov: Uint8Array, minhas: readonly Palavra[][], dela: readonly Palavra[][]) {
-    const chaveDe = (l: readonly Palavra[]) => l.map((p) => p.chave).join(" ");
-    const aMais = new Map<string, { l: Palavra[]; n: number }>();
-    for (const l of dela) aMais.set(chaveDe(l), { l, n: (aMais.get(chaveDe(l))?.n ?? 0) + 1 });
-    for (const l of minhas) if (aMais.has(chaveDe(l))) aMais.get(chaveDe(l))!.n--;
-    for (const { l, n } of aMais.values()) {
-      if (l.length < 3) continue;
-      for (let [i, faltam] = [0, n]; faltam > 0 && i + l.length <= ps.length; i++) {
-        if (!l.every((o, k) => par[i + k]! < 0 && !mov[i + k] && ps[i + k]!.chave === o.chave)) continue;
-        for (let k = 0; k < l.length; k++) mov[i + k] = 1;
-        i += l.length - 1;
-        faltam--;
+    // De cada lado, o cabeçalho das páginas já conta uma vez no texto. O da tabela que continua também: ela começa com ele.
+    const extras = (margens: readonly Palavra[][][], cabecalhos: readonly Palavra[][]) => {
+      const n = new Map<string, number>();
+      const mais = (l: readonly Palavra[], quanto: number) => n.set(chaveDe(l), (n.get(chaveDe(l)) ?? 0) + quanto);
+      const vistas = new Set<string>();
+      for (const l of margens.flat()) {
+        mais(l, vistas.has(chaveDe(l)) ? 1 : 0);
+        vistas.add(chaveDe(l));
       }
+      for (const l of cabecalhos) mais(l, 1);
+      return n;
+    };
+    const [a, b] = [extras(this.margens[0], this.da.doc.cabecalhos), extras(this.margens[1], this.db.doc.cabecalhos)];
+    const linhas = (margens: readonly Palavra[][][], cabecalhos: readonly Palavra[][]) => new Map([...margens.flat(), ...cabecalhos].map((l) => [chaveDe(l), l])).values();
+    for (const l of linhas(this.margens[1], this.db.doc.cabecalhos)) this.#repetidas(this.a, this.par, this.movA, this.contadas.a, l, (b.get(chaveDe(l)) ?? 0) - (a.get(chaveDe(l)) ?? 0));
+    for (const l of linhas(this.margens[0], this.da.doc.cabecalhos)) this.#repetidas(this.b, this.rap, this.movB, this.contadas.b, l, (a.get(chaveDe(l)) ?? 0) - (b.get(chaveDe(l)) ?? 0));
+  }
+  #repetidas(ps: readonly Palavra[], par: Int32Array, mov: Uint8Array, contadas: Uint8Array, l: readonly Palavra[], n: number) {
+    if (l.length < 3) return;
+    for (let [i, faltam] = [0, n]; faltam > 0 && i + l.length <= ps.length; i++) {
+      if (!l.every((o, k) => par[i + k]! < 0 && !mov[i + k] && ps[i + k]!.chave === o.chave)) continue;
+      for (let k = 0; k < l.length; k++) mov[i + k] = contadas[i + k] = 1;
+      this.#contadas.push(l);
+      i += l.length - 1;
+      faltam--;
     }
+  }
+
+  /** As páginas a mais de um dos dois em que não há texto, fora o do alto e o do pé. */
+  soComMargens(): { em: Qual; linha: Palavra[] }[] {
+    const [n, m] = [this.da.doc.folhas.length, this.db.doc.folhas.length];
+    if (n === m) return [];
+    const [d, margens, em] = n > m ? ([this.da, this.margens[0], "antigo"] as const) : ([this.db, this.margens[1], "novo"] as const);
+    const comTexto = new Set(d.palavras.slice(d.correntes[1]![0]).flatMap((p) => p.caixas.map((k) => k.pagina)));
+    return margens.flatMap((ls, p) => (ls.length && !comTexto.has(p) && !d.doc.folhas[p]!.figuras?.length ? [{ em, linha: ls.at(-1)! }] : []));
+  }
+
+  /** Onde esta linha começa no texto, cada vez. */
+  #noTexto(qual: 0 | 1, linha: readonly Palavra[]): number[] {
+    const { palavras, correntes } = qual ? this.db : this.da;
+    const [de, ate] = correntes[1]!;
+    const saida: number[] = [];
+    for (let i = de; i + linha.length <= ate; i++) {
+      if (palavras[i]!.chave !== linha[0]!.chave || !linha.every((o, k) => palavras[i + k]!.chave === o.chave)) continue;
+      saida.push(i);
+      i += linha.length - 1;
+    }
+    return saida;
+  }
+
+  /** Esta linha em cada folha: no alto e no pé, e no texto. A do alto que se leu no texto conta uma vez. */
+  iguaisPorFolha(qual: 0 | 1, linha: readonly Palavra[]): Palavra[][][] {
+    const { palavras } = qual ? this.db : this.da;
+    const c = chaveDe(linha);
+    const saida = this.margens[qual].map((ls) => ls.filter((o) => chaveDe(o) === c));
+    for (const i of this.#noTexto(qual, linha)) {
+      const p = palavras[i]!;
+      if (!saida[p.pagina]!.some((o) => o[0] === p)) saida[p.pagina]!.push(palavras.slice(i, i + linha.length));
+    }
+    return saida;
+  }
+
+  /** De todas as folhas em que esta linha está no alto ou no pé, em nenhuma ela falta no outro PDF: em alguma, ele a tem no texto. */
+  estaNoTexto(em: Qual, linha: readonly Palavra[]): boolean {
+    const c = chaveDe(linha);
+    const [daqui, dela] = em === "antigo" ? this.margens : [this.margens[1], this.margens[0]];
+    const paginas = this.paginasDoNovo();
+    const tem = (ls: readonly Palavra[][] | undefined) => !!ls?.some((o) => chaveDe(o) === c);
+    let alguma = false;
+    return daqui.every((ls, p) => {
+      if (!tem(ls)) return true;
+      const la = em === "antigo" ? paginas.flatMap((ps, q) => (ps.includes(p) ? [q] : [])) : paginas[p]!;
+      if (la.some((q) => tem(dela[q]))) return true;
+      if (!this.#entreAsMesmas(em, p, ls.find((o) => chaveDe(o) === c)!)) return false;
+      return (alguma = true);
+    }) && alguma;
+  }
+  /** No outro PDF, esta linha do alto ou do pé da folha está no texto, sem par, entre as mesmas palavras que aqui a cercam. */
+  #entreAsMesmas(em: Qual, pagina: number, linha: readonly Palavra[]): boolean {
+    const [daqui, la, d, par, rap, mov] = em === "antigo" ? ([0, 1, this.da, this.par, this.rap, this.movA] as const) : ([1, 0, this.db, this.rap, this.par, this.movB] as const);
+    const noAlto = linha[0]!.caixas[0]!.y1 < d.doc.folhas[pagina]!.separada.altura / 2;
+    const [de, ate] = d.correntes[1]!;
+    let k = de;
+    while (k < ate && d.palavras[k]!.pagina < pagina + (noAlto ? 0 : 1)) k++;
+    // Uma igual a ela, logo antes ou logo depois, não diz nada: tanto faz qual é qual.
+    const iguais = new Set(this.#noTexto(daqui, linha).flatMap((i) => linha.map((_, n) => i + n)));
+    const vale = (i: number) => par[i]! >= 0 && !mov[i] && !iguais.has(i);
+    let [antes, depois] = [k - 1, k];
+    while (antes >= de && !vale(antes)) antes--;
+    while (depois < ate && !vale(depois)) depois++;
+    return this.#noTexto(la, linha).some((j) => rap[j]! < 0 && (antes < de || j > par[antes]!) && (depois >= ate || j < par[depois]!));
+  }
+
+  /**
+   * A frase que abre duas páginas passa por cabeçalho, e o cabeçalho conta uma vez só, tenha o PDF as páginas que tiver. Mas se uma igual a
+   * ela saiu do meio do texto, a conta de todas, com as do alto, não fecha: nem as mesmas em cada PDF, nem uma a mais por página a mais.
+   */
+  linhasQueFaltam(): { em: Qual; linha: Palavra[]; pagina: number }[] {
+    const saida: { em: Qual; linha: Palavra[]; pagina: number }[] = [];
+    const linhas = new Map(this.margens.flat(2).filter((l) => l.length >= 3).map((l) => [chaveDe(l), l]));
+    if (!linhas.size) return saida;
+    const paginas = this.paginasDoNovo();
+    for (const [c, l] of linhas) {
+      const contar = (qual: 0 | 1) => {
+        const todas = this.iguaisPorFolha(qual, l);
+        return { todas, n: todas.reduce((n, ls) => n + ls.length, 0), com: this.margens[qual].flatMap((ls, p) => (ls.some((o) => chaveDe(o) === c) ? [p] : [])) };
+      };
+      const [a, b] = [contar(0), contar(1)];
+      // A que um dos dois não tem já apareceu como mudança do texto.
+      if (a.n === b.n || !a.n || !b.n) continue;
+      const cabecalho = ({ com }: typeof a) => com.length > 0 && (com.length > 2 || com.at(-1)! - com[0]! <= 2);
+      const em = a.n > b.n ? "antigo" : "novo";
+      const [mais, menos] = em === "antigo" ? [a, b] : [b, a];
+      const paraLa = (p: number) => (em === "novo" ? paginas[p]! : paginas.flatMap((ps, q) => (ps.includes(p) ? [q] : [])));
+      // A página a mais tem o cabeçalho que a de onde veio o texto dela já tinha.
+      const deLa = (p: number) => !paraLa(p).length || paraLa(p).some((q) => menos.com.includes(q));
+      if (cabecalho(a) && cabecalho(b) && a.n - a.com.length === b.n - b.com.length && mais.com.every(deLa)) continue;
+      const onde = mais.todas.findLastIndex((ls, p) => ls.length > paraLa(p).reduce((n, q) => n + menos.todas[q]!.length, 0));
+      const p = onde < 0 ? mais.todas.findLastIndex((ls) => ls.length) : onde;
+      saida.push({ em, linha: mais.todas[p]!.at(-1)!, pagina: paraLa(p)[0] ?? menos.todas.length - 1 });
+    }
+    return saida;
   }
 
   /**
@@ -377,11 +529,11 @@ class Encontro {
         const sozinho = (e < 0 || d < 0 || d === e + 1) && (e >= 0 || d >= 0);
         if (sozinho) {
           let [melhor, quanto] = [0, nota(ps, i, fim)];
-          for (let n = 1; i - n >= 0 && meu[i - n]! >= 0 && !mov[i - n] && k[i - n] === k[fim - n] && (n === 1 || meu[i - n] === meu[i - n + 1]! - 1); n++) {
+          for (let n = 1; i - n >= 0 && meu[i - n]! >= 0 && !mov[i - n] && k[i - n] === k[fim - n] && !this.#muda(ps, i - n + 1) && (n === 1 || meu[i - n] === meu[i - n + 1]! - 1); n++) {
             const q = nota(ps, i - n, fim - n);
             if (q > quanto) [melhor, quanto] = [-n, q];
           }
-          for (let n = 1; fim + n <= ps.length && meu[fim + n - 1]! >= 0 && !mov[fim + n - 1] && k[i + n - 1] === k[fim + n - 1] && (n === 1 || meu[fim + n - 1] === meu[fim + n - 2]! + 1); n++) {
+          for (let n = 1; fim + n <= ps.length && meu[fim + n - 1]! >= 0 && !mov[fim + n - 1] && k[i + n - 1] === k[fim + n - 1] && !this.#muda(ps, fim + n - 1) && (n === 1 || meu[fim + n - 1] === meu[fim + n - 2]! + 1); n++) {
             const q = nota(ps, i + n, fim + n);
             if (q > quanto) [melhor, quanto] = [n, q];
           }
@@ -402,6 +554,11 @@ class Encontro {
     };
     um(this.b, this.kb, this.rap, (j, i) => this.#casa(i, j), (j, i) => this.#descasa(i, j), this.movB);
     um(this.a, this.ka, this.par, (i, j) => this.#casa(i, j), (i, j) => this.#descasa(i, j), this.movA);
+  }
+
+  casarNoLugar() {
+    const correnteDe = (d: Emendado, i: number) => d.correntes.findIndex(([de, ate]) => i >= de && i < ate);
+    casarNoLugar(this.a, this.b, this.paginasDoNovo(true), this, (i, j) => !this.movA[i] && !this.movB[j] && correnteDe(this.da, i) === correnteDe(this.db, j));
   }
 
   /** As metades de linha que só se leram em outra ordem. Ficam fora da ordem do texto, e não mudaram de lugar. */
@@ -620,9 +777,7 @@ class Encontro {
     if (t.a0 === t.a1 || t.b0 === t.b1) return false;
     const daqui = this.a.slice(t.a0, t.a1);
     const dela = this.b.slice(t.b0, t.b1);
-    // O número que abre um parágrafo num deles, e no outro ficou no meio de uma linha, é o mesmo número.
-    const chave = (p: Palavra) => (p.rotulo?.papel === "abre" ? p.texto.normalize("NFC") : p.rotulo?.papel === "chama" ? `^${p.rotulo.valor.join()}` : p.chave === DE_PAGINA || p.chave.startsWith(DA_PAGINA) ? (p.dePagina ?? p.texto) : p.chave === DA_LISTA ? p.texto : p.chave);
-    const texto = (ps: Palavra[], hifen: boolean) => ps.map((p, i) => (hifen && p.chave === "-" && p.colada ? "" : (i && !(hifen && ps[i - 1]!.chave === "-" && p.colada) && p.letras && ps[i - 1]!.letras ? " " : "") + chave(p))).join("");
+    const texto = (ps: Palavra[], hifen: boolean) => ps.map((p, i) => (hifen && p.chave === "-" && p.colada ? "" : (i && !(hifen && ps[i - 1]!.chave === "-" && p.colada) && p.letras && ps[i - 1]!.letras ? " " : "") + comoSeLe(p))).join("");
     if (texto(daqui, false) === texto(dela, false)) return true;
     if ([...daqui, ...dela].some((p) => p.partida || p.caixas.length > 1) && texto(daqui, true) === texto(dela, true)) return true;
     // "C O N T R A T O": cada letra virou uma palavra.
@@ -657,6 +812,53 @@ class Encontro {
   }
 
   /** Tudo o que há neste trecho está em linhas que não mudaram, no mesmo lugar das duas páginas: só se leu em outra ordem. */
+  /**
+   * Os dois lidos do começo ao fim: a primeira linha em que o texto deixa de ser o mesmo. `null`: é o mesmo, ou cada palavra está numa
+   * linha igual, e no mesmo lugar da página.
+   */
+  ondeDivergem(iguais: { a: ReadonlySet<number>; b: ReadonlySet<number> } | null): [Palavra[], Palavra[]] | null {
+    // Um cabeçalho pode estar tirado num deles, e no texto do outro; e uma linha comum pode abrir duas páginas, e passar por cabeçalho.
+    // Se os dois a têm o mesmo tanto de vezes, conta onde está. O que está em quase todas as páginas, ou em páginas seguidas, é cabeçalho.
+    const doAlto = new Map(this.margens.flat(2).filter((l) => l.length > 2).map((l) => [chaveDe(l), l]));
+    for (const ms of this.margens) for (const c of doAlto.keys()) {
+      const onde = ms.flatMap((ls, p) => (ls.some((l) => chaveDe(l) === c) ? [p] : []));
+      if (onde.length > ms.length / 2 || (onde.length > 1 && onde.at(-1)! - onde[0]! < onde.length)) doAlto.delete(c);
+    }
+    const linhas = new Map([...this.#contadas.map((l) => [chaveDe(l), l] as const), ...doAlto]);
+    const vezes = ([this.da, this.db] as const).map(({ doc }, q) => new Map([...linhas].map(([c, l]) => [c, [...this.iguaisPorFolha(q as 0 | 1, l).flat(), ...doc.cabecalhos.filter((o) => chaveDe(o) === c)]])));
+    const contam = [...linhas.keys()].filter((c) => vezes[0]!.get(c)!.length === vezes[1]!.get(c)!.length);
+    const ler = (q: 0 | 1, ps: readonly Palavra[], contadas: Uint8Array) => {
+      const [de, ate] = (q ? this.db : this.da).correntes[1]!;
+      const doTexto = new Set(ps.slice(de, ate));
+      const delas = contam.flatMap((c) => vezes[q]!.get(c)!);
+      const dentro = new Set(delas.flat());
+      const seguidas = ps.slice(de, ate).filter((p, i) => !contadas[de + i] || dentro.has(p));
+      for (const l of delas) if (!doTexto.has(l[0]!)) {
+        const [pagina, y] = [l[0]!.pagina, l[0]!.caixas[0]!.y1];
+        const i = seguidas.findIndex((p) => p.pagina > pagina || (p.pagina === pagina && p.caixas[0]!.y1 > y));
+        seguidas.splice(i < 0 ? seguidas.length : i, 0, ...l);
+      }
+      const letras = [...seguidas, ...[...ps.slice(0, de), ...ps.slice(ate)].filter((p) => !dentro.has(p))].filter((p) => p.letras);
+      return { letras, texto: letras.map((p) => soLetras(comoSeLe(p))).join("") };
+    };
+    const [x, y] = [ler(0, this.a, this.contadas.a), ler(1, this.b, this.contadas.b)];
+    if (x.texto === y.texto || deAltoABaixo(x.letras) === deAltoABaixo(y.letras)) return null;
+    const noLugar = (ps: readonly Palavra[], contadas: Uint8Array, quais: ReadonlySet<number>) => ps.every((p, i) => !p.letras || contadas[i] || quais.has(i));
+    if (iguais && noLugar(this.a, this.contadas.a, iguais.a) && noLugar(this.b, this.contadas.b, iguais.b)) return null;
+    let n = 0;
+    while (x.texto[n] === y.texto[n]) n++;
+    const linhaDe = (ps: readonly Palavra[]) => {
+      let k = 0;
+      for (let ate = 0; k < ps.length && (ate += soLetras(comoSeLe(ps[k]!)).length) <= n; ) k++;
+      return ps.filter((p, i) => Math.abs(i - k) < 40 && p.pagina === ps[k]?.pagina && Math.abs(p.caixas[0]!.y2 - ps[k]!.caixas[0]!.y2) < 1.5);
+    };
+    return [linhaDe(x.letras), linhaDe(y.letras)];
+  }
+  temAlguma(t: Trecho, quais: { a: ReadonlySet<number>; b: ReadonlySet<number> }): boolean {
+    for (let i = t.a0; i < t.a1; i++) if (quais.a.has(i)) return true;
+    for (let j = t.b0; j < t.b1; j++) if (quais.b.has(j)) return true;
+    return false;
+  }
   naMesmaLinha(t: Trecho, iguais: { a: ReadonlySet<number>; b: ReadonlySet<number> }): boolean {
     const todas = (de: number, ate: number, quais: ReadonlySet<number>) => {
       for (let i = de; i < ate; i++) if (!quais.has(i)) return false;
@@ -798,7 +1000,7 @@ class Encontro {
   }
 
   /** Para cada página do novo, as do antigo em que está o texto dela. */
-  paginasDoNovo(): number[][] {
+  paginasDoNovo(aMaiorPrimeiro = false, identicas?: ReadonlyMap<number, number>): number[][] {
     const [antigas, novas] = [this.da.doc.folhas.length, this.db.doc.folhas.length];
     const vezes = Array.from({ length: novas }, () => new Map<number, number>());
     const [t0, t1] = this.db.correntes[1]!;
@@ -811,7 +1013,10 @@ class Encontro {
     return vezes.map((v, q) => {
       const mais = Math.max(0, ...v.values());
       if (!mais) return antigas === novas ? [q] : [];
-      return [...v].filter(([, n]) => n > mais * 0.1).map(([p]) => p);
+      return [...v].filter(([, n]) => n > mais * 0.1).sort((x, y) => (aMaiorPrimeiro ? y[1] - x[1] : 0)).map(([p]) => p);
+    }).map((ps, q) => {
+      const p = identicas?.get(q);
+      return p === undefined || ps.includes(p) ? ps : [...ps, p];
     });
   }
 

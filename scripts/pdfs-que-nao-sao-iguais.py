@@ -128,6 +128,34 @@ def _(novo):
     return com_margens([f"Carnê do bazar, parcela {i + 1 + novo}" for i in range(4)])
 
 
+# ---- 4. A mesma linha, mais de uma vez ----
+def em_folhas(*folhas, topo="Associação da Vila do Cedro"):
+    f = Folhas()
+    for i, linhas in enumerate(folhas):
+        if i:
+            f.pagina()
+        f.texto(70, 45, topo, 9)
+        for k, l in enumerate(linhas):
+            for x, t in zip((70, 320, 440), l if isinstance(l, tuple) else (l,)):
+                f.texto(x, 90 + k * 16, t)
+    return f.pronto()
+
+
+GASTOS = [(f"{i:02d}/03", f"{['Padaria', 'Farmácia', 'Feira', 'Posto'][i % 4]} da Vila", f"{i * 7 + 5},00") for i in range(1, 29)]
+PAO = ("28/03", "Pão e leite", "15,00")
+
+
+@par("linha-na-virada", "a última linha da página 1, igual à primeira da 2, sai", mudancas=[["saiu", "Nada mais foi pedido nesta reunião.", ""]])
+def _(novo):
+    igual = "Nada mais foi pedido nesta reunião."
+    return em_folhas([*CORRIDO, *([] if novo else [igual])], [igual, *CORRIDO[1:]])
+
+
+@par("compra-na-virada", "a mesma compra, no fim de uma página e no começo da outra: entra mais uma", mudancas=[["entrou", "", "28/03 Pão e leite 15,00"]])
+def _(novo):
+    return em_folhas([*GASTOS, *([PAO] if novo else [])], [PAO, *GASTOS[:9]])
+
+
 # ---- 5. Uma tabela que é imagem, com letra pequena ----
 @par("figura-letra-miuda", "um número trocado numa tabela que é imagem, com letra de 8 pontos", mudancas=[["figura", "", ""]], navegador=True)
 def _(novo):

@@ -2,7 +2,7 @@
 // não se tenta adivinhar o que são. Olha-se cada quadradinho com tinta e procura-se o mesmo desenho no outro PDF, no lugar que as
 // palavras em volta dele dizem. O que não se achar é dito, seja o que for.
 import type { Caixa } from "../conversor/ler/tipos.ts";
-import { bastaEm, comTinta, conferidor, emPontosInteiros, juntarQuadrados, mesmosQuadrados, miolo, QUADRADO, tapado } from "./foto.ts";
+import { bastaEm, comTinta, conferidor, emPontosInteiros, juntarQuadrados, mesmosQuadrados, pertoDasLetras, QUADRADO, tapado } from "./foto.ts";
 import type { Mascara, Pagina } from "./pagina.ts";
 
 /** Uma palavra que está nos dois: onde está aqui, e quanto é preciso andar, e em que página, para chegar à do outro. */
@@ -74,13 +74,14 @@ function emVolta(ancoras: readonly Ancora[], x: number, y: number): [acima: Anco
 }
 
 /**
- * Os lugares de `aqui` que não se acharam em nenhuma das `outras`. `mesmaFolha`: a que está no lugar desta, onde se procura o que está no
- * alto e no pé, longe do texto.
+ * Os lugares de `aqui` que não se acharam em nenhuma das `outras`. `letras`: de `fora`, o que é letra. `mesmaFolha`: a que está no lugar
+ * desta, onde se procura o que está no alto e no pé, longe do texto.
  */
-export function naoAchados(aqui: Pagina, fora: Uint8Array, ancoras: readonly Ancora[], outras: ReadonlyMap<number, Outra>, mesmaFolha: number | null): Caixa[] {
+export function naoAchados(aqui: Pagina, fora: Uint8Array, letras: Uint8Array, ancoras: readonly Ancora[], outras: ReadonlyMap<number, Outra>, mesmaFolha: number | null): Caixa[] {
   const { densidade: d, largura: l, altura: h } = aqui.foto;
   const com = (mascara: "fora" | "letras") => new Map([...outras].map(([p, o]) => [p, conferidor(o.pagina.preparada, aqui.preparada, o[mascara], fora)]));
   const [conferir, comAsFiguras] = [com("fora"), com("letras")];
+  const junto = pertoDasLetras(letras, aqui.regraDasLetras, l);
   const lugares = juntarQuadrados(d, l, h);
   const [alto, pe] = [Math.min(...ancoras.map((o) => o.caixa.y1)), Math.max(...ancoras.map((o) => o.caixa.y2))];
   // Quando quase toda a página andou o mesmo tanto, olha-se tudo de uma vez.
@@ -90,7 +91,7 @@ export function naoAchados(aqui: Pagina, fora: Uint8Array, ancoras: readonly Anc
   const deUmaVez = new Map<string, (x: number, y: number) => boolean>();
   for (const o of ancoras) {
     const [c, outra] = [chave(o), outras.get(o.p)];
-    if (outra && !deUmaVez.has(c) && vezes.get(c)! > ancoras.length * 0.15) deUmaVez.set(c, mesmosQuadrados(outra.pagina.foto, aqui.foto, outra.fora, fora, Math.round(o.dx * d), Math.round(o.dy * d)));
+    if (outra && !deUmaVez.has(c) && vezes.get(c)! > ancoras.length * 0.15) deUmaVez.set(c, mesmosQuadrados(outra.pagina.foto, aqui.foto, outra.fora, fora, junto, Math.round(o.dx * d), Math.round(o.dy * d)));
   }
   let linha: [y: number, DaAltura] | null = null;
   for (const [x, y] of comTinta(aqui.preparada, fora)) {
@@ -102,7 +103,7 @@ export function naoAchados(aqui: Pagina, fora: Uint8Array, ancoras: readonly Anc
     const achou = (o: { p: number; dx: number; dy: number }, depressa: boolean, de?: number, ate?: number) => {
       const [la, sx, sy] = [outras.get(o.p), Math.round(o.dx * d), Math.round(o.dy * d)];
       if (!la) return false;
-      const atras = (mascara: Uint8Array) => tapado(la.pagina.foto, aqui.foto, miolo(mascara, la.pagina.foto.largura), fora, aqui.regraDasLetras, sx, sy, x, y);
+      const atras = (mascara: Uint8Array) => tapado(la.pagina.foto, aqui.foto, mascara, fora, junto, sx, sy, x, y);
       // Um risco novo entre duas linhas: onde ele está, lá só há palavras, e elas não dizem se ele também lá está. Uma figura diz.
       if (atras(la.palavras)) return false;
       const igual = (!atras(la.letras) && atras(la.fora) ? comAsFiguras : conferir).get(o.p)!;

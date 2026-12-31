@@ -85,5 +85,6 @@ Os pares de Comparar dois PDFs: o antigo e o novo do mesmo papel. Inventados por
 Os três primeiros são inventados por `scripts/pdfs-que-nao-sao-iguais.py` (pede `reportlab`, `pikepdf` e `Pillow`, o `pdftocairo` e o LibreOffice; com nomes na linha de comando, só refaz esses).
 - **`disfarces/`**: pares que parecem iguais a quem só lê as palavras, e não são. O `pares.json` diz o que é cada um, o que tem de aparecer (`mudancas`, `conferir`) e o que a tela tem de declarar (`declara`). Com `navegador`, só se vê pela imagem da página.
 - **`listas/`**: a mesma lista com 28 linhas em cada página e com 33. Nada mudou.
-- **`salvos/`**: PDFs desta pasta salvos de novo por outro programa. Nenhum mudou. Os `draw-` foram desenhados de novo inteiros pelo LibreOffice.
+- **`salvos/`**: PDFs desta pasta salvos de novo por outro programa. Nenhum mudou. Os `draw-` foram desenhados de novo inteiros pelo LibreOffice, e nos `medida-` a altura da folha tem menos casas.
+- **`duas-vezes-antes.pdf` e `duas-vezes-depois.pdf`** (em `comparar/`): a mesma folha, passada duas vezes no escaner. Nada mudou.
 - **`acaso/`**: páginas sorteadas com uma mudança só, numa casa, num traço, num selo, com o texto parado ou empurrado, e com ou sem outro programa no meio. São as que já enganaram a comparação. Feitas por `scripts/pares-ao-acaso.py`, que também faz quantas mais se quiser: `python3 scripts/pares-ao-acaso.py 5000 5200 zz-novos` e depois `PARES=zz-novos npx vitest run src/comparar/acaso.chrome.test.ts`. O `lista.json` diz o que mudou em cada uma.

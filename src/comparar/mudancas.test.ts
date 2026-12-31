@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { escrita, pagina } from "../conversor/para-testes.ts";
-import { documentoDe } from "./documento.ts";
+import { documentoDe, osDois } from "./documento.ts";
 import { compararDocumentos } from "./mudancas.ts";
-import { curta, documento, folha, mudancas, texto } from "./para-testes.ts";
+import { curta, documento, folha, mudancas, texto, todas } from "./para-testes.ts";
 
 const BASE = ["O barco sai do porto às sete da manhã e volta antes do almoço.", "Leve água, chapéu e um casaco leve, porque venta no mar.", "Crianças pequenas ficam sentadas e usam colete durante a viagem inteira."];
 const com = (i: number, p: string) => BASE.map((b, k) => (k === i ? p : b));
@@ -154,6 +154,17 @@ describe("o alto e o pé das páginas", () => {
     expect(mudancas(em(28), em(33, linhas.with(28, linhas[28]!.replace(/\d+,00/, "7,00"))))).toEqual([["trocou", linhas[28]!.split(" ")[2], "7,00"]]);
   });
 
+  it("a frase que abre duas páginas, e passa por cabeçalho, não saiu quando no outro as páginas quebram em outro ponto", () => {
+    const FRASE = "A caixa de água foi lavada em março, e a próxima lavagem fica para setembro.";
+    const ata = (...ps: string[][]) => documentoDe(ps.map((ls, i) => folha(pagina(i + 1, { textos: [escrita("Condomínio Vale Verde", 72, 40), ...ls.map((l, k) => escrita(l, 72, 80 + k * 13))] }))));
+    const a = ata([FRASE, ...BASE, FRASE], [FRASE, ...MAIS]);
+    expect(mudancas(a, ata([FRASE, ...BASE], [FRASE, FRASE, ...MAIS]))).toEqual([]);
+    // Uma a menos é mudança, e o cabeçalho que saiu de uma folha também, mesmo com o título igual a ele logo embaixo.
+    expect(mudancas(a, ata([FRASE, ...BASE], [FRASE, ...MAIS]))).toEqual([["saiu", FRASE, ""]]);
+    const comTitulo = (daSegunda: string[]) => ata([FRASE, ...BASE], [...daSegunda, FRASE, ...MAIS], [FRASE, ...BASE]);
+    expect(mudancas(comTitulo([FRASE]), comTitulo([]))).not.toEqual([]);
+  });
+
   it("o número impresso numa página que não anda com ela é mudança; contar de outro número, uma só", () => {
     const paginas = [BASE.slice(0, 1), BASE.slice(1), MAIS.slice(0, 2), MAIS.slice(2)];
     const a = comPe(paginas, (n) => `Página ${n}`);
@@ -209,6 +220,23 @@ describe("o que não se leu", () => {
     expect(r.conferir.map(curta)).toEqual([["trocou", "casaco", "casaoo"]]);
     expect(r.mudancas.map(curta)).toEqual([["trocou", "venta", "chove"]]);
   });
+});
+
+it("a linha que virou subitem aparece, também sozinha entre as duas páginas de baixo", () => {
+  // A página 2 do antigo só tem esta linha: medida por ela mesma, ela não teria andado.
+  const [ultima, novas] = ["Quem se atrasar espera o barco das dez no mesmo lugar.", ["Um aviso novo abre o papel.", "Ele tem duas linhas."]];
+  const linhas = (ls: readonly string[], recuo = 0) => ls.map((l, k) => escrita(l, 72 + (l === ultima ? recuo : 0), 90 + k * 27));
+  const antigo = documento(linhas(["O passeio é no sábado.", ...BASE]), linhas([ultima]));
+  const novo = (recuo: number) => documento(linhas([...novas, "O passeio é no sábado.", BASE[0]!]), linhas([...BASE.slice(1), ultima], recuo));
+  expect(todas(compararDocumentos(antigo, novo(0)))).toEqual([["entrou", "", novas.join(" ")]]);
+  expect(todas(compararDocumentos(antigo, novo(20)))).toEqual([["entrou", "", novas.join(" ")], ["mudou-de-lugar", ultima, ultima]]);
+});
+
+it("as mesmas linhas, quebradas em páginas de outro tamanho: a que abre a última página não é cabeçalho, nem saiu", () => {
+  // "A casa … 27 reais." abre a página 2, e "A casa … 47 reais." abre a última: só o número muda, como num cabeçalho com a página.
+  const linhas = Array.from({ length: 21 }, (_, i) => `${["A casa", "O muro", "A rua", "O jardim", "A praça"][i % 5]} precisa de conserto, e isso custa ${i * 2 + 7} reais.`);
+  const em = (n: number) => ({ folhas: Array.from({ length: Math.ceil(linhas.length / n) }, (_, k) => folha(pagina(k + 1, { textos: linhas.slice(k * n, k * n + n).map((l, j) => escrita(l, 72, 80 + j * 24)) }))) });
+  for (const [x, y] of [[10, 11], [11, 10]] as const) expect(todas(compararDocumentos(...osDois(em(x), em(y))))).toEqual([]);
 });
 
 it("dois papéis sem nada em comum: diz logo, sem marcas", () => {

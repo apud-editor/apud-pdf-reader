@@ -12,14 +12,14 @@ describe("a mesma linha, lida em outra ordem", () => {
   it("duas colunas gravadas uma depois da outra, ou linha por linha: nada mudou", () => {
     const a = palavras(["pera", 0, 1], ["uva", 0, 2], ["dois", 200, 1], ["três", 200, 2]);
     const b = palavras(["pera", 0, 1], ["dois", 200, 1], ["uva", 0, 2], ["três", 200, 2]);
-    const iguais = asDeLinhasIguais(a, b, [[0]]);
+    const iguais = asDeLinhasIguais(a, b, [[0]], { par: new Int32Array(a.length).fill(-1), rap: new Int32Array(b.length).fill(-1), contadas: { a: new Uint8Array(a.length), b: new Uint8Array(b.length) } });
     expect([iguais.a.size, iguais.b.size]).toEqual([4, 4]);
   });
 
   it("o valor que passou à coluna do lado não está na mesma linha", () => {
     const a = palavras(["pera", 0, 1], ["dois", 200, 1], ["uva", 0, 2], ["três", 200, 2]);
     const b = palavras(["pera", 0, 1], ["dois", 240, 1], ["uva", 0, 2], ["três", 200, 2]);
-    expect(textos(a, asDeLinhasIguais(a, b, [[0]]).a)).toEqual(["uva", "três"]);
+    expect(textos(a, asDeLinhasIguais(a, b, [[0]], { par: new Int32Array(a.length).fill(-1), rap: new Int32Array(b.length).fill(-1), contadas: { a: new Uint8Array(a.length), b: new Uint8Array(b.length) } }).a)).toEqual(["uva", "três"]);
   });
 });
 

@@ -637,7 +637,7 @@ export function conferidor(a: Preparada, b: Preparada, foraA: Uint8Array, foraB:
 }
 
 /** Para dois PDFs do mesmo programa: os quadrados de `b` que em `a`, neste lugar, são os mesmos ponto por ponto. Todos de uma vez. */
-export function mesmosQuadrados(a: Foto, b: Foto, foraA: Uint8Array, foraB: Uint8Array, sx: number, sy: number, dentroA = miolo(foraA, a.largura)): (x: number, y: number) => boolean {
+export function mesmosQuadrados(a: Foto, b: Foto, foraA: Uint8Array, foraB: Uint8Array, pertoB: Uint8Array, sx: number, sy: number): (x: number, y: number) => boolean {
   const { largura: l, altura: h } = b;
   const lado = QUADRADO / 2;
   const colunas = Math.ceil(l / lado) + 1;
@@ -649,8 +649,8 @@ export function mesmosQuadrados(a: Foto, b: Foto, foraA: Uint8Array, foraB: Uint
       if (foraB[i]) continue;
       const ax = x + sx;
       const ia = dentro && ax >= 0 && ax < a.largura ? ay * a.largura + ax : -1;
-      // No meio do que lá é uma palavra, não se vê se isto lá está.
-      if (ia >= 0 && foraA[ia] && !dentroA[ia]) continue;
+      // Onde lá há uma palavra, não se vê se isto lá está.
+      if (ia >= 0 && foraA[ia] && pertoB[i]) continue;
       const f = b.pontos[i]! - (ia < 0 || foraA[ia] ? 255 : a.pontos[ia]!);
       if (f) somas[Math.floor(y / lado) * colunas + Math.floor(x / lado)]! += Math.abs(f);
     }
@@ -665,24 +665,22 @@ const IDENTICO = 12;
 
 /** A cedilha e o til passam um pouco da caixa da palavra, e cada programa arredonda a caixa para um lado. */
 const BEIRA = 3;
-const miolos = new WeakMap<Uint8Array, Uint8Array>();
-/** De uma máscara, o que está bem dentro dela. */
-export function miolo(fora: Uint8Array, l: number): Uint8Array {
-  const ja = miolos.get(fora);
-  if (ja) return ja;
-  /** Tira de cada fila de pontos seguidos os que estão perto de uma das pontas. */
-  const encolher = (de: Uint8Array, filas: number, tamanho: number, fila: number, passo: number) => {
-    const para = new Uint8Array(de.length);
-    for (let f = 0; f < filas; f++) for (let k = 0, comeco = 0; k <= tamanho; k++) {
-      if (k < tamanho && de[f * fila + k * passo]) continue;
-      for (let m = comeco + BEIRA; m < k - BEIRA; m++) para[f * fila + m * passo] = 1;
-      comeco = k + 1;
+/** Onde há letras, e um pouco em volta: `letras` e `regra` são da mesma página. */
+export function pertoDasLetras(letras: Uint8Array, regra: Uint8Array, l: number): Uint8Array {
+  const h = letras.length / l;
+  const deitado = new Uint8Array(letras.length);
+  for (let y = 0; y < h; y++) for (let x = 0, ate = 0; x < l; x++) {
+    const i = y * l + x;
+    if (letras[i] || regra[i]) {
+      for (let k = Math.max(x - BEIRA, ate); k < Math.min(l, x + BEIRA + 1); k++) deitado[y * l + k] = 1;
+      ate = x + BEIRA + 1;
     }
-    return para;
-  };
-  const h = fora.length / l;
-  const saida = encolher(encolher(fora, h, l, l, 1), l, h, 1, l);
-  miolos.set(fora, saida);
+  }
+  const saida = deitado.slice();
+  for (let k = 1; k <= BEIRA; k++) for (let i = k * l; i < deitado.length; i++) {
+    if (deitado[i]) saida[i - k * l] = 1;
+    if (deitado[i - k * l]) saida[i] = 1;
+  }
   return saida;
 }
 
@@ -691,9 +689,9 @@ const TRACO = 40;
 
 /**
  * Neste lugar de `a` há palavras, que se conferem de outro jeito, por cima da maior parte do que está desenhado neste quadrado de `b`: disso, ali, não se
- * sabe. As letras de `b` não contam: o que está escrito já se comparou.
+ * sabe. O que está junto das letras de `b` não conta: é delas, e já se comparou.
  */
-export function tapado(a: Foto, b: Foto, dentroA: Uint8Array, foraB: Uint8Array, letrasB: Uint8Array, sx: number, sy: number, x0: number, y0: number): boolean {
+export function tapado(a: Foto, b: Foto, foraA: Uint8Array, foraB: Uint8Array, pertoB: Uint8Array, sx: number, sy: number, x0: number, y0: number): boolean {
   const [ate, fim] = [Math.min(b.largura, x0 + QUADRADO), Math.min(b.altura, y0 + QUADRADO)];
   let fundo = 0;
   for (let y = y0; y < fim; y++) for (let i = y * b.largura + x0; i < y * b.largura + ate; i++) if (!foraB[i] && b.pontos[i]! > fundo) fundo = b.pontos[i]!;
@@ -701,10 +699,10 @@ export function tapado(a: Foto, b: Foto, dentroA: Uint8Array, foraB: Uint8Array,
   for (let y = y0; y < fim; y++) for (let x = x0; x < ate; x++) {
     const i = y * b.largura + x;
     const quanto = fundo - b.pontos[i]!;
-    if (foraB[i] || letrasB[i] || quanto < TRACO) continue;
+    if (foraB[i] || pertoB[i] || quanto < TRACO) continue;
     todo += quanto;
     const [ax, ay] = [x + sx, y + sy];
-    if (ax >= 0 && ay >= 0 && ax < a.largura && ay < a.altura && dentroA[ay * a.largura + ax]) atras += quanto;
+    if (ax >= 0 && ay >= 0 && ax < a.largura && ay < a.altura && foraA[ay * a.largura + ax]) atras += quanto;
   }
   return atras > todo * 0.6;
 }

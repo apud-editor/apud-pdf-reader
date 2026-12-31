@@ -50,6 +50,8 @@ QUE_FICAM = [
     (770105, "figanda", "cairo-palavra", "figura"),
     (887358, "sublinha", "cairo-empurra", "aparencia"),
     (990095, "figanda", "cairo-empurra", "figura"),
+    (991181, "recuo", "cairo-palavra", "mudou-de-lugar"),
+    (992009, "rubrica", "cairo-empurra", "sinal"),
 ]
 
 FRASES = [

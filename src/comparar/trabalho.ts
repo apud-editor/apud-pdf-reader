@@ -1,5 +1,5 @@
 // O QUE SE FAZ DEPOIS DE LER AS PÁGINAS: num trabalhador, para a tela não parar.
-import { documentoDe, type Documento, type Folha } from "./documento.ts";
+import { documentoDe, osDois, type Documento, type Folha } from "./documento.ts";
 import { acharCopias, acharEmBranco, comAsCopias } from "./copias.ts";
 import { abrirFoto, contraste, type FotoGuardada } from "./foto.ts";
 import { compararFiguras, type AbrirImagem, type Figura, type FiguraMudada } from "./figuras.ts";
@@ -22,7 +22,8 @@ export async function compararLidos(lidos: Record<Qual, PdfLido>, abrir: AbrirIm
   const brancas = { antigo: await emBranco(folhas.antigo), novo: await emBranco(folhas.novo) };
   const copias = [...acharCopias(folhas), ...acharEmBranco(folhas, brancas)];
   const aMais = new Set(copias.map((o) => o.folha));
-  const [antigo, novo] = [lidos.antigo, lidos.novo].map((l) => documentoDe(l.folhas.filter((f) => !aMais.has(f)), l.anexos)) as [Documento, Documento];
+  const semAsCopias = (l: PdfLido) => ({ folhas: l.folhas.filter((f) => !aMais.has(f)), anexos: l.anexos });
+  const [antigo, novo] = osDois(semAsCopias(lidos.antigo), semAsCopias(lidos.novo));
   const c = new Comparacao(antigo, novo);
   const comFotos = [antigo, novo].every((d) => d.folhas.every((f) => f.foto || f.fora === "nao-abriu"));
   const vistas = c.casadas && comFotos ? await verAsPaginas(c.casadas, antigo, novo, c.ditas, andou) : null;

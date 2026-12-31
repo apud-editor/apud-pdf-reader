@@ -43,6 +43,49 @@ export function devolverAsDaLista(paginas: PaginaSeparada[], daMargem: Pedaco[][
   });
 }
 
+/**
+ * "Nada a declarar." abre duas páginas, e passaria por cabeçalho. Mas se está também no meio das páginas, igualzinha, é do texto: fora
+ * dele, não se veria que uma saiu, ou que trocou de lugar. Uma vez só não basta: o título do documento costuma ser igual ao cabeçalho.
+ * A não ser que o outro PDF só a tenha uma vez, onde estiver: quebraram as páginas em outro ponto, e ela é a mesma linha.
+ */
+export function repetidasNoTexto(...dois: readonly (readonly PaginaSeparada[])[]): Set<string> {
+  const contas = dois.map(contarLinhas);
+  return new Set(contas.flatMap(({ noMeio }, d) => [...noMeio].flatMap(([t, n]) => (n > 1 || contas.some(({ todas }, o) => o !== d && todas.get(t) === 1) ? [t] : []))));
+}
+function contarLinhas(paginas: readonly PaginaSeparada[]): { noMeio: Map<string, number>; todas: Map<string, number> } {
+  const [noMeio, todas] = [new Map<string, number>(), new Map<string, number>()];
+  const alturas = new Map<string, number[]>();
+  for (const pg of paginas) {
+    const noAlto = new Set<string>();
+    for (const l of emLinhas(segmentar(pg.textos.filter((p) => !p.torto)))) {
+      const t = textoDaLinha(l);
+      todas.set(t, (todas.get(t) ?? 0) + 1);
+      const zona = l.base < pg.altura * 0.14 ? "alto " : l.base > pg.altura * 0.86 ? "pé " : "";
+      // Um cabeçalho fica sempre na mesma altura, ou em duas, se há páginas deitadas.
+      const dela = alturas.get(zona + t) ?? [];
+      const outra = !!zona && !dela.some((y) => Math.abs(y - l.base) < 5);
+      if (outra) alturas.set(zona + t, [...dela, l.base]);
+      if (zona && !noAlto.has(zona + t) && !(outra && dela.length)) noAlto.add(zona + t);
+      else noMeio.set(t, (noMeio.get(t) ?? 0) + 1);
+    }
+  }
+  return { noMeio, todas };
+}
+export function devolverAsDoTexto(paginas: PaginaSeparada[], daMargem: Pedaco[][], doTexto: ReadonlySet<string>): void {
+  if (!doTexto.size) return;
+  paginas.forEach((pg, i) => {
+    const linhas = emLinhas(segmentar(daMargem[i]!.filter((p) => !p.torto)));
+    const delas = linhas.filter((l) => doTexto.has(textoDaLinha(l)));
+    // O que está entre ela e o resto do texto volta com ela.
+    const alto = Math.min(...delas.filter((l) => l.base < pg.altura / 2).map((l) => l.base));
+    const pe = Math.max(...delas.filter((l) => l.base >= pg.altura / 2).map((l) => l.base));
+    const volta = (p: Pedaco) => !p.torto && (p.base < pg.altura / 2 ? p.base > alto - p.tamanho / 2 : p.base < pe + p.tamanho / 2);
+    if (!delas.length) return;
+    pg.textos = [...pg.textos, ...daMargem[i]!.filter(volta)];
+    daMargem[i] = daMargem[i]!.filter((p) => !volta(p));
+  });
+}
+
 /** As linhas do alto e do pé de cada página, com o número dela já reconhecido. `numeros`: o que o conversor achou, quando achou. */
 export function linhasDasMargens(daMargem: readonly Pedaco[][], numeros: readonly (number | null)[]): { linhas: Palavra[][][]; numeros: (NumeroEscrito | null)[] } {
   const total = daMargem.length;

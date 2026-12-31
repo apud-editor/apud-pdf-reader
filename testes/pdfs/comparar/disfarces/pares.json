@@ -110,6 +110,26 @@
    ]
   ]
  },
+ "linha-na-virada": {
+  "o_que_e": "a última linha da página 1, igual à primeira da 2, sai",
+  "mudancas": [
+   [
+    "saiu",
+    "Nada mais foi pedido nesta reunião.",
+    ""
+   ]
+  ]
+ },
+ "compra-na-virada": {
+  "o_que_e": "a mesma compra, no fim de uma página e no começo da outra: entra mais uma",
+  "mudancas": [
+   [
+    "entrou",
+    "",
+    "28/03 Pão e leite 15,00"
+   ]
+  ]
+ },
  "figura-letra-miuda": {
   "o_que_e": "um número trocado numa tabela que é imagem, com letra de 8 pontos",
   "mudancas": [
