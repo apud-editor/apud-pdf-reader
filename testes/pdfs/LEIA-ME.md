@@ -87,6 +87,7 @@ Os três primeiros são inventados por `scripts/pdfs-que-nao-sao-iguais.py` (ped
 - **`listas/`**: a mesma lista com 28 linhas em cada página e com 33. Nada mudou.
 - **`salvos/`**: PDFs desta pasta salvos de novo por outro programa. Nenhum mudou. Os `draw-` foram desenhados de novo inteiros pelo LibreOffice, e nos `medida-` a altura da folha tem menos casas.
 - **`duas-vezes-antes.pdf` e `duas-vezes-depois.pdf`** (em `comparar/`): a mesma folha, passada duas vezes no escaner. Nada mudou.
+- **`carimbada-antes.pdf` e `carimbada-depois.pdf`** (em `comparar/`): outra folha, com tabela e carimbo, passada duas vezes, um pouco torta. Nada mudou. Em `carimbada-outro-carimbo.pdf`, o carimbo é outro. Em `carimbada-com-uma-marca.pdf`, um quadrinho foi feito na margem, por cima da imagem de `carimbada-antes.pdf`.
 - **`acaso/`**: páginas sorteadas com uma mudança só, numa casa, num traço, num selo, com o texto parado ou empurrado, e com ou sem outro programa no meio. São as que já enganaram a comparação. Feitas por `scripts/pares-ao-acaso.py`, que também faz quantas mais se quiser: `python3 scripts/pares-ao-acaso.py 5000 5200 zz-novos` e depois `PARES=zz-novos npx vitest run src/comparar/acaso.chrome.test.ts`. O `lista.json` diz o que mudou em cada uma.
 
 ## `pdf-a/`
