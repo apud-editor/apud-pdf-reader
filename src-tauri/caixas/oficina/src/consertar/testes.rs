@@ -23,14 +23,14 @@ fn textos(pdf: &[u8], senha: &str) -> Vec<String> {
 
 /// O conserto, que tem de ter saído.
 fn feito(bytes: &[u8], senha: &str) -> (Consertado, Vec<u8>) {
-    match consertar(bytes, senha) {
+    match consertar(bytes, senha, None) {
         Ok((Conserto::Consertado(c), pdf)) => (c, pdf),
         outro => panic!("não consertou: {:?}", outro.map(|(c, _)| c)),
     }
 }
 
 fn deu(bytes: &[u8]) -> Conserto {
-    consertar(bytes, "").unwrap().0
+    consertar(bytes, "", None).unwrap().0
 }
 
 /// Um PDF escrito à mão. Os objetos se numeram a partir de 1, e o primeiro é o catálogo.
@@ -85,9 +85,18 @@ fn o_que_esta_bom_esta_em_ordem() {
             let Ok(pdf) = motor.abrir(&bytes, Some(senha)) else { continue };
             pdf.paginas() as u32
         };
-        let (conserto, pdf) = consertar(&bytes, senha).unwrap_or_else(|e| panic!("{nome}: {e}"));
+        let (conserto, pdf) = consertar(&bytes, senha, None).unwrap_or_else(|e| panic!("{nome}: {e}"));
         assert_eq!((conserto, pdf.len()), (Conserto::EmOrdem { paginas }, 0), "{nome}");
     }
+}
+
+/// Um PDF certo que a tela não mostra inteiro também se refaz: para quem o lê, faltam páginas.
+#[test]
+fn o_que_a_tela_nao_mostra_inteiro_se_refaz() {
+    let sao = prova("horta");
+    assert_eq!(consertar(&sao, "", Some(6)).unwrap().0, Conserto::EmOrdem { paginas: 6 });
+    let (Conserto::Consertado(c), novo) = consertar(&sao, "", Some(0)).unwrap() else { panic!("não refez") };
+    assert_eq!((c.paginas, c.faltas.len(), textos(&novo, "")), (6, 0, textos(&sao, "")));
 }
 
 /// De cada página que não ficou igual à do original, alguma coisa se diz. E o que se recupera não diminui.
@@ -224,7 +233,7 @@ fn o_que_nao_e_pdf_se_diz_o_que_e() {
 fn a_senha_continua_e_e_pedida() {
     let estragado = &estragos(&prova("senha")).into_iter().find(|e| e.nome == "índice errado").unwrap().bytes;
     for (senha, motivo) in [("", Motivo::PedeSenha), ("vazo", Motivo::SenhaErrada)] {
-        assert_eq!(consertar(estragado, senha).unwrap_err().motivo, motivo);
+        assert_eq!(consertar(estragado, senha, None).unwrap_err().motivo, motivo);
     }
     let (c, novo) = feito(estragado, "vaso");
     assert_eq!((c.paginas, c.faltas.len()), (6, 0));
@@ -277,7 +286,7 @@ fn os_maldosos_acabam_depressa() {
     ];
     for (nome, bytes) in casos {
         let agora = Instant::now();
-        let r = consertar(&bytes, "");
+        let r = consertar(&bytes, "", None);
         let levou = agora.elapsed();
         assert!(levou < Duration::from_secs(60), "{nome}: {levou:?}");
         if let Ok((Conserto::Consertado(c), _)) = r {
@@ -292,11 +301,11 @@ fn um_defeito_em_qualquer_lugar() {
     for nome in ["respostas", "cifra-aes-128-moderno"] {
         let sao = prova(nome);
         for onde in (0..sao.len()).step_by(sao.len() / 60) {
-            let _ = consertar(&com_zeros(&sao, onde, 9), "vaso");
+            let _ = consertar(&com_zeros(&sao, onde, 9), "vaso", None);
             let mut trocado = sao.clone();
             trocado[onde] ^= 0x55;
-            let _ = consertar(&trocado, "vaso");
-            let _ = consertar(&sao[..onde], "vaso");
+            let _ = consertar(&trocado, "vaso", None);
+            let _ = consertar(&sao[..onde], "vaso", None);
         }
     }
 }

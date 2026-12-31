@@ -154,6 +154,10 @@ impl<'l> Letras<'l> {
                 d.set("BaseFont", "Helvetica");
             }
         }
+        if diferentes.is_empty() && !d.has(b"Encoding") && matches!(d.get(b"BaseFont"), Ok(Object::Name(n)) if n.get(6) == Some(&b'+')) {
+            // Só as letras usadas, com números que só o arquivo dela explicava.
+            self.faltas.push((n, PEDACO));
+        }
         if !diferentes.is_empty() {
             d.set("Encoding", dictionary! { "Type" => "Encoding", "BaseEncoding" => "WinAnsiEncoding", "Differences" => diferentes });
         }

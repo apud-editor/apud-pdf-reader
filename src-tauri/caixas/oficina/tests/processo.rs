@@ -256,12 +256,12 @@ fn conserta_sem_tocar_no_original() {
     let arquivo = horta("consertar", "horta.pdf");
     let sao = fs::read(&arquivo).unwrap();
     let nunca = AtomicBool::new(false);
-    assert!(matches!(oficina().consertar(&arquivo, "", &nunca).unwrap(), (Conserto::EmOrdem { paginas: 6 }, pdf) if pdf.is_empty()));
+    assert!(matches!(oficina().consertar(&arquivo, "", None, &nunca).unwrap(), (Conserto::EmOrdem { paginas: 6 }, pdf) if pdf.is_empty()));
     // O índice foi embora com o fim do arquivo.
     let estragado = &sao[..sao.len() - 400];
     fs::write(&arquivo, estragado).unwrap();
     let quando = fs::metadata(&arquivo).unwrap().modified().unwrap();
-    let (deu, novo) = oficina().consertar(&arquivo, "", &nunca).unwrap();
+    let (deu, novo) = oficina().consertar(&arquivo, "", None, &nunca).unwrap();
     assert!(matches!(&deu, Conserto::Consertado(c) if c.paginas == 6 && c.faltas.is_empty()), "{deu:?}");
     assert!(fs::read(&arquivo).unwrap() == estragado && fs::metadata(&arquivo).unwrap().modified().unwrap() == quando);
     // Os nomes que a interface espera (src/ponte/consertar.ts).
@@ -284,7 +284,7 @@ fn cancelar_o_conserto_responde_logo() {
     fs::write(&arquivo, b).unwrap();
     let (oficina, parar) = (oficina(), AtomicBool::new(false));
     std::thread::scope(|s| {
-        let trabalho = s.spawn(|| oficina.consertar(&arquivo, "", &parar));
+        let trabalho = s.spawn(|| oficina.consertar(&arquivo, "", None, &parar));
         std::thread::sleep(Duration::from_millis(400));
         let agora = Instant::now();
         parar.store(true, Ordering::Relaxed);

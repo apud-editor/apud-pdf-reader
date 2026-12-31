@@ -83,7 +83,7 @@ pub struct Provado {
 
 /// `sao`: o PDF antes do estrago, com o texto de cada página.
 pub fn provar(sao: (&[u8], &[String]), estragado: &[u8], senha: &str) -> Provado {
-    let (deu, pdf) = match consertar(estragado, senha) {
+    let (deu, pdf) = match consertar(estragado, senha, None) {
         Ok(r) => r,
         Err(f) => return Provado { certas: 0, caladas: Vec::new(), alarmes: 0, motivo: format!("{:?} {}", f.motivo, f.detalhe), pdf: Vec::new() },
     };
@@ -208,7 +208,7 @@ fn os_saos_de_uma_pasta() {
             let bytes = std::fs::read(&caminho).unwrap();
             let certo = motor().unwrap().abrir(&bytes, None).map(|p| p.indice_certo());
             let agora = std::time::Instant::now();
-            let deu = consertar(&bytes, "");
+            let deu = consertar(&bytes, "", None);
             vistos += 1;
             match (&deu, certo) {
                 (Ok((Conserto::EmOrdem { .. }, _)), _) => em_ordem += 1,

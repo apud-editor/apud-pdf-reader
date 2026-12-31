@@ -83,12 +83,13 @@ impl Falta {
     }
 }
 
-pub fn consertar(bytes: &[u8], senha: &str) -> Result<(Conserto, Vec<u8>), Falha> {
+/// `vistas`: quantas páginas a tela mostra dele hoje. Se são menos do que há, ele não está em ordem para quem o lê.
+pub fn consertar(bytes: &[u8], senha: &str, vistas: Option<u32>) -> Result<(Conserto, Vec<u8>), Falha> {
     let lido = varrer(bytes);
     if let Some(o_que) = oque::olhar(bytes, !lido.achados.is_empty()) {
         return Ok((Conserto::NaoEPdf { o_que }, Vec::new()));
     }
-    let (conserto, pdf) = recompor(bytes, &lido, senha)?;
+    let (conserto, pdf) = recompor(bytes, &lido, senha, vistas)?;
     Ok(match conserto {
         Recomposto::EmOrdem(paginas) => (Conserto::EmOrdem { paginas }, Vec::new()),
         Recomposto::Nada => (Conserto::Nada, Vec::new()),
@@ -101,7 +102,7 @@ pub fn consertar(bytes: &[u8], senha: &str) -> Result<(Conserto, Vec<u8>), Falha
 pub(crate) fn na_memoria(motor: &Motor, bytes: &[u8], senha: &str) -> Option<(Consertado, Vec<u8>)> {
     let lido = varrer(bytes);
     let parte = partes(bytes, &lido).try_into().map(|[parte]: [Range<usize>; 1]| parte).ok()?;
-    match uma(motor, bytes, &lido, parte.clone(), senha, comeca_bem(bytes, &lido)) {
+    match uma(motor, bytes, &lido, parte.clone(), senha, comeca_bem(bytes, &lido), None) {
         Ok((Recomposto::Pronto(c), pdf)) => Some((c, pdf)),
         _ => None,
     }
@@ -118,13 +119,13 @@ enum Recomposto {
     Pronto(Consertado),
 }
 
-fn recompor(bytes: &[u8], lido: &Varrido, senha: &str) -> Result<(Recomposto, Vec<u8>), Falha> {
+fn recompor(bytes: &[u8], lido: &Varrido, senha: &str, vistas: Option<u32>) -> Result<(Recomposto, Vec<u8>), Falha> {
     let partes = partes(bytes, lido);
     let mut prontos: Vec<(Consertado, Vec<u8>)> = Vec::new();
     let mut falha = None;
     for parte in &partes {
         let pode_estar_bom = partes.len() == 1 && comeca_bem(bytes, lido);
-        match uma(&*motor()?, bytes, lido, parte.clone(), senha, pode_estar_bom) {
+        match uma(&*motor()?, bytes, lido, parte.clone(), senha, pode_estar_bom, vistas) {
             Ok((Recomposto::Pronto(c), pdf)) => prontos.push((c, pdf)),
             Ok((Recomposto::EmOrdem(n), _)) => return Ok((Recomposto::EmOrdem(n), Vec::new())),
             Ok((Recomposto::Nada, _)) => {}
@@ -149,7 +150,7 @@ fn recompor(bytes: &[u8], lido: &Varrido, senha: &str) -> Result<(Recomposto, Ve
 }
 
 /// Um dos PDFs do arquivo.
-fn uma(motor: &Motor, bytes: &[u8], lido: &Varrido, parte: Range<usize>, senha: &str, pode_estar_bom: bool) -> Result<(Recomposto, Vec<u8>), Falha> {
+fn uma(motor: &Motor, bytes: &[u8], lido: &Varrido, parte: Range<usize>, senha: &str, pode_estar_bom: bool, vistas: Option<u32>) -> Result<(Recomposto, Vec<u8>), Falha> {
     // Sem índice, o PDFium faz um a seu modo, que aqui não serve para nada e pode não acabar nunca.
     let original = if pode_estar_bom && aponta_um_indice(bytes, lido) { motor.abrir(bytes, Some(senha)) } else { Err(Falha::nova(Motivo::Estragado, "tem mais que um PDF aqui")) };
     if let Err(f) = &original {
@@ -191,7 +192,7 @@ fn uma(motor: &Motor, bytes: &[u8], lido: &Varrido, parte: Range<usize>, senha: 
     // Uma lista de páginas esquisita, mas que não perdeu nada, não é um estrago.
     let esquisita = || indice_certo && !mapa.sem_final && arvore.folhas.iter().all(|f| f.is_some_and(|n| mapa.coisas.contains_key(&n))) && !mapa.coisas.values().any(|c| c.estrago && c.objeto.as_dict().is_ok_and(|d| d.has(b"Kids")));
     let inteiro = !salvo.estrago && original.as_ref().is_some_and(|p| p.cifrado() == mapa.cifra.is_some()) && arvore.sem_lugar == 0 && !mapa.parou && (em_ordem || esquisita());
-    if let Some(p) = original.as_ref().filter(|p| inteiro && indice_certo && p.paginas() == paginas) {
+    if let Some(p) = original.as_ref().filter(|p| inteiro && indice_certo && p.paginas() == paginas && vistas.is_none_or(|v| v as usize == paginas)) {
         if (0..paginas).all(|i| p.pagina(i).is_some()) {
             return Ok((Recomposto::EmOrdem(paginas as u32), Vec::new()));
         }

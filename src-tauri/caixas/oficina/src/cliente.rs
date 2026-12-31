@@ -118,8 +118,8 @@ impl Oficina {
     /// Um PDF são com tudo o que se recuperou de um estragado, e o que faltou nele. Só na memória. `parar` desiste.
     ///
     /// Use uma oficina só para isto: um arquivo malfeito pode prendê-la, e ela cai sozinha no fim do tempo.
-    pub fn consertar(&self, caminho: &Path, senha: &str, parar: &AtomicBool) -> Result<(Conserto, Vec<u8>), Falha> {
-        self.sem_pressa_com_anexo(Pedido::Consertar { caminho: caminho.into(), senha: senha.into() }, parar)
+    pub fn consertar(&self, caminho: &Path, senha: &str, vistas: Option<u32>, parar: &AtomicBool) -> Result<(Conserto, Vec<u8>), Falha> {
+        self.sem_pressa_com_anexo(Pedido::Consertar { caminho: caminho.into(), senha: senha.into(), vistas }, parar)
     }
 
     /// O mesmo que [`Self::ler`], de um PDF remontado, que só existe na memória. Ele não tem marca.

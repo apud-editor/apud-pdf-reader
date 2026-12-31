@@ -16,6 +16,7 @@ import { escolhaResolve, fraseDe, mudarResolve, problemaDe } from "./motivos.ts"
 import { escreverPaginas, lerPaginas, todasAsPaginas } from "./paginas.ts";
 import { abrirCom, Prateleira, type Aberto } from "./prateleira.ts";
 import { Entrega } from "./entrega.ts";
+import { ErroDaOficina } from "../../ponte/oficina.ts";
 import type { ArquivoDaLista, Conferir, Feito, Molde, Preparo, Trabalho } from "./tipos.ts";
 
 export type Fase = "escolher" | "esperar" | "pronto" | "erro";
@@ -33,17 +34,21 @@ export interface Estado<O> {
   /** `contando`: a ferramenta já disse em que página está. */
   andamento: { prontas: number; total: number; contando: boolean };
   feito: ArquivoPronto | null;
-  falha: { frase: string; mudarResolve: boolean; escolhaResolve?: true } | null;
+  falha: { frase: string; mudarResolve: boolean; escolhaResolve?: true | "outro-arquivo" } | null;
   /** O arquivo pronto não se abriu sozinho no fim, e a pessoa ainda não ficou sabendo. */
   naoAbriu: { erro: unknown } | null;
 }
 
 export interface ArquivoPronto {
+  /** Vazia quando não foi preciso fazer arquivo nenhum. */
   salvos: readonly Salvo[];
   conferir: readonly Conferir[];
-  /** O nome ou, quando são vários, "2 arquivos do Word". */
+  /** O nome ou, quando são vários, "2 arquivos do Word". Com `titulo` ou `semArquivo`, a frase. */
   resumo: string;
   legenda: string;
+  /** Com `titulo`: o nome do arquivo, embaixo da frase. */
+  nome?: string;
+  varias?: boolean;
   /** A primeira página de cada um. Vazia quando nenhuma se desenhou. */
   capas: readonly HTMLCanvasElement[];
   /** As capas abrem como um leque. */
@@ -270,6 +275,7 @@ export class Sessao<O extends object> {
       const estado = problemaDe(erro);
       if (estado === "outro") console.error("abrir na ferramenta:", erro);
       // A de um Word não se pede aqui.
+      if (this.molde.aceita.estragado && ["estragado", "nao-serve", "outro"].includes(estado)) return { estado: "pronto", paginas: 0, escaneado: false, ...(senha !== undefined && { temSenha: true }) };
       const temSenha = this.molde.aceita.tipo === "pdf" && (estado === "pede-senha" || estado === "senha-errada");
       return { estado, senha: undefined, ...(temSenha && { temSenha }) };
     }
@@ -442,6 +448,11 @@ export class Sessao<O extends object> {
       if (this.#desfazendo) await ouParar(this.#desfazendo, signal);
       if (!this.#paraSalvar) {
         const feito = await ouParar(this.molde.trabalho(trabalho), signal);
+        if (feito.semArquivo !== undefined) {
+          await ouParar(menorEspera, signal);
+          const capas = [this.capa(arquivos[0]!.id)].filter((c) => c !== null);
+          return this.#mudar({ fase: "pronto", feito: { salvos: [], conferir: feito.conferir ?? [], resumo: feito.semArquivo, legenda: arquivos[0]!.nome, capas, leque: false } });
+        }
         const vieram = entrega ? entrega.salvos.length : feito.arquivos.length;
         if (vieram !== nomes.length) throw new Error(`Eram ${nomes.length} arquivos, vieram ${vieram}`);
         const prontos = entrega ? entrega.primeiros : feito.arquivos.slice(0, capasDosProntos);
@@ -449,7 +460,7 @@ export class Sessao<O extends object> {
       }
       // Numa espera que é da pessoa, ela pode ter mudado o nome ou a pasta.
       if (this.molde.espera?.(this.preparo())) ({ nomes, pasta, resumo } = this.#nomes());
-      const { arquivos: bytes, conferir = [], legenda, capas, aoAbrir } = this.#paraSalvar;
+      const { arquivos: bytes, conferir = [], titulo, varias, legenda, capas, aoAbrir } = this.#paraSalvar;
       const [escrita] = await ouParar(Promise.all([this.apoio.salvador.escreverPasta(pasta), menorEspera]), signal);
       const daFerramenta = legenda?.(escrita);
       // Daqui em diante não se espera mais nada: ou o arquivo existe e a tela diz que está pronto, ou nenhum dos dois.
@@ -475,7 +486,9 @@ export class Sessao<O extends object> {
           conferir,
           capas,
           leque: !!leque,
-          resumo: um ? salvos[0]!.nome : (resumo ?? `${salvos.length} arquivos`),
+          resumo: titulo ?? (um ? salvos[0]!.nome : (resumo ?? `${salvos.length} arquivos`)),
+          nome: titulo && salvos[0]!.nome,
+          varias,
           legenda: daFerramenta ?? `${imagens ? "Salva" : "Salvo"}${um ? "" : "s"} em ${escrita}`,
         },
       });
@@ -484,6 +497,13 @@ export class Sessao<O extends object> {
     } catch (erro) {
       // Quem cancelou já voltou para a tela das escolhas.
       if (signal.aborted) return;
+      // Do PDF que não abria, só agora se soube que ele tem senha: é no cartão dele que ela se escreve.
+      const problema = this.molde.aceita.estragado && erro instanceof ErroDaOficina ? erro.motivo : null;
+      if (problema === "pede-senha" || problema === "senha-errada") {
+        this.#mudar({ fase: "escolher", andamento: NADA });
+        this.#completar(arquivos[0]!.id, { estado: problema, senha: undefined, temSenha: true });
+        return void this.#prever();
+      }
       console.error("ferramenta:", erro);
       // O que entrou aos poucos sai antes de a tela dizer que nada foi salvo. "Tentar de novo" refaz.
       if (entrega) {
@@ -518,9 +538,10 @@ export class Sessao<O extends object> {
     return capas.filter((c) => c !== null);
   }
 
-  /** Abre o primeiro arquivo novo: um PDF numa aba daqui, o resto no programa dele. Rejeita se ele não está mais lá. */
+  /** Abre o primeiro arquivo novo (ou o original, se não saiu nenhum): um PDF numa aba daqui, o resto no programa dele. Rejeita se ele não está mais lá. */
   async abrir() {
-    const [salvo] = this.estado.feito?.salvos ?? [];
+    const { feito, arquivos } = this.estado;
+    const salvo = feito?.salvos[0] ?? (feito ? arquivos[0] : undefined);
     if (!salvo) return;
     if (/\.pdf$/i.test(salvo.nome)) this.apoio.abrirPdf(salvo.caminho, salvo.nome);
     else await this.apoio.salvador.abrir(salvo.caminho);

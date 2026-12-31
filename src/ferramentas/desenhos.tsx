@@ -210,6 +210,15 @@ const DESENHOS = {
       </Quadrado>
     </>
   ),
+  consertar: (
+    <>
+      <Pagina />
+      <Quadrado>
+        <path d="M56.6 41.6A5.8 5.8 0 1 0 62.4 47.4" stroke={NA_TINTA} strokeWidth="3.4" {...traco} />
+        <path d="M52.4 51.6L46 58" stroke={NA_TINTA} strokeWidth="4.6" {...traco} />
+      </Quadrado>
+    </>
+  ),
   reconhecer: (
     <>
       <Cera d={FOLHA} />

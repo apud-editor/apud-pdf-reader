@@ -56,7 +56,7 @@ export type Encaixe =
   /** Uma ferramenta: entra na página Ferramentas e no menu "Mais › Ferramentas". */
   | (Comum & {
       onde: "ferramenta";
-      grupo: "organizar" | "converter" | "proteger";
+      grupo: "organizar" | "converter" | "proteger" | "conferir";
       nome: string;
       noMenu: string;
       aparece?: (l: Leitura) => boolean;
