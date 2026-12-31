@@ -1,6 +1,6 @@
 // Lê uma página inteira: o desenho, a estrutura, os links e as anotações. Não entende nada; só traz.
 import type { DocumentoPdf, FolhaPdf, ModuloPdfJs } from "./pdfjs.ts";
-import { percorrer, type ListaDePedidos } from "./pagina.ts";
+import { percorrer, type LetraMuda, type ListaDePedidos } from "./pagina.ts";
 import type { Caixa, Comentario, ItemDoSumarioLido, LinkLido, No, PaginaLida, Pedaco, Rabisco, SobreOPdf } from "./tipos.ts";
 import { mudarDentro } from "./tipos.ts";
 
@@ -10,6 +10,15 @@ const MAIOR_LADO = 1584;
 export interface Imagem {
   tipo: "png" | "jpg";
   dados: Uint8Array;
+}
+
+/** A página como se vê, em cinza: um byte por ponto, linha por linha. */
+export interface Foto {
+  largura: number;
+  altura: number;
+  /** Quantos pontos da foto em cada medida da leitura. */
+  densidade: number;
+  pontos: Uint8Array;
 }
 
 type OQueDesenhar = { ops: Set<number> } | { anotacao: string } | "tudo";
@@ -23,14 +32,36 @@ export interface FolhaLida {
   lida: PaginaLida;
   /** Quanto a página encolheu para caber no Word: quase sempre 1. */
   escala: number;
+  /** Destas medidas para as da página (contratos/pdf.ts), já com o giro: x' = a·x + c·y + e, y' = b·x + d·y + f. */
+  naPagina: readonly number[];
+  /** Quanto a página foi virada para se ler: numa que se vê em pé, zero. */
+  virada: number;
+  /** O que está guardado em cada campo de escrever e em cada lista. O desenho dele pode ser antigo, e dizer outra coisa. */
+  campos: readonly CampoGuardado[];
+  /** As anotações como o PDF.js as entrega: links, campos, comentários, carimbos. */
+  anotacoes: readonly AnotacaoDoPdf[];
+  /** Tudo o que se clica e leva a algum lugar, de cima para baixo, também os botões e o que não está em cima de texto. */
+  ligacoes: readonly Ligacao[];
+  /** O PDF.js reclamou de algo que não conseguiu ler nesta página. O que se leu pode não ser tudo. */
+  reclamou: boolean;
   /** Desenha um pedaço da página, só com os pedidos dados (ou só a anotação dada). */
   desenhar: (caixa: Caixa, oQue: OQueDesenhar, como: ComoDesenhar) => Promise<Imagem>;
   /** Como `desenhar`, mas a imagem sai justa à tinta. Nulo quando não há tinta nenhuma ali. */
   desenharJusto: (caixa: Caixa, oQue: OQueDesenhar, como: ComoDesenhar) => Promise<{ imagem: Imagem; caixa: Caixa } | null>;
+  /** A página inteira, com os campos preenchidos e sem o que alguém anotou por cima. */
+  fotografar: (densidade: number) => Promise<Foto>;
+  /** A página desenha letras de que não diz nada: parecem um espaço, ou coisa nenhuma, e têm tinta. Só depois de desenhar. */
+  escondeLetras: () => boolean;
   soltar: () => void;
 }
 
-interface AnotacaoDoPdf {
+export interface Ligacao {
+  /** `outro`: um comando do PDF, ou um arquivo. O leitor não o cumpre; só diz qual é. `perdido`: a página para onde ia não se achou. */
+  para: LinkLido | { outro: string } | { perdido: true };
+  comTexto: boolean;
+}
+
+export interface AnotacaoDoPdf {
   id: string;
   subtype: string;
   rect: number[];
@@ -42,7 +73,13 @@ interface AnotacaoDoPdf {
   creationDate?: string | null;
   inReplyTo?: string | null;
   url?: string;
+  /** O endereço como está escrito, também quando não é de internet. */
+  unsafeUrl?: string;
   dest?: unknown;
+  action?: string;
+  actions?: unknown;
+  /** O arquivo que ela leva, para pedir ao PDF. */
+  fileId?: string | null;
   hidden?: boolean;
   noView?: boolean;
   checkBox?: boolean;
@@ -51,11 +88,22 @@ interface AnotacaoDoPdf {
   buttonValue?: string;
   exportValue?: string;
   password?: boolean;
+  combo?: boolean;
+  options?: readonly { exportValue: string; displayValue: string }[];
+}
+
+export interface CampoGuardado {
+  caixa: Caixa;
+  /** Numa lista podem ser vários. */
+  valores: readonly string[];
+  /** As de uma lista que mostra todas ao mesmo tempo. */
+  opcoes: readonly string[];
 }
 
 export class LeitorDoPdf {
   #indices = new Map<string, number>();
   #comentarios = 0;
+  readonly #comTinta = new Map<string, boolean>();
 
   constructor(
     readonly pdfjs: ModuloPdfJs,
@@ -109,7 +157,8 @@ export class LeitorDoPdf {
       const [bx, by] = vista.convertToViewportPoint(r[2]!, r[3]!) as [number, number];
       return { x1: Math.min(ax, bx), y1: Math.min(ay, by), x2: Math.max(ax, bx), y2: Math.max(ay, by) };
     };
-    const { textos, comentarios, rabiscos } = await this.#anotar(numero, anotacoes, d.textos, naVista);
+    const reclamou = (this.estragos?.() ?? -1) > antes;
+    const { textos, comentarios, rabiscos, ligacoes } = await this.#anotar(numero, anotacoes, d.textos, naVista);
 
     const lida: PaginaLida = {
       numero,
@@ -123,13 +172,24 @@ export class LeitorDoPdf {
       estrutura,
       comentarios,
       rabiscos,
-      estragada: d.pedidos === 0 && (this.estragos?.() ?? 0) > antes,
+      estragada: d.pedidos === 0 && reclamou,
     };
+    const [ox, oy] = vista.convertToPdfPoint(0, 0) as [number, number];
+    const [ax, ay] = vista.convertToPdfPoint(1, 0) as [number, number];
+    const [bx, by] = vista.convertToPdfPoint(0, 1) as [number, number];
     return {
       lida,
       escala,
+      naPagina: [ax - ox, ay - oy, bx - ox, by - oy, ox, oy],
+      virada: (folha.rotate - vista.rotation + 360) % 360,
+      campos: anotacoes.flatMap((a) => guardado(a, naVista) ?? []),
+      anotacoes,
+      ligacoes,
+      reclamou,
       desenhar: async (caixa, oQue, op) => (await this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op))!.imagem,
       desenharJusto: (caixa, oQue, op) => this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op, true),
+      fotografar: (densidade) => this.#fotografar(folha, vista.rotation, escala, d.anotacoes, (id) => !["Widget", "FreeText"].includes(porId.get(id)?.subtype ?? ""), densidade),
+      escondeLetras: () => d.mudas.some((m) => m.pinta ?? this.#temTinta(m, folha)),
       soltar: () => void folha.cleanup(),
     };
   }
@@ -138,6 +198,7 @@ export class LeitorDoPdf {
     const comentarios: Comentario[] = [];
     const rabiscos: Rabisco[] = [];
     const ondeEsta = new Map<string, Caixa[]>();
+    const ligacoes: { caixa: Caixa; ligacao: Ligacao }[] = [];
     for (const a of anotacoes) {
       const caixa = naVista(a.rect);
       const quadros: Caixa[] = [];
@@ -152,10 +213,16 @@ export class LeitorDoPdf {
 
       if (a.subtype === "Link") {
         const link = await this.#link(a);
-        if (link) textos = mudarDentro(textos, caixa, (p) => (p.link = link));
+        let comTexto = false;
+        if (link) textos = mudarDentro(textos, caixa, (p) => {
+          p.link = link;
+          comTexto = true;
+        });
+        ligacoes.push({ caixa, ligacao: { para: link ?? comando(a), comTexto } });
         continue;
       }
       if (a.subtype === "Widget") {
+        if (a.url || a.unsafeUrl || a.dest || a.action || a.actions) ligacoes.push({ caixa, ligacao: { para: (await this.#link(a)) ?? comando(a), comTexto: false } });
         textos = campo(a, caixa, textos);
         continue;
       }
@@ -181,7 +248,8 @@ export class LeitorDoPdf {
       const data = this.pdfjs.PDFDateString.toDateObject(a.modificationDate ?? a.creationDate ?? "");
       comentarios.push({ pagina: paginaAtual, numero, texto, autor: a.titleObj?.str.trim() ?? "", data: data ?? null, ponto: preso ? null : { x: caixa.x1, y: (caixa.y1 + caixa.y2) / 2 } });
     }
-    return { textos, comentarios, rabiscos };
+    ligacoes.sort((x, y) => (Math.abs(x.caixa.y1 - y.caixa.y1) > 3 ? x.caixa.y1 - y.caixa.y1 : x.caixa.x1 - y.caixa.x1));
+    return { textos, comentarios, rabiscos, ligacoes: ligacoes.map((l) => l.ligacao) };
   }
 
   async #link(a: AnotacaoDoPdf): Promise<LinkLido | null> {
@@ -211,6 +279,49 @@ export class LeitorDoPdf {
     } catch {
       return null; // Um destino quebrado não impede a página: o texto fica sem o link.
     }
+  }
+
+  /** A letra do PDF está carregada depois que a página se desenhou: basta escrevê-la e ver. */
+  #temTinta({ letra, sinal }: LetraMuda, { commonObjs }: FolhaPdf): boolean {
+    const chave = `${letra} ${sinal}`;
+    let tem = this.#comTinta.get(chave);
+    if (tem === undefined) {
+      const c = new OffscreenCanvas(48, 48).getContext("2d", { willReadFrequently: true })!;
+      const fonte = (commonObjs.has(letra) ? commonObjs.get(letra) : null) as { disableFontFace?: boolean; getPathGenerator(objs: unknown, sinal: string): Path2D } | null;
+      if (fonte?.disableFontFace) {
+        c.setTransform(24, 0, 0, -24, 12, 32);
+        c.fill(fonte.getPathGenerator(commonObjs, sinal));
+      } else {
+        c.font = `24px "${letra}"`;
+        c.fillText(sinal, 12, 32);
+      }
+      tem = c.getImageData(0, 0, 48, 48).data.some((v, i) => i % 4 === 3 && v > 40);
+      this.#comTinta.set(chave, tem);
+    }
+    return tem;
+  }
+
+  async #fotografar(folha: FolhaPdf, giro: number, escala: number, anotacoes: Map<string, [number, number]>, daPessoa: (id: string) => boolean, pedida: number): Promise<Foto> {
+    const inteira = folha.getViewport({ scale: escala, rotation: giro });
+    const densidade = Math.min(pedida, MAIOR_FOTO / Math.max(inteira.width, inteira.height));
+    const solta = folha.getViewport({ scale: escala * densidade, rotation: giro });
+    // Cada programa arredonda a altura da folha de um jeito (595,3039 ou 595,304), e isso bastava para a beirada de um traço cair no ponto
+    // de cima, ou no de baixo. O canto da folha fica sempre num lugar certo, um nadinha fora da conta redonda: é nela que os traços caem.
+    const [offsetX, offsetY] = [solta.transform[4]!, solta.transform[5]!].map((v) => Math.round(v * 64) / 64 + FORA_DA_CONTA - v);
+    const vista = folha.getViewport({ scale: escala * densidade, rotation: giro, offsetX, offsetY });
+    const [largura, altura] = [Math.max(1, Math.round(vista.width)), Math.max(1, Math.round(vista.height))];
+    const contexto = new OffscreenCanvas(largura, altura).getContext("2d", { alpha: false, willReadFrequently: true })!;
+    const fora = [...anotacoes].filter(([id]) => daPessoa(id)).map(([, faixa]) => faixa);
+    const filtro = (i: number) => !fora.some(([de, ate]) => i >= de && i <= ate);
+    await folha.render({ canvas: null, canvasContext: contexto, viewport: vista, background: "#ffffff", ...(fora.length ? { operationsFilter: filtro } : {}) } as never).promise;
+    const { data } = contexto.getImageData(0, 0, largura, altura);
+    const cores = new Uint32Array(data.buffer);
+    const pontos = new Uint8Array(largura * altura);
+    for (let i = 0; i < pontos.length; i++) {
+      const c = cores[i]!;
+      pontos[i] = c === BRANCO ? 255 : ((c & 255) * 77 + ((c >> 8) & 255) * 150 + ((c >> 16) & 255) * 29) >> 8;
+    }
+    return { largura, altura, densidade, pontos };
   }
 
   async #desenhar(folha: FolhaPdf, giro: number, escala: number, anotacoes: Map<string, [number, number]>, caixa: Caixa, oQue: OQueDesenhar, como: ComoDesenhar, justo = false): Promise<{ imagem: Imagem; caixa: Caixa } | null> {
@@ -259,6 +370,11 @@ export class LeitorDoPdf {
   }
 }
 
+const MAIOR_FOTO = 2600;
+/** Em pontos da foto. */
+const FORA_DA_CONTA = 0.0093;
+const BRANCO = 0xffffffff;
+
 /** Até onde vai o que foi pintado, em pontos da tela, com uma beirada. */
 function tintaDe(tela: HTMLCanvasElement): Caixa | null {
   const { width: l, height: a } = tela;
@@ -278,6 +394,13 @@ function emBytes(tela: HTMLCanvasElement, tipo: string, qualidade?: number): Pro
   return new Promise((certo, errado) => {
     tela.toBlob((b) => (b ? b.arrayBuffer().then((a) => certo(new Uint8Array(a)), errado) : errado(new Error("A imagem não pôde ser feita"))), tipo, qualidade);
   });
+}
+
+function guardado(a: AnotacaoDoPdf, naVista: (r: ArrayLike<number>) => Caixa): CampoGuardado | null {
+  if (a.subtype !== "Widget" || a.checkBox || a.radioButton || a.password) return null;
+  const valores = [a.fieldValue].flat().filter((v): v is string => typeof v === "string" && !!v.trim());
+  const comoSeVe = (v: string) => a.options?.find((o) => o.exportValue === v)?.displayValue ?? v;
+  return { caixa: naVista(a.rect), valores: valores.map(comoSeVe), opcoes: a.combo ? [] : (a.options ?? []).map((o) => o.displayValue) };
 }
 
 /** Caixa de marcar e bolinha viram um sinal no texto; o que foi escrito num campo já veio com o desenho dele. */
@@ -321,3 +444,5 @@ function paraNo(n: NoDoPdf): No {
   }
   return no;
 }
+
+const comando = (a: AnotacaoDoPdf): Ligacao["para"] => (a.dest ? { perdido: true } : { outro: JSON.stringify([a.unsafeUrl ?? a.url ?? null, a.action ?? null, a.actions ?? null]) });

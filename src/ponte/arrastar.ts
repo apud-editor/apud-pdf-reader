@@ -5,12 +5,20 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { nomeDo } from "./do-tauri.ts";
 import { ponte, type ArquivoEscolhido } from "./index.ts";
 
-type Ouvinte = (arquivos: ArquivoEscolhido[]) => void;
+/** Em que ponto da janela, em pixels da tela do programa. */
+export interface Ponto {
+  x: number;
+  y: number;
+}
+type Ouvinte = (arquivos: ArquivoEscolhido[], onde: Ponto) => void;
 
 function doPrograma(ouvinte: Ouvinte): () => void {
   let ouvindo = true;
   const parar = getCurrentWebview().onDragDropEvent(({ payload }) => {
-    if (ouvindo && payload.type === "drop" && payload.paths.length) ouvinte(payload.paths.map((caminho) => ({ caminho, nome: nomeDo(caminho) })));
+    if (!ouvindo || payload.type !== "drop" || !payload.paths.length) return;
+    // O Windows conta em pontos da tela dele: com tudo a 150%, há um e meio em cada pixel daqui.
+    const { x, y } = payload.position.toLogical(devicePixelRatio);
+    ouvinte(payload.paths.map((caminho) => ({ caminho, nome: nomeDo(caminho) })), { x, y });
   });
   parar.catch((erro) => console.error("arrastar:", erro));
   return () => {
@@ -31,7 +39,7 @@ function doNavegador(ouvinte: Ouvinte): () => void {
       if (!temArquivo(e)) return;
       e.preventDefault();
       const arquivos = [...e.dataTransfer!.files].map((f) => ({ caminho: URL.createObjectURL(f), nome: f.name }));
-      if (arquivos.length) ouvinte(arquivos);
+      if (arquivos.length) ouvinte(arquivos, { x: e.clientX, y: e.clientY });
     },
     { signal },
   );

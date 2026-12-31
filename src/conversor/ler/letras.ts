@@ -69,7 +69,10 @@ export function acentuar(acento: string, letra: string): string | null {
   return junta.length === 1 ? junta : null;
 }
 
-export function letraDoPdf(f: { name?: string; bold?: boolean; black?: boolean; italic?: boolean; isMonospace?: boolean; isSerifFont?: boolean; fallbackName?: string } | null): LetraLida {
+/** As que o leitor de PDF tem de ter: podem faltar no arquivo. A que veio nele quase sempre traz seis letras na frente ("ABCDEF+Arial"). */
+const DE_TODOS = /^(?:arial|helvetica|times|courier|symbol|zapf)/i;
+
+export function letraDoPdf(f: { name?: string; bold?: boolean; black?: boolean; italic?: boolean; isMonospace?: boolean; isSerifFont?: boolean; fallbackName?: string; missingFile?: boolean; isType3Font?: boolean } | null): LetraLida {
   const nome = (f?.name ?? "").replace(/^[A-Z]{6}\+/, "");
   return {
     nome,
@@ -78,5 +81,6 @@ export function letraDoPdf(f: { name?: string; bold?: boolean; black?: boolean; 
     serifa: !!f?.isSerifFont || f?.fallbackName === "serif",
     // Algumas das de contas se dizem de largura fixa, como as de máquina de escrever.
     mono: !DE_MATEMATICA.test(nome) && (!!f?.isMonospace || f?.fallbackName === "monospace" || /mono|courier|consol|typewriter|^cmtt/i.test(nome)),
+    ...(f?.missingFile || (!f?.isType3Font && f?.name === nome && DE_TODOS.test(nome)) ? { deReserva: true } : {}),
   };
 }

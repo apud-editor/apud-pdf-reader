@@ -135,11 +135,12 @@ export function Rodape({ escolher, palavras }: DoRodape) {
         return [<espera.Botoes key="da-espera" />, botao("Cancelar", "quieto", () => sessao.cancelar())];
       }
       case "pronto": {
+        if (feito!.mostrarAqui) return null;
         const mostrar = () => void sessao.mostrarNaPasta().catch(naoFoi("pasta"));
         const outro = botao(frases.outro ?? palavras.outro, "quieto", () => void escolher());
         const varios = feito!.salvos.length > 1;
         if (varios && !frases.abrirVarios) return [botao("Abrir a pasta", "principal", mostrar), outro];
-        const abrir = varios ? frases.abrirVarios! : dizer(frases.abrir, sessao.preparo());
+        const abrir = varios ? frases.abrirVarios! : dizer(frases.abrir ?? "", sessao.preparo());
         return [botao(abrir, "principal", () => void sessao.abrir().catch(naoFoi("arquivo"))), botao("Mostrar na pasta", "neutro", mostrar), outro];
       }
       case "erro":

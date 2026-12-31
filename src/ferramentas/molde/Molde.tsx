@@ -1,7 +1,7 @@
 // A TELA DE TODAS AS FERRAMENTAS: à esquerda, os arquivos (ou a espera, ou o que ficou pronto); à direita, o painel.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Flor } from "../../marca/Flor.tsx";
-import { abas, INICIO, irPara } from "../../moldura/abas.ts";
+import { abas, INICIO, irPara, usarAbas } from "../../moldura/abas.ts";
 import { receberArrastados } from "../../moldura/abrir.ts";
 import { Botao } from "../../pecas/Botao.tsx";
 import { Cartao } from "../../pecas/Cartao.tsx";
@@ -16,9 +16,10 @@ import { Arquivos } from "./Arquivos.tsx";
 import { DaSessao, type QualquerSessao } from "./contexto.ts";
 import { GradeDePaginas } from "./EscolherPaginas.tsx";
 import { contaDe, Espera } from "./Espera.tsx";
+import { lugarEm, Lugares } from "./Lugares.tsx";
 import { Opcoes, Rodape, ValeConferir } from "./Painel.tsx";
 import { Pronto } from "./Pronto.tsx";
-import { dizer } from "./tipos.ts";
+import { dizer, type Qual } from "./tipos.ts";
 import css from "./Molde.module.css";
 
 const PALAVRAS = {
@@ -30,8 +31,8 @@ const PALAVRAS = {
 };
 /** "Arraste os PDFs" só quando é preciso mais de um (Juntar); converter vários é possível, mas o comum é um. */
 const palavras = ({ molde }: QualquerSessao) => {
-  const { tipo, varios, ordem } = molde.aceita;
-  if (tipo === "pdf") return ordem ? PALAVRAS.pdfs : PALAVRAS.pdf;
+  const { tipo, varios, ordem, lugares } = molde.aceita;
+  if (tipo === "pdf") return ordem || lugares ? PALAVRAS.pdfs : PALAVRAS.pdf;
   if (tipo === "word") return PALAVRAS.word;
   return varios ? PALAVRAS.imagens : PALAVRAS.imagem;
 };
@@ -41,19 +42,29 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
   const { fase, arquivos } = estado;
   const [porCima, setPorCima] = useState(false);
   const tela = useRef<HTMLElement>(null);
-  const vazia = fase === "escolher" && !arquivos.length;
+  const { lugares } = sessao.molde.aceita;
+  const vazia = fase === "escolher" && !arquivos.length && !lugares;
 
-  useEffect(() => receberArrastados((soltos) => abas().ativa === INICIO && sessao.receber(soltos)), [sessao]);
+  useEffect(() => receberArrastados((soltos, onde) => abas().ativa === INICIO && sessao.receber(soltos, onde && lugarEm(onde))), [sessao]);
   useEffect(() => aoPassarArquivos(setPorCima), []);
+
+  // O que se achou aparece quando a pessoa está aqui: quem foi ler outro PDF não é tirado dele.
+  const naFrente = usarAbas().ativa === INICIO;
+  const mostrarAqui = estado.feito?.mostrarAqui;
+  useEffect(() => {
+    if (!naFrente || !mostrarAqui) return;
+    sessao.jaMostrou();
+    mostrarAqui();
+  }, [naFrente, mostrarAqui, sessao]);
 
   // Uma janela do Windows de cada vez.
   const escolhendo = useRef(false);
-  const escolher = useCallback(async () => {
+  const escolher = useCallback(async (lugar?: Qual) => {
     if (escolhendo.current) return;
     escolhendo.current = true;
     try {
       const { tipo, varios } = sessao.molde.aceita;
-      sessao.receber(await escolherArquivos(tipo, !!varios));
+      sessao.receber(await escolherArquivos(tipo, !!varios || (!!sessao.molde.aceita.lugares && lugar === undefined)), lugar);
     } catch (erro) {
       console.error("escolher:", erro);
     } finally {
@@ -68,7 +79,7 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
     const perdido = !agora || agora === document.body || agora.contains(tela.current);
     // Se o principal ainda está desligado, a tela o segura: sem isso o leitor de tela não teria de onde seguir.
     if (perdido && !tela.current!.closest("[inert]")) (tela.current!.querySelector<HTMLElement>("[data-foco]:not(:disabled)") ?? tela.current!).focus({ preventScroll: true });
-  }, [fase, vazia, podeIr]);
+  }, [fase, vazia, podeIr, lugares && arquivos.length]);
 
   const { Centro } = sessao.molde;
   const desligada = fase !== "escolher";
@@ -99,13 +110,15 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
                 <Espera />
               )
             ) : fase === "pronto" ? (
-              <Pronto feito={estado.feito!} />
+              !mostrarAqui && <Pronto feito={estado.feito!} />
             ) : fase === "erro" ? (
               <div role="alert" className={css.erro}>
                 <Flor estado="nao-deu-certo" />
                 <h2>{dizer(sessao.molde.frases.falha, passar)}</h2>
                 <p>{estado.falha!.frase}</p>
               </div>
+            ) : lugares ? (
+              <Lugares nomes={lugares} porCima={porCima} aoEscolher={(lugar) => void escolher(lugar)} aoDizer={falar} />
             ) : Centro && passar.arquivos.length > 0 && !(sessao.molde.centroDeUm && arquivos.length > 1) ? (
               <Centro {...passar} adicionar={sessao.molde.aceita.varios ? () => void escolher() : undefined} />
             ) : estado.quais === "algumas" && um?.estado === "pronto" ? (
@@ -127,7 +140,7 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
         </Cartao>
         {/* O que mudou, dito uma vez: a troca de fase é notícia, e o foco já vai para o botão da fase nova. */}
         <Falado role="status">
-          {fase === "esperar" ? dizer(sessao.molde.frases.espera, sessao.preparo()) : fase === "pronto" ? `${estado.feito!.resumo}. ${estado.feito!.legenda}` : ""}
+          {fase === "esperar" ? dizer(sessao.molde.frases.espera, sessao.preparo()) : fase === "pronto" && !mostrarAqui ? `${estado.feito!.resumo}. ${estado.feito!.legenda}` : ""}
         </Falado>
         <DeVezEmQuando texto={fase === "esperar" ? contaDe(sessao) : ""} />
       </main>
