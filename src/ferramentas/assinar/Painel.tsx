@@ -4,6 +4,7 @@ import { Botao, BotaoDeBarra } from "../../pecas/Botao.tsx";
 import { CaixaDeMarcar } from "../../pecas/Escolher.tsx";
 import { Icone } from "../../pecas/icones.tsx";
 import type { DasOpcoes } from "../index.ts";
+import { usarSessao } from "../molde/contexto.ts";
 import { comOutras, marcarAsOutras, trocarNasOutras, type Escolhas } from "./escolhas.ts";
 import { apagar, trocar, usarMinhas } from "./guardadas.ts";
 import { enderecoDe, type Imagem, type Qual } from "./imagem.ts";
@@ -17,6 +18,7 @@ const NOMES: Record<Qual, { vazia: string; por: string; nova: string; apagar: st
 
 export function SuaAssinatura({ arquivos: [arquivo], opcoes, mudar, desligada }: DasOpcoes<Escolhas>) {
   const minhas = usarMinhas();
+  const sessao = usarSessao();
   const [fazendo, setFazendo] = useState<Qual | null>(null);
   const { nasPaginas } = opcoes;
   const outra: Qual = opcoes.lugar === "assinatura" ? "rubrica" : "assinatura";
@@ -26,7 +28,9 @@ export function SuaAssinatura({ arquivos: [arquivo], opcoes, mudar, desligada }:
 
   const usar = (qual: Qual) => (imagem: Imagem, noComputador: boolean) => {
     trocar(qual, imagem, noComputador);
-    mudar({ ...(qual === "rubrica" && comOutras(opcoes, trocarNasOutras(nasPaginas, imagem))), lugar: qual, pedida: arquivo ? { qual, imagem } : null });
+    // Com o PDF ainda abrindo, ela espera por ele. Sem nenhum PDF, só se guarda.
+    const temPdf = sessao.estado.arquivos.length > 0;
+    mudar({ ...(qual === "rubrica" && comOutras(opcoes, trocarNasOutras(nasPaginas, imagem))), lugar: qual, pedida: temPdf ? { qual, imagem } : null });
     setFazendo(null);
   };
   const lugar = (qual: Qual) => {
