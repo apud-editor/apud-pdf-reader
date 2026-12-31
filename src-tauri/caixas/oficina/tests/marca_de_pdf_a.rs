@@ -109,6 +109,35 @@ fn o_que_so_diz_que_e_nao_continua_a_dizer() {
     assert_eq!(dita_no(&pdf).is_some(), conferir(&pdf).is_empty());
 }
 
+/// O que o Consertar devolve, e se a tela diz que o PDF novo não é PDF/A.
+fn consertado(nome: &str, estragado: &[u8]) -> (Vec<u8>, bool) {
+    let caminho = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("consertar {nome}.pdf"));
+    std::fs::write(&caminho, estragado).unwrap();
+    let (dito, pdf) = atender(Pedido::Consertar { caminho, senha: String::new(), vistas: None }, vec![]).unwrap();
+    assert_eq!(dito["deu"], "consertado", "{nome}");
+    (pdf, dito["semPdfA"].as_bool().unwrap())
+}
+
+#[test]
+fn consertado_so_diz_que_e_se_ainda_e() {
+    for (base, caminho) in as_bases() {
+        let sao = std::fs::read(&caminho).unwrap();
+        // Sem o índice, tudo volta.
+        let fim = memchr::memmem::rfind(&sao, b"startxref").unwrap();
+        let (pdf, avisou) = consertado(&format!("{base} sem indice"), &sao[..fim]);
+        continua(&format!("{base} sem indice"), &pdf, "2B");
+        assert!(!avisou, "{base}");
+        // Sem o arquivo de uma letra, a página se lê com outra, que não vai dentro do PDF.
+        let letra = memchr::memmem::find(&sao, b"/Length1").unwrap();
+        let de = letra + memchr::memmem::find(&sao[letra..], b"stream").unwrap() + 40;
+        let mut furado = sao.clone();
+        furado[de..de + 600].fill(0);
+        let (pdf, avisou) = consertado(&format!("{base} sem a letra"), &furado);
+        deixou(&format!("{base} sem a letra"), &pdf);
+        assert!(avisou, "{base}");
+    }
+}
+
 #[test]
 fn anotado_e_preenchido_diz_a_verdade() {
     let exemplo = std::fs::read_to_string(prova("../contratos/anotacoes.json")).unwrap();

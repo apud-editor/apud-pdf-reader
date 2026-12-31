@@ -13,7 +13,7 @@ fn abre_o_que_da_e_diz_o_que_se_perdeu() {
     for (nome, senha, perdidas) in [
         ("pagina-estragada.pdf", "", &[4][..]),
         ("sem-indice.pdf", "", &[]),
-        ("conteudo-estragado.pdf", "", &[]),
+        ("conteudo-estragado.pdf", "", &[4]),
         ("horta.pdf", "", &[]),
         ("senha.pdf", "vaso", &[]),
         ("cortado.pdf", "", &[]),

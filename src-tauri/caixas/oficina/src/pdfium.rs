@@ -93,6 +93,11 @@ impl Pdf<'_> {
         unsafe { self.motor.0.FPDF_GetPageCount(self.documento.cast()) }.max(0) as usize
     }
 
+    /// O índice do arquivo está certo, e o PDFium não precisou refazê-lo.
+    pub fn indice_certo(&self) -> bool {
+        (unsafe { self.motor.0.FPDF_DocumentHasValidCrossReferenceTable(self.documento.cast()) }) != 0
+    }
+
     pub fn deixa_anotar(&self) -> bool {
         self.permissoes() & DEIXA_ANOTAR != 0
     }
@@ -302,6 +307,13 @@ impl Pdf<'_> {
         // SAFETY: o PDFium escreve dois números onde há lugar para dois.
         unsafe { self.motor.0.FPDF_GetPageSizeByIndexF(self.documento.cast(), indice as c_int, (&raw mut medidas).cast()) };
         (medidas[0].into(), medidas[1].into())
+    }
+
+    /// A página está lá. Não lê o desenho dela, que num arquivo malfeito pode ser enorme.
+    pub fn tem_pagina(&self, indice: usize) -> bool {
+        let mut medidas = [0f32; 2]; // como FS_SIZEF
+        // SAFETY: o PDFium escreve dois números onde há lugar para dois.
+        unsafe { self.motor.0.FPDF_GetPageSizeByIndexF(self.documento.cast(), indice as c_int, (&raw mut medidas).cast()) != 0 }
     }
 
     /// Desenha a página como ela sai no papel. É o mesmo desenho na prévia e na impressora. `false`: a página não abre.

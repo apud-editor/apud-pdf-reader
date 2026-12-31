@@ -240,6 +240,18 @@ fn texto_do_nome(nome: &str) -> Option<String> {
     }).collect()
 }
 
+/// O nome que todo leitor conhece para uma letra.
+pub fn nome_do_unicode(c: char) -> String {
+    static NOMES: OnceLock<HashMap<char, &'static str>> = OnceLock::new();
+    let nomes = NOMES.get_or_init(|| {
+        let mut v: Vec<_> = lista_de_sempre().sinais.iter().filter_map(|(nome, (c, _))| Some(((*c)?, *nome))).collect();
+        // Um sinal com dois nomes fica sempre com o mesmo.
+        v.sort_unstable_by(|a, b| b.cmp(a));
+        v.into_iter().collect()
+    });
+    nomes.get(&c).map_or_else(|| format!("uni{:04X}", u32::from(c)), |n| (*n).into())
+}
+
 /// O código Unicode do nome de um sinal, quando ele é uma letra só.
 pub fn unicode_do_nome(nome: &str) -> Option<char> {
     let texto = texto_do_nome(nome)?;

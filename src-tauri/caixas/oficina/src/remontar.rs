@@ -1,6 +1,7 @@
 //! Remontar: de um arquivo com o índice ou alguma página estragada, um PDF que o leitor abre inteiro. Só na memória;
 //! o arquivo da pessoa fica como está.
 
+use crate::consertar;
 use crate::documento::Documento;
 use crate::falha::{Falha, Motivo};
 use crate::pdfium::Motor;
@@ -14,7 +15,11 @@ pub struct Remontado {
 }
 
 pub fn remontar(motor: &Motor, bytes: &[u8], senha: &str) -> Result<Remontado, Falha> {
-    // Primeiro, o conserto pequeno: guarda tudo o que o arquivo ainda tem, também o sumário e os links.
+    // O conserto de verdade vem primeiro: é o que mais recupera, e o único que sabe se o desenho de uma página se lê.
+    if let Some((c, pdf)) = consertar::na_memoria(motor, bytes, senha) {
+        return Ok(Remontado { pdf, perdidas: c.faltas.iter().filter(|f| f.em_branco).map(|f| f.pagina).collect() });
+    }
+    // O arquivo que só o PDFium entende. O conserto pequeno guarda tudo o que ele ainda tem, também o sumário e os links.
     let consertado = Documento::abrir(bytes, senha, false)
         .and_then(|doc| conserto(motor, &doc, bytes, senha))
         .or_else(|_| Documento::abrir(bytes, senha, true).and_then(|doc| conserto(motor, &doc, bytes, senha)));
@@ -23,7 +28,7 @@ pub fn remontar(motor: &Motor, bytes: &[u8], senha: &str) -> Result<Remontado, F
     }
     // Se não serviu, o PDFium escreve de novo o que conseguiu ler.
     let pdf = motor.abrir(bytes, Some(senha))?;
-    let perdidas = (0..pdf.paginas()).filter(|i| pdf.pagina(*i).is_none()).map(|i| i as u32 + 1).collect();
+    let perdidas = (0..pdf.paginas()).filter(|i| !pdf.tem_pagina(*i)).map(|i| i as u32 + 1).collect();
     let refeito = pdf.refazer()?;
     motor.abrir(&refeito, Some(senha))?;
     Ok(Remontado { pdf: refeito, perdidas })
@@ -44,7 +49,7 @@ fn conserto(motor: &Motor, doc: &Documento, bytes: &[u8], senha: &str) -> Result
     }
     let pdf = [bytes, &doc.final_novo(&trocadas)?].concat();
     let conferido = motor.abrir(&pdf, Some(senha))?;
-    let abrem = (0..conferido.paginas()).filter(|i| conferido.pagina(*i).is_some()).count();
+    let abrem = (0..conferido.paginas()).filter(|i| conferido.tem_pagina(*i)).count();
     drop(conferido);
     if abrem != doc.paginas().len() {
         return Err(Falha::nova(Motivo::Estrutura, "o conserto não bastou"));

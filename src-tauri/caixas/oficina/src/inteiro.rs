@@ -63,6 +63,25 @@ impl Inteiro {
         novo
     }
 
+    /// O mesmo, sem outro de que ele seja a cópia (`consertar.rs`).
+    pub fn solto(objetos: BTreeMap<ObjectId, Object>, raiz: ObjectId, sobre: Option<ObjectId>, paginas: Vec<ObjectId>, cifra: Option<(EncryptionState, Object)>) -> Self {
+        let mut pdf = Document::new();
+        pdf.version = "1.7".into();
+        pdf.max_id = objetos.keys().map(|id| id.0).max().unwrap_or(0);
+        pdf.objects = objetos;
+        pdf.trailer.set("Root", raiz);
+        if let Some(sobre) = sobre {
+            pdf.trailer.set("Info", sobre);
+        }
+        if let Some((cifra, identidade)) = cifra {
+            pdf.encryption_state = Some(cifra);
+            pdf.trailer.set("ID", identidade);
+        }
+        let mut novo = Self { pdf, paginas };
+        novo.arrumar();
+        novo
+    }
+
     /// A cópia abre com as mesmas senhas que `de`.
     pub fn cifrar_como(&mut self, de: &Self) {
         self.pdf.encryption_state.clone_from(&de.pdf.encryption_state);
@@ -71,6 +90,12 @@ impl Inteiro {
             Some(id) => self.pdf.trailer.set("ID", id.clone()),
             None => drop(self.pdf.trailer.remove(b"ID")),
         }
+    }
+
+    /// O mesmo, com a trava de um arquivo que não está mais inteiro.
+    pub fn cifrar_com(&mut self, cifra: &EncryptionState, identidade: &Object) {
+        self.pdf.encryption_state = Some(cifra.clone());
+        self.pdf.trailer.set("ID", identidade.clone());
     }
 
     pub fn raiz(&self) -> ObjectId {

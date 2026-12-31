@@ -1,6 +1,7 @@
 //! O lado de cá: sobe a oficina, manda os pedidos e aguenta quando ela cai.
 
 use crate::cobrir::{Coberto, Trecho};
+use crate::consertar::Conserto;
 use crate::diminuir::Diminuido;
 use crate::falha::{Falha, Motivo};
 use crate::folhas::Parte;
@@ -33,6 +34,8 @@ use std::time::{Duration, Instant};
 const TEMPO: Duration = Duration::from_secs(60);
 /// Ao imprimir, quem demora é a impressora, ou a pessoa numa janela dela. Para isso há o "Cancelar".
 const SEM_PRESSA: Duration = Duration::from_secs(600);
+/// Um arquivo estragado de 1,4 GB leva uns 40 segundos. O malfeito de propósito pode não acabar nunca.
+const TEMPO_DO_CONSERTO: u32 = 3;
 /// De quanto em quanto tempo se olha se a pessoa mandou parar, e quanto se espera, depois disso, por quem não responde.
 const PASSO: Duration = Duration::from_millis(100);
 const DESISTE: Duration = Duration::from_secs(3);
@@ -113,6 +116,13 @@ impl Oficina {
     pub fn remontar(&self, caminho: &Path, senha: &str) -> Result<Remontado, Falha> {
         let (Perdidas { perdidas }, pdf) = self.pedir(Pedido::Remontar { caminho: caminho.into(), senha: senha.into() })?;
         Ok(Remontado { pdf, perdidas })
+    }
+
+    /// Um PDF são com tudo o que se recuperou de um estragado, e o que faltou nele. Só na memória. `parar` desiste.
+    ///
+    /// Use uma oficina só para isto: um arquivo malfeito pode prendê-la, e ela cai sozinha no fim do tempo.
+    pub fn consertar(&self, caminho: &Path, senha: &str, vistas: Option<u32>, parar: &AtomicBool) -> Result<(Conserto, Vec<u8>), Falha> {
+        self.com_anexo_em(self.tempo * TEMPO_DO_CONSERTO, Pedido::Consertar { caminho: caminho.into(), senha: senha.into(), vistas }, parar)
     }
 
     /// O mesmo que [`Self::ler`], de um PDF remontado, que só existe na memória. Ele não tem marca.
@@ -323,10 +333,14 @@ impl Oficina {
     }
 
     fn sem_pressa_com_anexo<T: DeserializeOwned>(&self, pedido: Pedido, parar: &AtomicBool) -> Result<(T, Vec<u8>), Falha> {
+        self.com_anexo_em(SEM_PRESSA.max(self.tempo), pedido, parar)
+    }
+
+    fn com_anexo_em<T: DeserializeOwned>(&self, tempo: Duration, pedido: Pedido, parar: &AtomicBool) -> Result<(T, Vec<u8>), Falha> {
         if parar.load(Ordering::Relaxed) {
             return Err(Falha::nova(Motivo::Cancelou, "a pessoa parou"));
         }
-        self.pedir_ate(pedido, &[], SEM_PRESSA.max(self.tempo), Some(parar))
+        self.pedir_ate(pedido, &[], tempo, Some(parar))
     }
 
     fn pedir<T: DeserializeOwned>(&self, pedido: Pedido) -> Result<(T, Vec<u8>), Falha> {
@@ -389,8 +403,8 @@ impl Viva {
     pub(crate) fn perguntar(&mut self, pedido: Pedido, anexo: &[u8], tempo: Duration, parar: Option<&AtomicBool>) -> Result<(Result<Value, Falha>, Vec<u8>), Falha> {
         self.ultimo += 1;
         let caiu = |o_que: &str| Falha::nova(Motivo::Caiu, o_que);
-        // Montar ou converter um PDF não deixa nada pela metade fora deste processo: pode acabar na hora. O Word se fecha por trás.
-        let monta = matches!(pedido, Pedido::ComecarPdfA { .. } | Pedido::AndarPdfA | Pedido::AcabarPdfA | Pedido::LargarMontagem | Pedido::Montar { .. } | Pedido::AcabarMontagem { .. } | Pedido::ImprimirFolhas { .. } | Pedido::AbrirWord { .. } | Pedido::ConverterNoWord { .. });
+        // Consertar, montar ou converter um PDF não deixa nada pela metade fora deste processo: pode acabar na hora. O Word se fecha por trás.
+        let monta = matches!(pedido, Pedido::Consertar { .. } | Pedido::ComecarPdfA { .. } | Pedido::AndarPdfA | Pedido::AcabarPdfA | Pedido::LargarMontagem | Pedido::Montar { .. } | Pedido::AcabarMontagem { .. } | Pedido::ImprimirFolhas { .. } | Pedido::AbrirWord { .. } | Pedido::ConverterNoWord { .. });
         let desiste = if monta { Duration::ZERO } else { DESISTE };
         escrever(&mut self.entrada, &Numerado { numero: self.ultimo, conteudo: pedido }, anexo).map_err(|e| caiu(&e.to_string()))?;
         let (inicio, mut parou) = (Instant::now(), None);

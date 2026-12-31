@@ -10,6 +10,7 @@ import type { MotorDeTela, Pagina, Quadro } from "../../contratos/pdf.ts";
 import { eEscaneado } from "../../leitura/abrir.ts";
 import { quadroNaTela, tamanhoNaTela } from "../../leitura/medidas.ts";
 import { idiomaDoPdf } from "../../reconhecer/idiomas.ts";
+import type { NomeDoSelo } from "../desenhos.tsx";
 import { acharImagens } from "./imagens.ts";
 import { Inteiros, type ParaInteirar } from "./inteiro.ts";
 import { escolhaResolve, fraseDe, mudarResolve, problemaDe } from "./motivos.ts";
@@ -48,6 +49,8 @@ export interface ArquivoPronto {
   legenda: string;
   /** Com `titulo`: o nome do arquivo, embaixo da frase. */
   nome?: string;
+  /** No lugar do selo do molde. */
+  selo?: NomeDoSelo;
   varias?: boolean;
   /** A primeira página de cada um. Vazia quando nenhuma se desenhou. */
   capas: readonly HTMLCanvasElement[];
@@ -485,7 +488,7 @@ export class Sessao<O extends object> {
       }
       // Numa espera que é da pessoa, ela pode ter mudado o nome ou a pasta.
       if (this.molde.espera?.(this.preparo())) ({ nomes, pasta, resumo } = this.#nomes());
-      const { arquivos: bytes, conferir = [], titulo, varias, legenda, capas, aoAbrir } = this.#paraSalvar;
+      const { arquivos: bytes, conferir = [], titulo, selo, varias, legenda, capas, aoAbrir } = this.#paraSalvar;
       const [escrita] = await ouParar(Promise.all([this.apoio.salvador.escreverPasta(pasta), menorEspera]), signal);
       const daFerramenta = legenda?.(escrita);
       // Daqui em diante não se espera mais nada: ou o arquivo existe e a tela diz que está pronto, ou nenhum dos dois.
@@ -513,6 +516,7 @@ export class Sessao<O extends object> {
           leque: !!leque,
           resumo: titulo ?? (um ? salvos[0]!.nome : (resumo ?? `${salvos.length} arquivos`)),
           nome: titulo && (um ? salvos[0]!.nome : (resumo ?? `${salvos.length} arquivos`)),
+          selo,
           varias,
           legenda: daFerramenta ?? `${imagens ? "Salva" : "Salvo"}${um ? "" : "s"} em ${escrita}`,
         },
