@@ -2,8 +2,8 @@
 // não se tenta adivinhar o que são. Olha-se cada quadradinho com tinta e procura-se o mesmo desenho no outro PDF, no lugar que as
 // palavras em volta dele dizem. O que não se achar é dito, seja o que for.
 import type { Caixa } from "../conversor/ler/tipos.ts";
-import { bastaEm, comTinta, conferidor, emPontosInteiros, juntarQuadrados, mesmosQuadrados, QUADRADO } from "./foto.ts";
-import type { Pagina } from "./pagina.ts";
+import { bastaEm, comTinta, conferidor, emPontosInteiros, juntarQuadrados, mesmosQuadrados, miolo, QUADRADO, tapado } from "./foto.ts";
+import type { Mascara, Pagina } from "./pagina.ts";
 
 /** Uma palavra que está nos dois: onde está aqui, e quanto é preciso andar, e em que página, para chegar à do outro. */
 export interface Ancora {
@@ -13,10 +13,8 @@ export interface Ancora {
   dy: number;
 }
 
-export interface Outra {
+export interface Outra extends Mascara {
   pagina: Pagina;
-  /** O que nela se confere de outro jeito, ou já se disse. */
-  fora: Uint8Array;
 }
 
 /** O que ainda sobra de um traço curto que o outro programa desenhou um pouco mais grosso. */
@@ -81,7 +79,8 @@ function emVolta(ancoras: readonly Ancora[], x: number, y: number): [acima: Anco
  */
 export function naoAchados(aqui: Pagina, fora: Uint8Array, ancoras: readonly Ancora[], outras: ReadonlyMap<number, Outra>, mesmaFolha: number | null): Caixa[] {
   const { densidade: d, largura: l, altura: h } = aqui.foto;
-  const conferir = new Map([...outras].map(([p, o]) => [p, conferidor(o.pagina.preparada, aqui.preparada, o.fora, fora)]));
+  const com = (mascara: "fora" | "letras") => new Map([...outras].map(([p, o]) => [p, conferidor(o.pagina.preparada, aqui.preparada, o[mascara], fora)]));
+  const [conferir, comAsFiguras] = [com("fora"), com("letras")];
   const lugares = juntarQuadrados(d, l, h);
   const [alto, pe] = [Math.min(...ancoras.map((o) => o.caixa.y1)), Math.max(...ancoras.map((o) => o.caixa.y2))];
   // Quando quase toda a página andou o mesmo tanto, olha-se tudo de uma vez.
@@ -101,9 +100,14 @@ export function naoAchados(aqui: Pagina, fora: Uint8Array, ancoras: readonly Anc
     if (quais.some((o) => deUmaVez.get(chave(o))?.(x, y))) continue;
     const daLetra = bastaEm(aqui.regraDasLetras, l, h, x, y);
     const achou = (o: { p: number; dx: number; dy: number }, depressa: boolean, de?: number, ate?: number) => {
-      const [igual, sx, sy] = [conferir.get(o.p), Math.round(o.dx * d), Math.round(o.dy * d)];
+      const [la, sx, sy] = [outras.get(o.p), Math.round(o.dx * d), Math.round(o.dy * d)];
+      if (!la) return false;
+      const atras = (mascara: Uint8Array) => tapado(la.pagina.foto, aqui.foto, miolo(mascara, la.pagina.foto.largura), fora, aqui.regraDasLetras, sx, sy, x, y);
+      // Um risco novo entre duas linhas: onde ele está, lá só há palavras, e elas não dizem se ele também lá está. Uma figura diz.
+      if (atras(la.palavras)) return false;
+      const igual = (!atras(la.letras) && atras(la.fora) ? comAsFiguras : conferir).get(o.p)!;
       const basta = Math.max(emPontosInteiros(d, o.dx, o.dy) ? RISCO : RISCO_QUEBRADO, daLetra);
-      return !!igual && AO_LADO.some(([ox, oy]) => igual(sx + ox, sy + oy, x, y, basta, depressa, de, ate));
+      return AO_LADO.some(([ox, oy]) => igual(sx + ox, sy + oy, x, y, basta, depressa, de, ate));
     };
     // As palavras do meio de uma casa andam para o lado, e as linhas da tabela não.
     quais.push(...quais.filter((o) => o.dx).map((o) => ({ p: o.p, dx: 0, dy: o.dy })));

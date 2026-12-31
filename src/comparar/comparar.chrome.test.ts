@@ -54,6 +54,16 @@ it("o escaneado contra o digital: só a palavra trocada, e diz que o texto foi l
   expect(r.conferir.length).toBeLessThan(4);
 }, 90_000);
 
+it("a mesma folha, passada duas vezes no escaner: o que se leu errado é para conferir, e não uma mudança", async () => {
+  const r = await comparar("duas-vezes-antes", "duas-vezes-depois", true);
+  expect(r.mudancas.map(curta)).toEqual([]);
+  expect(new Set(r.conferir.map((m) => m.duvida))).toEqual(new Set(["leitura"]));
+}, 90_000);
+
+it("duas folhas escaneadas com uma palavra diferente: essa é uma mudança", async () => {
+  expect((await comparar("disfarces/escaneado-em-branco-antigo", "disfarces/escaneado-em-branco-novo", true)).mudancas.map(curta)).toEqual([["trocou", "quinze", "cinco"]]);
+}, 90_000);
+
 describe("a imagem das páginas não inventa mudança: a lista é a mesma que sem ela", () => {
   // O escaneado e as figuras têm o seu teste.
   it.each(paresDe("").filter(([nome]) => !/^(?:figura|escaneado)/.test(nome)))("%s", async (nome, { antigo, novo, mudancas }) => {
@@ -66,14 +76,17 @@ describe("a imagem das páginas não inventa mudança: a lista é a mesma que se
   });
 });
 
-const PASTAS: Record<string, string> = { "tabela-antiga": "", "figura-antiga": "", "colunas-antigo": "", "prova-antiga": "", "riscada-novo": "disfarces/", colunas: "../", formulario: "../", "nota-fiscal": "../dia-a-dia/", folheto: "../dia-a-dia/", extrato: "../planilhas/", ingles: "../planilhas/" };
+const PASTAS: Record<string, string> = { "curto-antigo": "", "datas-antigo": "", "tabela-antiga": "", "figura-antiga": "", "colunas-antigo": "", "prova-antiga": "", "riscada-novo": "disfarces/", colunas: "../", formulario: "../", "nota-fiscal": "../dia-a-dia/", folheto: "../dia-a-dia/", oficio: "../dia-a-dia/", escala: "../planilhas/", extrato: "../planilhas/", ingles: "../planilhas/", precos: "../planilhas/", presenca: "../planilhas/" };
 describe("salvo de novo por outro programa, o PDF é igual", () => {
   it.each(readdirSync("testes/pdfs/comparar/salvos").map((f) => f.replace(".pdf", "")))("%s", async (nome) => {
-    const era = nome.replace("draw-", "");
+    const era = nome.replace(/^(?:draw|medida)-/, "");
     const r = await comparar(PASTAS[era]! + era, `salvos/${nome}`);
-    expect(r).toMatchObject({ mudancas: [], conferir: [], nadaEmComum: false });
-    // O Draw desenha a página toda de novo, com outra letra: não há mudança nenhuma, e a tela diz que só as palavras se compararam.
-    if (nome !== era) expect(r.fora.every((f) => f.motivo === "so-palavras")).toBe(true);
+    expect(r).toMatchObject({ mudancas: [], nadaEmComum: false });
+    // Nesta, um risco cai bem na beira de dois pontos da foto, e pode sair com o dobro da grossura.
+    if (nome === "draw-datas-antigo") return expect([[], [["aparencia", "ESTUDOS", "ESTUDOS"]]]).toContainEqual(r.conferir.map(curta));
+    expect(r.conferir).toEqual([]);
+    // O Draw desenha a página toda de novo, e às vezes com outros espaços entre as letras: aí a tela diz que só as palavras se compararam.
+    if (["prova-antiga", "folheto", "presenca"].some((o) => nome === `draw-${o}`)) expect(r.fora.every((f) => f.motivo === "so-palavras")).toBe(true);
     else expect(saoIguais(r)).toBe(true);
   });
 });

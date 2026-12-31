@@ -46,6 +46,10 @@ QUE_FICAM = [
     (9077, "opcao", "cairo-empurra", "sinal"),
     (13014, "recuo", "empurra", "mudou-de-lugar"),
     (13058, "cor", "cairo", "so-palavras"),
+    (770091, "cobre", "empurra", "coberto"),
+    (770105, "figanda", "cairo-palavra", "figura"),
+    (887358, "sublinha", "cairo-empurra", "aparencia"),
+    (990095, "figanda", "cairo-empurra", "figura"),
 ]
 
 FRASES = [
@@ -267,6 +271,23 @@ class Ata:
         f.texto(x + t * 0.2, y, "5 caixas por semana", tamanho=t)
         self.y += self.passo * 1.3
 
+    def rubrica(self, o):
+        """Um desenho pequeno, sozinho numa linha."""
+        self.cabe(self.passo)
+        f, x, y = self.f, 80, self.y - self.t * 0.3
+        if o["qual"] == "rabisco":
+            p = f.c.beginPath()
+            p.moveTo(x, A - y)
+            p.curveTo(x + 10, A - y + 13, x + 14, A - y - 9, x + 20, A - y + 5)
+            p.curveTo(x + 24, A - y + 9, x + 28, A - y - 7, x + 38, A - y + 2)
+            f.c.setLineWidth(0.8)
+            f.c.drawPath(p)
+        elif o["qual"] == "certo":
+            f.risco(x, y, x + 4, y + 4, 1).risco(x + 4, y + 4, x + 12, y - 5, 1)
+        else:
+            f.risco(x, y, x + 14, y)
+        self.y += self.passo
+
     def seta(self, o):
         self.cabe(self.passo * 1.2)
         f, meio = self.f, self.y - self.t * 0.3
@@ -436,7 +457,20 @@ def realce(r, ata, _):
     t["realcada"] = r.randrange(len(t["nomes"]))
 
 
-MUDANCAS = [digito, coluna, sinal, opcao, sublinha, semsub, cor, negrito, tamanho, risco, figura, figanda, desenho, ponto, seta, um_selo, selos, claro, cabecalho, numero, branca, recuo, moldura, cobre, semlinha, realce]
+def figentra(r, ata, _):
+    """Uma figura a mais, no meio do texto, que empurra o resto."""
+    ata["itens"].insert(r.randint(1, len(ata["itens"]) - 1), {"tipo": "figura", "numero": r.randint(10, 99), "lado": r.choice([60, 90, 120])})
+
+
+def figsai(r, ata, _):
+    ata["itens"].remove(primeiro(ata, "figura"))
+
+
+def rubrica(r, ata, _):
+    ata["itens"].insert(r.randint(1, len(ata["itens"]) - 1), {"tipo": "rubrica", "qual": r.choice(["rabisco", "certo", "traco"])})
+
+
+MUDANCAS = [digito, coluna, sinal, opcao, sublinha, semsub, cor, negrito, tamanho, risco, figura, figanda, desenho, ponto, seta, um_selo, selos, claro, cabecalho, numero, branca, recuo, moldura, cobre, semlinha, realce, figentra, figsai, rubrica]
 
 
 # ─── os pares ────────────────────────────────────────────────────────────────────────────────────────────────────

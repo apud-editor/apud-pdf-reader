@@ -13,5 +13,9 @@
  {"semente": 7207, "mudou": "semsub", "jeito": "cairo-empurra", "espera": "aparencia"},
  {"semente": 9077, "mudou": "opcao", "jeito": "cairo-empurra", "espera": "sinal"},
  {"semente": 13014, "mudou": "recuo", "jeito": "empurra", "espera": "mudou-de-lugar"},
- {"semente": 13058, "mudou": "cor", "jeito": "cairo", "espera": "so-palavras"}
+ {"semente": 13058, "mudou": "cor", "jeito": "cairo", "espera": "so-palavras"},
+ {"semente": 770091, "mudou": "cobre", "jeito": "empurra", "espera": "coberto"},
+ {"semente": 770105, "mudou": "figanda", "jeito": "cairo-palavra", "espera": "figura"},
+ {"semente": 887358, "mudou": "sublinha", "jeito": "cairo-empurra", "espera": "aparencia"},
+ {"semente": 990095, "mudou": "figanda", "jeito": "cairo-empurra", "espera": "figura"}
 ]

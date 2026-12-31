@@ -19,8 +19,59 @@ export const identicas = (a: FotoGuardada, b: FotoGuardada) => a.largura === b.l
 /** O tamanho da letra, pela caixa de uma palavra. */
 export const tamanhoDe = (c: Caixa) => (c.y2 - c.y1) / 0.97;
 
+/** Quanto uma palavra pode ter a mais, ou a menos, de largura, em partes do tamanho da letra: há programas que mexem um nadinha em cada uma. */
+const NADINHA = 0.03;
+
 /** A mesma letra, no mesmo tamanho: a palavra tem a mesma largura. */
-export const mesmaLetra = (a: Caixa, b: Caixa) => Math.abs((b.x2 - b.x1) / (a.x2 - a.x1) - 1) < 0.004 && Math.abs(tamanhoDe(a) - tamanhoDe(b)) < 0.05;
+export const mesmaLetra = (a: Caixa, b: Caixa) => {
+  const [la, lb] = [a.x2 - a.x1, b.x2 - b.x1];
+  return Math.abs(tamanhoDe(a) - tamanhoDe(b)) < 0.05 && (Math.abs(lb / la - 1) < 0.004 || Math.abs(lb - la) < tamanhoDe(a) * NADINHA);
+};
+
+/** A mesma letra, posta por outro programa: a largura e o tamanho quase são os mesmos, e não são. */
+export const letrasSoltas = (a: Caixa, b: Caixa) => mesmaLetra(a, b) && (Math.abs(b.x2 - b.x1 - (a.x2 - a.x1)) > 0.01 || Math.abs(tamanhoDe(a) - tamanhoDe(b)) > 0.002);
+
+/** Quantos pontos da foto uma folha escaneada pode estar mais para lá ou para cá, em volta de uma palavra que está nas duas. */
+const TORTA = 4;
+/**
+ * Numa folha escaneada nada é igual ponto por ponto. O quanto o desenho deste lugar de `a` é, de longe, o deste lugar de `b`, com o papel
+ * mais claro ou mais escuro, e um pouco torto: 1 é o mesmo, 0 não tem nada a ver.
+ */
+export function parecenca(a: Foto, ca: Caixa, b: Foto, dx: number, dy: number): number {
+  const r = naFoto(a, ca, 2);
+  const [l, h] = [r.x2 - r.x1, r.y2 - r.y1];
+  if (l < 3 || h < 3 || a.densidade !== b.densidade) return 0;
+  const [ox, oy] = [Math.round(dx * a.densidade), Math.round(dy * a.densidade)];
+  const media = (f: Foto, x1: number, y1: number) => {
+    let soma = 0;
+    for (let y = y1; y < y1 + h; y++) for (let x = x1; x < x1 + l; x++) soma += f.pontos[y * f.largura + x]!;
+    return soma / (l * h);
+  };
+  const ma = media(a, r.x1, r.y1);
+  const em = (sx: number, sy: number) => {
+    const [x1, y1] = [r.x1 + ox + sx, r.y1 + oy + sy];
+    if (x1 < 0 || y1 < 0 || x1 + l > b.largura || y1 + h > b.altura) return 0;
+    const mb = media(b, x1, y1);
+    let [ab, aa, bb] = [0, 0, 0];
+    for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) {
+      const [u, v] = [a.pontos[(r.y1 + y) * a.largura + r.x1 + x]! - ma, b.pontos[(y1 + y) * b.largura + x1 + x]! - mb];
+      ab += u * v;
+      aa += u * u;
+      bb += v * v;
+    }
+    return aa && bb ? ab / Math.sqrt(aa * bb) : 0;
+  };
+  // Primeiro de dois em dois pontos; depois, em volta do melhor.
+  let [melhor, mx, my] = [0, 0, 0];
+  const tentar = (sx: number, sy: number) => {
+    const v = em(sx, sy);
+    if (v > melhor) [melhor, mx, my] = [v, sx, sy];
+  };
+  for (let sy = -TORTA; sy <= TORTA; sy += 2) for (let sx = -TORTA; sx <= TORTA; sx += 2) tentar(sx, sy);
+  const [cx, cy] = [mx, my];
+  if (melhor > 0.4) for (let sy = -1; sy <= 1; sy++) for (let sx = -1; sx <= 1; sx++) if (sx || sy) tentar(cx + sx, cy + sy);
+  return melhor;
+}
 
 /** Das medidas da leitura para os pontos da foto, sem sair dela. */
 export function naFoto({ densidade: d, largura, altura }: Foto, c: Caixa, folga = 0): Caixa {
@@ -98,10 +149,10 @@ const PASSOS = Array.from({ length: 169 }, (_, k) => [((k % 13) - 6) * PASSO, (M
 const PRIMEIROS = PASSOS.slice(0, 5);
 const PERTO = PASSOS.filter(([dx, dy]) => Math.hypot(dx, dy) <= 1.05);
 
-/** Encaixa `A` em `B`, um quadrado de cada vez, e devolve se sobrou desenho. `naoConta` está nas medidas de `B`. */
-function encaixe(A: Tinta, B: Tinta, sx: number, sy: number, naoConta: Uint8Array | null, meio = 0) {
+/** Encaixa `A` em `B`, um quadrado de cada vez, e devolve se sobrou desenho. `naoConta` está nas medidas de `B`; `soltas`, em `emDuasLetras`. */
+function encaixe(A: Tinta, B: Tinta, sx: number, sy: number, naoConta: Uint8Array | null, meio = 0, soltas = false) {
   const [la, lb] = [A.largura, B.largura];
-  const sobra = (x0: number, y0: number, dx: number, dy: number, basta: number, de = 0, ate = QUADRADO) => {
+  const sobra = (x0: number, y0: number, dx: number, dy: number, basta: number, de = 0, ate = QUADRADO, colunas?: Float32Array) => {
     const [ix, iy] = [Math.floor(dx), Math.floor(dy)];
     const [fx, fy] = [dx - ix, dy - iy];
     let soma = 0;
@@ -114,7 +165,9 @@ function encaixe(A: Tinta, B: Tinta, sx: number, sy: number, naoConta: Uint8Arra
         const i = ay * la + Math.max(0, Math.min(la - 2, x + sx + ix));
         const va = fx || fy ? (A.tinta[i]! * (1 - fx) + A.tinta[i + 1]! * fx) * (1 - fy) + (A.tinta[i + la]! * (1 - fx) + A.tinta[i + la + 1]! * fx) * fy : A.tinta[i]!;
         const d = Math.abs(va - B.tinta[k]!);
-        if (d > QUASE) soma += d;
+        if (d <= QUASE) continue;
+        soma += d;
+        if (colunas) colunas[x - x0]! += d;
       }
       if (soma > basta) return soma;
     }
@@ -128,8 +181,29 @@ function encaixe(A: Tinta, B: Tinta, sx: number, sy: number, naoConta: Uint8Arra
       ultimo = p;
       return false;
     }
+    if (soltas && emDuasLetras((dx, dy, colunas) => sobra(x0, y0, dx, dy, Infinity, 0, QUADRADO, colunas), basta)) return false;
     return !emDuasPartes((dx, dy, cabe, de, ate) => sobra(x0, y0, dx, dy, cabe, de, ate), tintaDe(A, x0 + sx, y0 + sy), basta);
   };
+}
+
+/** Quanto uma letra pode ter chegado para perto da vizinha, em pontos da foto. */
+const SOLTA = 0.5;
+
+/**
+ * Há programas que, ao salvar de novo, põem cada letra um nadinha para um lado ou para o outro. Num quadrado com o fim de uma letra e o
+ * começo da seguinte, a primeira se encaixa de um jeito, e a segunda de outro.
+ */
+function emDuasLetras(porColuna: (dx: number, dy: number, colunas: Float32Array) => number, basta: number): boolean {
+  const vistas = PERTO.map(([dx, dy]) => {
+    const colunas = new Float32Array(QUADRADO);
+    porColuna(dx, dy, colunas);
+    return { dx, dy, colunas };
+  });
+  return vistas.some((x) => vistas.some((y) => {
+    if (x.dy !== y.dy || Math.abs(x.dx - y.dx) > SOLTA) return false;
+    let soma = y.colunas.reduce((n, v) => n + v, 0);
+    return x.colunas.some((v, k) => (soma += v - y.colunas[k]!) <= basta);
+  }));
 }
 
 /**
@@ -236,7 +310,7 @@ export function outroDesenho(A: Foto, B: Foto, ca: Caixa, cb: Caixa): boolean {
   // A beirada da caixa pega um pouco da letra ao lado, e corta a perna do "g".
   for (let y = 0; y < b.altura; y++) for (let x = 0; x < b.largura; x++) if (x < 3 || y < 3 || x >= b.largura - 3 || y >= b.altura - 3) riscos[y * b.largura + x] = 1;
   for (const p of [a, b]) riscosDoPedaco(p, riscos, b);
-  const outro = encaixe(a, b, 0, 0, riscos, Math.max(-1, Math.min(1, Math.round(deslocada / PASSO) * PASSO)));
+  const outro = encaixe(a, b, 0, 0, riscos, Math.max(-1, Math.min(1, Math.round(deslocada / PASSO) * PASSO)), letrasSoltas(ca, cb));
   for (let y = 0; y < b.altura - QUADRADO / 2; y += QUADRADO / 2) for (let x = 0; x < b.largura - QUADRADO / 2; x += QUADRADO / 2) if (outro(x, y, basta)) return true;
   return false;
 }
@@ -378,9 +452,9 @@ function faltaDoRisco(A: Foto, B: Foto, sx: number, sy: number) {
 /**
  * Os lugares em que duas páginas com tudo no mesmo ponto não são iguais. Nas medidas de `b`.
  * `regra`, de cada ponto: 1, já se sabe dele; de 2 em diante, é de uma letra (`deLetra`).
- * Os quadrados que se encostam são um lugar só. `so`: apenas neste pedaço. `folga`: quantas vezes mais pode sobrar.
+ * Os quadrados que se encostam são um lugar só. `so`: apenas neste pedaço. `folga`: quantas vezes mais pode sobrar. `soltas`, em `emDuasLetras`.
  */
-export function faltas(a: Preparada, b: Preparada, regra: Uint8Array | null, dx: number, dy: number, so?: Caixa, folga = 1): Caixa[] {
+export function faltas(a: Preparada, b: Preparada, regra: Uint8Array | null, dx: number, dy: number, so?: Caixa, folga = 1, soltas = false): Caixa[] {
   const { largura: l, altura: h, densidade: d } = b.foto;
   const lugares = juntarQuadrados(d, l, h);
   const [sx, sy] = [Math.round(dx * d), Math.round(dy * d)];
@@ -406,7 +480,7 @@ export function faltas(a: Preparada, b: Preparada, regra: Uint8Array | null, dx:
     // Quadrados que se sobrepõem pela metade: a mudança que cai entre dois conta inteira num terceiro.
     for (const [k, m] of [[cx, cy], [cx - 1, cy], [cx, cy - 1], [cx - 1, cy - 1]] as const) if (k >= 0 && m >= 0) riscos[m * colunas + k]! += f;
   }
-  const outro = encaixe(a.tinta, b.tinta, sx, sy, fora);
+  const outro = encaixe(a.tinta, b.tinta, sx, sy, fora, 0, soltas);
   // Quase tudo já está igual sem encaixar nada: uma passada só diz onde é que não está.
   const cruas = new Float32Array(colunas * linhas);
   // Um carimbo quase da cor do papel não tem desenho que se encaixe: conta a cor, onde não há mais nada.
@@ -480,18 +554,26 @@ export function faltasExatas(a: Foto, b: Foto, regra: Uint8Array | null, sx: num
   const lado = QUADRADO / 2;
   const colunas = Math.ceil(l / lado) + 1;
   const somas = new Float32Array(colunas * (Math.ceil(h / lado) + 1));
+  const [quantos, maior] = [new Uint8Array(somas.length), new Uint8Array(somas.length)];
   for (let y = 1; y < h - 1; y++) for (let x = 1, i = y * l + 1; x < l - 1; x++, i++) {
     if (regra?.[i] === 1) continue;
     const [ax, ay] = [x + sx, y + sy];
     const f = Math.abs((ax >= 0 && ay >= 0 && ax < a.largura && ay < a.altura ? a.pontos[ay * a.largura + ax]! : 255) - b.pontos[i]!);
-    if (f > 3) somas[Math.floor(y / lado) * colunas + Math.floor(x / lado)]! += f / 255;
+    if (f <= 3) continue;
+    const k = Math.floor(y / lado) * colunas + Math.floor(x / lado);
+    somas[k]! += f / 255;
+    quantos[k]!++;
+    maior[k] = Math.max(maior[k]!, f);
   }
   const lugares = juntarQuadrados(d, l, h);
   somas.forEach((v, i) => {
-    if (v > 0.12) lugares.mais((i % colunas) * lado, Math.floor(i / colunas) * lado);
+    if (v > 0.12 && !(quantos[i]! <= TREMIDOS && maior[i]! < FRACO)) lugares.mais((i % colunas) * lado, Math.floor(i / colunas) * lado);
   });
   return lugares.todos;
 }
+/** A mesma página, desenhada duas vezes pelo mesmo navegador, sai de vez em quando com um a três pontos de uma curva um pouco mais claros. */
+const TREMIDOS = 3;
+const FRACO = 56;
 
 /**
  * Um quadrado de `b`, ou só as linhas `de` até `ate` dele, tem o seu desenho em `a`, neste lugar? `foraA`, `foraB`: o que se confere de outro
@@ -555,7 +637,7 @@ export function conferidor(a: Preparada, b: Preparada, foraA: Uint8Array, foraB:
 }
 
 /** Para dois PDFs do mesmo programa: os quadrados de `b` que em `a`, neste lugar, são os mesmos ponto por ponto. Todos de uma vez. */
-export function mesmosQuadrados(a: Foto, b: Foto, foraA: Uint8Array, foraB: Uint8Array, sx: number, sy: number): (x: number, y: number) => boolean {
+export function mesmosQuadrados(a: Foto, b: Foto, foraA: Uint8Array, foraB: Uint8Array, sx: number, sy: number, dentroA = miolo(foraA, a.largura)): (x: number, y: number) => boolean {
   const { largura: l, altura: h } = b;
   const lado = QUADRADO / 2;
   const colunas = Math.ceil(l / lado) + 1;
@@ -567,8 +649,9 @@ export function mesmosQuadrados(a: Foto, b: Foto, foraA: Uint8Array, foraB: Uint
       if (foraB[i]) continue;
       const ax = x + sx;
       const ia = dentro && ax >= 0 && ax < a.largura ? ay * a.largura + ax : -1;
-      if (ia >= 0 && foraA[ia]) continue;
-      const f = b.pontos[i]! - (ia < 0 ? 255 : a.pontos[ia]!);
+      // No meio do que lá é uma palavra, não se vê se isto lá está.
+      if (ia >= 0 && foraA[ia] && !dentroA[ia]) continue;
+      const f = b.pontos[i]! - (ia < 0 || foraA[ia] ? 255 : a.pontos[ia]!);
       if (f) somas[Math.floor(y / lado) * colunas + Math.floor(x / lado)]! += Math.abs(f);
     }
   }
@@ -579,6 +662,52 @@ export function mesmosQuadrados(a: Foto, b: Foto, foraA: Uint8Array, foraB: Uint
 }
 /** Um ponto ou dois, um quase nada mais claros. */
 const IDENTICO = 12;
+
+/** A cedilha e o til passam um pouco da caixa da palavra, e cada programa arredonda a caixa para um lado. */
+const BEIRA = 3;
+const miolos = new WeakMap<Uint8Array, Uint8Array>();
+/** De uma máscara, o que está bem dentro dela. */
+export function miolo(fora: Uint8Array, l: number): Uint8Array {
+  const ja = miolos.get(fora);
+  if (ja) return ja;
+  /** Tira de cada fila de pontos seguidos os que estão perto de uma das pontas. */
+  const encolher = (de: Uint8Array, filas: number, tamanho: number, fila: number, passo: number) => {
+    const para = new Uint8Array(de.length);
+    for (let f = 0; f < filas; f++) for (let k = 0, comeco = 0; k <= tamanho; k++) {
+      if (k < tamanho && de[f * fila + k * passo]) continue;
+      for (let m = comeco + BEIRA; m < k - BEIRA; m++) para[f * fila + m * passo] = 1;
+      comeco = k + 1;
+    }
+    return para;
+  };
+  const h = fora.length / l;
+  const saida = encolher(encolher(fora, h, l, l, 1), l, h, 1, l);
+  miolos.set(fora, saida);
+  return saida;
+}
+
+/** Um fundo claro atrás das palavras não é um desenho: conta o que é mais escuro que ele tanto assim. */
+const TRACO = 40;
+
+/**
+ * Neste lugar de `a` há palavras, que se conferem de outro jeito, por cima da maior parte do que está desenhado neste quadrado de `b`: disso, ali, não se
+ * sabe. As letras de `b` não contam: o que está escrito já se comparou.
+ */
+export function tapado(a: Foto, b: Foto, dentroA: Uint8Array, foraB: Uint8Array, letrasB: Uint8Array, sx: number, sy: number, x0: number, y0: number): boolean {
+  const [ate, fim] = [Math.min(b.largura, x0 + QUADRADO), Math.min(b.altura, y0 + QUADRADO)];
+  let fundo = 0;
+  for (let y = y0; y < fim; y++) for (let i = y * b.largura + x0; i < y * b.largura + ate; i++) if (!foraB[i] && b.pontos[i]! > fundo) fundo = b.pontos[i]!;
+  let [todo, atras] = [0, 0];
+  for (let y = y0; y < fim; y++) for (let x = x0; x < ate; x++) {
+    const i = y * b.largura + x;
+    const quanto = fundo - b.pontos[i]!;
+    if (foraB[i] || letrasB[i] || quanto < TRACO) continue;
+    todo += quanto;
+    const [ax, ay] = [x + sx, y + sy];
+    if (ax >= 0 && ay >= 0 && ax < a.largura && ay < a.altura && dentroA[ay * a.largura + ax]) atras += quanto;
+  }
+  return atras > todo * 0.6;
+}
 
 /** Os quadrados com alguma tinta fora de `fora`. */
 export function comTinta({ foto: { largura: l, altura: h }, tinta: { tinta } }: Preparada, fora: Uint8Array): [x: number, y: number][] {

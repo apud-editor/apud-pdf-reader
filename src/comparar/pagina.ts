@@ -33,6 +33,15 @@ export type Texto = Folha["lida"]["textos"][number];
 
 export const doTexto = (t: Texto): Caixa => ({ x1: t.xs[0]!, x2: t.xs.at(-1)!, y1: t.base - t.tamanho * 0.75, y2: t.base + t.tamanho * 0.22 });
 
+/** O que numa página se confere de outro jeito, ou já se disse. */
+export interface Mascara {
+  fora: Uint8Array;
+  /** Disso, só o que é letra: as figuras e os campos ficam à vista. */
+  letras: Uint8Array;
+  /** E, das letras, só as palavras do texto, que não as do alto e do pé. */
+  palavras: Uint8Array;
+}
+
 /** Uma página aberta. */
 export class Pagina {
   readonly textos: readonly Texto[];
@@ -71,8 +80,8 @@ export class Pagina {
     return this.textos.some((t) => t.letra.deReserva && longe(doTexto(t), c) === 0);
   }
 
-  /** O que não se procura na outra (pela-imagem.ts). */
-  mascara: Uint8Array | null = null;
+  /** O que não se procura na outra (pela-imagem.ts), com as figuras, e sem elas. */
+  mascaras: { comFiguras?: Mascara; semFiguras?: Mascara } = {};
 
   #preparada: Preparada | null = null;
   get preparada(): Preparada {
@@ -110,7 +119,7 @@ export class Pagina {
 export const mesmoGiro = (a: Folha, b: Folha) => (a.virada ?? 0) === (b.virada ?? 0);
 
 /** As duas têm as mesmas letras, cada uma no mesmo lugar: quanto uma está deslocada da outra. Nulo, quando não têm. */
-export function mesmasLetras(a: Pagina, b: Pagina): { dx: number; dy: number } | null {
+export function mesmasLetras(a: Pagina, b: Pagina, folga = MESMO): { dx: number; dy: number } | null {
   const letras = (p: Pagina) => p.textos.flatMap((t) => (t.torto ? [{ c: t.texto, x: t.xs[0]!, y: t.base }] : [...t.texto].flatMap((c, i, todas) => (c.trim() && todas.length === t.xs.length - 1 ? [{ c, x: t.xs[i]!, y: t.base }] : c.trim() ? [{ c, x: NaN, y: 0 }] : []))));
   const [la, lb] = [letras(a), letras(b)];
   if (la.length !== lb.length || [...la, ...lb].some((o) => Number.isNaN(o.x))) return null;
@@ -132,7 +141,11 @@ export function mesmasLetras(a: Pagina, b: Pagina): { dx: number; dy: number } |
   for (const [c, os] of gb) {
     const livres = new Set(ga.get(c)!);
     for (const o of os) {
-      const u = [...livres].find((v) => Math.abs(v.x - o.x - dx) < MESMO && Math.abs(v.y - o.y - dy) < MESMO);
+      let [u, quanto]: [(typeof la)[number] | null, number] = [null, folga];
+      for (const v of livres) {
+        const longe = Math.max(Math.abs(v.x - o.x - dx), Math.abs(v.y - o.y - dy));
+        if (longe < quanto) [u, quanto] = [v, longe];
+      }
       if (!u) return null;
       livres.delete(u);
     }
@@ -141,6 +154,8 @@ export function mesmasLetras(a: Pagina, b: Pagina): { dx: number; dy: number } |
 }
 /** Uma letra que não saiu do lugar, a menos disto: cada programa arruma a linha do seu jeito. */
 const MESMO = 1.5;
+/** No fim de uma linha, onde se somam os arredondamentos de todas as letras dela. */
+export const NO_FIM_DA_LINHA = 3;
 
 export function encher(mascara: Uint8Array, foto: Foto, c: Caixa, valor: number) {
   const r = naFoto(foto, c);

@@ -304,7 +304,11 @@ export class LeitorDoPdf {
   async #fotografar(folha: FolhaPdf, giro: number, escala: number, anotacoes: Map<string, [number, number]>, daPessoa: (id: string) => boolean, pedida: number): Promise<Foto> {
     const inteira = folha.getViewport({ scale: escala, rotation: giro });
     const densidade = Math.min(pedida, MAIOR_FOTO / Math.max(inteira.width, inteira.height));
-    const vista = folha.getViewport({ scale: escala * densidade, rotation: giro });
+    const solta = folha.getViewport({ scale: escala * densidade, rotation: giro });
+    // Cada programa arredonda a altura da folha de um jeito (595,3039 ou 595,304), e isso bastava para a beirada de um traço cair no ponto
+    // de cima, ou no de baixo. O canto da folha fica sempre num lugar certo, um nadinha fora da conta redonda: é nela que os traços caem.
+    const [offsetX, offsetY] = [solta.transform[4]!, solta.transform[5]!].map((v) => Math.round(v * 64) / 64 + FORA_DA_CONTA - v);
+    const vista = folha.getViewport({ scale: escala * densidade, rotation: giro, offsetX, offsetY });
     const [largura, altura] = [Math.max(1, Math.round(vista.width)), Math.max(1, Math.round(vista.height))];
     const contexto = new OffscreenCanvas(largura, altura).getContext("2d", { alpha: false, willReadFrequently: true })!;
     const fora = [...anotacoes].filter(([id]) => daPessoa(id)).map(([, faixa]) => faixa);
@@ -367,6 +371,8 @@ export class LeitorDoPdf {
 }
 
 const MAIOR_FOTO = 2600;
+/** Em pontos da foto. */
+const FORA_DA_CONTA = 0.0093;
 const BRANCO = 0xffffffff;
 
 /** Até onde vai o que foi pintado, em pontos da tela, com uma beirada. */

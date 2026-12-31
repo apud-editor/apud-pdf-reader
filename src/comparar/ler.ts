@@ -79,6 +79,8 @@ async function umaFolha(leitor: LeitorDoPdf, numero: number, reconhecido: ParaLe
 const PONTOS_DA_FOTO = 1.5;
 /** Com este lado já se lê um número escrito numa planta. */
 const LADO_DA_FIGURA = 900;
+/** Mais fino que isto, em pontos, não é figura. */
+const RISCO = 3;
 
 /** Nulo quando uma não se deixou desenhar, ou quando o desenho é a página inteira: aí, das figuras, não se pode dizer nada. */
 async function desenhadas(lida: FolhaLida, pg: PaginaSeparada, parar?: AbortSignal): Promise<Folha["figuras"] | null> {
@@ -87,6 +89,8 @@ async function desenhadas(lida: FolhaLida, pg: PaginaSeparada, parar?: AbortSign
     parar?.throwIfAborted();
     // Uma cor lisa atrás do texto não é figura.
     if (f.solta === "atras" && f.densidade <= 0.5) continue;
+    // Nem um risco: ele se confere com o resto da tinta da página.
+    if (Math.min(f.x2 - f.x1, f.y2 - f.y1) < RISCO) continue;
     if (f.palavras.length > LETRAS_DE_UM_DESENHO) return null;
     const caixa = { x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2 };
     try {

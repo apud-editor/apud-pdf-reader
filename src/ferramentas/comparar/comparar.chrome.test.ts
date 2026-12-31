@@ -134,6 +134,18 @@ it("escaneado contra digital: o texto se reconhece antes, e só a palavra trocad
   await p.context().close();
 });
 
+it("os dois escaneados: o recado de reconhecer, da leitura que ficou embaixo, não cobre o painel", PRAZO, async () => {
+  const p = await comparar("comparar/disfarces/escaneado-em-branco-antigo", "comparar/disfarces/escaneado-em-branco-novo", { largura: 1000, altura: 700 });
+  // Só se sabe que é escaneado um pouco depois de abrir.
+  await p.waitForTimeout(2500);
+  const recados = await p.locator("[data-recados] > *").evaluateAll((rs) => rs.filter((r) => r.getBoundingClientRect().width > 0).map((r) => r.textContent));
+  expect(recados).toEqual([]);
+  // De volta à leitura, ele está lá, e serve.
+  await p.getByRole("button", { name: "Ver um só" }).click();
+  await p.locator("[data-recados]").getByText("As páginas são imagens").first().waitFor();
+  await p.context().close();
+});
+
 it("igual só se diz quando tudo se leu", PRAZO, async () => {
   const [igual, deOutraLetra] = await Promise.all([comparar("comparar/contrato", "comparar/salvo-de-novo", {}, 0), comparar("comparar/contrato", "comparar/letra-e-margens", {}, 0)]);
   await painel(igual).getByText("O texto dos dois é igual.").waitFor();

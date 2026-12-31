@@ -18,7 +18,7 @@ import tempfile
 import zlib
 
 import pikepdf
-from PIL import Image
+from PIL import Image, ImageFilter
 from reportlab.lib.colors import HexColor, black, white
 from reportlab.lib.utils import ImageReader
 
@@ -29,7 +29,11 @@ SAIDA = os.path.join(AQUI, "..", "testes", "pdfs", "comparar", "disfarces")
 SALVOS = os.path.join(AQUI, "..", "testes", "pdfs", "comparar", "salvos")
 DE_NOVO = ["comparar/tabela-antiga", "comparar/figura-antiga", "colunas", "formulario", "dia-a-dia/nota-fiscal", "dia-a-dia/folheto", "planilhas/extrato", "planilhas/ingles"]
 # Salvos pelo Draw, do LibreOffice: ele desfaz a página e a desenha de novo.
-NO_DRAW = ["comparar/tabela-antiga", "comparar/colunas-antigo", "comparar/prova-antiga", "comparar/disfarces/riscada-novo"]
+NO_DRAW = ["comparar/tabela-antiga", "comparar/colunas-antigo", "comparar/prova-antiga", "comparar/disfarces/riscada-novo", "comparar/curto-antigo", "comparar/datas-antigo", "dia-a-dia/oficio", "dia-a-dia/folheto", "planilhas/presenca"]
+# Com a medida da folha arredondada (595,3039 virou 595,304), como fazem outros programas: o texto está no mesmo lugar.
+ARREDONDADAS = ["planilhas/escala", "planilhas/precos"]
+# A mesma folha de papel, passada duas vezes no escaner.
+DUAS_VEZES = "planilhas/titulos"
 # As mesmas linhas, com mais delas em cada página.
 NAS_LISTAS = os.path.join(AQUI, "..", "testes", "pdfs", "comparar", "listas")
 os.makedirs(NAS_LISTAS, exist_ok=True)
@@ -438,6 +442,39 @@ def _(novo):
     return com_selos(["pago", "deve", "pago" if novo else "deve", "deve"])
 
 
+def com_selo_no_meio(tem):
+    """As linhas são muito juntas: onde está o selo, na outra só há texto, e quase nada do papel fica à vista."""
+    f = Folhas()
+    for i, l in enumerate((CORRIDO * 4)[:16]):
+        f.texto(70, 120 + i * 14 + (65 if tem and i > 4 else 0), f"{i + 1}. {l}")
+    if tem:
+        f.c.drawImage(selo("pago"), 70, A - 246, 60, 60)
+    return f.pronto()
+
+
+par("selo-no-meio", "um selo entre duas linhas, que empurra as de baixo", mudancas=[["figura", "", ""]], navegador=True)(com_selo_no_meio)
+par("selo-sai-do-meio", "o selo que estava entre duas linhas sai, e as de baixo sobem", mudancas=[["figura", "", ""]], navegador=True)(lambda novo: com_selo_no_meio(not novo))
+
+
+def com_rubrica(tem):
+    """Uma linha a mais, só com um desenho pequeno: no lugar dela, na outra, há palavras."""
+    f = Folhas()
+    for i, l in enumerate((CORRIDO * 4)[:16]):
+        f.texto(70, 120 + i * 14 + (14 if tem and i > 5 else 0), f"{i + 1}. {l}")
+    if tem:
+        x, y = 80, A - 204
+        p = f.c.beginPath()
+        p.moveTo(x, y + 3)
+        p.curveTo(x + 10, y + 16, x + 14, y - 6, x + 20, y + 8)
+        p.curveTo(x + 24, y + 12, x + 28, y - 4, x + 38, y + 5)
+        f.c.drawPath(p)
+    return f.pronto()
+
+
+par("rubrica-no-meio", "uma rubrica, sozinha numa linha entre duas outras, que empurra as de baixo", mudancas=[["sinal", "6. A associação dos moradores da", "6. A associação dos moradores da"]], navegador=True)(com_rubrica)
+par("rubrica-sai-do-meio", "a rubrica que estava entre duas linhas sai, e as de baixo sobem", mudancas=[["sinal", "7. para acertar as contas do", "7. para acertar as contas do"]], navegador=True)(lambda novo: com_rubrica(not novo))
+
+
 @par("menos-desenhado", "o sinal de menos é um traço desenhado, e a folha desceu", mudancas=[["sinal", "320,00", "320,00"]], navegador=True)
 def _(novo):
     d = 9 if novo else 0
@@ -595,6 +632,15 @@ LISTAS = {
 }
 
 
+def passar_no_escaner(caminho, destino, pontos, torta, x, y, borrada, luz):
+    """A primeira página vira uma imagem um pouco torta, um pouco borrada, e com o papel mais escuro."""
+    with tempfile.TemporaryDirectory() as pasta:
+        subprocess.run(["pdftoppm", "-r", str(pontos), "-gray", "-singlefile", os.path.join(AQUI, "..", "testes", "pdfs", f"{caminho}.pdf"), os.path.join(pasta, "folha")], check=True)
+        with Image.open(os.path.join(pasta, "folha.pgm")) as im:
+            im = im.rotate(torta, Image.BICUBIC, fillcolor=255, translate=(x, y)).filter(ImageFilter.GaussianBlur(borrada)).point([round(v * luz) for v in range(256)])
+            im.save(destino, "PDF", resolution=pontos, quality=60)
+
+
 if __name__ == "__main__":
     for nome in sys.argv[1:] or PARES:
         if nome not in PARES:
@@ -620,3 +666,13 @@ if __name__ == "__main__":
             with tempfile.TemporaryDirectory() as pasta:
                 subprocess.run(["soffice", "--headless", "--infilter=draw_pdf_import", "--convert-to", "pdf:draw_pdf_Export", "--outdir", pasta, os.path.join(AQUI, "..", "testes", "pdfs", f"{caminho}.pdf")], check=True)
                 shutil.copy(os.path.join(pasta, os.path.basename(caminho) + ".pdf"), os.path.join(SALVOS, f"{nome}.pdf"))
+    for caminho in ARREDONDADAS:
+        nome = "medida-" + os.path.basename(caminho)
+        if not sys.argv[1:] or nome in sys.argv[1:]:
+            with pikepdf.open(os.path.join(AQUI, "..", "testes", "pdfs", f"{caminho}.pdf")) as pdf:
+                for pagina in pdf.pages:
+                    pagina.MediaBox = pikepdf.Array([round(float(v), 3) for v in pagina.MediaBox])
+                pdf.save(os.path.join(SALVOS, f"{nome}.pdf"))
+    if not sys.argv[1:] or "duas-vezes" in sys.argv[1:]:
+        for nome, pontos, torta, x, y, borrada, luz in (("antes", 150, 0.12, 3, -4, 0.45, 0.97), ("depois", 170, -0.2, -5, 2, 0.6, 0.94)):
+            passar_no_escaner(DUAS_VEZES, os.path.join(SAIDA, "..", f"duas-vezes-{nome}.pdf"), pontos, torta, x, y, borrada, luz)

@@ -49,6 +49,8 @@ export interface Documento {
   folhas: readonly Folha[];
   /** As linhas do alto e do pé de cada página. */
   margens: Palavra[][][];
+  /** O cabeçalho da tabela que continua, em cada página a mais: conta uma vez só. */
+  cabecalhos: Palavra[][];
   /** O número impresso em cada página. */
   numeros: (NumeroEscrito | null)[];
   /** Os arquivos que vão dentro do PDF. */
@@ -74,10 +76,11 @@ export function documentoDe(folhas: readonly Folha[], anexos: readonly string[] 
 
   const corrido: Paragrafo[] = [];
   const notas: Paragrafo[] = [];
+  const cabecalhos: Paragrafo[][] = [];
   folhas.forEach((f, i) => {
     const o = f.fora ? { corrido: [], notas: [] } : emOrdem(f.lida, f.separada, i, corpo, daMargem[i]!);
     if (f.fora) corrido.push({ linhas: [] });
-    juntarPagina(corrido, o.corrido);
+    cabecalhos.push(juntarPagina(corrido, o.corrido));
     notas.push(...o.notas);
   });
 
@@ -94,7 +97,7 @@ export function documentoDe(folhas: readonly Folha[], anexos: readonly string[] 
   const correntes: Documento["correntes"] = [];
   let de = 0;
   for (const p of partes) correntes.push([de, (de += p.length)]);
-  return { palavras: partes.flat(), correntes, folhas, margens: margensDe.linhas, numeros: margensDe.numeros, anexos, letras: folhas.flatMap((f, i) => (!f.fora && f.lida.textos.some((t) => !t.invisivel && semNome(t.texto)) ? [i] : [])) };
+  return { palavras: partes.flat(), correntes, folhas, margens: margensDe.linhas, cabecalhos: cabecalhos.map((ps) => ps.flatMap((p) => palavrasDe(p))).filter((l) => l.length), numeros: margensDe.numeros, anexos, letras: folhas.flatMap((f, i) => (!f.fora && f.lida.textos.some((t) => !t.invisivel && semNome(t.texto)) ? [i] : [])) };
 }
 
 /**
@@ -127,8 +130,8 @@ function sumario(texto: Palavra[]): void {
   linhas.forEach((l, i) => distancias[i]!.includes(distancia) && (l.p.chave = DE_PAGINA));
 }
 
-/** O que a página nova continua da anterior: um parágrafo, a linha de uma tabela, o cabeçalho dela que se repete. */
-function juntarPagina(corrido: Paragrafo[], novos: Paragrafo[]): void {
+/** O que a página nova continua da anterior: um parágrafo, a linha de uma tabela, o cabeçalho dela que se repete. Devolve esse cabeçalho. */
+function juntarPagina(corrido: Paragrafo[], novos: Paragrafo[]): Paragrafo[] {
   for (const p of novos) {
     const u = corrido.at(-1);
     if (p.noAlto && u?.linhas.length) {
@@ -138,12 +141,12 @@ function juntarPagina(corrido: Paragrafo[], novos: Paragrafo[]): void {
         continue;
       }
       if (p.casa && u.casa && u.linhas[0]!.pagina !== p.linhas[0]!.pagina) {
-        emendarTabela(corrido, novos, u.casa.tabela, p.casa.tabela);
-        return;
+        return emendarTabela(corrido, novos, u.casa.tabela, p.casa.tabela);
       }
     }
     corrido.push(p);
   }
+  return [];
 }
 
 function continua(a: Paragrafo, b: Paragrafo): boolean {
@@ -154,7 +157,7 @@ function continua(a: Paragrafo, b: Paragrafo): boolean {
   return !FIM_DE_FRASE.test(fim) && (/^\p{Ll}/u.test(comeco) || !!a.cheio);
 }
 
-function emendarTabela(corrido: Paragrafo[], novos: Paragrafo[], antiga: number, nova: number): void {
+function emendarTabela(corrido: Paragrafo[], novos: Paragrafo[], antiga: number, nova: number): Paragrafo[] {
   const daNova = novos.filter((p) => p.casa?.tabela === nova);
   const daAntiga = corrido.filter((p) => p.casa?.tabela === antiga);
   const linha = (ps: Paragrafo[], n: number) => ps.filter((p) => p.casa!.linha === n);
@@ -164,8 +167,10 @@ function emendarTabela(corrido: Paragrafo[], novos: Paragrafo[], antiga: number,
   const ultima = linha(daAntiga, numeros(daAntiga).at(-1)!);
   const fora = new Set<Paragrafo>();
   // O cabeçalho que se repete em cada página é um só.
+  let cabecalho: Paragrafo[] = [];
   if (escrita(linha(daNova, primeira!)) === escrita(linha(daAntiga, numeros(daAntiga)[0]!)) && segunda !== undefined) {
-    for (const p of linha(daNova, primeira!)) fora.add(p);
+    cabecalho = linha(daNova, primeira!);
+    for (const p of cabecalho) fora.add(p);
     primeira = segunda;
   }
   // As casas que não couberam na página de antes: nem todas as colunas têm o que continuar.
@@ -181,6 +186,7 @@ function emendarTabela(corrido: Paragrafo[], novos: Paragrafo[], antiga: number,
   const depois = numeros(daAntiga).at(-1)! + 1;
   for (const p of daNova) p.casa = { ...p.casa!, tabela: antiga, linha: p.casa!.linha + depois };
   corrido.push(...novos.filter((p) => !fora.has(p)));
+  return cabecalho;
 }
 
 const DIZ_A_PAGINA = /^(?:(?:p[áa]gina|p[áa]g|page|p)\s*\.?\s*)?(\d+)\s*(?:de|of|\/)\s*(\d+)$|^(?:p[áa]gina|p[áa]g\.?|page)\s*(\d+)$/i;

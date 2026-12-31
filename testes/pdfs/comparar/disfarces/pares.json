@@ -486,6 +486,50 @@
   ],
   "navegador": true
  },
+ "selo-no-meio": {
+  "o_que_e": "um selo entre duas linhas, que empurra as de baixo",
+  "mudancas": [
+   [
+    "figura",
+    "",
+    ""
+   ]
+  ],
+  "navegador": true
+ },
+ "selo-sai-do-meio": {
+  "o_que_e": "o selo que estava entre duas linhas sai, e as de baixo sobem",
+  "mudancas": [
+   [
+    "figura",
+    "",
+    ""
+   ]
+  ],
+  "navegador": true
+ },
+ "rubrica-no-meio": {
+  "o_que_e": "uma rubrica, sozinha numa linha entre duas outras, que empurra as de baixo",
+  "mudancas": [
+   [
+    "sinal",
+    "6. A associação dos moradores da",
+    "6. A associação dos moradores da"
+   ]
+  ],
+  "navegador": true
+ },
+ "rubrica-sai-do-meio": {
+  "o_que_e": "a rubrica que estava entre duas linhas sai, e as de baixo sobem",
+  "mudancas": [
+   [
+    "sinal",
+    "7. para acertar as contas do",
+    "7. para acertar as contas do"
+   ]
+  ],
+  "navegador": true
+ },
  "menos-desenhado": {
   "o_que_e": "o sinal de menos é um traço desenhado, e a folha desceu",
   "mudancas": [
