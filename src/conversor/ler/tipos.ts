@@ -18,6 +18,8 @@ export interface LetraLida {
   italico: boolean;
   serifa: boolean;
   mono: boolean;
+  /** Não veio no PDF: quem a desenha é uma parecida, do leitor ou do computador. */
+  deReserva?: true;
 }
 
 /** Letras seguidas, na mesma linha, com a mesma cara. */

@@ -230,6 +230,32 @@ it("escaneado: oferece reconhecer antes, diz de qual dos dois é, e o idioma vem
   expect([typeof antigo.reconhecido, typeof novo.reconhecido]).toEqual(["function", "function"]);
 });
 
+it("o idioma de ler as imagens é o do texto que há, mesmo de quem aperta Comparar antes de a lista o saber", async () => {
+  apoio.disco.set(`${CASA}Foto.pdf`, "2");
+  escaneadas.de.add(2);
+  const { abrir } = motorDeMentira;
+  const nunca = new Promise<never>(() => {});
+  let abertos = 0;
+  vi.spyOn(apoio.motor, "abrir").mockImplementation(async (dados, senha) => {
+    const pdf = await abrir(dados, senha);
+    if (pdf.paginas === 2) return Object.assign(pdf, { texto: async () => [], informacoes: async () => ({ idioma: "en-US" }) });
+    // O da lista só chega a dizer que tem texto: o idioma dele demora.
+    const daLista = !abertos++;
+    let pedidos = 0;
+    return Object.assign(pdf, { informacoes: async () => ({ idioma: "en-US" }), texto: () => (daLista && pedidos++ ? nunca : Promise.resolve([{ texto: "el perro y los gatos del vecino con una pelota y su hermano se fueron al parque pero ya es muy tarde cuando", quadro: { x1: 0, y1: 0, x2: 500, y2: 10 }, fimDaLinha: true }] as never)) });
+  });
+  const lerPagina = vi.fn<(...a: unknown[]) => Promise<never>>(() => Promise.reject(new Error("não se leu")));
+  Object.assign(leitor, { lerPagina, trabalhadores: 1 });
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 10, height: 10, close() {} }));
+  compara.mockImplementation(async ({ antigo }) => (await antigo.reconhecido!(1), RESULTADO));
+  await entrar();
+  await escolher("Escolher PDF… O antigo", "Foto.pdf");
+  await escolher("Escolher PDF… O novo", "Antes.pdf");
+  clicar(botao());
+  await espera(80);
+  expect(lerPagina).toHaveBeenCalledWith(expect.anything(), "spa", expect.anything());
+});
+
 it("escaneado: deixado de fora, nada se reconhece", async () => {
   comEscaneado();
   await entrar();

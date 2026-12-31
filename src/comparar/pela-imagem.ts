@@ -7,9 +7,9 @@
 // As figuras se procuram do mesmo jeito, pelas palavras em volta: só as que assim não se resolvem vão para figuras.ts.
 import type { Caixa } from "../conversor/ler/tipos.ts";
 import type { Documento, Folha } from "./documento.ts";
-import { deLetra, diferenca, emPontosInteiros, faltas, faltasExatas, identicas, mesmaLetra, outraCor, outroDesenho, parecidos, SINAL, tamanhoDe, type Sinal } from "./foto.ts";
+import { deLetra, diferenca, emPontosInteiros, faltas, faltasExatas, identicas, mesmaLetra, outraCor, outroDesenho, outroSemALetra, parecidos, SINAL, tamanhoDe, type Sinal } from "./foto.ts";
 import { juntar, type Achado, type Casadas } from "./mesma-palavra.ts";
-import { abridor, andar, cobrir, encher, guardada, JUNTAS, longe, mesmaLinha, mesmasLetras, mesmoGiro, pequena, pintar, type Pagina, type Texto } from "./pagina.ts";
+import { abridor, andar, cobrir, doTexto, encher, guardada, JUNTAS, longe, mesmaLinha, mesmasLetras, mesmoGiro, pequena, pintar, type Pagina, type Texto } from "./pagina.ts";
 import { eSinal, type NaPagina, type Palavra } from "./palavras.ts";
 import { naoAchados, type Ancora, type Outra } from "./procura.ts";
 import type { Qual } from "./tipos.ts";
@@ -68,6 +68,8 @@ interface Regiao {
   /** Está na linha de palavras que vieram de outro lugar: só conta se, procurando ao lado delas, também não se achar. */
   andou?: boolean;
 }
+
+const dentro = (c: Caixa, k: Caixa, folga: number) => c.x1 > k.x1 - folga && c.x2 < k.x2 + folga && c.y1 > k.y1 - folga && c.y2 < k.y2 + folga;
 
 export async function verAsPaginas(c: Casadas, antigo: Documento, novo: Documento, ditas: ReadonlySet<number>, andou?: () => void): Promise<Vistas> {
   const v = new Visita(c, antigo, novo, ditas);
@@ -170,10 +172,20 @@ class Visita {
     const noSelo = ({ a, b }: Regiao) => !!a && !!b && this.#mesmasFiguras.some(([o, u]) => u.pagina === b.pagina && longe(u, b) === 0 && Math.max(Math.abs(o.x1 - u.x1 - (a.x1 - b.x1)), Math.abs(o.y1 - u.y1 - (a.y1 - b.y1))) > 1);
     this.#regioes.splice(0, Infinity, ...this.#regioes.filter((r) => !(r.andou && achado(r)) && !noSelo(r)));
     for (const r of this.#naoAchadas) if (!this.#regioes.some((o) => juntos(o.a, r.a) || juntos(o.b, r.b))) this.#regioes.push(r);
-    for (const [p, q] of this.#porVer) if (![...this.#regioes, ...this.#figuras].some(({ a, b }) => a?.pagina === p || b?.pagina === q)) {
+    this.#regioes.splice(0, Infinity, ...this.#regioes.filter((r) => !this.#soALetra(r)));
+    for (const [p, q] of this.#porVer) if (!this.#soPalavras.novo.has(q) && ![...this.#regioes, ...this.#figuras].some(({ a, b }) => a?.pagina === p || b?.pagina === q)) {
       this.#iguais.antigo.add(p);
       this.#iguais.novo.add(q);
     }
+  }
+
+  /** Um sinal do texto, o "$" de um preço, com letra num dos dois PDFs e com uma parecida no outro: é o que se vê de diferente. */
+  #soALetra({ a, b }: Regiao): boolean {
+    if (!a || !b) return false;
+    const [x, y] = ([[this.antigo, a], [this.novo, b]] as const).map(([d, r]) => d.folhas[r.pagina]!.lida.textos.find((t) => !t.torto && dentro(r, doTexto(t), t.tamanho * 0.3))?.letra);
+    if (!x || !y || x.deReserva === y.deReserva) return false;
+    this.#soPalavras.novo.add(b.pagina);
+    return true;
   }
 
   /** Uma página do novo, contra a do antigo em que está quase tudo o que há nela. */
@@ -215,7 +227,7 @@ class Visita {
     else if (!onde) await this.#procurar("novo", q);
     else if (this.#comBuracos.has(q)) for (const [qual, n] of [["novo", q], ["antigo", p!]] as const) await this.#procurar(qual, n);
     const porVer = this.#comBuracos.has(q) && !!(A?.figuras.length || B.figuras.length);
-    const semNada = onde && mesma && !this.#diferem.has(q) && !casadas.some((j) => this.#outras.has(this.rap[j]!));
+    const semNada = onde && mesma && !this.#soPalavras.novo.has(q) && !this.#diferem.has(q) && !casadas.some((j) => this.#outras.has(this.rap[j]!));
     if (semNada && !porVer) {
       this.#iguais.antigo.add(p!);
       this.#iguais.novo.add(q);
@@ -244,7 +256,11 @@ class Visita {
       // A que se parte no fim da linha, num e não no outro, já não tem a mesma largura.
       if (x.caixas.length !== y.caixas.length) continue;
       if (!mesmaLetra(ca, cb) || !this.#mesmaLetraEmVolta(i, j)) outraLetra.push(i);
-      else if (diferentes.has(j) || outroDesenho(A.foto, B.foto, ca, cb)) outras.push(i);
+      else if (diferentes.has(j) || outroDesenho(A.foto, B.foto, ca, cb)) {
+        // A letra veio num dos dois PDFs, e no outro não: ela é outra, com as mesmas medidas, e disso não se tira nada.
+        if (A.deReserva(ca) === B.deReserva(cb) || outroSemALetra(A.foto, B.foto, ca, cb)) outras.push(i);
+        else this.#soPalavras.novo.add(q);
+      }
     }
     // Quando são muitas, não foram as palavras que mudaram: a letra da página é que é outra.
     const total = this.#daB[q]!.filter((j) => this.#par(j) >= 0 && b[j]!.letras).length;
@@ -531,12 +547,25 @@ class Visita {
     // Numa página que é só uma imagem, a outra foto do mesmo papel difere em tudo: que ela não se leu já está dito.
     const deImagem = !!A.folha.fora || !!B.folha.fora;
     const soltas: Caixa[] = [];
+    let semPalavras: Uint8Array | null = null;
+    /** Com outra letra, as linhas juntas viram um pedaço só, mais alto que uma letra. Se fora das palavras não falta nada, são elas. */
+    const saoElas = (r: Caixa): boolean => {
+      if (!semPalavras) {
+        semPalavras = Uint8Array.from(regra);
+        for (const j of comLetras) for (const k of b[j]!.caixas) if (k.pagina === q) encher(semPalavras, B.foto, comFolga(k), 1);
+      }
+      if (faltas(A.preparada, B.preparada, semPalavras, dx, dy, r).length) return false;
+      const outras = comLetras.filter((j) => b[j]!.caixas.some((k) => k.pagina === q && longe(k, r) === 0) && outroDesenho(A.foto, B.foto, a[this.rap[j]!]!.caixas[0]!, b[j]!.caixas[0]!));
+      for (const j of outras) diferentes.add(j);
+      return outras.length > 0;
+    };
     for (const r of todas) {
       const nela = (k: NaPagina) => (k.pagina === q && mesmaLinha(k, r) ? Math.max(0, Math.min(k.x2, r.x2) - Math.max(k.x1, r.x1)) : 0);
       const letras = comLetras.map((j) => ({ j, quanto: Math.max(...b[j]!.caixas.map(nela)) }));
       const mais = Math.max(0, ...letras.map((o) => o.quanto));
       // O quadrado que se olha é maior que uma letra, e pega a beirada da palavra ao lado.
       if (mais && r.y2 - r.y1 < SINAL) for (const { j, quanto } of letras) quanto > mais * 0.7 && diferentes.add(j);
+      else if (!deUmPrograma && r.y2 - r.y1 >= SINAL && saoElas(r)) continue;
       // Numa figura que está nas duas, isto pode ser pouco para ela mudar, e não é pouco para se calar.
       else if (deImagem || deUmPrograma || !figuras.some((k) => longe(k, r) < 1)) soltas.push(r);
     }
@@ -565,9 +594,16 @@ class Visita {
         const outra = onde && (await this.#abrirA(onde.p));
         if (!onde || !outra || outra.folha.fora || outra.folha.separada.reconhecida) continue;
         const { dx, dy } = onde;
-        const regra = this.#regraDaFigura(B, caixa, q, onde);
+        let regra = this.#regraDaFigura(B, caixa, q, onde);
         const ver = (folga?: number) => faltas(outra.preparada, B.preparada, regra, dx, dy, caixa, folga);
         let nela = ver();
+        // As palavras dentro dela têm outra letra, que não veio num dos dois PDFs: vê-se o resto.
+        if (nela.length && outra.temReserva(andar(caixa, dx, dy)) !== B.temReserva(caixa)) {
+          regra = regra.slice();
+          for (const t of B.textos) if (longe(doTexto(t), caixa) === 0) pintar(regra, B.foto, t, 1);
+          nela = ver();
+          this.#soPalavras.novo.add(q);
+        }
         const dela = outra.figuras.find((k) => {
           const m = andar(k, -dx, -dy);
           return Math.abs(m.x1 - caixa.x1) < 3 && Math.abs(m.y1 - caixa.y1) < 3 && Math.abs(m.x2 - caixa.x2) < 3 && Math.abs(m.y2 - caixa.y2) < 3;
@@ -722,7 +758,13 @@ class Visita {
       daLinha.set(chave, novo);
       achados.push(novo);
     }
-    return { achados, iguais: this.#iguais, inteiras: this.#inteiras, emParte: this.#emParte, figuras: this.#figurasVistas, mesmasFiguras: this.#mesmasFiguras, porPedacos: this.#porPedacos, noMesmoLugar: this.#noMesmoLugar, mesmas: this.#mesmas, identicas: this.#identicas, mesmoDesenho: (x, y) => this.#mesmoDesenho(x, y), soPalavras: { antigo: new Set([...this.#soPalavras.antigo].filter((p) => !this.#soPalavras.novo.has(this.#principal.antigo[p] ?? -1))), novo: this.#soPalavras.novo } };
+    const soPalavras = { antigo: new Set([...this.#soPalavras.antigo].filter((p) => !this.#soPalavras.novo.has(this.#principal.antigo[p] ?? -1))), novo: this.#soPalavras.novo };
+    // Onde só as palavras se compararam, as páginas não se viram iguais.
+    for (const q of soPalavras.novo) {
+      this.#iguais.novo.delete(q);
+      this.#iguais.antigo.delete(this.#principal.novo[q] ?? -1);
+    }
+    return { achados, iguais: this.#iguais, inteiras: this.#inteiras, emParte: this.#emParte, figuras: this.#figurasVistas, mesmasFiguras: this.#mesmasFiguras, porPedacos: this.#porPedacos, noMesmoLugar: this.#noMesmoLugar, mesmas: this.#mesmas, identicas: this.#identicas, mesmoDesenho: (x, y) => this.#mesmoDesenho(x, y), soPalavras };
   }
 
   #mesmoDesenho(antigos: readonly NaPagina[], novos: readonly NaPagina[]): boolean {

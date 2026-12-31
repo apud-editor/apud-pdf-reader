@@ -3,10 +3,11 @@
 import type { comparar as compararOsDois, ParaLer, Resultado } from "../../comparar/index.ts";
 import type { MotorDeTela } from "../../contratos/pdf.ts";
 import type { Idioma, LeitorDePaginas } from "../../contratos/reconhecer.ts";
+import { eEscaneado } from "../../leitura/abrir.ts";
 import { chave } from "../../moldura/abas.ts";
 import { Lista } from "../../pecas/Campo.tsx";
 import { Escolha } from "../../pecas/Escolher.tsx";
-import { idiomaDo, LISTA_DE_IDIOMAS } from "../../reconhecer/idiomas.ts";
+import { idiomaDo, idiomaDoPdf, LISTA_DE_IDIOMAS } from "../../reconhecer/idiomas.ts";
 import { lerImagens, type LeitorDeImagens } from "../../reconhecer/ler-imagens.ts";
 import { Bloco, ErroDaFerramenta, type ArquivoDaLista, type DasOpcoes, type Molde } from "../index.ts";
 import type { ArquivoDoTrabalho } from "../molde/tipos.ts";
@@ -35,7 +36,7 @@ interface Opcoes {
 
 const LUGARES = ["O antigo", "O novo"] as const;
 /** O escaneado não tem texto que diga em que idioma está: vale o do outro. */
-const idiomaDosDois = (arquivos: readonly Pick<ArquivoDaLista, "idioma">[]) => idiomaDo(arquivos.find((a) => a.idioma)?.idioma);
+const idiomaDosDois = (arquivos: readonly Partial<Pick<ArquivoDaLista, "idioma" | "escaneado">>[]) => idiomaDo((arquivos.find((a) => a.idioma && !a.escaneado) ?? arquivos.find((a) => a.idioma))?.idioma);
 const oMesmo = (arquivos: readonly ArquivoDaLista[]) => arquivos.length === 2 && chave(arquivos[0]!.caminho) === chave(arquivos[1]!.caminho);
 
 export const moldeDeComparar = ({ comparar, motor, criarLeitor, mostrar }: Pecas): Molde<Opcoes> => ({
@@ -53,6 +54,19 @@ export const moldeDeComparar = ({ comparar, motor, criarLeitor, mostrar }: Pecas
     // Um leitor para os dois, e só se aparecer uma página para ler.
     let leitor: Promise<LeitorDePaginas> | null = null;
     const imagens: LeitorDeImagens[] = [];
+    // Quem aperta "Comparar" logo não espera a lista saber o idioma: ele se procura aqui, no texto.
+    let idioma: Promise<Idioma> | null = null;
+    const acharIdioma = async () => {
+      for (const a of arquivos) {
+        const aberto = await motor.abrir(await a.ler(), a.senha);
+        try {
+          if (!(await eEscaneado(aberto))) return idiomaDo(await idiomaDoPdf(aberto, parar));
+        } finally {
+          await aberto.fechar();
+        }
+      }
+      return idiomaDosDois(arquivos);
+    };
     const paraLer = async (a: ArquivoDoTrabalho): Promise<ParaLer> => {
       const pdf = await a.ler();
       const dele: ParaLer = { pdf, senha: a.senha, perdidas: a.perdidas };
@@ -60,7 +74,7 @@ export const moldeDeComparar = ({ comparar, motor, criarLeitor, mostrar }: Pecas
       const lidas = lerImagens({
         abrir: () => motor.abrir(pdf, a.senha),
         leitor: () => (leitor ??= criarLeitor()),
-        idioma: opcoes.idioma ?? idiomaDosDois(arquivos),
+        idioma: opcoes.idioma ?? (() => (idioma ??= acharIdioma().catch(() => idiomaDosDois(arquivos)))),
         imagens: () => a.imagens ?? [],
         parar,
       });

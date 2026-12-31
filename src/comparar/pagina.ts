@@ -31,6 +31,8 @@ export function abridor(folhas: readonly Folha[]) {
 
 export type Texto = Folha["lida"]["textos"][number];
 
+export const doTexto = (t: Texto): Caixa => ({ x1: t.xs[0]!, x2: t.xs.at(-1)!, y1: t.base - t.tamanho * 0.75, y2: t.base + t.tamanho * 0.22 });
+
 /** Uma página aberta. */
 export class Pagina {
   readonly textos: readonly Texto[];
@@ -59,6 +61,16 @@ export class Pagina {
     return !!this.#onde.get(t.texto)?.some(([x, y]) => Math.abs(x - t.xs[0]! - dx) < JUNTAS * 2 && Math.abs(y - t.base - dy) < JUNTAS * 2);
   }
 
+  /** A letra desta palavra não veio no PDF: o desenho dela é de uma parecida. */
+  deReserva(c: Caixa): boolean {
+    return this.textos.some((t) => t.letra.deReserva && !t.torto && t.xs[0]! < (c.x1 + c.x2) / 2 && t.xs.at(-1)! > (c.x1 + c.x2) / 2 && t.base > c.y1 && t.base < c.y2);
+  }
+
+  /** Há neste pedaço alguma palavra com uma letra assim? */
+  temReserva(c: Caixa): boolean {
+    return this.textos.some((t) => t.letra.deReserva && longe(doTexto(t), c) === 0);
+  }
+
   /** O que não se procura na outra (pela-imagem.ts). */
   mascara: Uint8Array | null = null;
 
@@ -72,7 +84,7 @@ export class Pagina {
   get regraDasLetras(): Uint8Array {
     if (this.#regra) return this.#regra;
     this.#regra = new Uint8Array(this.foto.pontos.length);
-    for (const t of this.textos) if (!t.torto) encher(this.#regra, this.foto, { x1: t.xs[0]!, x2: t.xs.at(-1)!, y1: t.base - t.tamanho * 0.75, y2: t.base + t.tamanho * 0.22 }, deLetra(t.tamanho));
+    for (const t of this.textos) if (!t.torto) encher(this.#regra, this.foto, doTexto(t), deLetra(t.tamanho));
     return this.#regra;
   }
 

@@ -1,4 +1,5 @@
 // COMPARAR DOIS PDFS. Quem usa chama `comparar`; o resto da pasta só é carregado nessa hora. Nada sai do computador.
+import type { MotorDoPdf } from "../conversor/ler/pdfjs.ts";
 import type { ParaLer } from "./ler.ts";
 import type { Qual, Resultado } from "./tipos.ts";
 import type { Comparado, ParaComparar } from "./trabalho.ts";
@@ -20,6 +21,12 @@ function mesmoArquivo(a: ParaLer, b: ParaLer): boolean {
   const [x, y] = [new Uint8Array(a.pdf), new Uint8Array(b.pdf)];
   return x.every((v, i) => v === y[i]);
 }
+
+/**
+ * As letras viram desenho, sem passar pelo jeito de o computador escrever: ele endireita as pequenas de um jeito na letra que é dele, e
+ * de outro na que veio no PDF, e as duas pareciam diferentes. Assim a comparação dá o mesmo em qualquer computador.
+ */
+const semLetrasDoComputador = (motor: MotorDoPdf): MotorDoPdf => ({ ...motor, opcoes: () => ({ ...motor.opcoes(), disableFontFace: true, useSystemFonts: false }) });
 
 export async function comparar({ antigo, novo, parar, aoAndar }: Pedido): Promise<Resultado> {
   if (mesmoArquivo(antigo, novo)) return { mudancas: [], conferir: [], fora: [], nadaEmComum: false, naoComparados: [], pares: [] };
@@ -47,7 +54,7 @@ export async function comparar({ antigo, novo, parar, aoAndar }: Pedido): Promis
     pronto.catch(() => {});
     const mandar = (m: ParaComparar, levar: Transferable[] = []) => trabalhador.postMessage(m, levar);
     const ler = (qual: Qual, para: ParaLer) =>
-      lerParaComparar(motorDoPrograma, para, {
+      lerParaComparar(semLetrasDoComputador(motorDoPrograma), para, {
         parar: juntos.signal,
         comFiguras: true,
         aoAbrir: (quantas) => (paginas[qual] = quantas),

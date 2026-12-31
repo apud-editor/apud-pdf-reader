@@ -90,7 +90,8 @@ async function desenhadas(lida: FolhaLida, pg: PaginaSeparada, parar?: AbortSign
     if (f.palavras.length > LETRAS_DE_UM_DESENHO) return null;
     const caixa = { x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2 };
     try {
-      saida.push({ caixa, imagem: await lida.desenhar(caixa, f.oQue, { densidade: LADO_DA_FIGURA / Math.max(1, f.x2 - f.x1, f.y2 - f.y1), temFoto: f.temFoto, transparente: false }) });
+      const deReserva = lida.lida.textos.some((t) => t.letra.deReserva && t.base > f.y1 && t.base < f.y2 && t.xs[0]! < f.x2 && t.xs.at(-1)! > f.x1);
+      saida.push({ caixa, deReserva, imagem: await lida.desenhar(caixa, f.oQue, { densidade: LADO_DA_FIGURA / Math.max(1, f.x2 - f.x1, f.y2 - f.y1), temFoto: f.temFoto, transparente: false }) });
     } catch (erro) {
       parar?.throwIfAborted();
       console.error(`desenhar uma figura da página ${pg.numero}:`, erro);

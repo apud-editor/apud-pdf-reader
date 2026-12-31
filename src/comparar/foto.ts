@@ -188,6 +188,13 @@ function pedacoDe(F: Foto, c: Caixa): Pedaco {
   return { ...borrar(l + 4, h + 4, tinta), x: r.x1, y: r.y1, fundo };
 }
 
+/** Uma linha da foto cheia de ponta a ponta. Num traço, a tinta é uma só; no pé das letras de "até", que quase se tocam, ela sobe e desce. */
+function eTraco(linha: Float32Array, quanta: number, parecida: number): boolean {
+  linha.sort();
+  const menor = linha[Math.floor(linha.length * 0.05)]!;
+  return menor > quanta && menor >= linha[linha.length >> 1]! * parecida;
+}
+
 /** A mesma palavra, com a mesma letra, tem noutra cor mais tinta, ou menos. */
 export const outraCor = (A: Foto, B: Foto, ca: Caixa, cb: Caixa) => deOutraCor(pedacoDe(A, ca), pedacoDe(B, cb));
 
@@ -196,7 +203,7 @@ function deOutraCor(a: Pedaco, b: Pedaco): boolean {
   // O sublinhado e a linha da tabela não contam, que num dos dois podem cair um ponto para fora da caixa: só se olha acima deles.
   const risco = ({ largura: l, altura: h, tinta }: Tinta) => {
     let y = Math.floor(h * 0.6);
-    while (y < h && (l <= h || tinta.subarray(y * l + 3, (y + 1) * l - 3).some((v) => v < 0.12))) y++;
+    while (y < h && (l <= h || !eTraco(tinta.slice(y * l + 3, (y + 1) * l - 3), 0.12, 0.5))) y++;
     return y < h ? y - 1 : Infinity;
   };
   const corte = Math.min(risco(a), risco(b));
@@ -219,7 +226,7 @@ function deOutraCor(a: Pedaco, b: Pedaco): boolean {
 /** A palavra é a mesma, e a letra também: o desenho é outro? */
 export function outroDesenho(A: Foto, B: Foto, ca: Caixa, cb: Caixa): boolean {
   // O alto de um "5" também vai de um lado ao outro dele.
-  if (cb.x2 - cb.x1 > tamanhoDe(cb) * 0.9 && (faltaSublinhado(A, B, ca, cb) || faltaSublinhado(B, A, cb, ca))) return true;
+  if (perdeuSublinhado(A, B, ca, cb)) return true;
   const [a, b] = [pedacoDe(A, ca), pedacoDe(B, cb)];
   if (deOutraCor(a, b)) return true;
   const [d, basta] = [B.densidade, sobraDaLetra(tamanhoDe(cb))];
@@ -234,6 +241,15 @@ export function outroDesenho(A: Foto, B: Foto, ca: Caixa, cb: Caixa): boolean {
   return false;
 }
 
+const perdeuSublinhado = (A: Foto, B: Foto, ca: Caixa, cb: Caixa) => cb.x2 - cb.x1 > tamanhoDe(cb) * 0.9 && (faltaSublinhado(A, B, ca, cb) || faltaSublinhado(B, A, cb, ca));
+
+/** O mesmo, sem saber se a letra é a mesma: só o que letra nenhuma explica, que é o sublinhado, o fundo, e a tinta muito mais clara. */
+export function outroSemALetra(A: Foto, B: Foto, ca: Caixa, cb: Caixa): boolean {
+  const [a, b] = [pedacoDe(A, ca), pedacoDe(B, cb)];
+  const [ta, tb] = [a, b].map(({ tinta }) => tinta.reduce((soma, v) => soma + v, 0)) as [number, number];
+  return perdeuSublinhado(A, B, ca, cb) || Math.abs(a.fundo - b.fundo) > OUTRO_FUNDO || Math.min(ta, tb) < Math.max(ta, tb) * 0.6;
+}
+
 /** Um traço que vai de um lado ao outro da palavra, em `A`, e que em `B` não está, nem quase. */
 function faltaSublinhado(A: Foto, B: Foto, ca: Caixa, cb: Caixa): boolean {
   const traco = (F: Foto, c: Caixa, y: number, quanta: number) => {
@@ -246,7 +262,7 @@ function faltaSublinhado(A: Foto, B: Foto, ca: Caixa, cb: Caixa): boolean {
   const [ra, d] = [naFoto(A, ca), A.densidade];
   for (let y = ra.y1 + 1; y < ra.y2; y++) {
     // Entre duas faixas claras: o fundo de uma linha de tabela não é um traço.
-    if (traco(A, ca, y, 60) < 0.95 || traco(A, ca, y - 3, 60) > 0.9 || traco(A, ca, y + 3, 60) > 0.9) continue;
+    if (ra.x2 - ra.x1 < 6 || !eTraco(Float32Array.from(A.pontos.subarray(y * A.largura + ra.x1 + 1, y * A.largura + ra.x2 - 1), (v) => 255 - v), 60, 0.75) || traco(A, ca, y - 3, 60) > 0.9 || traco(A, ca, y + 3, 60) > 0.9) continue;
     const la = Math.round((y / d - ca.y1 + cb.y1) * d);
     // O pé das letras de "do" também quase vai de um lado ao outro: em `A` ele está no mesmo lugar, solto do traço.
     const eOPe = (k: number) => k < 0 && [-4, -3, -2].some((n) => Math.abs(n - k) < 2 && traco(A, ca, y + n, 25) > 0.85 && Array.from({ length: -n - 1 }, (_, m) => traco(A, ca, y - 1 - m, 25)).some((v) => v <= 0.85));

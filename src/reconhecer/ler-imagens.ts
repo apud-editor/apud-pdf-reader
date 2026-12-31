@@ -25,7 +25,8 @@ export interface ImagemLida extends PaginaLida {
 interface Ajuda {
   abrir(): Promise<Pick<PdfAberto, "pagina" | "desenhar" | "fechar">>;
   leitor(): Promise<LeitorDePaginas>;
-  idioma: Idioma;
+  /** Pedido só quando aparece uma página para ler. */
+  idioma: Idioma | (() => Promise<Idioma>);
   /** As que se sabe que são imagem, na ordem em que serão pedidas. A lista pode chegar no meio do trabalho. */
   imagens(): readonly number[];
   parar: AbortSignal;
@@ -70,7 +71,7 @@ export function lerImagens({ abrir, leitor, idioma, imagens, parar }: Ajuda): Le
       const { imagem, escala, pagina } = await minha;
       try {
         const tamanho = { largura: imagem.width, altura: imagem.height };
-        return { ...(await (await leitor()).lerPagina(imagem, idioma, parar)), escala, imagem: tamanho, pagina };
+        return { ...(await (await leitor()).lerPagina(imagem, typeof idioma === "string" ? idioma : await idioma(), parar)), escala, imagem: tamanho, pagina };
       } finally {
         imagem.close();
       }

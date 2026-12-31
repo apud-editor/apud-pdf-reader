@@ -42,7 +42,8 @@ it.each(atas.map((o) => [`${o.semente}, ${o.mudou}, ${o.jeito}`, o] as const))("
   const [semMudar, mudado] = [oQueDiz(await comparar(semente, "igual")), oQueDiz(await comparar(semente, "novo"))];
   // O trecho, ou a palavra, que se pôs a mais.
   const aMais = jeito.endsWith("empurra") ? [expect.stringMatching(/^entrou \| {2}\| Este trecho novo/)] : jeito.endsWith("palavra") ? [expect.stringMatching(/^entrou \| {2}\| mesmo$/)] : [];
-  expect(semMudar).toEqual(aMais);
+  // A letra de algumas não vem no antigo, e veio no que outro programa salvou: a tela diz que ali só as palavras se compararam.
+  expect(semMudar.filter((o) => o !== "so-palavras")).toEqual(aMais);
   const novas = mudado.filter((o) => !semMudar.includes(o));
   expect(novas.map((o) => o.split(" | ")[0])).toContain(espera ?? novas[0]?.split(" | ")[0] ?? "alguma coisa");
 });

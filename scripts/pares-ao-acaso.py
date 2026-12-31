@@ -45,6 +45,7 @@ QUE_FICAM = [
     (7207, "semsub", "cairo-empurra", "aparencia"),
     (9077, "opcao", "cairo-empurra", "sinal"),
     (13014, "recuo", "empurra", "mudou-de-lugar"),
+    (13058, "cor", "cairo", "so-palavras"),
 ]
 
 FRASES = [

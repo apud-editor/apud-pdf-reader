@@ -9,6 +9,8 @@ export interface Figura {
   pagina: number;
   caixa: Caixa;
   imagem: Imagem;
+  /** Tem palavras escritas com uma letra que não veio no PDF. */
+  deReserva?: boolean;
 }
 
 /** Pontos em vermelho, verde e azul, linha por linha. */
@@ -228,6 +230,8 @@ export async function compararFiguras(antigas: readonly Figura[], novas: readonl
     casar((x, y) => antes(x, la, jaA) === antes(y, lb, jaB));
     for (const x of restamA) await aMais(x, null);
     for (const y of restamB) await aMais(null, y);
+    // As palavras dela têm letra num dos dois PDFs, e no outro uma parecida: pode ser só isso.
+    for (const m of saida) if (m.antiga && m.nova && !m.antiga.deReserva !== !m.nova.deReserva) m.duvida = true;
     return saida;
   } catch (erro) {
     console.error("comparar as figuras:", erro);

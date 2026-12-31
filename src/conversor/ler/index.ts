@@ -189,7 +189,7 @@ export class LeitorDoPdf {
       desenhar: async (caixa, oQue, op) => (await this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op))!.imagem,
       desenharJusto: (caixa, oQue, op) => this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op, true),
       fotografar: (densidade) => this.#fotografar(folha, vista.rotation, escala, d.anotacoes, (id) => !["Widget", "FreeText"].includes(porId.get(id)?.subtype ?? ""), densidade),
-      escondeLetras: () => d.mudas.some((m) => m.pinta ?? this.#temTinta(m)),
+      escondeLetras: () => d.mudas.some((m) => m.pinta ?? this.#temTinta(m, folha)),
       soltar: () => void folha.cleanup(),
     };
   }
@@ -282,13 +282,19 @@ export class LeitorDoPdf {
   }
 
   /** A letra do PDF está carregada depois que a página se desenhou: basta escrevê-la e ver. */
-  #temTinta({ letra, sinal }: LetraMuda): boolean {
+  #temTinta({ letra, sinal }: LetraMuda, { commonObjs }: FolhaPdf): boolean {
     const chave = `${letra} ${sinal}`;
     let tem = this.#comTinta.get(chave);
     if (tem === undefined) {
       const c = new OffscreenCanvas(48, 48).getContext("2d", { willReadFrequently: true })!;
-      c.font = `24px "${letra}"`;
-      c.fillText(sinal, 12, 32);
+      const fonte = (commonObjs.has(letra) ? commonObjs.get(letra) : null) as { disableFontFace?: boolean; getPathGenerator(objs: unknown, sinal: string): Path2D } | null;
+      if (fonte?.disableFontFace) {
+        c.setTransform(24, 0, 0, -24, 12, 32);
+        c.fill(fonte.getPathGenerator(commonObjs, sinal));
+      } else {
+        c.font = `24px "${letra}"`;
+        c.fillText(sinal, 12, 32);
+      }
       tem = c.getImageData(0, 0, 48, 48).data.some((v, i) => i % 4 === 3 && v > 40);
       this.#comTinta.set(chave, tem);
     }
