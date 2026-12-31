@@ -20,6 +20,8 @@ pub enum Motivo {
     /// Quem fez o PDF não deixa anotar.
     Protegido,
     GrandeDemais,
+    /// Não se conseguiu fazer dele um PDF/A.
+    NaoViraPdfA,
     /// Era para tirar a senha, e ele não tem.
     SemSenha,
     /// A senha nova tem um sinal que nem todo leitor entende, ou é comprida demais.
@@ -50,8 +52,6 @@ pub enum Motivo {
     Caiu,
     Demorou,
     PedidoErrado,
-    /// Não se conseguiu fazer dele um PDF/A.
-    NaoViraPdfA,
     Outro,
 }
 
