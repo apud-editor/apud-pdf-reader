@@ -5,6 +5,7 @@ mod abrir;
 mod arquivos;
 mod atualizacao;
 mod cobrir;
+mod consertar;
 mod copia;
 mod diminuir;
 mod imagens;
@@ -68,6 +69,8 @@ pub fn run() {
             cobrir::cobrir_pdf,
             cobrir::largar_cobrir,
             cobrir::letras_para_cobrir,
+            consertar::cancelar_conserto,
+            consertar::consertar_pdf,
             copia::cancelar_copia,
             copia::copia_de_passagem,
             copia::largar_passagem,

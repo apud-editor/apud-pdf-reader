@@ -260,15 +260,16 @@ fn ler(bytes: &[u8], fonte: &Origem, mudou: Option<SystemTime>) -> Result<Lida, 
     let senha = &fonte.senha[..];
     let remontado;
     let mut bytes = bytes;
-    let pdf = match motor.abrir(bytes, Some(senha)) {
-        Err(f) if f.motivo == Motivo::Estragado => {
-            // O leitor abre alguns arquivos estragados; as ferramentas têm de abrir os mesmos.
-            remontado = remontar::remontar(&motor, bytes, senha)?.pdf;
+    let mut pdf = motor.abrir(bytes, Some(senha));
+    // O leitor abre alguns arquivos estragados, com páginas que o PDFium não acha; as ferramentas têm de abrir os mesmos.
+    if pdf.as_ref().map_or_else(|f| f.motivo == Motivo::Estragado, |p| p.paginas() != fonte.total as usize) {
+        if let Ok(r) = remontar::remontar(&motor, bytes, senha) {
+            remontado = r.pdf;
             bytes = &remontado;
-            motor.abrir(bytes, Some(senha))?
+            pdf = motor.abrir(bytes, Some(senha));
         }
-        outro => outro?,
-    };
+    }
+    let pdf = pdf?;
     if !pdf.deixa_montar() {
         return Err(Falha::nova(Motivo::Protegido, "quem fez o PDF não deixa mudar as páginas"));
     }

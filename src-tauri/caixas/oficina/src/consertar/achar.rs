@@ -79,7 +79,8 @@ pub fn varrer(b: &[u8]) -> Varrido {
             i = p + 3;
             continue;
         };
-        gasto += entre_objetos(b, i..cabeca.lugar, &mut v);
+        // Um objeto que é só um número pode ter lido como dele o número do seguinte.
+        gasto += entre_objetos(b, i.min(cabeca.lugar)..cabeca.lugar, &mut v);
         let mut l = Leitor::novo(b, p + 3, PEDACOS_DEMAIS.saturating_sub(gasto));
         let objeto = l.inteiro();
         gasto += l.gasto;
@@ -113,7 +114,7 @@ pub fn varrer(b: &[u8]) -> Varrido {
             v.achados.push(achado);
         }
     }
-    entre_objetos(b, i..b.len(), &mut v);
+    entre_objetos(b, i.min(b.len())..b.len(), &mut v);
     v
 }
 

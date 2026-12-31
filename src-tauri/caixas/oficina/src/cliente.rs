@@ -1,6 +1,7 @@
 //! O lado de cá: sobe a oficina, manda os pedidos e aguenta quando ela cai.
 
 use crate::cobrir::{Coberto, Trecho};
+use crate::consertar::Conserto;
 use crate::diminuir::Diminuido;
 use crate::falha::{Falha, Motivo};
 use crate::folhas::Parte;
@@ -112,6 +113,13 @@ impl Oficina {
     pub fn remontar(&self, caminho: &Path, senha: &str) -> Result<Remontado, Falha> {
         let (Perdidas { perdidas }, pdf) = self.pedir(Pedido::Remontar { caminho: caminho.into(), senha: senha.into() })?;
         Ok(Remontado { pdf, perdidas })
+    }
+
+    /// Um PDF são com tudo o que se recuperou de um estragado, e o que faltou nele. Só na memória. `parar` desiste.
+    ///
+    /// Use uma oficina só para isto: um arquivo malfeito pode prendê-la, e ela cai sozinha no fim do tempo.
+    pub fn consertar(&self, caminho: &Path, senha: &str, parar: &AtomicBool) -> Result<(Conserto, Vec<u8>), Falha> {
+        self.sem_pressa_com_anexo(Pedido::Consertar { caminho: caminho.into(), senha: senha.into() }, parar)
     }
 
     /// O mesmo que [`Self::ler`], de um PDF remontado, que só existe na memória. Ele não tem marca.
@@ -376,8 +384,8 @@ impl Viva {
     pub(crate) fn perguntar(&mut self, pedido: Pedido, anexo: &[u8], tempo: Duration, parar: Option<&AtomicBool>) -> Result<(Result<Value, Falha>, Vec<u8>), Falha> {
         self.ultimo += 1;
         let caiu = |o_que: &str| Falha::nova(Motivo::Caiu, o_que);
-        // Montar um PDF não deixa nada pela metade fora deste processo: pode acabar na hora. O Word se fecha por trás.
-        let monta = matches!(pedido, Pedido::LargarMontagem | Pedido::Montar { .. } | Pedido::AcabarMontagem { .. } | Pedido::ImprimirFolhas { .. } | Pedido::AbrirWord { .. } | Pedido::ConverterNoWord { .. });
+        // Consertar ou montar um PDF não deixa nada pela metade fora deste processo: pode acabar na hora. O Word se fecha por trás.
+        let monta = matches!(pedido, Pedido::Consertar { .. } | Pedido::LargarMontagem | Pedido::Montar { .. } | Pedido::AcabarMontagem { .. } | Pedido::ImprimirFolhas { .. } | Pedido::AbrirWord { .. } | Pedido::ConverterNoWord { .. });
         let desiste = if monta { Duration::ZERO } else { DESISTE };
         escrever(&mut self.entrada, &Numerado { numero: self.ultimo, conteudo: pedido }, anexo).map_err(|e| caiu(&e.to_string()))?;
         let (inicio, mut parou) = (Instant::now(), None);

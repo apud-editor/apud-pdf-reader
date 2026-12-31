@@ -5,6 +5,7 @@
 
 use crate::anotar::{self, Mudanca};
 use crate::cobrir;
+use crate::consertar;
 use crate::diminuir;
 use crate::documento::Documento;
 use crate::cliente::Aberto;
@@ -43,6 +44,8 @@ pub enum Pedido {
     Verificar { caminho: PathBuf, senha: String },
     Anotar { caminho: PathBuf, senha: String, marca: String, mudancas: Vec<Mudanca> },
     Remontar { caminho: PathBuf, senha: String },
+    /// O PDF são vem no anexo, se saiu um.
+    Consertar { caminho: PathBuf, senha: String },
     /// O PDF vem no anexo do pedido.
     LerDaMemoria { senha: String },
     /// O PDF é o do disco, se ainda for o da `marca`, ou, sem caminho, o do anexo do pedido.
@@ -123,6 +126,10 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         Pedido::Remontar { caminho, senha } => {
             let remontar::Remontado { pdf, perdidas } = remontar(&abrir(&caminho)?, &senha)?;
             Ok((json!(Perdidas { perdidas }), pdf))
+        }
+        Pedido::Consertar { caminho, senha } => {
+            let (deu, pdf) = consertar::consertar(&abrir(&caminho)?, &senha)?;
+            Ok((json!(deu), pdf))
         }
         Pedido::LerDaMemoria { senha } => sem_anexo(Aberto { marca: String::new(), lido: ler(&anexo, &senha)? }),
         Pedido::Copiar { caminho, senha, marca, levar, faltam } => {

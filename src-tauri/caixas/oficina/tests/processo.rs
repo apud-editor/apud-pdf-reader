@@ -1,5 +1,6 @@
 //! A oficina em outro processo: o que acontece quando ela cai, se prende ou perde o leitor.
 
+use leitor_oficina::consertar::{Conserto, OQue};
 use leitor_oficina::{Anotacao, Fonte, Levar, Motivo, Mudanca, Oficina};
 use serde_json::json;
 use std::fs;
@@ -248,4 +249,46 @@ fn cancelar_para_logo_e_a_oficina_serve_de_novo() {
     let erro = oficina.medir_fotos(&arquivo, "", &parar, |_| parar.store(true, Ordering::Relaxed)).unwrap_err();
     assert_eq!(erro.motivo, Motivo::Cancelou);
     assert_eq!(oficina.ler(&arquivo, "").unwrap().lido.paginas, 6);
+}
+
+#[test]
+fn conserta_sem_tocar_no_original() {
+    let arquivo = horta("consertar", "horta.pdf");
+    let sao = fs::read(&arquivo).unwrap();
+    let nunca = AtomicBool::new(false);
+    assert!(matches!(oficina().consertar(&arquivo, "", &nunca).unwrap(), (Conserto::EmOrdem { paginas: 6 }, pdf) if pdf.is_empty()));
+    // O índice foi embora com o fim do arquivo.
+    let estragado = &sao[..sao.len() - 400];
+    fs::write(&arquivo, estragado).unwrap();
+    let quando = fs::metadata(&arquivo).unwrap().modified().unwrap();
+    let (deu, novo) = oficina().consertar(&arquivo, "", &nunca).unwrap();
+    assert!(matches!(&deu, Conserto::Consertado(c) if c.paginas == 6 && c.faltas.is_empty()), "{deu:?}");
+    assert!(fs::read(&arquivo).unwrap() == estragado && fs::metadata(&arquivo).unwrap().modified().unwrap() == quando);
+    // Os nomes que a interface espera (src/ponte/consertar.ts).
+    let dito = serde_json::to_value(&deu).unwrap();
+    assert_eq!(dito, json!({ "deu": "consertado", "paginas": 6, "faltas": [], "semLugar": 0, "incerta": dito["incerta"], "semOrdem": false, "colados": 1, "sumario": false, "assinado": false }));
+    assert_eq!(serde_json::to_value(Conserto::NaoEPdf { o_que: OQue::PaginaDaInternet }).unwrap(), json!({ "deu": "nao-e-pdf", "o_que": "pagina-da-internet" }));
+    let saiu = arquivo.with_file_name("saiu.pdf");
+    fs::write(&saiu, novo).unwrap();
+    assert_eq!(oficina().ler(&saiu, "").unwrap().lido.paginas, 6);
+}
+
+/// Um arquivo que prende a oficina não prende a pessoa.
+#[test]
+fn cancelar_o_conserto_responde_logo() {
+    let arquivo = horta("consertar-e-parar", "preso.pdf");
+    let mut b = b"%PDF-1.7\n".to_vec();
+    for i in 1..200_000 {
+        b.extend(format!("{i} 0 obj<</Type/Page/Parent 1 0 R/Contents {}  0 R/A[1 2 3 4 5 6 7 8 9]>>endobj\n", i + 1).bytes());
+    }
+    fs::write(&arquivo, b).unwrap();
+    let (oficina, parar) = (oficina(), AtomicBool::new(false));
+    std::thread::scope(|s| {
+        let trabalho = s.spawn(|| oficina.consertar(&arquivo, "", &parar));
+        std::thread::sleep(Duration::from_millis(400));
+        let agora = Instant::now();
+        parar.store(true, Ordering::Relaxed);
+        assert_eq!(trabalho.join().unwrap().err().unwrap().motivo, Motivo::Cancelou);
+        assert!(agora.elapsed() < Duration::from_secs(5), "{:?}", agora.elapsed());
+    });
 }

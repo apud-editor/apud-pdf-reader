@@ -1,0 +1,265 @@
+//! O que o conserto não pode deixar de fazer. A medida inteira, que demora, está em `medida.rs`.
+
+use super::estragador::{com_zeros, estragos, sem_o_objeto};
+use super::medida::{escritas, provar, provas};
+use super::{consertar, Consertado, Conserto, Falta, OQue};
+use crate::falha::Motivo;
+use crate::pdfium::motor;
+use flate2::write::ZlibEncoder;
+use std::io::Write;
+use std::time::{Duration, Instant};
+
+fn prova(nome: &str) -> Vec<u8> {
+    let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let onde = [format!("../../../testes/pdfs/{nome}.pdf"), format!("tests/pdfs/{nome}.pdf")];
+    onde.iter().find_map(|c| std::fs::read(raiz.join(c)).ok()).unwrap_or_else(|| panic!("{nome}?"))
+}
+
+fn textos(pdf: &[u8], senha: &str) -> Vec<String> {
+    let motor = motor().unwrap();
+    let pdf = motor.abrir(pdf, Some(senha)).unwrap();
+    (0..pdf.paginas()).map(|i| escritas(&pdf, i)).collect()
+}
+
+/// O conserto, que tem de ter saído.
+fn feito(bytes: &[u8], senha: &str) -> (Consertado, Vec<u8>) {
+    match consertar(bytes, senha) {
+        Ok((Conserto::Consertado(c), pdf)) => (c, pdf),
+        outro => panic!("não consertou: {:?}", outro.map(|(c, _)| c)),
+    }
+}
+
+fn deu(bytes: &[u8]) -> Conserto {
+    consertar(bytes, "").unwrap().0
+}
+
+/// Um PDF escrito à mão. Os objetos se numeram a partir de 1, e o primeiro é o catálogo.
+fn a_mao(objetos: &[Vec<u8>]) -> Vec<u8> {
+    let mut b = b"%PDF-1.7\n".to_vec();
+    let mut lugares = Vec::new();
+    for (i, o) in objetos.iter().enumerate() {
+        lugares.push(b.len());
+        b.extend([format!("{} 0 obj\n", i + 1).as_bytes(), o, b"\nendobj\n"].concat());
+    }
+    let indice = b.len();
+    b.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objetos.len() + 1).bytes());
+    lugares.iter().for_each(|l| b.extend(format!("{l:010} 00000 n \n").bytes()));
+    b.extend(format!("trailer\n<</Size {}/Root 1 0 R>>\nstartxref\n{indice}\n%%EOF\n", objetos.len() + 1).bytes());
+    b
+}
+
+fn fluxo(dict: &str, dados: &[u8]) -> Vec<u8> {
+    [format!("<<{dict}/Length {}>>\nstream\n", dados.len()).as_bytes(), dados, b"\nendstream"].concat()
+}
+
+fn apertado(dados: &[u8]) -> Vec<u8> {
+    let mut z = ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    z.write_all(dados).unwrap();
+    z.finish().unwrap()
+}
+
+/// Uma página com um texto por linha.
+fn com_texto(linhas: usize) -> String {
+    (0..linhas).map(|i| format!("BT /F1 12 Tf 72 {} Td (linha {i}, com a couve de numero {}) Tj ET\n", 720 - i * 14, i * i)).collect()
+}
+
+fn uma_pagina(conteudo: Vec<u8>) -> Vec<Vec<u8>> {
+    vec![
+        b"<</Type/Catalog/Pages 2 0 R>>".to_vec(),
+        b"<</Type/Pages/Count 1/Kids[3 0 R]>>".to_vec(),
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>".to_vec(),
+        conteudo,
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>".to_vec(),
+    ]
+}
+
+#[test]
+fn o_que_esta_bom_esta_em_ordem() {
+    for (nome, bytes, senha) in provas() {
+        if ["estragad", "cortado", "sem-indice", "lixo-antes"].iter().any(|r| nome.contains(r)) {
+            continue;
+        }
+        let paginas = {
+            let motor = motor().unwrap();
+            // Estes nem o PDFium abre: são de provar outras recusas.
+            let Ok(pdf) = motor.abrir(&bytes, Some(senha)) else { continue };
+            pdf.paginas() as u32
+        };
+        let (conserto, pdf) = consertar(&bytes, senha).unwrap_or_else(|e| panic!("{nome}: {e}"));
+        assert_eq!((conserto, pdf.len()), (Conserto::EmOrdem { paginas }, 0), "{nome}");
+    }
+}
+
+/// De cada página que não ficou igual à do original, alguma coisa se diz. E o que se recupera não diminui.
+#[test]
+fn nada_se_perde_calado() {
+    // (o PDF, a senha, quantas páginas se recuperam somando todos os estragos)
+    for (nome, senha, ao_menos) in [("horta", "", 134), ("outro-inteiro", "", 183), ("ficha-com-senha", "vaso", 53), ("assinado-com-campos", "", 36), ("cifra-aes-256-moderno", "vaso", 32)] {
+        let sao = prova(nome);
+        let textos = textos(&sao, senha);
+        let mut certas = 0;
+        for e in estragos(&sao) {
+            let p = provar((&sao, &textos), &e.bytes, senha);
+            // Zeros no meio de uma figura guardada sem apertar são pontos pretos: não há como saber.
+            let sem_como_saber = nome == "outro-inteiro" && e.nome == "64 zeros em 70%";
+            assert!(p.caladas.is_empty() || sem_como_saber, "{nome}, {}: {:?} ({})", e.nome, p.caladas, p.motivo);
+            certas += p.certas;
+        }
+        assert!(certas >= ao_menos, "{nome}: {certas}, eram {ao_menos}");
+    }
+}
+
+#[test]
+fn o_indice_as_quebras_e_o_lixo_nao_custam_pagina_nenhuma() {
+    for (nome, senha) in [("horta", ""), ("giradas", ""), ("senha", "vaso"), ("respostas", "")] {
+        let sao = prova(nome);
+        let textos = textos(&sao, senha);
+        for e in estragos(&sao).iter().filter(|e| ["índice", "lixo", "sem catálogo", "sem árvore", "quebras de Windows"].iter().any(|j| e.nome.starts_with(j))) {
+            let p = provar((&sao, &textos), &e.bytes, senha);
+            assert_eq!((p.certas, p.caladas.len()), (textos.len(), 0), "{nome}, {}: {}", e.nome, p.motivo);
+        }
+    }
+}
+
+#[test]
+fn a_pagina_que_nao_se_le_fica_em_branco_no_lugar_dela() {
+    let (c, pdf) = feito(&prova("conteudo-estragado"), "");
+    assert_eq!(c.faltas, [Falta { pagina: 4, em_branco: true, pedaco: true, figura: false, letra: false }]);
+    let (sao, novo) = (textos(&prova("horta"), ""), textos(&pdf, ""));
+    assert_eq!(novo.len(), 6);
+    assert_eq!(novo[3], "");
+    assert!((0..6).filter(|i| *i != 3).all(|i| novo[i] == sao[i]));
+}
+
+#[test]
+fn da_pagina_lida_pela_metade_fica_a_metade() {
+    let texto = com_texto(50);
+    let mut conteudo = apertado(texto.as_bytes());
+    let meio = conteudo.len() / 2;
+    conteudo[meio..meio + 40].fill(0);
+    let pdf = a_mao(&uma_pagina(fluxo("/Filter/FlateDecode", &conteudo)));
+    let (c, novo) = feito(&pdf, "");
+    assert_eq!(c.faltas, [Falta { pagina: 1, em_branco: false, pedaco: true, figura: false, letra: false }]);
+    let (inteiro, metade) = (textos(&a_mao(&uma_pagina(fluxo("", texto.as_bytes()))), ""), textos(&novo, ""));
+    assert!(inteiro[0].starts_with(&metade[0]), "{:?}", metade[0]);
+    assert!(metade[0].len() * 3 > inteiro[0].len(), "só veio {:?}", metade[0]);
+}
+
+#[test]
+fn a_foto_e_a_letra_perdidas_nao_levam_a_pagina() {
+    for (marca, e) in [("/Image", (true, false)), ("/Font", (false, true))] {
+        let sao = prova("inteiro");
+        let (c, novo) = feito(&sem_o_objeto(&sao, marca).unwrap(), "");
+        assert_eq!(c.paginas, 6, "{marca}");
+        assert!(!c.faltas.is_empty() && c.faltas.iter().all(|f| (f.figura, f.letra) == e && !f.em_branco && !f.pedaco), "{marca}: {:?}", c.faltas);
+        let (sao, novo) = (textos(&sao, ""), textos(&novo, ""));
+        assert!(novo.iter().zip(&sao).all(|(n, s)| n.len() * 2 >= s.len()), "{marca}: {novo:?}");
+    }
+}
+
+#[test]
+fn dois_pdfs_colados_saem_um_depois_do_outro() {
+    let (um, outro) = (prova("horta"), prova("giradas"));
+    let (c, novo) = feito(&[&um[..], &outro].concat(), "");
+    let esperado = [textos(&um, ""), textos(&outro, "")].concat();
+    assert_eq!((c.colados, c.paginas as usize, c.faltas.len()), (2, esperado.len(), 0));
+    assert_eq!(textos(&novo, ""), esperado);
+}
+
+#[test]
+fn o_download_que_recomecou_e_um_pdf_so() {
+    let sao = prova("horta");
+    let (c, novo) = feito(&[&sao[..sao.len() / 2], &sao].concat(), "");
+    assert_eq!((c.colados, c.paginas, c.faltas.len()), (1, 6, 0));
+    assert_eq!(textos(&novo, ""), textos(&sao, ""));
+}
+
+#[test]
+fn o_que_nao_e_pdf_se_diz_o_que_e() {
+    assert_eq!(deu(b"<!DOCTYPE html>\n<html><body>Sua sessao expirou</body></html>"), Conserto::NaoEPdf { o_que: OQue::PaginaDaInternet });
+    assert_eq!(deu(b""), Conserto::NaoEPdf { o_que: OQue::Vazio });
+    assert_eq!(deu(&[0; 40_000]), Conserto::NaoEPdf { o_que: OQue::Vazio });
+    assert_eq!(deu(&prova("horta")[..60]), Conserto::Nada);
+    assert_eq!(deu(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"), Conserto::Nada);
+}
+
+#[test]
+fn a_senha_continua_e_e_pedida() {
+    let estragado = &estragos(&prova("senha")).into_iter().find(|e| e.nome == "índice errado").unwrap().bytes;
+    for (senha, motivo) in [("", Motivo::PedeSenha), ("vazo", Motivo::SenhaErrada)] {
+        assert_eq!(consertar(estragado, senha).unwrap_err().motivo, motivo);
+    }
+    let (c, novo) = feito(estragado, "vaso");
+    assert_eq!((c.paginas, c.faltas.len()), (6, 0));
+    assert_eq!(motor().unwrap().abrir(&novo, None).err().unwrap().motivo, Motivo::PedeSenha);
+    assert_eq!(textos(&novo, "vaso"), textos(&prova("senha"), "vaso"));
+}
+
+#[test]
+fn a_assinatura_se_perde_e_isso_se_diz() {
+    let estragado = estragos(&prova("assinado")).into_iter().find(|e| e.nome == "índice errado").unwrap().bytes;
+    let (c, novo) = feito(&estragado, "");
+    assert!(c.assinado);
+    assert!(memchr::memmem::find(&novo, b"/ByteRange").is_none());
+}
+
+/// Feitos de propósito para derrubar quem os lê, ou para nunca acabar.
+#[test]
+fn os_maldosos_acabam_depressa() {
+    let muitos = |parte: &str, vezes: usize| parte.repeat(vezes).into_bytes();
+    let sem_indice = |corpo: Vec<u8>| [b"%PDF-1.4\n", &corpo[..]].concat();
+    let bomba = apertado(&apertado(&vec![b' '; 300 << 20]));
+    let com_kids = |kids: &str| {
+        let mut o = uma_pagina(fluxo("", b"q Q"));
+        o[1] = kids.as_bytes().to_vec();
+        o
+    };
+    // Cada nó aponta duas vezes para o seguinte: 2^40 páginas.
+    let mut dobra = vec![b"<</Type/Catalog/Pages 2 0 R>>".to_vec()];
+    dobra.extend((0..40).map(|i| format!("<</Type/Pages/Count 2/Kids[{0} 0 R {0} 0 R]>>", i + 3).into_bytes()));
+    dobra.push(b"<</Type/Page/MediaBox[0 0 9 9]>>".to_vec());
+    let mut figura = uma_pagina(fluxo("", b"/I Do"));
+    figura[2] = b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</XObject<</I 5 0 R>>>>>>".to_vec();
+    figura[4] = fluxo("/Type/XObject/Subtype/Image/Width 1000000/Height 1000000/BitsPerComponent 16/ColorSpace/DeviceCMYK/Filter/FlateDecode", &[0x78, 0x9c, 1, 2, 3]);
+    let casos: Vec<(&str, Vec<u8>)> = vec![
+        ("colchetes sem fim", sem_indice([&b"1 0 obj\n"[..], &muitos("[", 3_000_000)].concat())),
+        ("dicionários sem fim", sem_indice([&b"1 0 obj\n"[..], &muitos("<</A", 1_000_000)].concat())),
+        ("começos de objeto", sem_indice(muitos("1 0 obj ", 1_000_000))),
+        ("fluxos sem fim", sem_indice(muitos("1 0 obj<</Length 9>>stream\nx ", 200_000))),
+        ("textos sem fim", sem_indice(muitos("1 0 obj(", 500_000))),
+        ("nomes de hexadecimal sem fim", sem_indice(muitos("1 0 obj<41", 500_000))),
+        ("muitos PDFs", muitos("%PDF-1.4\n1 0 obj<</Type/Page>>endobj\n", 100_000)),
+        ("muitos índices", sem_indice(muitos("xref\n0 1\n0000000000 65535 f \ntrailer<</Root 1 0 R>>\nstartxref\n9\n%%EOF\n", 60_000))),
+        ("bomba no conteúdo", a_mao(&uma_pagina(fluxo("/Filter[/FlateDecode/FlateDecode]", &bomba)))),
+        ("bomba no pacote", a_mao(&[b"<</Type/Catalog/Pages 2 0 R>>".to_vec(), fluxo("/Type/ObjStm/N 1000000000/First 9/Filter[/FlateDecode/FlateDecode]", &bomba)])),
+        ("lista dentro dela mesma", a_mao(&com_kids("<</Type/Pages/Parent 2 0 R/Count 999999999/Kids[2 0 R 3 0 R 2 0 R]>>"))),
+        ("conta de páginas enorme", a_mao(&com_kids("<</Type/Pages/Count 2147483647/Kids[3 0 R 77 0 R]>>"))),
+        ("páginas em dobro", a_mao(&dobra)),
+        ("tamanho que aponta para si", a_mao(&uma_pagina(b"<</Length 4 0 R>>stream\nq Q\nendstream".to_vec()))),
+        ("figura enorme", a_mao(&figura)),
+    ];
+    for (nome, bytes) in casos {
+        let agora = Instant::now();
+        let r = consertar(&bytes, "");
+        let levou = agora.elapsed();
+        assert!(levou < Duration::from_secs(60), "{nome}: {levou:?}");
+        if let Ok((Conserto::Consertado(c), _)) = r {
+            assert!(c.paginas <= 50_000, "{nome}: {} páginas", c.paginas);
+        }
+    }
+}
+
+/// Um arquivo com um defeito em qualquer lugar não derruba ninguém.
+#[test]
+fn um_defeito_em_qualquer_lugar() {
+    for nome in ["respostas", "cifra-aes-128-moderno"] {
+        let sao = prova(nome);
+        for onde in (0..sao.len()).step_by(sao.len() / 60) {
+            let _ = consertar(&com_zeros(&sao, onde, 9), "vaso");
+            let mut trocado = sao.clone();
+            trocado[onde] ^= 0x55;
+            let _ = consertar(&trocado, "vaso");
+            let _ = consertar(&sao[..onde], "vaso");
+        }
+    }
+}

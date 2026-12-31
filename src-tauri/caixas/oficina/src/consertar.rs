@@ -15,6 +15,8 @@ mod medida;
 mod oque;
 mod quebras;
 mod salvar;
+#[cfg(test)]
+mod testes;
 
 use crate::falha::{Falha, Motivo};
 use crate::inteiro::Inteiro;
@@ -93,6 +95,22 @@ pub fn consertar(bytes: &[u8], senha: &str) -> Result<(Conserto, Vec<u8>), Falha
     })
 }
 
+/// Para abrir na memória um arquivo estragado: o PDF são, se dá para fazer, e o que faltou nele. `None` quando não há o que
+/// consertar aqui, ou quando não é um PDF só.
+pub(crate) fn na_memoria(motor: &Motor, bytes: &[u8], senha: &str) -> Option<(Consertado, Vec<u8>)> {
+    let lido = varrer(bytes);
+    let parte = partes(bytes, &lido).try_into().map(|[parte]: [Range<usize>; 1]| parte).ok()?;
+    match uma(motor, bytes, &lido, parte.clone(), senha, comeca_bem(bytes, &lido)) {
+        Ok((Recomposto::Pronto(c), pdf)) => Some((c, pdf)),
+        _ => None,
+    }
+}
+
+/// Lixo antes do começo já é um defeito: o índice conta os bytes desde o "%PDF".
+fn comeca_bem(bytes: &[u8], lido: &Varrido) -> bool {
+    lido.comecos.first().is_some_and(|c| bytes[..*c].iter().all(|b| b.is_ascii_whitespace() || matches!(b, 0xef | 0xbb | 0xbf)))
+}
+
 enum Recomposto {
     EmOrdem(u32),
     Nada,
@@ -101,13 +119,11 @@ enum Recomposto {
 
 fn recompor(bytes: &[u8], lido: &Varrido, senha: &str) -> Result<(Recomposto, Vec<u8>), Falha> {
     let partes = partes(bytes, lido);
-    // Lixo antes do começo já é um defeito: o índice conta os bytes desde o "%PDF".
-    let comeca_bem = lido.comecos.first().is_some_and(|c| bytes[..*c].iter().all(|b| b.is_ascii_whitespace() || matches!(b, 0xef | 0xbb | 0xbf)));
     let mut prontos: Vec<(Consertado, Vec<u8>)> = Vec::new();
     let mut falha = None;
     for parte in &partes {
-        let pode_estar_bom = partes.len() == 1 && comeca_bem;
-        match uma(bytes, lido, parte.clone(), senha, pode_estar_bom) {
+        let pode_estar_bom = partes.len() == 1 && comeca_bem(bytes, lido);
+        match uma(&*motor()?, bytes, lido, parte.clone(), senha, pode_estar_bom) {
             Ok((Recomposto::Pronto(c), pdf)) => prontos.push((c, pdf)),
             Ok((Recomposto::EmOrdem(n), _)) => return Ok((Recomposto::EmOrdem(n), Vec::new())),
             Ok((Recomposto::Nada, _)) => {}
@@ -132,9 +148,9 @@ fn recompor(bytes: &[u8], lido: &Varrido, senha: &str) -> Result<(Recomposto, Ve
 }
 
 /// Um dos PDFs do arquivo.
-fn uma(bytes: &[u8], lido: &Varrido, parte: Range<usize>, senha: &str, pode_estar_bom: bool) -> Result<(Recomposto, Vec<u8>), Falha> {
-    let motor = motor()?;
-    let original = if pode_estar_bom { motor.abrir(bytes, Some(senha)) } else { Err(Falha::nova(Motivo::Estragado, "tem mais que um PDF aqui")) };
+fn uma(motor: &Motor, bytes: &[u8], lido: &Varrido, parte: Range<usize>, senha: &str, pode_estar_bom: bool) -> Result<(Recomposto, Vec<u8>), Falha> {
+    // Sem índice, o PDFium faz um a seu modo, que aqui não serve para nada e pode não acabar nunca.
+    let original = if pode_estar_bom && aponta_um_indice(bytes, lido) { motor.abrir(bytes, Some(senha)) } else { Err(Falha::nova(Motivo::Estragado, "tem mais que um PDF aqui")) };
     if let Err(f) = &original {
         // Com o índice certo, a senha errada é só uma senha errada.
         if f.motivo == Motivo::PedeSenha {
@@ -183,7 +199,7 @@ fn uma(bytes: &[u8], lido: &Varrido, parte: Range<usize>, senha: &str, pode_esta
     let faltas = salvo.faltas.iter().enumerate().filter_map(|(i, f)| Falta::de(i, *f)).collect();
     let consertado = Consertado { paginas: paginas as u32, faltas, sem_lugar: arvore.sem_lugar as u32, incerta: arvore.incerta || mapa.parou, sem_ordem: arvore.sem_ordem, colados: 1, sumario: salvo.sumario, assinado };
     let pdf = escrever(mapa, &salvo)?;
-    conferir(&motor, &pdf, senha, paginas)?;
+    conferir(motor, &pdf, senha, paginas)?;
     Ok((Recomposto::Pronto(consertado), pdf))
 }
 
@@ -248,12 +264,27 @@ fn partes(b: &[u8], lido: &Varrido) -> Vec<Range<usize>> {
     v
 }
 
+/// O fim do arquivo diz onde está o índice, e lá há um.
+fn aponta_um_indice(b: &[u8], lido: &Varrido) -> bool {
+    let comeco = lido.comecos.first().copied().unwrap_or(0);
+    onde_diz_o_fim(b).is_some_and(|i| e_indice(b, i) || e_indice(b, i.saturating_add(comeco)))
+}
+
+fn onde_diz_o_fim(b: &[u8]) -> Option<usize> {
+    let p = memchr::memmem::rfind(b, b"startxref")?;
+    Some(b[p + 9..].iter().skip_while(|c| achar::separa(**c)).take_while(|c| c.is_ascii_digit()).fold(0usize, |n, c| n.saturating_mul(10).saturating_add(usize::from(c - b'0'))))
+}
+
+fn e_indice(b: &[u8], i: usize) -> bool {
+    let resto = b.get(i..).unwrap_or(&[]);
+    let resto = &resto[resto.iter().take(40).take_while(|c| achar::separa(**c)).count()..];
+    resto.starts_with(b"xref") || resto.iter().take(20).position(|c| *c == b'o').is_some_and(|p| resto[p..].starts_with(b"obj"))
+}
+
 /// O que começa em `c` é a continuação do que vem antes: o fim dele aponta um índice contando desde o começo do arquivo.
 fn continua(b: &[u8], c: usize) -> bool {
-    let Some(p) = memchr::memmem::rfind(&b[c..], b"startxref") else { return false };
-    let numero = b[c + p + 9..].iter().skip_while(|c| achar::separa(**c)).take_while(|c| c.is_ascii_digit()).fold(0usize, |n, c| n.saturating_mul(10).saturating_add(usize::from(c - b'0')));
-    let e_indice = |i: usize| b.get(i..).is_some_and(|r| r.starts_with(b"xref") || r.iter().take(20).position(|c| *c == b'o').is_some_and(|p| r[p..].starts_with(b"obj")));
-    numero >= c && e_indice(numero) && !e_indice(c.saturating_add(numero))
+    let Some(numero) = onde_diz_o_fim(&b[c..]) else { return false };
+    numero >= c && e_indice(b, numero) && !e_indice(b, c.saturating_add(numero))
 }
 
 /// Refaz o PDF pela montagem das ferramentas.

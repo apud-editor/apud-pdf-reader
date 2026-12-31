@@ -15,7 +15,7 @@ mod aparencia;
 mod cliente;
 pub mod cobrir;
 mod conferir;
-mod consertar;
+pub mod consertar;
 mod copia;
 mod cores;
 mod datas;
