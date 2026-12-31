@@ -44,7 +44,10 @@ pub fn arrumar(pdf: &mut Inteiro, ficou: &mut Ficou, mexidos: &mut Mexidos) {
             }
             let botao = e_botao(pdf, d);
             match uma(pdf, d) {
-                Feita::Fica(mut nova, desenho, calou) => {
+                Feita::Fica { mut nova, desenho, calou, mexeu } => {
+                    if mexeu {
+                        mexidos.entry(i).or_default().extend(quadro(pdf, &nova));
+                    }
                     if calou {
                         ficou.midia.insert(i + 1);
                     }
@@ -114,8 +117,8 @@ enum Desenho {
 }
 
 enum Feita {
-    /// Continua, e talvez com outro desenho. `true`: perdeu o som que tinha.
-    Fica(Dictionary, Option<Desenho>, bool),
+    /// Continua, e talvez com um desenho que não tinha. `calou`: perdeu o som. `mexeu`: cada leitor a mostrava de um jeito.
+    Fica { nova: Dictionary, desenho: Option<Desenho>, calou: bool, mexeu: bool },
     NaPagina { conta: Option<String>, desenho: Option<ObjectId>, midia: bool },
     Sai,
 }
@@ -137,7 +140,7 @@ fn uma(pdf: &Inteiro, d: &Dictionary) -> Feita {
         // A janelinha de um comentário só abre quando se pede, e o desenho dela é de quem mostra.
         nova.remove(b"F");
         nova.remove(b"AP");
-        return Feita::Fica(nova, None, false);
+        return Feita::Fica { nova, desenho: None, calou: false, mexeu: false };
     }
     // O que não se via continua sem se ver. O campo escondido continua a valer, fora da página.
     if escondida {
@@ -153,9 +156,9 @@ fn uma(pdf: &Inteiro, d: &Dictionary) -> Feita {
         return match (desenho_de(pdf, d), falta(pdf, d, b"Text")) {
             (Some(n), _) => {
                 com_ap(&mut nota, n.into(), false);
-                Feita::Fica(nota, None, true)
+                Feita::Fica { nova: nota, desenho: None, calou: true, mexeu: false }
             }
-            (None, desenho) => Feita::Fica(nota, desenho, true),
+            (None, desenho) => Feita::Fica { nova: nota, desenho, calou: true, mexeu: false },
         };
     }
     if assinado || midia || !conhecida {
@@ -176,9 +179,14 @@ fn uma(pdf: &Inteiro, d: &Dictionary) -> Feita {
     }
     let botao = e_botao(pdf, d);
     let ap = pdf.dicionario(d, "AP");
-    let mut desenho = None;
+    let (mut desenho, mut mexeu) = (None, false);
     match ap.and_then(|ap| Some((ap.get(b"N").ok()?, pdf.campo(ap, "N")?))) {
-        Some((n, Object::Stream(_))) => com_ap(&mut nova, n.clone(), botao),
+        Some((n, Object::Stream(_))) => {
+            // Uma caixa de marcar tem de ter um desenho para cada jeito. Sem isso, há leitor que desenha a sua.
+            let de_apertar = pdf.herdado(d, "Ff").and_then(|f| f.as_i64().ok()).unwrap_or(0) & (1 << 16) != 0;
+            mexeu = botao && !de_apertar;
+            com_ap(&mut nova, n.clone(), botao);
+        }
         Some((_, Object::Dictionary(estados))) => {
             let mut bons = estados.iter().filter(|(_, o)| matches!(pdf.seguir(o), Some(Object::Stream(_)))).map(|(k, o)| (k.clone(), o.clone())).peekable();
             let atual = nome(pdf, d, "AS");
@@ -196,7 +204,7 @@ fn uma(pdf: &Inteiro, d: &Dictionary) -> Feita {
             desenho = falta(pdf, d, tipo);
         }
     }
-    Feita::Fica(nova, desenho, false)
+    Feita::Fica { nova, desenho, calou: false, mexeu }
 }
 
 fn e_botao(pdf: &Inteiro, d: &Dictionary) -> bool {

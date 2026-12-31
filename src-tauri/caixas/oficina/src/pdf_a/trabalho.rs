@@ -51,8 +51,10 @@ pub struct Convertendo {
     ja_era: bool,
     ficou: Ficou,
     mexidos: Mexidos,
-    /// As páginas com uma letra parecida no lugar da que faltava, e as com tintas de impressora: mudam um pouco de cara.
+    /// As páginas com uma letra que não veio no PDF, e as em que ela é só parecida com a que faltava.
+    trocadas: BTreeSet<usize>,
     parecidas: BTreeSet<usize>,
+    /// Há cores de impressora: cada leitor as mostra do seu jeito, e com o perfil elas mudam um pouco.
     com_tinta: bool,
     /// As que viram imagem: se levam as anotações junto, e por quê.
     imagens: BTreeMap<usize, (bool, Porque)>,
@@ -73,6 +75,7 @@ impl Convertendo {
             ja_era: false,
             ficou: Ficou::default(),
             mexidos: Mexidos::new(),
+            trocadas: BTreeSet::new(),
             parecidas: BTreeSet::new(),
             com_tinta: false,
             imagens: BTreeMap::new(),
@@ -125,13 +128,17 @@ impl Convertendo {
         let motor = motor()?;
         let pdf = motor.abrir(&self.original, Some(&self.senha))?;
         self.ficou.senha = pdf.cifrado();
-        let mut lido = Inteiro::mesmo_assinado(&self.original, &self.senha, &pdf)?;
-        if faltam_desenhos(&lido) {
-            // O que só tinha o valor ganha o desenho que o leitor mostra dele.
-            let com = pdf.com_os_desenhos()?;
-            let aberto = motor.abrir(&com, None)?;
-            lido = Inteiro::mesmo_assinado(&com, "", &aberto)?;
-        }
+        let lido = Inteiro::mesmo_assinado(&self.original, &self.senha, &pdf).ok().filter(|l| !faltam_desenhos(l) && !falta_conteudo(l));
+        let lido = match lido {
+            Some(l) => l,
+            None => {
+                // O que só tinha o valor ganha o desenho que o leitor mostra dele. E num arquivo mal escrito o PDFium acha o
+                // que a outra biblioteca não acha.
+                let com = pdf.com_os_desenhos()?;
+                let aberto = motor.abrir(&com, None)?;
+                Inteiro::mesmo_assinado(&com, "", &aberto)?
+            }
+        };
         Ok((Fase::Limpar(lido), 0.15))
     }
 
@@ -173,6 +180,9 @@ impl Convertendo {
             } };
             if let Some(r) = oficio.refazer(id, &uso, do_formulario.contains(&id)) {
                 novos.extend(r.objetos);
+                if r.trocada {
+                    self.trocadas.extend(&uso.paginas);
+                }
                 if r.parecida {
                     self.parecidas.extend(&uso.paginas);
                 }
@@ -190,6 +200,7 @@ impl Convertendo {
         }
         if self.vez == 1 {
             ficha::por_ficha(pdf);
+            pdf.ate_o_1_7();
         }
         pdf.arrumar();
         apertar_tudo(pdf);
@@ -244,6 +255,10 @@ impl Convertendo {
         let (la, lb) = (letras(&a), letras(&b));
         // Um desenho que era de uma anotação e virou da página pode trazer texto a mais, no fim.
         if !lb.starts_with(&la) && !subsequencia(&la, &lb) {
+            if std::env::var("DEBUG_TEXTO").is_ok() {
+                std::fs::write("/tmp/copia-ruim.pdf", &self.copia).ok();
+                eprintln!("TEXTO {i}\n<{}>\n<{}>", la.iter().collect::<String>(), lb.iter().collect::<String>());
+            }
             return Ok(Some(Porque::Texto));
         }
         let mexidos = self.mexidos.get(&i).map_or(&[][..], |v| v);
@@ -267,8 +282,14 @@ impl Convertendo {
             }
         };
         let Some(d) = diferenca_fora_de(antes, depois, i, crate::conferir::LADO, tapar)? else { return Ok(None) };
-        let folga = if self.parecidas.contains(&i) || self.com_tinta || self.feitas.contains(&i) { 6.0 } else { 1.0 };
-        Ok((d.media > folga || d.pedaco > 4.0 * folga).then_some(Porque::Desenho(d)))
+        if std::env::var("DEBUG_CARA").is_ok() {
+            std::fs::write("/tmp/copia-ruim.pdf", &self.copia).ok();
+            println!("CARA {i} {:.2} {} {:.2} troca={} tinta={}", d.media, d.maior, d.pedaco, self.trocadas.contains(&i), self.com_tinta);
+        }
+        // De uma letra para outra, e de uma tinta para outra, a cor de cada pedaço quase não muda: o que se procura é o
+        // que sumiu, o que apareceu e o que saiu do lugar.
+        let (media, pedaco) = if self.trocadas.contains(&i) || self.com_tinta || self.feitas.contains(&i) { (8.0, 24.0) } else { (1.0, 4.0) };
+        Ok((d.media > media || d.pedaco > pedaco).then_some(Porque::Desenho(d)))
     }
 
     fn fotografar(&mut self, mut faltam: Vec<usize>) -> Result<Fase, Falha> {
@@ -278,7 +299,7 @@ impl Convertendo {
         let Some(pdf) = &mut self.base else { return Ok(Fase::Pronto) };
         while let Some(i) = faltam.pop() {
             let com = self.imagens.get(&i).is_some_and(|p| p.0);
-            imagem::por(&original, pdf, i, com, &mut self.invisivel)?;
+            imagem::por(&original, pdf, i, com, &mut self.invisivel).map_err(|f| Falha::nova(Motivo::NaoViraPdfA, f.detalhe))?;
             self.feitas.insert(i);
             self.parecidas.remove(&i);
             if comeco.elapsed() > PASSO {
@@ -302,6 +323,15 @@ impl Convertendo {
         };
         Ok((c, (!self.ja_era).then(|| std::mem::take(&mut self.copia))))
     }
+}
+
+/// Uma página aponta para um desenho que não se leu.
+fn falta_conteudo(pdf: &Inteiro) -> bool {
+    (0..pdf.paginas().len()).filter_map(|i| pdf.pagina(i)).any(|p| match pdf.campo(p, "Contents") {
+        None => p.has(b"Contents"),
+        Some(Object::Array(v)) => v.iter().any(|o| !matches!(pdf.seguir(o), Some(Object::Stream(_)))),
+        Some(o) => !matches!(o, Object::Stream(_)),
+    })
 }
 
 fn subsequencia(menor: &[char], maior: &[char]) -> bool {

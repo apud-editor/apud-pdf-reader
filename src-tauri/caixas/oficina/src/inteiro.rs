@@ -97,6 +97,13 @@ impl Inteiro {
         self.pdf.add_object(o)
     }
 
+    /// O PDF 2.0 é outra norma. O que ele tem a mais, os leitores de antes não veem.
+    pub fn ate_o_1_7(&mut self) {
+        if self.pdf.version.as_str() > "1.7" {
+            self.pdf.version = "1.7".into();
+        }
+    }
+
     /// Uma assinatura vale para os bytes do arquivo, e num arquivo novo nenhuma sobrevive.
     pub fn assinado(&self) -> bool {
         let e_assinatura = |d: &Dictionary| d.has(b"ByteRange") && d.has(b"Contents");
@@ -290,7 +297,8 @@ impl Inteiro {
     fn identidade(&self) -> Result<Object, Falha> {
         let nova = Object::String(ao_acaso::<16>()?.to_vec(), StringFormat::Hexadecimal);
         let velha = self.campo(&self.pdf.trailer, "ID").and_then(|o| o.as_array().ok()).and_then(|v| v.first());
-        let primeira = velha.filter(|o| matches!(o, Object::String(..))).unwrap_or(&nova).clone();
+        // De uma vazia, só depende o arquivo que tem senha.
+        let primeira = velha.filter(|o| matches!(o, Object::String(t, _) if !t.is_empty() || self.cifra().is_some())).unwrap_or(&nova).clone();
         Ok(Object::Array(vec![primeira, nova]))
     }
 }

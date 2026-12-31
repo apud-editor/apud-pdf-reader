@@ -318,7 +318,7 @@ def transparencia():
     d = linhas([entre(t) for t in TEXTO]) + "q 200 0 0 125 72 540 cm /X1 Do Q\nq 1 0 0 1 300 560 cm /X2 Do Q\n"
     d += "q /G3 gs 0.1 0.4 0.2 rg 72 460 428 50 re f Q\nq /G1 gs 0.9 0.2 0.1 rg 72 380 120 50 re f 0.1 0.2 0.9 rg 130 360 120 50 re f Q\n"
     for i, m in enumerate(["Multiply", "Screen", "Overlay", "Darken", "ColorDodge", "Difference", "Hue", "Luminosity"]):
-        gs[Name(f"/B{i}")] = Dictionary(BM=Name("/" + m) if i % 2 else Array([Name("/Inventado"), Name("/" + m)]))
+        gs[Name(f"/B{i}")] = Dictionary(BM=Name("/" + m) if i % 2 else Array([Name("/" + m), Name("/Normal")]))
         d += f"q 0.8 0.7 0.3 rg {72 + i * 54} 290 40 40 re f /B{i} gs 0.3 0.5 0.7 rg {84 + i * 54} 275 40 40 re f Q\n"
     pagina(pdf, d, Dictionary(Font=Dictionary(F1=simples(pdf, "AAAAAA+HortaSem", SEM, TODAS)), XObject=Dictionary(X1=x1, X2=tinta), ExtGState=gs))
     pagina(pdf, "q /G1 gs 0.9 0.2 0.1 rg 72 380 120 50 re f Q", Dictionary(ExtGState=Dictionary(G1=gs.G1)), Group=grupo(Name.DeviceCMYK))
@@ -472,19 +472,26 @@ def lzw(dados):
 
 @feito
 def folhas_estranhas():
-    """Folha enorme, recursos que ficam na lista das páginas, "q" sem par, comando que não existe e uma página sem nada."""
+    """Recursos que ficam na lista das páginas, "q" sem par, comando que não existe e uma página sem nada."""
     pdf = novo("Folhas estranhas")
     f1 = simples(pdf, "AAAAAA+HortaSem", SEM, TODAS)
     dentro = pdf.make_stream(linhas([entre(TEXTO[2])], y=20, x=0), Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 400, 60]))  # sem recursos
     a = pagina(pdf, "Q Q q q q 0 0 1 rg\n" + linhas([entre(t) for t in TEXTO]) + "1 0 0 1 72 600 cm /X1 Do\nfoo 1 2 bar\n")
     b = pagina(pdf, "q " * 40 + "0.3 g 72 600 100 100 re f " + "Q " * 40 + linhas([entre(t) for t in TEXTO]))
-    pagina(pdf, linhas([entre(t) for t in TEXTO], corpo=300, y=14000, passo=700), tamanho=(15000, 15000))
     c = pagina(pdf, "")
     del c.Contents
-    for p in (a, b, pdf.pages[2].obj):
+    for p in (a, b):
         del p.Resources
     pdf.Root.Pages.Resources = Dictionary(Font=Dictionary(F1=f1), XObject=Dictionary(X1=dentro))
     salvar(pdf, "folhas-estranhas")
+
+
+@feito
+def folha_enorme():
+    """Um painel de mais de cinco metros: não cabe em PDF/A nenhum."""
+    pdf = novo("Painel da feira")
+    pagina(pdf, linhas([entre(t) for t in TEXTO], corpo=300, y=14000, passo=700), Dictionary(Font=Dictionary(F1=simples(pdf, "AAAAAA+HortaSem", SEM, TODAS))), tamanho=(15000, 15000))
+    salvar(pdf, "folha-enorme")
 
 
 @feito

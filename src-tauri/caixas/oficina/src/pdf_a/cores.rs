@@ -3,7 +3,8 @@
 //! cada leitor inventava a sua conta.
 
 use super::conferir::desenhos::{iguais, perfil, Jpx};
-use crate::cobrir::limpo::{nome, texto};
+use super::conferir::objetos::{em_utf8, sem_acentos};
+use crate::cobrir::limpo::nome;
 use crate::inteiro::{apertar, Inteiro};
 use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream, StringFormat};
 use std::collections::HashMap;
@@ -44,6 +45,9 @@ fn tinta_do_arquivo(pdf: &Inteiro) -> Option<ObjectId> {
 }
 
 fn sem_tinta_solta(pdf: &Inteiro, o: &mut Object, tinta: ObjectId, no_desenho: bool) {
+    if let Some(n) = perfil_ruim(pdf, o) {
+        *o = Object::Name(n.to_vec());
+    }
     match o {
         Object::Name(n) if n == b"DeviceCMYK" => *o = tinta.into(),
         Object::Array(v) => {
@@ -80,6 +84,20 @@ fn no_dicionario(pdf: &Inteiro, d: &mut Dictionary, tinta: ObjectId, no_desenho:
             r.set("ColorSpace", cores);
             d.set("Resources", r);
         }
+    }
+}
+
+/// A cor que fica no lugar de um perfil que não se lê, a mesma que os leitores usam: pelo número de tintas.
+fn perfil_ruim(pdf: &Inteiro, o: &Object) -> Option<&'static [u8]> {
+    let Object::Array(v) = o else { return None };
+    let [Object::Name(n), s] = &v[..] else { return None };
+    let Some(Object::Stream(s)) = pdf.seguir(s).filter(|_| n == b"ICCBased") else { return None };
+    let bom = perfil(pdf, s).is_some_and(|(classe, cor)| matches!(&classe, b"prtr" | b"mntr" | b"scnr" | b"spac") && matches!(&cor, b"RGB " | b"CMYK" | b"GRAY" | b"Lab "));
+    match pdf.campo(&s.dict, "N").and_then(|n| n.as_i64().ok()).filter(|_| !bom)? {
+        1 => Some(b"DeviceGray"),
+        3 => Some(b"DeviceRGB"),
+        4 => Some(b"DeviceCMYK"),
+        _ => None,
     }
 }
 
@@ -167,10 +185,7 @@ fn especiais(pdf: &mut Inteiro) {
         let novo = match dela.iter().find(|(o, _)| iguais_a(o)) {
             Some((_, novo)) => novo.clone(),
             None => {
-                let limpo = match std::str::from_utf8(n) {
-                    Ok(_) => n.to_vec(),
-                    Err(_) => texto(n).into_bytes(),
-                };
+                let limpo = if em_utf8(n) { n.to_vec() } else { sem_acentos(n) };
                 let novo = if dela.is_empty() { limpo } else { [&limpo[..], format!(" {}", dela.len() + 1).as_bytes()].concat() };
                 dela.push((v.clone(), novo.clone()));
                 novo
@@ -182,11 +197,19 @@ fn especiais(pdf: &mut Inteiro) {
             trocas.push((*id, caminho.clone(), v));
         }
     }
+    let mut livre = pdf.objetos().keys().map(|id| id.0).max().unwrap_or(0);
+    let mut contas: Vec<(ObjectId, Object)> = Vec::new();
     for (id, caminho, v) in achadas.iter().filter(|a| a.2.len() >= 4 && matches!(&a.2[0], Object::Name(n) if n == b"DeviceN")) {
-        if let Some(novo) = explicada(pdf, v, &por_nome) {
+        let mut solta = |o: Object| {
+            livre += 1;
+            contas.push(((livre, 0), o));
+            (livre, 0)
+        };
+        if let Some(novo) = explicada(pdf, v, &por_nome, &mut solta) {
             trocas.push((*id, caminho.clone(), novo));
         }
     }
+    pdf.objetos_mut().extend(contas);
     for (id, caminho, v) in trocas {
         if let Some(lugar) = pdf.objetos_mut().get_mut(&id).and_then(|o| chegar(o, &caminho)) {
             *lugar = Object::Array(v);
@@ -195,7 +218,7 @@ fn especiais(pdf: &mut Inteiro) {
 }
 
 /// Um grupo de tintas em que cada uma diz como é. `None`: já dizia, ou não se sabe dizer.
-fn explicada(pdf: &Inteiro, v: &[Object], por_nome: &HashMap<Vec<u8>, Vec<(Vec<Object>, Vec<u8>)>>) -> Option<Vec<Object>> {
+fn explicada(pdf: &Inteiro, v: &[Object], por_nome: &HashMap<Vec<u8>, Vec<(Vec<Object>, Vec<u8>)>>, soltar: &mut impl FnMut(Object) -> ObjectId) -> Option<Vec<Object>> {
     let nomes: Vec<Vec<u8>> = match pdf.seguir(&v[1])? {
         Object::Array(v) => v.iter().map(|n| Some(pdf.seguir(n)?.as_name().ok()?.to_vec())).collect::<Option<_>>()?,
         _ => return None,
@@ -210,15 +233,20 @@ fn explicada(pdf: &Inteiro, v: &[Object], por_nome: &HashMap<Vec<u8>, Vec<(Vec<O
         let uma = match por_nome.get(n).and_then(|p| p.first()) {
             Some((v, _)) => v.clone(),
             // Ela sozinha é o grupo com as outras em zero.
-            None => vec![Object::Name(b"Separation".to_vec()), Object::Name(n.clone()), v[2].clone(), so_uma(pdf, &v[3], i, nomes.len())?],
+            None => vec![Object::Name(b"Separation".to_vec()), Object::Name(n.clone()), v[2].clone(), soltar(so_uma(pdf, &v[3], i, nomes.len())?).into()],
         };
         ditas.set(n.clone(), uma);
     }
-    if ditas.len() == antes {
+    let com_acentos = nomes.iter().any(|n| !em_utf8(n));
+    if ditas.len() == antes && !com_acentos {
         return None;
     }
-    mais.set("Colorants", ditas);
+    let certo = |n: &[u8]| if em_utf8(n) { n.to_vec() } else { sem_acentos(n) };
+    mais.set("Colorants", ditas.into_iter().map(|(n, c)| (certo(&n), c)).collect::<Dictionary>());
     let mut novo = v[..4].to_vec();
+    if com_acentos {
+        novo[1] = Object::Array(nomes.iter().map(|n| Object::Name(certo(n))).collect());
+    }
     novo.push(mais.into());
     Some(novo)
 }

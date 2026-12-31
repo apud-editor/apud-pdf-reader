@@ -1,9 +1,41 @@
 //! As regras que valem para qualquer objeto do arquivo, usado ou não.
 
 use super::Olhar;
-use crate::cobrir::limpo::{aberto, nome};
+use crate::cobrir::limpo::{aberto, nome, texto};
 use crate::inteiro::Inteiro;
 use lopdf::{Dictionary, Object, Stream};
+
+/// Um nome escrito em UTF-8. O veraPDF ainda recusa o que só tem letras do Latim com acento ("Hortaliça"), e quem recebe
+/// o arquivo costuma conferir com ele: aqui também não vale.
+pub fn em_utf8(n: &[u8]) -> bool {
+    std::str::from_utf8(n).is_ok_and(|n| {
+        let como_ele_ve: Vec<u8> = n.chars().map(|c| u8::try_from(c).unwrap_or(b'?')).collect();
+        std::str::from_utf8(&como_ele_ve).is_ok()
+    })
+}
+
+/// O mesmo nome, só com letras que passam.
+pub fn sem_acentos(n: &[u8]) -> Vec<u8> {
+    let texto = std::str::from_utf8(n).map_or_else(|_| texto(n), str::to_string);
+    texto.chars().map(|c| match c {
+        'à'..='å' => 'a',
+        'À'..='Å' => 'A',
+        'ç' => 'c',
+        'Ç' => 'C',
+        'è'..='ë' => 'e',
+        'È'..='Ë' => 'E',
+        'ì'..='ï' => 'i',
+        'Ì'..='Ï' => 'I',
+        'ñ' => 'n',
+        'Ñ' => 'N',
+        'ò'..='ö' => 'o',
+        'Ò'..='Ö' => 'O',
+        'ù'..='ü' => 'u',
+        'Ù'..='Ü' => 'U',
+        c if c.is_ascii() => c,
+        _ => '_',
+    } as u8).collect()
+}
 
 /// As compressões que o PDF/A aceita.
 pub const FILTROS: [&[u8]; 8] = [b"ASCIIHexDecode", b"ASCII85Decode", b"FlateDecode", b"RunLengthDecode", b"CCITTFaxDecode", b"JBIG2Decode", b"DCTDecode", b"JPXDecode"];
@@ -49,15 +81,14 @@ fn dentro(o: &mut Olhar, pdf: &Inteiro, objeto: &Object, fundo: usize) {
     };
     d.iter().for_each(|(_, x)| dentro(o, pdf, x, fundo));
     // Só estes nomes se escrevem em UTF-8 por obrigação: os das letras, os das tintas e os da estrutura.
-    let utf8 = |n: &[u8]| std::str::from_utf8(n).is_ok();
     for chave in ["BaseFont", "FontName"] {
-        o.se(!utf8(nome(pdf, d, chave)), "6.1.8-1");
+        o.se(!em_utf8(nome(pdf, d, chave)), "6.1.8-1");
     }
     if nome(pdf, d, "Type") == b"StructElem" {
-        o.se(!utf8(nome(pdf, d, "S")), "6.1.8-1");
+        o.se(!em_utf8(nome(pdf, d, "S")), "6.1.8-1");
     }
     if let Some(m) = pdf.dicionario(d, "RoleMap") {
-        o.se(m.iter().any(|(c, v)| !utf8(c) || !utf8(v.as_name().unwrap_or_default())), "6.1.8-1");
+        o.se(m.iter().any(|(c, v)| !em_utf8(c) || !em_utf8(v.as_name().unwrap_or_default())), "6.1.8-1");
     }
     if let Some(anexo) = pdf.dicionario(d, "EF") {
         o.se(!d.has(b"F") || !d.has(b"UF"), "6.8-2");

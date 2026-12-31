@@ -2,7 +2,7 @@
 //! não cabe, uma figura com a compressão antiga. O que se vê não muda.
 
 use super::conferir::desenhos::{e_comando, e_intencao};
-use crate::cobrir::desenho::{comandos, escrever_nome, escrever_numero, escrever_valor, por_extenso, separa, Comando, NaoSeLe, Valor};
+use crate::cobrir::desenho::{comandos, escrever_nome, escrever_numero, escrever_valor, por_extenso, Comando, NaoSeLe, Valor};
 use crate::cobrir::limpo::abrir_com;
 use crate::inteiro::apertar;
 use lopdf::{Dictionary, Object};
@@ -160,11 +160,6 @@ pub fn com_largura(b: &[u8], largura: f64) -> Option<Vec<u8>> {
     Some(saida)
 }
 
-/// O desenho sem os fins de linha dentro das palavras, quando ele vem em pedaços: cada um acaba com uma linha.
-pub fn em_branco(b: &[u8]) -> bool {
-    b.iter().all(|c| separa(*c))
-}
-
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -185,7 +180,7 @@ mod testes {
     #[test]
     fn a_figura_do_meio_perde_a_compressao_antiga() {
         // Os bytes 0 e 255 em LZW: limpar, 0, 255, fim.
-        let velha = b"q BI /W 2 /H 1 /BPC 8 /CS /G /F /LZW /I true ID \x80\x00\x1f\xf8\x08 EI Q";
+        let velha = b"q BI /W 2 /H 1 /BPC 8 /CS /G /F /LZW /I true ID \x80\x00\x1f\xf0\x10 EI Q";
         let nova = arrumar(velha).unwrap().novo.unwrap();
         let c: Vec<_> = comandos(&nova).map(Result::unwrap).collect();
         assert_eq!(c.iter().map(|c| c.nome).collect::<Vec<_>>(), [&b"q"[..], b"BI", b"Q"]);

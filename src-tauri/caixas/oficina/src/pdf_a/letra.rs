@@ -10,7 +10,7 @@ pub mod reserva;
 
 use super::conferir::desenhos::Uso;
 use super::conferir::letras::{filha, larguras_compostas, Numeros};
-use crate::cobrir::letra::{nomes_dos_sinais, Letra};
+use crate::cobrir::letra::{nomes_de_simbolos, nomes_dos_sinais, unicode_do_nome, Letra};
 use crate::cobrir::limpo::{nome, numeros};
 use crate::cobrir::mapa::Mapa;
 use crate::inteiro::{apertar, Inteiro};
@@ -24,7 +24,9 @@ use std::path::PathBuf;
 
 pub struct Refeita {
     pub objetos: Vec<(ObjectId, Object)>,
-    /// Entrou uma parecida: a cara do texto muda.
+    /// Os desenhos não são os que vieram no PDF.
+    pub trocada: bool,
+    /// Entrou uma que é só parecida: a cara do texto muda.
     pub parecida: bool,
 }
 
@@ -74,6 +76,7 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
                 let base = if nome(pdf, f, "Subtype") == b"TrueType" && !f.has(b"Encoding") { "WinAnsiEncoding" } else { "StandardEncoding" };
                 nomes_dos_sinais(pdf, f, Some(base))
             }
+            Some((_, true)) if matches!(p, Programa::Cff { .. }) => nomes_de_simbolos(pdf, f, p.pelo_nome(b"a1").is_some()),
             _ => p.nomes_dos_codigos(pdf, f),
         };
         let pelo_nome = f.has(b"Encoding") && marcas & 4 == 0;
@@ -87,6 +90,10 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
             }
         };
         let mut codigos: BTreeSet<u32> = uso.codigos.union(&uso.escondidos).copied().collect();
+        if codigos.is_empty() {
+            // Um texto vazio também pede a letra.
+            codigos.insert(32);
+        }
         if todos {
             codigos.extend((32..256).filter(|c| achar(*c).is_some()));
         }
@@ -108,7 +115,7 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
                 (Some(g), Some(_)) => ajustar(p.contorno(g)?, p.largura(g)? / p.escala(), largura / p.escala()),
                 // O leitor mostra o quadrinho da letra, ou nada.
                 (None, None) => faltou(&p),
-                (None, Some(_)) if n.is_empty() || n == b".notdef" || uso.escondidos.contains(&c) && !uso.codigos.contains(&c) => Contorno::default(),
+                (None, Some((_, de_sinais))) if (n.is_empty() || n == b".notdef") && !de_sinais || uso.escondidos.contains(&c) && !uso.codigos.contains(&c) => Contorno::default(),
                 // Escrever outra coisa no lugar seria pior que virar imagem.
                 (None, Some(_)) => return None,
             };
@@ -146,13 +153,23 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
             "Widths" => (primeiro..=ultimo).map(|c| certo(larguras.get(&c).copied().unwrap_or(0.0))).collect::<Vec<_>>(),
             "Encoding" => dictionary! { "Type" => "Encoding", "Differences" => lista },
         };
-        let textos = |c: u32| letra.as_ref().and_then(|l| l.texto(c)).map(<[u16]>::to_vec);
+        let dingbats = origem.reserva.is_some_and(|r| r.1) && p.pelo_nome(b"a1").is_some();
+        let textos = |c: u32| {
+            let dito = letra.as_ref().and_then(|l| l.texto(c)).map(<[u16]>::to_vec);
+            let pelo_nome = || {
+                let n = std::str::from_utf8(&nomes[c as usize]).ok()?;
+                let sinal = if dingbats { reserva::dingbat(n) } else { unicode_do_nome(n) }?;
+                Some(sinal.encode_utf16(&mut [0; 2]).to_vec())
+            };
+            // Sem dizer nada, uma letra de sinais não quer dizer as letras de sempre.
+            if origem.reserva.is_some_and(|r| r.1) && !f.has(b"ToUnicode") { pelo_nome().or(dito) } else { dito.or_else(pelo_nome) }
+        };
         if let Some(t) = para_copiar(1, do_codigo.keys().filter_map(|c| Some((*c, textos(*c)?)))) {
             objetos.push((para_copiar_id, t));
             d.set("ToUnicode", para_copiar_id);
         }
         objetos.push((id, d.into()));
-        Some(Refeita { objetos, parecida: origem.reserva.is_some_and(|r| !r.0) })
+        Some(Refeita { objetos, trocada: origem.reserva.is_some(), parecida: origem.reserva.is_some_and(|r| !r.0) })
     }
 
     fn composta(&mut self, id: ObjectId, f: &Dictionary, uso: &Uso) -> Option<Refeita> {
@@ -259,7 +276,7 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
             d.set("ToUnicode", para_copiar_id);
         }
         objetos.push((id, d.into()));
-        Some(Refeita { objetos, parecida: origem.reserva.is_some_and(|r| !r.0) })
+        Some(Refeita { objetos, trocada: origem.reserva.is_some(), parecida: origem.reserva.is_some_and(|r| !r.0) })
     }
 
     /// A letra feita de desenhos do próprio PDF. Cada desenho diz quanto anda, e tem de dizer o mesmo que a letra.
@@ -304,7 +321,7 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
         d.set("LastChar", i64::from(ate));
         d.set("Widths", (de..=ate).map(|c| certo(ditas.get(&c).copied().unwrap_or(0.0))).collect::<Vec<_>>());
         objetos.push((id, d.into()));
-        Some(Refeita { objetos, parecida: false })
+        Some(Refeita { objetos, trocada: false, parecida: false })
     }
 
     fn medidas(&mut self, base: &str, velhas: Option<&Dictionary>, p: &Programa, sinais: &[Sinal], tipo: &str, arquivo: Vec<u8>) -> Medidas {

@@ -2,7 +2,7 @@
 //! escreve de outro. O que a pessoa usaria e não vai entra em [`Ficou`].
 
 use super::conferir::desenhos::{e_intencao, e_mistura, Jpx};
-use super::conferir::objetos::FILTROS;
+use super::conferir::objetos::{em_utf8, sem_acentos, FILTROS};
 use super::conferir::resto::e_acao_boa;
 use super::Ficou;
 use crate::cobrir::figuras::{medidas, pelo_pdfium};
@@ -163,8 +163,12 @@ fn dicionario(pdf: &Inteiro, d: &mut Dictionary, estados: &HashSet<ObjectId>, e_
     for k in [&b"Metadata"[..], b"PieceInfo", b"AA", b"CharSet", b"CIDSet", b"AF"] {
         d.remove(k);
     }
-    for k in [&b"A"[..], b"PA", b"OpenAction", b"Next"] {
-        let acao = |o: &Object| pdf.seguir(o).and_then(|o| o.as_dict().ok()).is_some_and(|a| ACOES.contains(&nome(pdf, a, "S")) && !e_acao_boa(pdf, a));
+    // No sumário, "Next" é o título seguinte.
+    let titulo = d.has(b"Title");
+    for k in [&b"A"[..], b"PA", b"OpenAction", b"Next"].into_iter().filter(|k| !titulo || *k != b"Next") {
+        // Na estrutura do texto, "A" é outra coisa.
+        let com_certeza = k != b"A" || !tipo.is_empty() || d.has(b"Title");
+        let acao = |o: &Object| pdf.seguir(o).and_then(|o| o.as_dict().ok()).is_some_and(|a| (com_certeza || ACOES.contains(&nome(pdf, a, "S"))) && !e_acao_boa(pdf, a));
         match d.get(k).ok().map(|o| (acao(o), pdf.seguir(o))) {
             Some((true, _)) => drop(d.remove(k)),
             Some((_, Some(Object::Array(v)))) if v.iter().any(acao) => {
@@ -179,12 +183,12 @@ fn dicionario(pdf: &Inteiro, d: &mut Dictionary, estados: &HashSet<ObjectId>, e_
     }
     for k in ["BaseFont", "FontName", if nome(pdf, d, "Type") == b"StructElem" { "S" } else { "BaseFont" }] {
         let n = nome(pdf, d, k);
-        if std::str::from_utf8(n).is_err() {
-            d.set(k, Object::Name(texto(n).into_bytes()));
+        if !em_utf8(n) {
+            d.set(k, Object::Name(sem_acentos(n)));
         }
     }
-    if let Some(m) = pdf.dicionario(d, "RoleMap").filter(|m| m.iter().any(|(c, v)| [c, v.as_name().unwrap_or_default()].iter().any(|n| std::str::from_utf8(n).is_err()))) {
-        let certo = |n: &[u8]| if std::str::from_utf8(n).is_ok() { n.to_vec() } else { texto(n).into_bytes() };
+    if let Some(m) = pdf.dicionario(d, "RoleMap").filter(|m| m.iter().any(|(c, v)| [c, v.as_name().unwrap_or_default()].iter().any(|n| !em_utf8(n)))) {
+        let certo = |n: &[u8]| if em_utf8(n) { n.to_vec() } else { sem_acentos(n) };
         let novo: Dictionary = m.iter().map(|(c, v)| (certo(c), Object::Name(certo(v.as_name().unwrap_or_default())))).collect();
         d.set("RoleMap", novo);
     }
@@ -249,7 +253,7 @@ fn estado(pdf: &Inteiro, d: &mut Dictionary) {
 fn fluxo(motor: &Motor, pdf: &Inteiro, s: &Stream, d: &mut Dictionary) -> Option<Vec<u8>> {
     if nome(pdf, d, "Subtype") == b"PS" && nome(pdf, d, "Type") != b"Font" {
         // Um pedaço de programa de impressora, que na tela não desenha nada.
-        *d = dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 1.into(), 1.into()] };
+        *d = forma_vazia();
         return Some(Vec::new());
     }
     for k in [&b"FFilter"[..], b"FDecodeParms"] {
@@ -276,6 +280,15 @@ fn fluxo(motor: &Motor, pdf: &Inteiro, s: &Stream, d: &mut Dictionary) -> Option
         parametros = filtros("DP");
     }
     let bom = |o: &Object| o.as_name().is_ok_and(|n| FILTROS.contains(&n));
+    let conhecido = |o: &Object| o.as_name().is_ok_and(|n| FILTROS.contains(&n) || matches!(n, b"LZWDecode" | b"Crypt" | b"DCT" | b"CCF" | b"AHx" | b"A85" | b"LZW" | b"Fl" | b"RL"));
+    if !nomes.iter().all(conhecido) {
+        // Guardado de um jeito que ninguém abre: não se vê nada dele.
+        ["Filter", "DecodeParms", "F", "DP"].iter().for_each(|k| drop(d.remove(k.as_bytes())));
+        if nome(pdf, d, "Subtype") == b"Image" {
+            *d = forma_vazia();
+        }
+        return Some(Vec::new());
+    }
     let ultimo_ruim = nomes.iter().rposition(|n| !bom(n))?;
     parametros.resize(nomes.len(), Object::Null);
     // Abrem-se os de fora até o último que não serve. O que sobra continua como estava.
@@ -289,11 +302,15 @@ fn fluxo(motor: &Motor, pdf: &Inteiro, s: &Stream, d: &mut Dictionary) -> Option
         d.set("Filter", Object::Name(b"FlateDecode".to_vec()));
         return Some(apertar(&dentro));
     }
-    d.set("Filter", nomes);
+    d.set("Filter", nomes.iter().map(por_extenso).collect::<Vec<_>>());
     if parametros.iter().any(|p| !p.is_null()) {
         d.set("DecodeParms", parametros);
     }
     Some(dentro)
+}
+
+fn forma_vazia() -> Dictionary {
+    dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 1.into(), 1.into()] }
 }
 
 /// O nome inteiro de uma compressão que veio abreviada, como dentro de um desenho.
@@ -305,6 +322,8 @@ fn por_extenso(o: &Object) -> Object {
         b"LZW" => b"LZWDecode".to_vec(),
         b"Fl" => b"FlateDecode".to_vec(),
         b"RL" => b"RunLengthDecode".to_vec(),
+        b"DCT" => b"DCTDecode".to_vec(),
+        b"CCF" => b"CCITTFaxDecode".to_vec(),
         n => n.to_vec(),
     })
 }

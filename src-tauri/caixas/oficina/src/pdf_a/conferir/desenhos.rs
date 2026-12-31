@@ -3,6 +3,7 @@
 //! que códigos de cada letra aparecem.
 
 use super::bruto::{defeito, Bruto};
+use super::objetos::em_utf8;
 use super::resto::acao;
 use super::{letras, Olhar};
 use crate::cobrir::desenho::{comandos, Comando, Valor};
@@ -137,8 +138,9 @@ impl<'a, 'o> Desenhos<'a, 'o> {
 
     pub fn pagina(&mut self, i: usize) {
         let pdf = self.pdf;
-        let Some(p) = pdf.pagina(i) else { return };
         self.o.pagina = Some(i);
+        let Some(p) = pdf.pagina(i) else { return self.o.falta("página") };
+        self.o.se(nome(pdf, p, "Type") != b"Page" || p.get(b"Parent").and_then(Object::as_reference).is_err(), "página");
         self.transparente = false;
         // O mesmo desenho em duas páginas conta nas duas.
         self.vistos.clear();
@@ -495,7 +497,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
                     _ => Vec::new(),
                 };
                 self.o.se(nomes.len() > 32, "6.1.13-9");
-                self.o.se(nomes.iter().any(|n| std::str::from_utf8(n).is_err()), "6.1.8-1");
+                self.o.se(nomes.iter().any(|n| !em_utf8(n)), "6.1.8-1");
                 let mais = resto.first().and_then(|d| pdf.seguir(d)).and_then(|d| d.as_dict().ok());
                 let explicadas = mais.and_then(|d| pdf.dicionario(d, "Colorants"));
                 let faltam = nomes.iter().any(|n| !matches!(*n, b"Cyan" | b"Magenta" | b"Yellow" | b"Black" | b"None") && !explicadas.is_some_and(|d| d.has(n)));
@@ -515,7 +517,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
     /// A mesma tinta especial tem de ser igual no arquivo inteiro.
     fn especial(&mut self, v: &'a [Object]) {
         let n = self.pdf.seguir(&v[1]).and_then(|n| n.as_name().ok()).unwrap_or_default();
-        self.o.se(std::str::from_utf8(n).is_err(), "6.1.8-1");
+        self.o.se(!em_utf8(n), "6.1.8-1");
         let primeira = *self.especiais.entry(n.to_vec()).or_insert(v);
         let igual = iguais(self.pdf, &primeira[2], &v[2], 0) && iguais(self.pdf, &primeira[3], &v[3], 0);
         self.o.se(!igual, "6.2.4.4-2");
@@ -723,7 +725,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
         let Some(Object::Stream(s)) = pdf.dicionario(f, "CharProcs").and_then(|c| c.get(&n).ok()).and_then(|g| pdf.seguir(g)) else {
             return self.o.se(e.modo != 3, "6.2.11.4.1-2");
         };
-        if self.ja_viu(onde(s), l, 0, [false; 2], None) && recursos.is_none() {
+        if self.ja_viu(onde(s), l, 0, [false; 2], Some(onde(f))) && recursos.is_none() {
             return;
         }
         let primeira = pdf.campo(f, "FirstChar").and_then(|n| n.as_i64().ok()).unwrap_or(0);

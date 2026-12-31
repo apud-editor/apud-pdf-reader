@@ -69,9 +69,20 @@ pub fn achar(nome: &str, marcas: i64, pastas: &[PathBuf]) -> Option<Reserva> {
     }
 }
 
+/// Que sinal é cada desenho da ZapfDingbats, pelo nome que ele tem nela ("a1", "a202"…).
+pub fn dingbat(nome: &str) -> Option<char> {
+    let mut nomes = include_str!("nomes-dos-enfeites.txt").split_whitespace().filter_map(|p| p.split_once(':'));
+    char::from_u32(u32::from_str_radix(nomes.find(|p| p.0 == nome)?.1, 16).ok()?)
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn os_enfeites_tem_nome() {
+        assert_eq!((dingbat("a19"), dingbat("a191"), dingbat("a")), (Some('✓'), Some('➾'), None));
+    }
 
     #[test]
     fn cada_nome_leva_a_sua() {
