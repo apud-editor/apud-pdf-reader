@@ -3,6 +3,7 @@
 
 use super::Ficou;
 use crate::aparencia::{escrito, quatro};
+use crate::cobrir::letra::Letra;
 use crate::cobrir::limpo::{nome, numeros, texto};
 use crate::inteiro::Inteiro;
 use crate::letra;
@@ -17,6 +18,12 @@ use std::fmt::Write;
 const ACEITAS: [&[u8]; 22] = [
     b"Text", b"Link", b"FreeText", b"Line", b"Square", b"Circle", b"Polygon", b"PolyLine", b"Highlight", b"Underline", b"Squiggly", b"StrikeOut", b"Stamp", b"Caret", b"Ink",
     b"Popup", b"FileAttachment", b"Widget", b"PrinterMark", b"TrapNet", b"Watermark", b"Redact",
+];
+
+/// Os carimbos que a norma conhece pelo nome.
+const CARIMBOS: [&str; 14] = [
+    "Approved", "Experimental", "Not Approved", "As Is", "Expired", "Not For Public Release", "Confidential", "Final", "Sold", "Departmental", "For Comment", "Top Secret", "Draft",
+    "For Public Release",
 ];
 
 /// Os lugares da página em que o desenho mudou de propósito, para a comparação não os olhar.
@@ -64,6 +71,10 @@ pub fn arrumar(pdf: &mut Inteiro, ficou: &mut Ficou, mexidos: &mut Mexidos) {
                                     ids[0]
                                 });
                                 escrever(pdf, &nova, &t, id)
+                            }
+                            Desenho::Carimbo { palavras, cor } => {
+                                let q = quadro(pdf, &nova).unwrap_or(UM);
+                                carimbo(pdf, &q, &palavras, &cor)
                             }
                         };
                         let s = pdf.por(s);
@@ -114,6 +125,7 @@ pub fn arrumar(pdf: &mut Inteiro, ficou: &mut Ficou, mexidos: &mut Mexidos) {
 enum Desenho {
     Pronto(Box<Stream>),
     Texto(String),
+    Carimbo { palavras: &'static str, cor: String },
 }
 
 enum Feita {
@@ -254,11 +266,12 @@ fn falta(pdf: &Inteiro, d: &Dictionary, tipo: &[u8]) -> Option<Desenho> {
         [c, m, y, k] => format!("{c} {m} {y} {k} {}\n", if letra == "S" { "K" } else { "k" }),
         _ => falta.to_string(),
     };
-    let traco = {
+    let grossura = {
         let largura = pdf.dicionario(d, "BS").and_then(|b| pdf.campo(b, "W")).and_then(|w| w.as_float_f64().ok());
         let largura = largura.or_else(|| numeros(pdf, d.get(b"Border").ok()).get(2).copied()).unwrap_or(1.0);
-        format!("{}{} w\n", cor("C", "0 G\n", "S"), largura.clamp(0.0, 100.0))
+        largura.clamp(0.0, 100.0)
     };
+    let traco = format!("{}{grossura} w\n", cor("C", "0 G\n", "S"));
     let fundo = cor("IC", "", "f");
     let linha = |chave: &str, fecha: bool| {
         let v = numeros(pdf, d.get(chave.as_bytes()).ok());
@@ -267,6 +280,17 @@ fn falta(pdf: &Inteiro, d: &Dictionary, tipo: &[u8]) -> Option<Desenho> {
             let _ = writeln!(s, "{} {} {}", p[0], p[1], if i == 0 { "m" } else { "l" });
         }
         s.push_str(if v.len() < 4 { "n" } else if fecha && !fundo.is_empty() { "b" } else if fecha { "s" } else { "S" });
+        if let (false, Some(Object::Array(pontas))) = (fecha, pdf.campo(d, "LE")) {
+            let pontos: Vec<(f64, f64)> = v.chunks_exact(2).map(|p| (p[0], p[1])).collect();
+            if let [a, b, ..] = pontos[..] {
+                let (y, z) = (pontos[pontos.len() - 2], pontos[pontos.len() - 1]);
+                for (qual, na, de) in [(pontas.first(), a, b), (pontas.get(1), z, y)] {
+                    if let Some(Object::Name(n)) = qual.and_then(|n| pdf.seguir(n)) {
+                        s.push_str(&ponta(n, na, de, grossura));
+                    }
+                }
+            }
+        }
         s
     };
     match tipo {
@@ -286,8 +310,44 @@ fn falta(pdf: &Inteiro, d: &Dictionary, tipo: &[u8]) -> Option<Desenho> {
             let (m, x) = ((q.x1 + q.x2) / 2.0, cor("C", "0 g\n", "f"));
             pronto(format!("{x}{} {} m {m} {} l {} {} l f", q.x1, q.y1, q.y2, q.x2, q.y1))
         }
+        // Sem desenho, o carimbo só diz qual é, e os leitores escrevem o nome dele.
+        b"Stamp" => match CARIMBOS.iter().find(|c| c.as_bytes().iter().filter(|b| **b != b' ').eq(nome(pdf, d, "Name"))) {
+            Some(palavras) => Some(Desenho::Carimbo { palavras, cor: cor("C", "0.8 0.1 0.1 rg\n", "f") }),
+            None if d.has(b"Name") => pronto(String::new()),
+            None => Some(Desenho::Carimbo { palavras: "Draft", cor: cor("C", "0.8 0.1 0.1 rg\n", "f") }),
+        },
         _ => pronto(String::new()),
     }
+}
+
+/// A ponta de uma seta. As outras pontas são enfeite pequeno, e cada leitor faz a sua.
+fn ponta(qual: &[u8], na: (f64, f64), de: (f64, f64), grossura: f64) -> String {
+    let (dx, dy) = (de.0 - na.0, de.1 - na.1);
+    let ao_todo = dx.hypot(dy);
+    if ao_todo == 0.0 || !matches!(qual, b"OpenArrow" | b"ClosedArrow") {
+        return String::new();
+    }
+    let tamanho = (5.0 * grossura.max(1.0)).min(ao_todo);
+    let lado = |sinal: f64| {
+        let (sen, cos) = (sinal * std::f64::consts::FRAC_PI_6).sin_cos();
+        format!("{} {}", na.0 + (dx * cos - dy * sen) / ao_todo * tamanho, na.1 + (dx * sen + dy * cos) / ao_todo * tamanho)
+    };
+    format!("\n{} m {} {} l {} l {}", lado(1.0), na.0, na.1, lado(-1.0), if qual == b"ClosedArrow" { "s" } else { "S" })
+}
+
+/// As palavras do carimbo no meio de uma moldura. A letra entra no arquivo depois, com as outras que faltam.
+fn carimbo(pdf: &mut Inteiro, q: &Quadro, palavras: &str, cor: &str) -> Stream {
+    let fonte = pdf.por(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" });
+    let largo = Letra::ler(pdf, fonte).map_or(1.0, |l| palavras.bytes().map(|b| l.largura(b.into())).sum::<f64>());
+    let (l, a) = ((q.x2 - q.x1).max(1.0), (q.y2 - q.y1).max(1.0));
+    let borda = 0.04 * l.min(a);
+    let tamanho = (0.6 * a).min(0.84 * l / largo);
+    let (x, y) = ((l - largo * tamanho) / 2.0, a / 2.0 - 0.34 * tamanho);
+    let da_moldura = cor.replace("rg", "RG").replace('g', "G").replace('k', "K");
+    let s = format!("{cor}{da_moldura}{borda} w {borda} {borda} {} {} re S\nBT /Helv {tamanho} Tf {x} {y} Td ({palavras}) Tj ET", l - 2.0 * borda, a - 2.0 * borda);
+    let mut s = com_desenho(&Quadro { x1: 0.0, y1: 0.0, x2: l, y2: a }, s);
+    s.dict.set("Resources", dictionary! { "Font" => dictionary! { "Helv" => fonte } });
+    s
 }
 
 /// O balãozinho de um comentário, num PDF que não pode deixar o desenho por conta de cada leitor.

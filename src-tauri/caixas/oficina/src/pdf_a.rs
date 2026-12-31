@@ -58,6 +58,8 @@ pub struct Convertido {
     pub imagens: Vec<usize>,
     /// As que ganharam uma letra parecida com a que faltava.
     pub parecidas: Vec<usize>,
+    /// As que já não se liam no original.
+    pub em_branco: Vec<usize>,
     #[serde(flatten)]
     pub ficou: Ficou,
 }

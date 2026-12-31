@@ -1,4 +1,4 @@
 [
-  { "jaEra": false, "imagens": [2], "parecidas": [1, 3], "assinatura": true, "senha": true, "contas": true, "midia": [1], "anexos": ["regas.csv"] },
-  { "jaEra": true, "imagens": [], "parecidas": [], "assinatura": false, "senha": false, "contas": false, "midia": [], "anexos": [] }
+  { "jaEra": false, "imagens": [2], "parecidas": [1, 3], "emBranco": [4], "assinatura": true, "senha": true, "contas": true, "midia": [1], "anexos": ["regas.csv"] },
+  { "jaEra": true, "imagens": [], "parecidas": [], "emBranco": [], "assinatura": false, "senha": false, "contas": false, "midia": [], "anexos": [] }
 ]

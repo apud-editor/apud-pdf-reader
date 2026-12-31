@@ -8,12 +8,13 @@ use super::letra::{do_computador, Oficio};
 use super::{anexos, arrumar, cores, desenho, ficha, imagem, Convertido, Ficou};
 use crate::cobrir::fechar::apertar_tudo;
 use crate::cobrir::limpo::{aberto, faltam_desenhos, nome};
+use crate::cobrir::pagina::folha;
 use crate::conferir::{diferenca_fora_de, mesmas_paginas, Diferenca};
 use crate::diminuir::em_paralelo;
 use crate::falha::{Falha, Motivo};
 use crate::inteiro::Inteiro;
 use crate::pdfium::{motor, Pdf};
-use lopdf::{Dictionary, Object, ObjectId, Stream};
+use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -39,6 +40,8 @@ pub enum Porque {
     Regra(&'static str),
     Desenho(Diferenca),
     Texto,
+    /// Uma das duas não se desenhou.
+    SemComparar,
 }
 
 enum Fase {
@@ -66,6 +69,10 @@ pub struct Convertendo {
     /// As páginas com uma letra que não veio no PDF, e as em que ela é só parecida com a que faltava.
     trocadas: BTreeSet<usize>,
     parecidas: BTreeSet<usize>,
+    /// O texto que se copiava errado e agora se copia certo: não é troca de letra.
+    corrigidas: BTreeMap<usize, Vec<(u16, u16)>>,
+    /// As que já não se liam.
+    em_branco: BTreeSet<usize>,
     /// Há cores de impressora: cada leitor as mostra do seu jeito, e com o perfil elas mudam um pouco.
     com_tinta: bool,
     /// As que viram imagem: se levam as anotações junto, e por quê.
@@ -90,6 +97,8 @@ impl Convertendo {
             mexidos: Mexidos::new(),
             trocadas: BTreeSet::new(),
             parecidas: BTreeSet::new(),
+            corrigidas: BTreeMap::new(),
+            em_branco: BTreeSet::new(),
             com_tinta: false,
             imagens: BTreeMap::new(),
             feitas: BTreeSet::new(),
@@ -168,6 +177,8 @@ impl Convertendo {
                 Inteiro::mesmo_assinado(&com, "", &aberto)?
             }
         };
+        let mut lido = lido;
+        self.em_branco = por_em_branco(&mut lido, &pdf);
         Ok((Fase::Limpar(Box::new(lido)), 0.1))
     }
 
@@ -214,6 +225,9 @@ impl Convertendo {
                 }
                 if r.parecida {
                     self.parecidas.extend(&uso.paginas);
+                }
+                for i in uso.paginas.iter().filter(|_| !r.corrigidas.is_empty()) {
+                    self.corrigidas.entry(*i).or_default().extend(&r.corrigidas);
                 }
             }
         }
@@ -280,16 +294,21 @@ impl Convertendo {
     /// Se a página da cópia tem outra cara ou outro texto.
     fn mudou(&self, antes: &Pdf, depois: &Pdf, i: usize) -> Result<Option<Porque>, Falha> {
         let (Some(a), Some(b)) = (antes.pagina(i), depois.pagina(i)) else { return Ok(None) };
-        let letras = |p: &crate::pdfium::Pagina| -> Vec<char> { p.letras_lidas().unwrap_or_default().iter().filter(|l| !l.sem_nome && !l.suposta && !l.sinal.is_whitespace() && !l.sinal.is_control()).map(|l| l.sinal).collect() };
+        let corrigidas = self.corrigidas.get(&i).map_or(&[][..], |v| v);
+        let certa = |c: char| corrigidas.iter().find(|(errada, _)| u32::from(*errada) == u32::from(c)).and_then(|(_, certa)| char::from_u32((*certa).into())).unwrap_or(c);
+        let letras = |p: &crate::pdfium::Pagina| -> Vec<char> {
+            let todas = p.letras_lidas().unwrap_or_default();
+            todas.iter().filter(|l| !l.sem_nome && !l.suposta && !l.sinal.is_whitespace() && !l.sinal.is_control()).map(|l| certa(l.sinal)).collect()
+        };
         let (la, lb) = (letras(&a), letras(&b));
         // Um desenho que era de uma anotação e virou da página pode trazer texto a mais, no fim.
         if !lb.starts_with(&la) && !subsequencia(&la, &lb) {
             return Ok(Some(Porque::Texto));
         }
         let mexidos = self.mexidos.get(&i).map_or(&[][..], |v| v);
-        let folha = self.base.as_ref().map(|b| crate::cobrir::pagina::folha(b, i));
+        let papel = self.base.as_ref().map(|b| folha(b, i));
         let tapar = |pontos: &mut [u8], (l, alto): (i32, i32)| {
-            let Some(f) = folha else { return };
+            let Some(f) = papel else { return };
             if mexidos.is_empty() {
                 return;
             }
@@ -306,7 +325,11 @@ impl Convertendo {
                 }
             }
         };
-        let Some(d) = diferenca_fora_de(antes, depois, i, crate::conferir::LADO, tapar)? else { return Ok(None) };
+        let Some(d) = diferenca_fora_de(antes, depois, i, crate::conferir::LADO, tapar)? else {
+            let (largura, altura) = antes.tamanho(i);
+            // Sem tamanho não há o que ver. De outro modo, o que não se pôde comparar não passa por igual.
+            return Ok((largura > 0.0 && altura > 0.0).then_some(Porque::SemComparar));
+        };
         // De uma letra para outra, e de uma tinta para outra, a cor de cada pedaço quase não muda: o que se procura é o
         // que sumiu, o que apareceu e o que saiu do lugar.
         let (media, pedaco) = if self.trocadas.contains(&i) || self.com_tinta || self.feitas.contains(&i) { (8.0, 24.0) } else { (1.0, 4.0) };
@@ -348,10 +371,30 @@ impl Convertendo {
             ja_era: self.ja_era,
             imagens: mais_um(&mut self.imagens.keys().copied()),
             parecidas: mais_um(&mut self.parecidas.iter().copied()),
+            em_branco: mais_um(&mut self.em_branco.iter().copied()),
             ficou: std::mem::take(&mut self.ficou),
         };
         Ok((c, (!self.ja_era).then(|| std::mem::take(&mut self.copia))))
     }
+}
+
+/// A página que nenhum leitor mostra continua no lugar dela, em branco e do tamanho da vizinha.
+fn por_em_branco(pdf: &mut Inteiro, original: &Pdf) -> BTreeSet<usize> {
+    let total = pdf.paginas().len();
+    let (boas, ruins): (Vec<usize>, Vec<usize>) = (0..total).partition(|&i| original.pagina(i).is_some());
+    let mut feitas = BTreeSet::new();
+    for i in ruins {
+        let Some(vizinha) = boas.iter().copied().min_by_key(|b| b.abs_diff(i)) else { break };
+        let (id, f) = (pdf.paginas()[i], folha(pdf, vizinha));
+        let filha = |o: &Object| o.as_dict().ok().and_then(|d| pdf.campo(d, "Kids")).and_then(|k| k.as_array().ok()).is_some_and(|k| k.contains(&Object::Reference(id)));
+        let Some(pai) = pdf.objetos().iter().find(|(_, o)| filha(o)).map(|(pai, _)| *pai) else { break };
+        let giro = pdf.pagina(vizinha).and_then(|p| pdf.herdado(p, "Rotate")).cloned().unwrap_or(Object::Integer(0));
+        let caixa: Vec<Object> = [f.x1, f.y1, f.x2, f.y2].map(Object::Real).to_vec();
+        let nova = dictionary! { "Type" => "Page", "Parent" => pai, "MediaBox" => caixa.clone(), "CropBox" => caixa, "Rotate" => giro, "Resources" => Dictionary::new() };
+        pdf.objetos_mut().insert(id, nova.into());
+        feitas.insert(i);
+    }
+    feitas
 }
 
 fn nao_deu(detalhe: impl Into<String>) -> Falha {

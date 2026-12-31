@@ -31,6 +31,7 @@ export function valeConferir({ convertido: c, comAnotacoes }: Omit<EmPdfA, "pdf"
       ? []
       : [{ texto: "Já era PDF/A, e a cópia é igual" }]
     : [
+        ...aConferir(c.emBranco.map((pagina) => ({ aviso: "pagina-em-branco" as const, fonte: 0, pagina }))),
         ...daPagina(c.imagens, "A página virou imagem", "As páginas viraram imagem"),
         ...daPagina(c.parecidas, "A letra foi trocada por uma parecida", "A letra foi trocada por uma parecida"),
         ...aConferir([...(c.assinatura ? [{ aviso: "sem-assinatura" as const, fonte: 0 }] : []), ...(c.senha ? [{ aviso: "sem-senha" as const, fonte: 0 }] : [])]),

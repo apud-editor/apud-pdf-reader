@@ -156,6 +156,7 @@ it("cancelar para a oficina e volta às escolhas, sem deixar arquivo", async () 
 it("as frases do que ficou diferente", () => {
   const ditas = (c: Partial<Convertido>, arquivo?: string) => valeConferir({ convertido: { ...SEM_NADA_A_DIZER, ...c }, comAnotacoes: true }, arquivo).map((l) => l.texto);
   expect(ditas({})).toEqual([]);
+  expect(ditas({ emBranco: [4] })).toEqual(["A página já estava estragada e ficou em branco"]);
   expect(ditas({ parecidas: [1, 3] })).toEqual(["A letra foi trocada por uma parecida"]);
   expect(ditas({ anexos: ["a.csv", "b.mp3"] })).toEqual(["Os anexos “a.csv” e “b.mp3” não foram para o PDF novo"]);
   expect(ditas({ anexos: ["1", "2", "3", "4"] })).toEqual(["4 anexos não foram para o PDF novo"]);

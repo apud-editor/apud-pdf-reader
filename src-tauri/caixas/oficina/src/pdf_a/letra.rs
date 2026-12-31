@@ -28,6 +28,8 @@ pub struct Refeita {
     pub trocada: bool,
     /// Entrou uma que é só parecida: a cara do texto muda.
     pub parecida: bool,
+    /// O que se copiava errado, e o que está escrito de verdade.
+    pub corrigidas: Vec<(u16, u16)>,
 }
 
 /// De onde vêm os desenhos.
@@ -154,7 +156,22 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
             "Encoding" => dictionary! { "Type" => "Encoding", "Differences" => lista },
         };
         let dingbats = origem.reserva.is_some_and(|r| r.1) && p.pelo_nome(b"a1").is_some();
-        let textos = |c: u32| {
+        let do_windows = nomes_dos_sinais(pdf, &Dictionary::new(), Some("WinAnsiEncoding"));
+        let mut corrigidas = Vec::new();
+        // A letra TrueType sabe que sinal é cada desenho. Sem a tabela no PDF, uns leitores copiavam "Æ" onde se lê "á".
+        let mut o_que_se_ve = |c: u32, dito: &Option<Vec<u16>>| {
+            let (Programa::TrueType(t), None, false) = (&p, origem.reserva, f.has(b"ToUnicode")) else { return None };
+            let (Some([d]), Some(Qual::Lugar(g))) = (dito.as_deref(), achar(c)) else { return None };
+            let certo = unicode_do_nome(std::str::from_utf8(&do_windows[c as usize]).ok()?)?;
+            let e_este = |u: char| t.no.pela_letra(u) == Some(g);
+            if char::from_u32((*d).into()).is_none_or(e_este) || !e_este(certo) {
+                return None;
+            }
+            let certo = u16::try_from(u32::from(certo)).ok()?;
+            corrigidas.push((*d, certo));
+            Some(vec![certo])
+        };
+        let mut textos = |c: u32| {
             let dito = letra.as_ref().and_then(|l| l.texto(c)).map(<[u16]>::to_vec);
             let pelo_nome = || {
                 let n = std::str::from_utf8(&nomes[c as usize]).ok()?;
@@ -162,14 +179,15 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
                 Some(sinal.encode_utf16(&mut [0; 2]).to_vec())
             };
             // Sem dizer nada, uma letra de sinais não quer dizer as letras de sempre.
-            if origem.reserva.is_some_and(|r| r.1) && !f.has(b"ToUnicode") { pelo_nome().or(dito) } else { dito.or_else(pelo_nome) }
+            let t = if origem.reserva.is_some_and(|r| r.1) && !f.has(b"ToUnicode") { pelo_nome().or(dito) } else { dito.or_else(pelo_nome) };
+            o_que_se_ve(c, &t).or(t)
         };
         if let Some(t) = para_copiar(1, do_codigo.keys().filter_map(|c| Some((*c, textos(*c)?)))) {
             objetos.push((para_copiar_id, t));
             d.set("ToUnicode", para_copiar_id);
         }
         objetos.push((id, d.into()));
-        Some(Refeita { objetos, trocada: origem.reserva.is_some(), parecida: origem.reserva.is_some_and(|r| !r.0) })
+        Some(Refeita { objetos, trocada: origem.reserva.is_some(), parecida: origem.reserva.is_some_and(|r| !r.0), corrigidas })
     }
 
     fn composta(&mut self, id: ObjectId, f: &Dictionary, uso: &Uso) -> Option<Refeita> {
@@ -276,7 +294,7 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
             d.set("ToUnicode", para_copiar_id);
         }
         objetos.push((id, d.into()));
-        Some(Refeita { objetos, trocada: origem.reserva.is_some(), parecida: origem.reserva.is_some_and(|r| !r.0) })
+        Some(Refeita { objetos, trocada: origem.reserva.is_some(), parecida: origem.reserva.is_some_and(|r| !r.0), corrigidas: Vec::new() })
     }
 
     /// A letra feita de desenhos do próprio PDF. Cada desenho diz quanto anda, e tem de dizer o mesmo que a letra.
@@ -321,7 +339,7 @@ impl<E: FnMut() -> ObjectId> Oficio<'_, E> {
         d.set("LastChar", i64::from(ate));
         d.set("Widths", (de..=ate).map(|c| certo(ditas.get(&c).copied().unwrap_or(0.0))).collect::<Vec<_>>());
         objetos.push((id, d.into()));
-        Some(Refeita { objetos, trocada: false, parecida: false })
+        Some(Refeita { objetos, trocada: false, parecida: false, corrigidas: Vec::new() })
     }
 
     fn medidas(&mut self, base: &str, velhas: Option<&Dictionary>, p: &Programa, sinais: &[Sinal], tipo: &str, arquivo: Vec<u8>) -> Medidas {

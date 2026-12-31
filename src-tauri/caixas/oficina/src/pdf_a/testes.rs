@@ -106,6 +106,31 @@ fn texto(bytes: &[u8], pagina: usize) -> String {
     p.letras_lidas().unwrap().iter().map(|l| l.sinal).collect()
 }
 
+/// O PDF não dizia que letra é cada código, e a própria letra diz: "á", e não "Æ".
+#[test]
+fn o_que_se_copia_e_o_que_se_le() {
+    let antes = prova("pdf-a/letras-com-erro.pdf");
+    let Feito { copia, porques, .. } = converter(antes.clone(), "").unwrap();
+    let depois = texto(&copia.unwrap(), 0);
+    assert!(texto(&antes, 0).contains("Ægua") && !depois.contains(['Æ', 'ª', 'Œ']), "{depois}");
+    assert_eq!((depois.matches("água").count(), depois.matches("três").count()), (6, 6), "{depois}");
+    assert!(porques.is_empty(), "{porques:?}");
+}
+
+/// Sem desenho próprio, a seta perdia a ponta e o carimbo sumia da folha.
+#[test]
+fn a_seta_tem_ponta_e_o_carimbo_diz_o_que_e() {
+    let copia = converter(prova("pdf-a/anotacoes-de-fora.pdf"), "").unwrap().copia.unwrap();
+    let doc = Document::load_mem(&copia).unwrap();
+    let desenho = |tipo: &[u8]| {
+        let a = doc.objects.values().filter_map(|o| o.as_dict().ok()).find(|d| d.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| n == tipo)).unwrap();
+        let n = a.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap().as_reference().unwrap();
+        String::from_utf8(doc.get_object(n).unwrap().as_stream().unwrap().get_plain_content().unwrap()).unwrap()
+    };
+    assert_eq!(desenho(b"Line").matches(" m").count(), 2, "{}", desenho(b"Line"));
+    assert!(desenho(b"Stamp").contains("Tj"), "{}", desenho(b"Stamp"));
+}
+
 #[test]
 fn a_pagina_que_vira_imagem_continua_com_o_texto() {
     let antes = prova("pdf-a/folhas-estranhas.pdf");
@@ -197,6 +222,20 @@ fn a_copia_convertida_ja_e() {
     let mut estragada = copia;
     estragada.extend_from_slice(b"\n% mais uma linha\n");
     assert!(!ja_e(&estragada));
+}
+
+#[test]
+fn a_pagina_que_ja_nao_se_lia_vai_em_branco_e_a_tela_fica_sabendo() {
+    let feito = converter(prova("pagina-estragada.pdf"), "").unwrap();
+    assert_eq!(feito.dito, Convertido { em_branco: vec![4], ..Convertido::default() });
+    let copia = feito.copia.unwrap();
+    assert_eq!(conferir::conferir(&copia), []);
+    let motor = crate::pdfium::motor().unwrap();
+    let (antes, depois) = (prova("pagina-estragada.pdf"), motor.abrir(&copia, None).unwrap());
+    let antes = motor.abrir(&antes, None).unwrap();
+    assert_eq!(depois.paginas(), 6);
+    assert!(antes.pagina(3).is_none() && depois.pagina(3).unwrap().letras_lidas().is_none_or(|l| l.is_empty()));
+    assert_eq!(depois.tamanho(3), depois.tamanho(2));
 }
 
 #[test]

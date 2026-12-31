@@ -60,3 +60,32 @@ Para o PDF em Excel. Inventados por `scripts/pdfs-de-planilha.py` (pede o LibreO
 | `ingles.pdf` | Ponto nos centavos e o mês antes do dia, numa folha deitada escrita de lado |
 | `titulos.pdf` | Relatório de sistema antigo: letra de máquina e réguas feitas de tracinhos |
 | `indice.pdf` | Índice do fim de um livro e lista de compras, alinhados em três colunas: não podem virar planilha |
+
+## `pdf-a/`
+Para o PDF em PDF/A. Inventados por `scripts/pdfs-para-pdf-a.py` (pede o LibreOffice, o LaTeX, o Ghostscript, o Chrome e `pikepdf`, `fonttools`, `Pillow` e `reportlab`; com nomes na linha de comando, só refaz esses).
+
+| Arquivo | Para quê |
+|---|---|
+| `letras-que-faltam.pdf` | Nenhuma letra vai dentro: as quatorze de sempre, as do Windows e uma que ninguém tem |
+| `letra-do-japao.pdf` | Japonês sem a letra dentro: a página vira imagem |
+| `letra-sem-mapa.pdf` | Letras que vão dentro, sem dizer que letra é cada desenho |
+| `letras-com-erro.pdf` | Larguras que não batem, índice errado, letra que falta no arquivo dela |
+| `letra-de-tres-tipos.pdf` | Letras desenhadas dentro do próprio PDF |
+| `cores-de-impressao.pdf` | Tintas de gráfica (CMYK) em texto, foto, degradê e padrão, e tinta por cima de tinta |
+| `cores-ja-marcadas.pdf` | Cores que já dizem de que perfil são, tabela de cores, Lab e cinza calibrado |
+| `transparencia.pdf` | Sombra macia, folha que se vê através, jeitos de misturar e grupos |
+| `anotacoes-de-fora.pdf` | Anotações de outros programas, de todo tipo, sem desenho próprio |
+| `som-video-e-anexos.pdf` | JavaScript, som, vídeo, 3D, um anexo que é PDF/A e outro que não é |
+| `camadas.pdf` | Camadas sem nome na lista, uma apagada e uma que só aparece no papel |
+| `de-antigamente.pdf` | Compressão LZW, fotos dentro do desenho, ajustes de gráfica e PostScript |
+| `folhas-estranhas.pdf` | "q" sem par, comando que não existe, página sem nada |
+| `folha-enorme.pdf` | Um painel de mais de cinco metros: não cabe em PDF/A nenhum |
+| `fotos-modernas.pdf` | JPEG 2000 em cores, em cinza e com transparência, e um preto e branco de fax |
+| `cifrado.pdf` | Trancado contra cópia, mas abre sem senha |
+| `com-erro-de-escrita.pdf` | Texto antes do começo e depois do fim, linhas coladas, tamanho errado |
+| `so-diz-que-e.pdf` | A ficha diz que é PDF/A-2b, e não é |
+| `do-ghostscript.pdf`, `do-libreoffice-a1.pdf`, `-a2`, `-a3` | Já são PDF/A |
+| `do-word.pdf` | Escrito como o Word escreve (não foi feito nele) |
+| `do-libreoffice.pdf`, `do-latex.pdf`, `do-latex-antigo.pdf`, `do-latex-em-pontos.pdf`, `do-xelatex.pdf`, `do-chrome.pdf`, `do-reportlab.pdf` | O que cada programa faz |
+| `um-defeito.zip` | 431 vezes o mesmo PDF/A, com um defeito só em cada um (`scripts/pdfs-com-um-defeito.py`) |
+| `veraPDF.json` | O que o veraPDF, o validador de referência, diz de todos os PDFs desta pasta e das outras (`scripts/o-que-o-verapdf-diz.py`). A conferência do leitor é comparada com isto |

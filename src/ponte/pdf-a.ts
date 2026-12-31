@@ -13,6 +13,8 @@ export interface Convertido {
   imagens: readonly number[];
   /** As que ganharam uma letra parecida com a que faltava. */
   parecidas: readonly number[];
+  /** As que já não se liam no original. */
+  emBranco: readonly number[];
   /** Tinha assinatura digital, que não vale para um arquivo diferente. */
   assinatura: boolean;
   /** Pedia senha, ou proibia alguma coisa. */
@@ -59,14 +61,14 @@ const doPrograma: ConverterEmPdfA = async (caminho, senha, aoAndar, parar) => {
   }
 };
 
-export const SEM_NADA_A_DIZER: Convertido = { jaEra: false, imagens: [], parecidas: [], assinatura: false, senha: false, contas: false, midia: [], anexos: [] };
+export const SEM_NADA_A_DIZER: Convertido = { jaEra: false, imagens: [], parecidas: [], emBranco: [], assinatura: false, senha: false, contas: false, midia: [], anexos: [] };
 
 /** No navegador não há oficina: aqui está o que a de verdade responde para estes PDFs de prova. O PDF "novo" é o mesmo. */
 const RESPOSTAS: Record<string, Partial<Convertido> | "nao-vira-pdf-a"> = {
   "folha-enorme.pdf": "nao-vira-pdf-a",
   "do-libreoffice-a2.pdf": { jaEra: true },
   "letra-do-japao.pdf": { imagens: [1] },
-  "som-video-e-anexos.pdf": { midia: [1], anexos: ["regas.csv"] },
+  "som-video-e-anexos.pdf": { midia: [1], anexos: ["regas.csv", "regas.txt"] },
 };
 
 const deMentira: ConverterEmPdfA = async (caminho, _senha, aoAndar, parar) => {
