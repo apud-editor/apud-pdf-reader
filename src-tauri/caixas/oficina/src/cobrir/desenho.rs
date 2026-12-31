@@ -200,6 +200,11 @@ fn comeca_valor(b: u8) -> bool {
 }
 
 impl<'a> Comandos<'a> {
+    /// Até onde já se leu.
+    pub fn onde(&self) -> usize {
+        self.i
+    }
+
     /// Daqui em diante não se lê mais nada.
     fn parar<T>(&mut self) -> Option<Result<T, NaoSeLe>> {
         self.i = self.b.len();

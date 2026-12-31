@@ -93,6 +93,11 @@ impl Pdf<'_> {
         unsafe { self.motor.0.FPDF_GetPageCount(self.documento.cast()) }.max(0) as usize
     }
 
+    /// O índice do arquivo está certo, e o PDFium não precisou refazê-lo.
+    pub fn indice_certo(&self) -> bool {
+        (unsafe { self.motor.0.FPDF_DocumentHasValidCrossReferenceTable(self.documento.cast()) }) != 0
+    }
+
     pub fn deixa_anotar(&self) -> bool {
         self.permissoes() & DEIXA_ANOTAR != 0
     }

@@ -4,7 +4,7 @@
 mod ataque;
 mod conferencia;
 mod dado;
-mod desenho;
+pub(crate) mod desenho;
 mod enxuto;
 mod faxina;
 mod fechar;
