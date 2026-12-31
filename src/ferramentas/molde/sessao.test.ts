@@ -377,3 +377,59 @@ it("sair da ferramenta depois de pronto não apaga o que foi entregue aos poucos
   await new Promise((r) => setTimeout(r, 20));
   expect(salvos()).toEqual(["Horta.docx", "Contrato.docx"]);
 });
+
+it("dois lugares: dois de uma vez ocupam os dois; um só vai para o vazio, para o apontado ou, sem vazio, para o segundo", async () => {
+  const s = nova({ aceita: { tipo: "pdf", lugares: ["O antigo", "O novo"] } });
+  const ocupados = () => s.estado.arquivos.map((a) => [a.lugar, a.nome]);
+  s.receber([escolhido(`${CASA}Horta.pdf`)], 1);
+  expect(ocupados()).toEqual([[1, "Horta.pdf"]]);
+  await por(s, "Contrato.pdf");
+  expect(ocupados()).toEqual([
+    [0, "Contrato.pdf"],
+    [1, "Horta.pdf"],
+  ]);
+  await por(s, "Banco.pdf");
+  expect(ocupados()).toEqual([
+    [0, "Contrato.pdf"],
+    [1, "Banco.pdf"],
+  ]);
+  s.receber([escolhido(`${CASA}Horta.pdf`)], 0);
+  expect(ocupados()).toEqual([
+    [0, "Horta.pdf"],
+    [1, "Banco.pdf"],
+  ]);
+  s.trocarDeLugar();
+  expect(ocupados()).toEqual([
+    [0, "Banco.pdf"],
+    [1, "Horta.pdf"],
+  ]);
+  s.tirar(s.estado.arquivos[0]!.id);
+  s.trocarDeLugar();
+  expect(ocupados()).toEqual([[0, "Horta.pdf"]]);
+  await por(s, "Contrato.pdf", "Banco.pdf", "Ruim.pdf");
+  expect(ocupados()).toEqual([
+    [0, "Contrato.pdf"],
+    [1, "Banco.pdf"],
+  ]);
+  // O trabalho recebe os dois na ordem dos lugares, ainda que tenham chegado na outra.
+  await vi.waitFor(() => expect(s.estado.arquivos[1]!.estado).toBe("pede-senha"));
+  await s.darSenha(s.estado.arquivos[1]!.id, "abc");
+  s.trocarDeLugar();
+  expect(s.preparo().arquivos.map((a) => a.nome)).toEqual(["Banco.pdf", "Contrato.pdf"]);
+});
+
+it("quem não faz arquivo não prevê nome, não grava nada, e o que achou se mostra uma vez; depois, as escolhas continuam lá", async () => {
+  const mostrarAqui = vi.fn();
+  const s = nova({ aceita: { tipo: "pdf", lugares: ["O antigo", "O novo"] }, saida: () => ({ nomes: [] }), trabalho: async () => ({ arquivos: [], mostrarAqui }) });
+  s.receber([escolhido(`${CASA}Horta.pdf`), escolhido(`${CASA}Contrato.pdf`)]);
+  await vi.waitFor(() => expect(s.podeIr()).toBe(true));
+  expect(s.estado.destino).toBeNull();
+  await s.comecar();
+  expect(s.estado).toMatchObject({ fase: "pronto", feito: { salvos: [], mostrarAqui } });
+  // Quem mostra é a tela, quando a pessoa está nela.
+  expect(mostrarAqui).not.toHaveBeenCalled();
+  expect(salvos()).toEqual([]);
+  s.jaMostrou();
+  expect(s.estado).toMatchObject({ fase: "escolher", feito: null, arquivos: [{ nome: "Horta.pdf" }, { nome: "Contrato.pdf" }] });
+  expect(s.podeIr()).toBe(true);
+});

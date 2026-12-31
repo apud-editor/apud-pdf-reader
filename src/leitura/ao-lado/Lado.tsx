@@ -1,6 +1,6 @@
 // UM LADO da comparação: o nome, a página, o ✕ e o PDF embaixo. Quem o desenha é a aba daquele PDF, no lugar que a tela
 // lhe abriu. Por isso o que houver de errado com o arquivo (senha, estragado, sumido) aparece aqui dentro.
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Leitura } from "../../encaixes/index.ts";
 import { ativarAba, semPdf, type AbaDePdf } from "../../moldura/abas.ts";
@@ -14,7 +14,9 @@ import { Folhas } from "../Folhas.tsx";
 import { mesaDe } from "../mesa.ts";
 import { Voltar } from "../navegar/Voltar.tsx";
 import { ProcurarNaBarra } from "../procurar/ProcurarNaBarra.tsx";
-import { verUmSo, type Emprestimo } from "./comparando.ts";
+import { esquecerMudancas, verUmSo, type Emprestimo } from "./comparando.ts";
+import { NOMES } from "./mudancas.ts";
+import { NaComparacao } from "./MudancasNaFolha.tsx";
 import css from "./AoLado.module.css";
 
 interface Props {
@@ -51,6 +53,7 @@ function Lado({ aba, lado: { c, qual }, leitura, comImagens = true, children }: 
     <Camada className={css.camada}>
       <section ref={peca} className={css.coluna} aria-label={nome} data-lado="" onPointerEnter={usado} onFocus={usado}>
         <div className={css.cabeca}>
+          {c.mudancas && <span className={css.qual}>{NOMES[qual]}</span>}
           <strong className={css.nome} title={nome}>
             {nome}
           </strong>
@@ -68,6 +71,11 @@ function Comparado({ leitura, c, qual }: { leitura: Leitura; c: Emprestimo["c"];
   const peca = useRef<HTMLDivElement>(null);
   // Depois das folhas (o efeito delas é o do filho): a mesa já está ligada.
   useEffect(() => c.juntos.ligar(qual, mesaDe(leitura.pdf)), [c, qual, leitura.pdf]);
+  // Antes de os dois se alinharem: é nessa hora que se vai à primeira mudança.
+  useEffect(() => {
+    if (c.mudancas?.ligar(qual, leitura.pdf) === false) esquecerMudancas(c);
+  }, [c, qual, leitura.pdf]);
+  const daComparacao = useMemo(() => (c.mudancas ? { mudancas: c.mudancas, qual } : null), [c.mudancas, qual]);
   // Quem estava no "Só o texto" volta à página: aqui se comparam as folhas.
   useEffect(() => void comandosDe(leitura).voltarAPagina(), [leitura]);
   // O primeiro lado começa com o foco, para as setas e o PageDown valerem logo.
@@ -78,7 +86,9 @@ function Comparado({ leitura, c, qual }: { leitura: Leitura; c: Emprestimo["c"];
   }, [qual]);
   return (
     <div ref={peca} className={css.folhas}>
-      <Folhas leitura={leitura} aoLado />
+      <NaComparacao.Provider value={daComparacao}>
+        <Folhas leitura={leitura} aoLado />
+      </NaComparacao.Provider>
       {/* Depois de um link ou da busca. A janela dele é a camada do lado. */}
       <Voltar leitura={leitura} />
     </div>

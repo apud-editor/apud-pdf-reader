@@ -1,0 +1,244 @@
+{
+ "valor": {
+  "antigo": "contrato.pdf",
+  "novo": "valor.pdf",
+  "mudancas": [
+   [
+    "trocou",
+    "1.500,00 (mil e quinhentos",
+    "1.800,00 (mil e oitocentos"
+   ],
+   [
+    "trocou",
+    "dez",
+    "quinze"
+   ]
+  ]
+ },
+ "nao": {
+  "antigo": "contrato.pdf",
+  "novo": "nao.pdf",
+  "mudancas": [
+   [
+    "entrou",
+    "",
+    "não"
+   ]
+  ]
+ },
+ "clausula-nova": {
+  "antigo": "contrato.pdf",
+  "novo": "clausula-nova.pdf",
+  "mudancas": [
+   [
+    "entrou",
+    "",
+    "Cláusula 21. Da bicicleta"
+   ],
+   [
+    "numeracao",
+    "21",
+    "22"
+   ]
+  ]
+ },
+ "clausula-tirada": {
+  "antigo": "contrato.pdf",
+  "novo": "clausula-tirada.pdf",
+  "mudancas": [
+   [
+    "saiu",
+    "Cláusula 11. Do jardim",
+    ""
+   ],
+   [
+    "numeracao",
+    "12",
+    "11"
+   ]
+  ]
+ },
+ "mudou-de-lugar": {
+  "antigo": "contrato.pdf",
+  "novo": "mudou-de-lugar.pdf",
+  "mudancas": [
+   [
+    "mudou-de-lugar",
+    "Quem mudar de endereço avisará",
+    "Quem mudar de endereço avisará"
+   ]
+  ]
+ },
+ "letra-e-margens": {
+  "antigo": "contrato.pdf",
+  "novo": "letra-e-margens.pdf",
+  "mudancas": []
+ },
+ "outro-programa": {
+  "antigo": "sem-cabecalho.pdf",
+  "novo": "outro-programa.pdf",
+  "mudancas": []
+ },
+ "gerador": {
+  "antigo": "outro-programa.pdf",
+  "novo": "gerador.pdf",
+  "mudancas": []
+ },
+ "salvo-de-novo": {
+  "antigo": "contrato.pdf",
+  "novo": "salvo-de-novo.pdf",
+  "mudancas": []
+ },
+ "cabecalho": {
+  "antigo": "contrato.pdf",
+  "novo": "cabecalho.pdf",
+  "mudancas": [
+   [
+    "trocou",
+    "12/2026",
+    "21/2026"
+   ]
+  ]
+ },
+ "tabela": {
+  "antigo": "tabela-antiga.pdf",
+  "novo": "tabela-nova.pdf",
+  "mudancas": [
+   [
+    "trocou",
+    "640,00",
+    "690,00"
+   ]
+  ]
+ },
+ "tabela-sem-linhas": {
+  "antigo": "tabela-solta-antiga.pdf",
+  "novo": "tabela-solta-nova.pdf",
+  "mudancas": [
+   [
+    "saiu",
+    "Contrato de locação nº 12/2026",
+    ""
+   ],
+   [
+    "trocou",
+    "640,00",
+    "690,00"
+   ]
+  ]
+ },
+ "duas-colunas": {
+  "antigo": "colunas-antigo.pdf",
+  "novo": "colunas-novo.pdf",
+  "mudancas": [
+   [
+    "trocou",
+    "dois",
+    "três"
+   ]
+  ]
+ },
+ "nota-de-rodape": {
+  "antigo": "nota-antiga.pdf",
+  "novo": "nota-nova.pdf",
+  "mudancas": [
+   [
+    "trocou",
+    "duas",
+    "três"
+   ]
+  ]
+ },
+ "figura": {
+  "antigo": "figura-antiga.pdf",
+  "novo": "figura-nova.pdf",
+  "mudancas": [
+   [
+    "figura",
+    "",
+    ""
+   ]
+  ]
+ },
+ "figura-igual": {
+  "antigo": "figura-antiga.pdf",
+  "novo": "figura-maior.pdf",
+  "mudancas": []
+ },
+ "nada-em-comum": {
+  "antigo": "contrato.pdf",
+  "novo": "receita.pdf",
+  "mudancas": [
+   "nada-em-comum"
+  ]
+ },
+ "escaneado": {
+  "antigo": "curto-antigo.pdf",
+  "novo": "curto-escaneado.pdf",
+  "mudancas": [
+   [
+    "trocou",
+    "trinta",
+    "vinte"
+   ]
+  ]
+ },
+ "prova-em-colunas": {
+  "antigo": "prova-antiga.pdf",
+  "novo": "prova-nova.pdf",
+  "mudancas": []
+ },
+ "datas-na-direita": {
+  "antigo": "datas-antigo.pdf",
+  "novo": "datas-novo.pdf",
+  "mudancas": [
+   [
+    "em-branco",
+    "",
+    ""
+   ]
+  ]
+ },
+ "tabela-comprida": {
+  "antigo": "comprida-antiga.pdf",
+  "novo": "comprida-nova.pdf",
+  "mudancas": []
+ },
+ "empurrado": {
+  "antigo": "empurrado-antigo.pdf",
+  "novo": "empurrado-novo.pdf",
+  "mudancas": [
+   [
+    "entrou",
+    "",
+    "Este parágrafo entrou"
+   ]
+  ]
+ },
+ "ficha-preenchida": {
+  "antigo": "../ficha.pdf",
+  "novo": "ficha-mudada.pdf",
+  "mudancas": [
+   [
+    "trocou",
+    "Itajaí",
+    "Blumenau"
+   ],
+   [
+    "trocou",
+    "☐",
+    "☒"
+   ],
+   [
+    "entrou",
+    "",
+    "0148/2026"
+   ],
+   [
+    "trocou",
+    "Terça",
+    "Quarta"
+   ]
+  ]
+ }
+}

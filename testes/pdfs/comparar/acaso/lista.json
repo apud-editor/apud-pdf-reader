@@ -1,0 +1,23 @@
+[
+ {"semente": 343, "mudou": "semsub", "jeito": "cairo-empurra", "espera": "aparencia"},
+ {"semente": 1015, "mudou": "opcao", "jeito": "cairo-empurra", "espera": "sinal"},
+ {"semente": 3034, "mudou": "seta", "jeito": "cairo-empurra", "espera": "figura"},
+ {"semente": 3036, "mudou": "opcao", "jeito": "cairo-empurra", "espera": "sinal"},
+ {"semente": 3111, "mudou": "claro", "jeito": "cairo", "espera": "aparencia"},
+ {"semente": 3121, "mudou": "coluna", "jeito": "cairo-empurra", "espera": "mudou-de-coluna"},
+ {"semente": 3137, "mudou": "digito", "jeito": "cairo-empurra", "espera": "trocou"},
+ {"semente": 3188, "mudou": "selos", "jeito": "empurra", "espera": "figura"},
+ {"semente": 3141, "mudou": "figanda", "jeito": "cairo-empurra", "espera": "figura"},
+ {"semente": 5196, "mudou": "sinal", "jeito": "cairo-empurra", "espera": "sinal"},
+ {"semente": 5200, "mudou": "digito", "jeito": "empurra", "espera": "trocou"},
+ {"semente": 7207, "mudou": "semsub", "jeito": "cairo-empurra", "espera": "aparencia"},
+ {"semente": 9077, "mudou": "opcao", "jeito": "cairo-empurra", "espera": "sinal"},
+ {"semente": 13014, "mudou": "recuo", "jeito": "empurra", "espera": "mudou-de-lugar"},
+ {"semente": 13058, "mudou": "cor", "jeito": "cairo", "espera": "so-palavras"},
+ {"semente": 770091, "mudou": "cobre", "jeito": "empurra", "espera": "coberto"},
+ {"semente": 770105, "mudou": "figanda", "jeito": "cairo-palavra", "espera": "figura"},
+ {"semente": 887358, "mudou": "sublinha", "jeito": "cairo-empurra", "espera": "aparencia"},
+ {"semente": 990095, "mudou": "figanda", "jeito": "cairo-empurra", "espera": "figura"},
+ {"semente": 991181, "mudou": "recuo", "jeito": "cairo-palavra", "espera": "mudou-de-lugar"},
+ {"semente": 992009, "mudou": "rubrica", "jeito": "cairo-empurra", "espera": "sinal"}
+]

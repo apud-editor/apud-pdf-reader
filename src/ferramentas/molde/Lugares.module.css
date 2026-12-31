@@ -1,0 +1,63 @@
+/* A folha tem 180 px de largura (Arquivos.tsx) e, em A4, 255 de altura. */
+.lugares {
+  --alto-do-nome: 24px;
+  --folha-vazia: 255px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-12);
+}
+.lugar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-20);
+  width: 216px;
+}
+.lugar h2 {
+  height: var(--alto-do-nome);
+  margin: 0;
+  font: var(--titulo-painel);
+}
+/* A mesma cara da área de soltar arquivos das outras ferramentas (Molde.module.css). */
+.vazio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-16);
+  width: 200px;
+  height: var(--folha-vazia);
+  border-radius: 20px;
+  background: var(--superficie);
+  box-shadow: var(--solta);
+  outline: 1.5px dashed var(--tracejado);
+  outline-offset: -12px;
+  transition: outline-color 0.2s;
+}
+.vazio:hover,
+.porCima {
+  outline-color: var(--andou);
+}
+.vazio p {
+  max-width: 130px;
+  margin: 0;
+  font: var(--letra-campo);
+  text-align: center;
+  text-wrap: balance;
+}
+/* No meio da altura das folhas. */
+.trocar {
+  flex: none;
+  margin-top: calc(var(--alto-do-nome) + var(--esp-20) + var(--folha-vazia) / 2 - 20px);
+  width: var(--altura-40);
+  height: var(--altura-40);
+  border-radius: 50%;
+}
+@container (max-width: 520px) {
+  .lugares {
+    gap: 0;
+  }
+  .lugar {
+    width: 200px;
+  }
+}
