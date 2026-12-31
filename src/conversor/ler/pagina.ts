@@ -29,6 +29,11 @@ interface FonteDoPdf {
   fontMatrix?: number[];
   isType3Font?: boolean;
   vertical?: boolean;
+  loadedName?: string;
+  /** Não veio no PDF: quem desenha é uma do computador. */
+  missingFile?: boolean;
+  /** Numa letra feita de desenhos, os pedidos de cada uma. */
+  charProcOperatorList?: Map<string, ListaDePedidos>;
 }
 interface Sinal {
   unicode: string;
@@ -36,6 +41,10 @@ interface Sinal {
   width: number;
   isSpace?: boolean;
   vmetric?: number[];
+  fontChar?: string;
+  /** Sem isto, o PDF.js não a desenha. */
+  isInFont?: boolean;
+  operatorListId?: string;
 }
 
 interface Estado {
@@ -70,6 +79,16 @@ export interface Desenhado {
   pedidos: number;
   /** Para onde aponta a maior parte do texto, em graus. */
   giroDoTexto: 0 | 90 | 180 | 270;
+  /** As letras que a página desenha e de que nada se escreveu, uma vez cada. Quase sempre é o espaço; quando não é, faltou texto. */
+  mudas: LetraMuda[];
+}
+
+export interface LetraMuda {
+  /** O nome com que o navegador conhece a letra, e o sinal dela. */
+  letra: string;
+  sinal: string;
+  /** Já se sabe que tem tinta. */
+  pinta?: true;
 }
 
 export interface ListaDePedidos {
@@ -108,7 +127,16 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
     if (antes) e = antes;
   };
 
-  const saida: Desenhado = { textos: [], tracos: [], fundos: [], desenhos: [], imagens: [], anotacoes: new Map(), pedidos: lista.fnArray.length, giroDoTexto: 0 };
+  const saida: Desenhado = { textos: [], tracos: [], fundos: [], desenhos: [], imagens: [], anotacoes: new Map(), pedidos: lista.fnArray.length, giroDoTexto: 0, mudas: [] };
+  const mudas = new Set<string>();
+  const anotarMuda = (f: FonteDoPdf, s: Sinal) => {
+    const chave = `${f.loadedName} ${s.fontChar} ${s.operatorListId}`;
+    if (!f.loadedName || f.missingFile || !(s.isInFont || f.isType3Font) || mudas.has(chave)) return;
+    mudas.add(chave);
+    const pedidos = f.isType3Font ? f.charProcOperatorList?.get(s.operatorListId ?? "") : undefined;
+    const pinta = !!pedidos && Array.from(pedidos.fnArray).some((fn) => fn === OPS.constructPath || fn === OPS.showText || (fn >= OPS.paintImageMaskXObject && fn <= OPS.paintSolidColorImageMask));
+    if (!f.isType3Font || pinta) saida.mudas.push({ letra: f.loadedName, sinal: s.fontChar ?? "", ...(pinta ? { pinta } : {}) });
+  };
   const marcas: { marca: string | null; enfeite: boolean; escondida: boolean }[] = [];
   let marca: string | null = null;
   let enfeite = false;
@@ -154,7 +182,7 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
     saida.textos.push(p);
   }
 
-  function escreverLetra(c: string, de: number, ate: number, base: number, tamanho: number, torto: boolean, inclinada: boolean, op: number) {
+  function escreverLetra(c: string, de: number, ate: number, base: number, tamanho: number, torto: boolean, inclinada: boolean, op: number, angulo = 0) {
     const cor = e.modo === 1 || e.modo === 5 ? e.risca : e.pinta;
     const alfa = e.modo === 1 || e.modo === 5 ? e.alfaRisca : e.alfaPinta;
     const invisivel = e.modo === 3 || e.modo === 7 || alfa < 0.02;
@@ -168,7 +196,7 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
       fecharPedaco();
       aberto = { texto: "", xs: [de], base, tamanho, letra, cor: corFinal, marca, op };
       if (enfeite) aberto.enfeite = true;
-      if (torto) aberto.torto = true;
+      if (torto) [aberto.torto, aberto.angulo] = [true, angulo];
       if (invisivel) aberto.invisivel = true;
     } else {
       if (op !== p.op && p.outrosOps?.at(-1) !== op) (p.outrosOps ??= []).push(op);
@@ -215,6 +243,7 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
       const [bx] = ponto(m, xFim, y + e.sobe);
       if (!visto) continue;
       const c = traduzir(s.unicode, e.letra, s.originalCharCode);
+      if (!c.trim() && e.modo !== 3 && e.modo !== 7) anotarMuda(f, s);
       if (!c) continue;
       if (c.trim() === "") {
         espaco = true;
@@ -234,12 +263,12 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
         const sobre = Math.min(a.ate, ate) - Math.max(a.de, de);
         const junta = sobre > (a.ate - a.de) * 0.4 && Math.abs(a.base - ay) < tamanho * 0.5 ? acentuar(a.c, c) : null;
         if (junta) {
-          escreverLetra(junta, de, ate, ay, tamanho, torto, inclinada, op);
+          escreverLetra(junta, de, ate, ay, tamanho, torto, inclinada, op, angulo);
           // O acento e a letra podem vir em pedidos separados: sem o dele, o desenho sairia sem o acento.
           if (a.op !== op) (aberto!.outrosOps ??= []).unshift(a.op);
           continue;
         }
-        escreverLetra(a.c, a.de, a.ate, a.base, tamanho, torto, inclinada, a.op);
+        escreverLetra(a.c, a.de, a.ate, a.base, tamanho, torto, inclinada, a.op, angulo);
       }
       if (ehAcento(c)) {
         const p = aberto as Pedaco | null;
@@ -250,12 +279,12 @@ export function percorrer(pdfjs: ModuloPdfJs, folha: FolhaPdf, lista: ListaDePed
         else porEscrever = { c, de, ate, base: ay, op };
         continue;
       }
-      escreverLetra(c, de, ate, ay, tamanho, torto, inclinada, op);
+      escreverLetra(c, de, ate, ay, tamanho, torto, inclinada, op, angulo);
     }
     if (porEscrever) {
       const seguinte = lista.fnArray[op + 1];
       if (seguinte === OPS.endText) {
-        escreverLetra(porEscrever.c, porEscrever.de, porEscrever.ate, porEscrever.base, tamanho, torto, inclinada, porEscrever.op);
+        escreverLetra(porEscrever.c, porEscrever.de, porEscrever.ate, porEscrever.base, tamanho, torto, inclinada, porEscrever.op, angulo);
         porEscrever = null;
       }
     }

@@ -18,7 +18,7 @@ import { escreverPaginas, lerPaginas, todasAsPaginas } from "./paginas.ts";
 import { abrirCom, Prateleira, type Aberto } from "./prateleira.ts";
 import { Entrega } from "./entrega.ts";
 import { ErroDaOficina } from "../../ponte/oficina.ts";
-import type { ArquivoDaLista, Conferir, Feito, Molde, Preparo, Trabalho } from "./tipos.ts";
+import type { ArquivoDaLista, Conferir, Feito, Molde, Preparo, Qual, Trabalho } from "./tipos.ts";
 
 export type Fase = "escolher" | "esperar" | "pronto" | "erro";
 
@@ -56,6 +56,8 @@ export interface ArquivoPronto {
   capas: readonly HTMLCanvasElement[];
   /** As capas abrem como um leque. */
   leque: boolean;
+  /** Não há arquivo: é isto que mostra o que se achou. */
+  mostrarAqui?: () => void;
 }
 
 export interface Destino {
@@ -150,9 +152,9 @@ export class Sessao<O extends object> {
 
   // ─── a lista ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** Põe os arquivos na lista. Devolve `false` se nenhum serve ou se não é hora. */
-  receber(escolhidos: readonly ArquivoEscolhido[]): boolean {
-    const { tipo, varios, ordem } = this.molde.aceita;
+  /** Põe os arquivos na lista. Devolve `false` se nenhum serve ou se não é hora. `lugar`: o que a pessoa apontou. */
+  receber(escolhidos: readonly ArquivoEscolhido[], lugar?: Qual): boolean {
+    const { tipo, varios, ordem, lugares } = this.molde.aceita;
     const servem = escolhidos.filter((a) => eDoTipo(tipo, a.nome));
     if (!servem.length) return false;
     if (this.estado.fase === "esperar") {
@@ -162,15 +164,30 @@ export class Sessao<O extends object> {
     }
     // Depois de pronto, um arquivo novo começa outra vez.
     let lista = this.estado.fase === "pronto" ? [] : [...this.estado.arquivos];
+    if (lugares) {
+      // Dois de uma vez ocupam os dois. Um só vai para o lugar que a pessoa apontou, para o vazio ou, sem nenhum vazio, para o segundo.
+      const vazio = ([0, 1] as const).find((l) => !lista.some((a) => a.lugar === l)) ?? 1;
+      const vao: readonly Qual[] = servem.length > 1 ? [0, 1] : [lugar ?? vazio];
+      lista = [...lista.filter((a) => !vao.includes(a.lugar!)), ...vao.map((l, i) => ({ ...this.#novo(servem[i]!), lugar: l }))].sort((a, b) => a.lugar! - b.lugar!);
+      this.#trocarLista(lista, { fase: "escolher", feito: null, falha: null });
+      return true;
+    }
     for (const { caminho, nome } of servem) {
       const jaEsta = lista.find((a) => a.caminho === caminho);
       // O que tinha dado problema é lido de novo; o que já está bem não entra duas vezes.
       if (jaEsta && !ordem) lista = lista.map((a) => (a === jaEsta && a.estado !== "pronto" ? { ...a, estado: "lendo" as const } : a));
-      else lista.push({ id: `arquivo-${++contador}`, caminho, nome, estado: "lendo", paginas: 0, escaneado: false, senha: this.apoio.senhaDe?.(caminho) });
+      else lista.push(this.#novo({ caminho, nome }));
     }
     if (!varios) lista = lista.slice(-1);
     this.#trocarLista(lista, { fase: "escolher", feito: null, falha: null });
     return true;
+  }
+
+  #novo = ({ caminho, nome }: ArquivoEscolhido): ArquivoDaLista => ({ id: `arquivo-${++contador}`, caminho, nome, estado: "lendo", paginas: 0, escaneado: false, senha: this.apoio.senhaDe?.(caminho) });
+
+  /** Com dois lugares: o do primeiro vai para o segundo, e o do segundo para o primeiro. */
+  trocarDeLugar() {
+    this.#trocarLista(this.estado.arquivos.map((a) => ({ ...a, lugar: a.lugar === 0 ? (1 as const) : (0 as const) })).reverse());
   }
 
   tirar(id: string) {
@@ -386,6 +403,7 @@ export class Sessao<O extends object> {
     // Sem nenhuma página escolhida ainda não há nome novo: fica o que estava.
     if (this.preparo().paginas?.length === 0) return;
     const { nomes, pasta, resumo, titulo } = this.#nomes();
+    if (!nomes.length) return;
     const { salvador } = this.apoio;
     const [certos, escrita] = await Promise.all([salvador.prever(pasta, nomes).catch(() => nomes), salvador.escreverPasta(pasta)]);
     if (vez === this.#vezDoDestino) this.#mudar({ destino: { nomes: certos, resumo, titulo, pasta, escrita } });
@@ -422,6 +440,7 @@ export class Sessao<O extends object> {
       get imagens() {
         return loja.ler().arquivos.find((agora) => agora.id === a.id)?.imagens;
       },
+      idioma: a.idioma,
       perdidas: this.#inteiros?.perdidas(a.caminho, a.senha) ?? [],
       ler: () => this.ler(a),
       medidas: (numero: number) => this.medidas(a, numero),
@@ -460,6 +479,12 @@ export class Sessao<O extends object> {
         if (vieram !== nomes.length) throw new Error(`Eram ${nomes.length} arquivos, vieram ${vieram}`);
         const prontos = entrega ? entrega.primeiros : feito.arquivos.slice(0, capasDosProntos);
         this.#paraSalvar = { ...feito, capas: await ouParar(this.#desenharProntos(nomes, prontos, arquivos, leque === true, feito.mostrar), signal) };
+      }
+      const { mostrarAqui } = this.#paraSalvar;
+      if (mostrarAqui) {
+        await ouParar(menorEspera, signal);
+        this.#paraSalvar = null;
+        return this.#mudar({ fase: "pronto", feito: { salvos: [], conferir: [], resumo: "", legenda: "", capas: [], leque: false, mostrarAqui } });
       }
       // Numa espera que é da pessoa, ela pode ter mudado o nome ou a pasta.
       if (this.molde.espera?.(this.preparo())) ({ nomes, pasta, resumo } = this.#nomes());
@@ -556,6 +581,11 @@ export class Sessao<O extends object> {
   seguir(opcoes: Partial<O>) {
     const [salvo] = this.estado.feito?.salvos ?? [];
     if (salvo && this.receber([salvo])) this.mudarOpcoes(opcoes);
+  }
+
+  /** O que se achou já está à vista: a tela volta às escolhas, com tudo como estava. */
+  jaMostrou() {
+    if (this.estado.feito?.mostrarAqui) this.#mudar({ fase: "escolher", feito: null, andamento: NADA });
   }
 
   /** A tela já contou à pessoa que o arquivo não se abriu. */

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PdfAberto } from "../../contratos/pdf.ts";
 import { Mesa } from "../mesa.ts";
-import { Juntos } from "./juntos.ts";
+import { Juntos, type Pares } from "./juntos.ts";
 
 const pdf = (paginas: number, largura: number, altura: number) =>
   ({ paginas, pagina: async (numero: number) => ({ numero, largura, altura, giro: 0 }), desenhar: async () => {} }) as unknown as PdfAberto;
@@ -26,8 +26,8 @@ async function mesa(paginas: number, largura = 600, altura = 800) {
   return Object.assign(m, { rola, alarga, desligar, y: () => el.scrollTop });
 }
 
-async function ligados(a: Awaited<ReturnType<typeof mesa>>, b: Awaited<ReturnType<typeof mesa>>) {
-  const juntos = new Juntos();
+async function ligados(a: Awaited<ReturnType<typeof mesa>>, b: Awaited<ReturnType<typeof mesa>>, pares?: Pares) {
+  const juntos = new Juntos(pares);
   juntos.ligar(0, a);
   juntos.ligar(1, b);
   await espera();
@@ -137,5 +137,80 @@ describe("rolar juntos", () => {
     await espera();
     expect(a.posicao()).toBeCloseTo(6, 2);
     expect(b.posicao()).toBeCloseTo(6, 2);
+  });
+});
+
+describe("quando se sabe o que corresponde ao quê", () => {
+  // Na versão nova entraram duas páginas depois da terceira, e da oitava em diante ela tem uma página a menos.
+  const PARES: Pares = [
+    [0, 0],
+    [3, 3],
+    [3.01, 5],
+    [8, 10],
+    [10, 11],
+  ];
+
+  it("um lado segue o outro por ali, nos dois sentidos, e depois do último ponto continuam iguais", async () => {
+    const a = await mesa(20);
+    const b = await mesa(20);
+    await ligados(a, b, PARES);
+    for (const [deA, deB] of [
+      [2, 2],
+      [5.5, 7.5],
+      [9, 10.5],
+      [12, 13],
+    ] as const) {
+      a.porNaPosicao(deA);
+      expect(b.posicao(), `antigo em ${deA}`).toBeCloseTo(deB, 1);
+      a.porNaPosicao(0);
+      b.porNaPosicao(deB);
+      expect(a.posicao(), `novo em ${deB}`).toBeCloseTo(deA, 1);
+      b.porNaPosicao(0);
+    }
+  });
+
+  it("uma lista com um ponto só, ou com pontos repetidos, não quebra a conta", async () => {
+    for (const pares of [[], [[2, 4]], [[2, 4], [2, 6]]] as Pares[]) {
+      const a = await mesa(20);
+      const b = await mesa(20);
+      await ligados(a, b, pares);
+      a.porNaPosicao(5);
+      expect(b.posicao()).toBeGreaterThanOrEqual(5);
+      expect(b.posicao()).toBeLessThanOrEqual(9.01);
+    }
+  });
+
+  it("cada um vai para um lugar seu sem puxar o outro; depois, andam juntos de novo", async () => {
+    const a = await mesa(20);
+    const b = await mesa(20);
+    const juntos = await ligados(a, b, PARES);
+    juntos.cadaUm(() => (a.porNaPosicao(7), b.porNaPosicao(2)), true);
+    expect(a.posicao()).toBeCloseTo(7, 2);
+    expect(b.posicao()).toBeCloseTo(2, 2);
+    await new Promise((r) => setTimeout(r, 130));
+    a.porNaPosicao(7.5);
+    expect(b.posicao()).toBeCloseTo(2.5, 1);
+    // Sem pedir que fiquem assim, valem os pontos que se correspondem.
+    juntos.cadaUm(() => (a.porNaPosicao(5.2), b.porNaPosicao(7)), false);
+    await new Promise((r) => setTimeout(r, 130));
+    a.porNaPosicao(5.5);
+    expect(b.posicao()).toBeCloseTo(7.5, 1);
+  });
+
+  it("a primeira vez dos dois no lugar é avisada uma vez só", async () => {
+    const [a, b] = [await mesa(5), await mesa(5)];
+    const juntos = new Juntos();
+    const avisa = vi.fn();
+    juntos.quandoAlinhar(avisa);
+    juntos.ligar(0, a);
+    await espera();
+    expect(avisa).not.toHaveBeenCalled();
+    const sai = juntos.ligar(1, b);
+    await espera();
+    expect(avisa).toHaveBeenCalledTimes(1);
+    sai();
+    juntos.ligar(1, b);
+    await espera();
+    expect(avisa).toHaveBeenCalledTimes(1);
   });
 });

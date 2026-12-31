@@ -208,6 +208,17 @@ const DESENHOS = {
       </Quadrado>
     </>
   ),
+  comparar: (
+    <>
+      <Cera d={folha(5, 8, 33, 60, 8)} />
+      <Linhas em={[[11, 21, 14], [11, 28, 16]]} />
+      <Mel d={folha(39, 8, 67, 60, 8)} />
+      <Linhas cor={NO_MEL} em={[[45, 21, 14], [45, 28, 16]]} />
+      <circle cx="36" cy="47" r="16.5" fill={FUNDO} />
+      <circle cx="36" cy="47" r="14" fill={TINTA} />
+      <path d="M30 44H42M30 50H42M39.5 40L32.5 54" stroke={NA_TINTA} strokeWidth="2.6" {...traco} />
+    </>
+  ),
   "marca-dagua": (
     <>
       <Pagina />

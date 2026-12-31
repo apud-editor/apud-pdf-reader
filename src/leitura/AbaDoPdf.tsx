@@ -30,7 +30,7 @@ import { NaoDeuParaAbrir, type Motivo } from "./NaoDeuParaAbrir.tsx";
 import { chaveDoCaminho, copiarParada } from "./onde-parou.ts";
 import { PedirSenha } from "./PedirSenha.tsx";
 import { Recados } from "./Recados.tsx";
-import { lembrarSenha } from "./senhas.ts";
+import { lembrarSenha, senhaDe } from "./senhas.ts";
 
 /** Vem quando a pessoa o pede pela primeira vez: traz junto o que lê e entende o texto. */
 const SoTexto = lazy(() => import("./so-texto/no-programa.tsx"));
@@ -69,7 +69,8 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
     let vale = true;
     let aberta: Aberta | null = null;
     let esquecerSenha: (() => void) | null = null;
-    const { senha, vez, semPressa } = tentativa;
+    // A pessoa pode já a ter escrito numa ferramenta.
+    const { senha = senhaDe(aba.caminho), vez, semPressa } = tentativa;
     void (async () => {
       try {
         dados.current ??= await ponte.lerArquivo(aba.caminho);
@@ -103,7 +104,7 @@ export function AbaDoPdf({ aba }: { aba: AbaDePdf }) {
       } catch (erro) {
         if (!vale) return;
         const motivo = erro instanceof ErroAoAbrir ? erro.motivo : "outro";
-        if (motivo === "pede-senha" || motivo === "senha-errada") return setEstado({ fase: "senha", errada: motivo === "senha-errada", vez });
+        if (motivo === "pede-senha" || motivo === "senha-errada") return setEstado({ fase: "senha", errada: motivo === "senha-errada" && tentativa.senha !== undefined, vez });
         // Arquivo estragado não é defeito do programa; o resto, sim.
         (motivo === "estragado" ? console.warn : console.error)(erro);
         dados.current = null;
@@ -232,9 +233,9 @@ function Aberto({ aba, leitura, senha, lado, comImagens, abrirDeNovo, continuarN
         ))
       )}
       <Anotar aba={aba} leitura={leitura} comFolhas={comImagens && !lado && !medindo && !soTexto} abrirDeNovo={() => abrirDeNovo()} />
-      {/* Num lado a lado, a volta é a do lado: ver Lado.tsx. */}
+      {/* Num lado a lado, a volta é a do lado: ver Lado.tsx. Os recados são da leitura inteira, e esperam ela voltar. */}
       {!lado && <Voltar leitura={leitura} />}
-      <Recados leitura={leitura} />
+      {!lado && <Recados leitura={leitura} />}
       {resultado && <JanelaDeMedida resultado={resultado} aoFechar={() => setResultado(null)} />}
       <TelaDeImprimir leitura={leitura} senha={senha} />
       <TelaDeOrganizar aba={aba} leitura={leitura} senha={senha} />

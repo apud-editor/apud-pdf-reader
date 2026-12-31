@@ -39,6 +39,11 @@
   display: flex;
   min-height: 0;
 }
+.dois {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
 .lado {
   flex-basis: 0;
   display: flex;
@@ -101,6 +106,12 @@
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* "O antigo" e "O novo": dois contratos costumam ter quase o mesmo nome. */
+.qual {
+  flex: none;
+  margin-right: var(--esp-6);
+  color: var(--texto-2);
 }
 .pagina {
   padding: 0 var(--esp-6);
