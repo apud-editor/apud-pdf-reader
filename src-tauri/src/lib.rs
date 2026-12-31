@@ -18,6 +18,7 @@ mod montar;
 mod mudou_de_pasta;
 mod oficina;
 mod pastas;
+mod pdf_a;
 mod rascunho;
 mod reconhecido;
 mod salvar;
@@ -109,6 +110,8 @@ pub fn run() {
             pastas::listar_pasta,
             pastas::pastas_escolhidas,
             pastas::tirar_pasta,
+            pdf_a::cancelar_pdf_a,
+            pdf_a::converter_em_pdf_a,
             rascunho::aceita_mudancas,
             rascunho::achar_rascunho,
             rascunho::apagar_rascunho,

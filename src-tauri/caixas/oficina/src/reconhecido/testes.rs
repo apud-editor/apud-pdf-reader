@@ -53,7 +53,7 @@ fn no_escaneado_cada_palavra_se_acha_no_lugar_dela_e_a_imagem_nao_muda_um_ponto(
     // `por_texto` já compara o desenho das páginas.
     let depois = por_texto(&antes, "", &lidas).unwrap();
     assert_eq!(imagens(&antes), imagens(&depois));
-    assert!(depois.len() < antes.len() + 6_000, "cresceu {} bytes", depois.len() - antes.len());
+    assert!(depois.len() < antes.len() + 7_000, "cresceu {} bytes", depois.len() - antes.len());
     {
         let motor = motor().unwrap();
         let novo = motor.abrir(&depois, None).unwrap();
@@ -69,6 +69,15 @@ fn no_escaneado_cada_palavra_se_acha_no_lugar_dela_e_a_imagem_nao_muda_um_ponto(
     }
     let texto = corrido(&depois, "", 0);
     assert!(texto.contains("Uma horta em casa começa pela luz, e não pela planta. Antes de comprar mudas, observe a janela"), "{texto}");
+}
+
+/// O PDFium só entendia as primeiras 256 letras: o "€" e as aspas curvas saíam da imagem sem se poder copiar nem achar.
+#[test]
+fn o_que_nao_e_do_teclado_tambem_se_copia() {
+    let l = linha(100.0, 150.0, 0.0, &[("“Olá”", 0.0, 30.0), ("€", 40.0, 8.0), ("野菜", 60.0, 20.0), ("ﬁm…", 90.0, 20.0)]);
+    let depois = por_texto(&pdf("inteiro.pdf"), "", &[PaginaLida { pagina: 1, linhas: vec![l] }]).unwrap();
+    let texto = corrido(&depois, "", 0);
+    assert!(["“Olá”", "€", "野菜", "m…"].iter().all(|t| texto.contains(t)), "{texto}");
 }
 
 /// A página torta e o texto em pé: as palavras saem inteiras, na ordem, e o fim de uma linha não se mistura com a outra.

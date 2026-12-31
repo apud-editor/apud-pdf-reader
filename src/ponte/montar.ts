@@ -93,6 +93,8 @@ export interface DesenhoNaPagina {
 /** O que ficou para trás e a pessoa precisa saber. */
 export type AvisoDaMontagem =
   | { aviso: "sem-senha" | "sem-assinatura"; fonte: number }
+  /** Um dos PDFs dizia ser PDF/A, e com o que entrou o novo não é. */
+  | { aviso: "sem-pdf-a"; fonte: number }
   /** O que a pessoa anotou, não está no arquivo do PDF e não pôde vir. Este é daqui, e não da oficina. */
   | { aviso: "sem-anotacoes"; fonte: number }
   | { aviso: "pagina-em-branco"; fonte: number; pagina: number };

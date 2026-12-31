@@ -46,6 +46,8 @@ export interface Consertado {
   escondido: boolean;
   /** Tinha assinatura digital, que não vale para um arquivo diferente. */
   assinado: boolean;
+  /** Dizia ser PDF/A, e o novo não é. */
+  semPdfA: boolean;
 }
 
 export type OQueE = "vazio" | "pagina-da-internet" | "word" | "excel" | "power-point" | "zip" | "foto" | "outro";
@@ -104,6 +106,7 @@ export const INTEIRO: Consertado = {
   links: false,
   escondido: false,
   assinado: false,
+  semPdfA: false,
 };
 const falta = (pagina: number, oque: Partial<Falta> = {}): Falta => ({ pagina, emBranco: false, pedaco: false, figura: false, letra: false, ...oque });
 

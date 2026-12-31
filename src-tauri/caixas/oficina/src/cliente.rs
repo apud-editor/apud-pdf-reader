@@ -12,6 +12,7 @@ use crate::imprimir::{ParaImprimir, Trabalho};
 use crate::copia::Levar;
 use crate::montar::{Aviso, Montagem};
 use crate::pasta::Pasta;
+use crate::pdf_a::Convertido;
 use crate::pedidos::{Copiado, Jeito, Lido, Pedido, Perdidas};
 use crate::processo::Numerado;
 use crate::reconhecido::PaginaLida;
@@ -270,6 +271,16 @@ impl Oficina {
         }
     }
 
+    /// Uma cópia em PDF/A, já conferida, e o que ela não tem mais. Vem vazia quando o PDF já era um PDF/A. Chama `ao_andar`
+    /// com quanto já foi, de 0 a 1.
+    ///
+    /// Use uma oficina só para isto: o PDF fica aberto nela até ela descansar.
+    pub fn em_pdf_a(&self, caminho: &Path, senha: &str, parar: &AtomicBool, ao_andar: impl FnMut(f64)) -> Result<(Convertido, Vec<u8>), Falha> {
+        self.sem_pressa::<()>(Pedido::ComecarPdfA { caminho: caminho.into(), senha: senha.into() }, parar)?;
+        self.andar_ate_o_fim(Pedido::AndarPdfA, parar, ao_andar)?;
+        self.sem_pressa_com_anexo(Pedido::AcabarPdfA, parar)
+    }
+
     /// Abre o PDF para cobrir dados nele, e devolve quantas páginas tem.
     ///
     /// Use uma oficina só para isto: o PDF fica aberto nela até ela descansar.
@@ -392,8 +403,8 @@ impl Viva {
     pub(crate) fn perguntar(&mut self, pedido: Pedido, anexo: &[u8], tempo: Duration, parar: Option<&AtomicBool>) -> Result<(Result<Value, Falha>, Vec<u8>), Falha> {
         self.ultimo += 1;
         let caiu = |o_que: &str| Falha::nova(Motivo::Caiu, o_que);
-        // Consertar ou montar um PDF não deixa nada pela metade fora deste processo: pode acabar na hora. O Word se fecha por trás.
-        let monta = matches!(pedido, Pedido::Consertar { .. } | Pedido::LargarMontagem | Pedido::Montar { .. } | Pedido::AcabarMontagem { .. } | Pedido::ImprimirFolhas { .. } | Pedido::AbrirWord { .. } | Pedido::ConverterNoWord { .. });
+        // Consertar, montar ou converter um PDF não deixa nada pela metade fora deste processo: pode acabar na hora. O Word se fecha por trás.
+        let monta = matches!(pedido, Pedido::Consertar { .. } | Pedido::ComecarPdfA { .. } | Pedido::AndarPdfA | Pedido::AcabarPdfA | Pedido::LargarMontagem | Pedido::Montar { .. } | Pedido::AcabarMontagem { .. } | Pedido::ImprimirFolhas { .. } | Pedido::AbrirWord { .. } | Pedido::ConverterNoWord { .. });
         let desiste = if monta { Duration::ZERO } else { DESISTE };
         escrever(&mut self.entrada, &Numerado { numero: self.ultimo, conteudo: pedido }, anexo).map_err(|e| caiu(&e.to_string()))?;
         let (inicio, mut parou) = (Instant::now(), None);

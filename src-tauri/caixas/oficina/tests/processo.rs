@@ -266,7 +266,7 @@ fn conserta_sem_tocar_no_original() {
     assert!(fs::read(&arquivo).unwrap() == estragado && fs::metadata(&arquivo).unwrap().modified().unwrap() == quando);
     // Os nomes que a interface espera (src/ponte/consertar.ts).
     let dito = serde_json::to_value(&deu).unwrap();
-    assert_eq!(dito, json!({ "deu": "consertado", "paginas": 6, "faltas": [], "semLugar": 0, "incerta": false, "ultimaMudanca": false, "semOrdem": false, "listaAntiga": false, "colados": 1, "perdidos": 0, "trancados": 0, "sumario": false, "formulario": false, "anexos": false, "links": false, "escondido": false, "assinado": false }));
+    assert_eq!(dito, json!({ "deu": "consertado", "paginas": 6, "faltas": [], "semLugar": 0, "incerta": false, "ultimaMudanca": false, "semOrdem": false, "listaAntiga": false, "colados": 1, "perdidos": 0, "trancados": 0, "sumario": false, "formulario": false, "anexos": false, "links": false, "escondido": false, "assinado": false, "semPdfA": false }));
     assert_eq!(serde_json::to_value(Conserto::NaoEPdf { o_que: OQue::PaginaDaInternet }).unwrap(), json!({ "deu": "nao-e-pdf", "o_que": "pagina-da-internet" }));
     let saiu = arquivo.with_file_name("saiu.pdf");
     fs::write(&saiu, novo).unwrap();

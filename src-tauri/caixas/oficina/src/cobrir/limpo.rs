@@ -221,7 +221,56 @@ pub fn aberto(de: &Inteiro, s: &Stream) -> Option<Vec<u8>> {
     if d.has(b"FFilter") || matches!(de.campo(d, "F"), Some(Object::String(..) | Object::Dictionary(_))) {
         return None;
     }
-    let s = Stream { dict: simples, content: s.content.clone(), allows_compression: false, start_position: None };
+    abrir_com(simples, s.content.clone())
+}
+
+/// O que está comprimido chega ao fim como devia: nada cortado, nenhum byte trocado. Quem abre com boa vontade mostra o que
+/// deu para ler, e não diz.
+pub fn inteiro(de: &Inteiro, s: &Stream) -> bool {
+    let filtros: Vec<Object> = match de.campo(&s.dict, "Filter").map(|f| resolvido(de, f, 0)) {
+        Some(Object::Array(v)) => v,
+        Some(f @ Object::Name(_)) => vec![f],
+        _ => return true,
+    };
+    let parametros = match de.campo(&s.dict, "DecodeParms").map(|p| resolvido(de, p, 0)) {
+        Some(Object::Array(v)) => v,
+        Some(p) => vec![p],
+        None => Vec::new(),
+    };
+    let mut b = std::borrow::Cow::Borrowed(&s.content[..]);
+    for (i, f) in filtros.iter().enumerate() {
+        if matches!(f.as_name(), Ok(b"FlateDecode")) && !b.is_empty() && !chega_ao_fim(&b) {
+            return false;
+        }
+        if i + 1 == filtros.len() || filtros[i + 1..].iter().all(|f| !matches!(f.as_name(), Ok(b"FlateDecode"))) {
+            break;
+        }
+        let mut d = Dictionary::new();
+        d.set("Filter", f.clone());
+        if let Some(p) = parametros.get(i) {
+            d.set("DecodeParms", p.clone());
+        }
+        let Some(aberto) = abrir_com(d, b.into_owned()) else { return false };
+        b = aberto.into();
+    }
+    true
+}
+
+pub fn chega_ao_fim(b: &[u8]) -> bool {
+    let (mut z, mut fora) = (flate2::Decompress::new(true), vec![0; 1 << 16]);
+    loop {
+        let (antes, saiu) = (z.total_in(), z.total_out());
+        match z.decompress(&b[antes as usize..], &mut fora, flate2::FlushDecompress::None) {
+            Ok(flate2::Status::StreamEnd) => return true,
+            Ok(_) if z.total_in() > antes || z.total_out() > saiu => {}
+            _ => return false,
+        }
+    }
+}
+
+/// `d`: só a compressão, sem referências.
+pub fn abrir_com(d: Dictionary, conteudo: Vec<u8>) -> Option<Vec<u8>> {
+    let s = Stream { dict: d, content: conteudo, allows_compression: false, start_position: None };
     if s.dict.has(b"Filter") && !s.filters().ok()?.iter().all(|f| SEM_PERDA.contains(f)) {
         return None;
     }

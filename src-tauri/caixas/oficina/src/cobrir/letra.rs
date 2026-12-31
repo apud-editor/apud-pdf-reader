@@ -184,12 +184,14 @@ struct DeSempre {
     tabelas: HashMap<&'static str, Vec<&'static str>>,
     /// Symbol e ZapfDingbats: de cada código, a largura.
     simbolos: HashMap<&'static str, HashMap<u32, f64>>,
+    /// E o nome.
+    nomes_dos_simbolos: HashMap<&'static str, Vec<(u32, &'static str)>>,
 }
 
 fn lista_de_sempre() -> &'static DeSempre {
     static LISTA: OnceLock<DeSempre> = OnceLock::new();
     LISTA.get_or_init(|| {
-        let mut l = DeSempre { sinais: HashMap::new(), tabelas: HashMap::new(), simbolos: HashMap::new() };
+        let mut l = DeSempre { sinais: HashMap::new(), tabelas: HashMap::new(), simbolos: HashMap::new(), nomes_dos_simbolos: HashMap::new() };
         for linha in include_str!("letras-de-sempre.txt").lines().filter(|l| !l.starts_with('#')) {
             let mut partes = linha.split(' ');
             match partes.next().unwrap_or_default() {
@@ -198,8 +200,9 @@ fn lista_de_sempre() -> &'static DeSempre {
                 }
                 "~" => {
                     let qual = partes.next().unwrap_or_default();
-                    let larguras = (32..).zip(partes).filter_map(|(c, p)| Some((c, p.split_once(':')?.1.parse::<f64>().ok()? / 1000.0)));
-                    l.simbolos.insert(qual, larguras.collect());
+                    let ditos: Vec<_> = (32..).zip(partes).filter_map(|(c, p)| Some((c, p.split_once(':')?))).collect();
+                    l.simbolos.insert(qual, ditos.iter().filter_map(|(c, p)| Some((*c, p.1.parse::<f64>().ok()? / 1000.0))).collect());
+                    l.nomes_dos_simbolos.insert(qual, ditos.into_iter().map(|(c, p)| (c, p.0)).collect());
                 }
                 sinal => {
                     let unicode = partes.next().and_then(|u| u32::from_str_radix(u, 16).ok()).and_then(char::from_u32);
@@ -297,6 +300,23 @@ pub fn nomes_dos_sinais(pdf: &Inteiro, f: &Dictionary, base: Option<&str>) -> Ve
                 Some(Object::Integer(n)) => c = usize::try_from(*n).unwrap_or(256),
                 _ => {}
             }
+        }
+    }
+    nomes
+}
+
+/// Os da Symbol e da ZapfDingbats, que têm a sua própria tabela: só as trocas uma a uma valem nelas.
+pub fn nomes_de_simbolos(pdf: &Inteiro, f: &Dictionary, enfeites: bool) -> Vec<Vec<u8>> {
+    let mut so_trocas = Dictionary::new();
+    if let Some(Object::Dictionary(e)) = pdf.campo(f, "Encoding") {
+        let mut e = e.clone();
+        e.remove(b"BaseEncoding");
+        so_trocas.set("Encoding", e);
+    }
+    let mut nomes = nomes_dos_sinais(pdf, &so_trocas, None);
+    for (c, n) in lista_de_sempre().nomes_dos_simbolos.get(if enfeites { "ZapfDingbats" } else { "Symbol" }).into_iter().flatten() {
+        if let Some(lugar) = nomes.get_mut(*c as usize).filter(|l| l.is_empty()) {
+            *lugar = n.as_bytes().to_vec();
         }
     }
     nomes

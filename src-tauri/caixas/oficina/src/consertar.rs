@@ -92,6 +92,8 @@ pub struct Consertado {
     pub escondido: bool,
     /// Tinha assinatura digital, que não vale para um arquivo diferente.
     pub assinado: bool,
+    /// Dizia ser PDF/A, e o novo não é.
+    pub sem_pdf_a: bool,
 }
 
 /// O que faltou numa página.

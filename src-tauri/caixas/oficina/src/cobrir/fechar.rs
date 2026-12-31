@@ -142,9 +142,9 @@ pub fn rotulos(rotulos: &[(i64, Dictionary, String)], cobertos: &Cobertos) -> Op
     Some(d)
 }
 
-/// Aperta tudo o que ainda está aberto.
+/// Aperta tudo o que ainda está aberto, menos a ficha: há quem a procure sem entender de PDF.
 pub fn apertar_tudo(pdf: &mut Inteiro) {
-    let abertos: Vec<(&ObjectId, &Stream)> = pdf.objetos().iter().filter_map(|(id, o)| Some((id, o.as_stream().ok()?))).filter(|(_, s)| !s.dict.has(b"Filter")).collect();
+    let abertos: Vec<(&ObjectId, &Stream)> = pdf.objetos().iter().filter_map(|(id, o)| Some((id, o.as_stream().ok()?))).filter(|(_, s)| !s.dict.has(b"Filter") && !s.dict.has_type(b"Metadata")).collect();
     let novos = em_paralelo(&abertos, |(id, s)| {
         let mut d = s.dict.clone();
         d.set("Filter", Object::Name(b"FlateDecode".to_vec()));

@@ -20,6 +20,10 @@ pub enum Motivo {
     /// Quem fez o PDF não deixa anotar.
     Protegido,
     GrandeDemais,
+    /// Não se conseguiu fazer dele um PDF/A.
+    NaoViraPdfA,
+    /// Tem uma folha com mais de cinco metros, que um PDF/A não aceita.
+    FolhaEnorme,
     /// Era para tirar a senha, e ele não tem.
     SemSenha,
     /// A senha nova tem um sinal que nem todo leitor entende, ou é comprida demais.

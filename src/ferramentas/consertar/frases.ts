@@ -56,7 +56,7 @@ export function resumo(conserto: Consertado): string {
 
 /** Voltou tudo o que havia: só assim o pronto leva o certo. */
 export const veioTudo = (c: Consertado, comAnotacoes: boolean): boolean =>
-  !c.faltas.length && !c.semLugar && !semSaber(c) && !c.semOrdem && !c.sumario && !c.formulario && !c.anexos && !c.links && !c.escondido && comAnotacoes;
+  !c.faltas.length && !c.semLugar && !semSaber(c) && !c.semOrdem && !c.sumario && !c.formulario && !c.anexos && !c.links && !c.escondido && !c.semPdfA && comAnotacoes;
 
 export function valeConferir(conserto: Consertado, comAnotacoes: boolean): Conferir[] {
   const { faltas, semLugar, colados, perdidos, trancados } = conserto;
@@ -83,7 +83,7 @@ export function valeConferir(conserto: Consertado, comAnotacoes: boolean): Confe
     ...se(conserto.anexos, "Um anexo se perdeu, ou não veio inteiro"),
     ...se(conserto.links, "Um link pode não levar mais a lugar nenhum"),
     ...se(conserto.escondido, "Pode faltar alguma coisa que não aparece nas páginas"),
-    ...aConferir([...(conserto.assinado ? [{ aviso: "sem-assinatura" as const, fonte: 0 }] : []), ...(comAnotacoes ? [] : [{ aviso: "sem-anotacoes" as const, fonte: 0 }])]),
+    ...aConferir([...(conserto.assinado ? [{ aviso: "sem-assinatura" as const, fonte: 0 }] : []), ...(conserto.semPdfA ? [{ aviso: "sem-pdf-a" as const, fonte: 0 }] : []), ...(comAnotacoes ? [] : [{ aviso: "sem-anotacoes" as const, fonte: 0 }])]),
   ];
 }
 

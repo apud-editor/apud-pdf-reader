@@ -44,6 +44,12 @@ impl Inteiro {
         Ok(inteiro)
     }
 
+    /// O arquivo como se leu, com as sobras e tudo, para se conferir.
+    pub fn como_esta(pdf: Document) -> Self {
+        let paginas = pdf.page_iter().collect();
+        Self { pdf, paginas }
+    }
+
     /// Um PDF feito objeto por objeto, e não lido de um arquivo. `de`: aquele de que ele é a cópia, para a cifra e a
     /// versão continuarem as mesmas.
     pub fn feito(objetos: BTreeMap<ObjectId, Object>, raiz: ObjectId, paginas: Vec<ObjectId>, de: &Self) -> Self {
@@ -100,6 +106,29 @@ impl Inteiro {
         self.campo(&self.pdf.trailer, "Root")?.as_dict().ok()
     }
 
+    /// O título, o autor e o mais que o arquivo diz de si.
+    pub fn info(&self) -> Option<&Dictionary> {
+        self.campo(&self.pdf.trailer, "Info")?.as_dict().ok()
+    }
+
+    pub fn por_info(&mut self, info: Dictionary) {
+        let id = self.pdf.add_object(info);
+        self.pdf.trailer.set("Info", id);
+    }
+
+    /// Um objeto novo.
+    pub fn por(&mut self, o: impl Into<Object>) -> ObjectId {
+        self.pdf.max_id = self.pdf.objects.keys().next_back().map_or(0, |id| id.0).max(self.pdf.max_id);
+        self.pdf.add_object(o)
+    }
+
+    /// O PDF 2.0 é outra norma. O que ele tem a mais, os leitores de antes não veem.
+    pub fn ate_o_1_7(&mut self) {
+        if self.pdf.version.as_str() > "1.7" {
+            self.pdf.version = "1.7".into();
+        }
+    }
+
     /// Uma assinatura vale para os bytes do arquivo, e num arquivo novo nenhuma sobrevive.
     pub fn assinado(&self) -> bool {
         let e_assinatura = |d: &Dictionary| d.has(b"ByteRange") && d.has(b"Contents");
@@ -151,6 +180,18 @@ impl Inteiro {
 
     pub fn paginas(&self) -> &[ObjectId] {
         &self.paginas
+    }
+
+    /// A mesma página em dois lugares passa a ser duas, iguais.
+    pub fn separar_repetidas(&mut self) {
+        let mut vistas = std::collections::HashSet::new();
+        for i in 0..self.paginas.len() {
+            if !vistas.insert(self.paginas[i]) {
+                if let Some(p) = self.pagina(i).cloned() {
+                    self.paginas[i] = self.por(p);
+                }
+            }
+        }
     }
 
     /// Como o arquivo estava cifrado, para a cópia continuar igual.
@@ -293,7 +334,8 @@ impl Inteiro {
     fn identidade(&self) -> Result<Object, Falha> {
         let nova = Object::String(ao_acaso::<16>()?.to_vec(), StringFormat::Hexadecimal);
         let velha = self.campo(&self.pdf.trailer, "ID").and_then(|o| o.as_array().ok()).and_then(|v| v.first());
-        let primeira = velha.filter(|o| matches!(o, Object::String(..))).unwrap_or(&nova).clone();
+        // De uma vazia, só depende o arquivo que tem senha.
+        let primeira = velha.filter(|o| matches!(o, Object::String(t, _) if !t.is_empty() || self.cifra().is_some())).unwrap_or(&nova).clone();
         Ok(Object::Array(vec![primeira, nova]))
     }
 }

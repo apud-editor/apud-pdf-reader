@@ -87,7 +87,7 @@ fn conteudos(inteiro: &Inteiro, pagina: &Dictionary) -> Vec<Object> {
 }
 
 /// Todas as letras têm a mesma largura, meio tamanho, e cada palavra se estica até a medida que tem na imagem.
-const LARGURA: f64 = 0.5;
+pub const LARGURA: f64 = 0.5;
 
 /// A que altura do risco fica o meio de uma palavra, em pedaços do tamanho da letra.
 const MEIO: f64 = 0.25;
@@ -96,7 +96,7 @@ const MEIO: f64 = 0.25;
 ///
 /// Numa página torta, cada palavra vai deitada, na altura em que está, como numa escada: numa linha inclinada, o Poppler
 /// parte as palavras ao meio.
-fn escrever(linhas: &[LinhaLida], letra: &str) -> String {
+pub fn escrever(linhas: &[LinhaLida], letra: &str) -> String {
     let mut s = String::new();
     for l in linhas {
         let certa = [l.x, l.y, l.angulo, l.tamanho].iter().all(|n| n.is_finite()) && l.tamanho > 0.0;
@@ -156,17 +156,27 @@ fn apertado(mut d: Dictionary, conteudo: &[u8]) -> Object {
 
 const NOME: &str = "LetraInvisivel";
 
-/// Uma letra só, vazia, para qualquer texto: menos de 1 KB em cada PDF, escreva-se o que se escrever.
-fn letra(fonte: ObjectId, [medida, descricao, arquivo, desenhos, para_copiar]: [ObjectId; 5]) -> [(ObjectId, Object); 6] {
+/// Uma letra só, vazia, para qualquer texto: menos de 2 KB em cada PDF, escreva-se o que se escrever.
+pub fn letra(fonte: ObjectId, [medida, descricao, arquivo, desenhos, para_copiar]: [ObjectId; 5]) -> [(ObjectId, Object); 6] {
     const ARQUIVO: &[u8] = include_bytes!("../letra/invisivel.ttf");
     let texto = |t: &str| Object::String(t.into(), StringFormat::Literal);
     let sistema = dictionary! { "Registry" => texto("Adobe"), "Ordering" => texto("Identity"), "Supplement" => 0 };
     // Todo número de letra leva ao mesmo desenho, o primeiro depois do "não tem".
     let o_mesmo = [0u8, 1].repeat(1 << 16);
-    // E cada um é a letra que ele tem no Unicode.
-    let mapa = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
+    // E cada um é a letra que ele tem no Unicode. Em faixas de 256, e até cem de cada vez: de uma faixa maior, o PDFium (o
+    // motor do Chrome e do Edge) só lê o começo, e o "€" e as aspas curvas não se copiavam nem se achavam.
+    let faixas = (0..=255u8).collect::<Vec<_>>().chunks(100).fold(String::new(), |mut s, v| {
+        let _ = writeln!(s, "{} beginbfrange", v.len());
+        for a in v {
+            let _ = writeln!(s, "<{a:02X}00> <{a:02X}FF> <{a:02X}00>");
+        }
+        s + "endbfrange\n"
+    });
+    let mapa = format!(
+        "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
          /CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n\
-         1 beginbfrange\n<0000> <FFFF> <0000>\nendbfrange\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
+         {faixas}endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n"
+    );
     [
         (fonte, Object::Dictionary(dictionary! {
             "Type" => "Font", "Subtype" => "Type0", "BaseFont" => NOME, "Encoding" => "Identity-H",

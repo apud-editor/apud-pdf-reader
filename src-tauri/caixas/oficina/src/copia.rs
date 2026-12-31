@@ -8,6 +8,7 @@ use crate::anotar::{self, iguais, Mudanca};
 use crate::documento::Documento;
 use crate::falha::{Falha, Motivo};
 use crate::ler::{self, Achada};
+use crate::pdf_a::marca;
 use crate::pdfium::{Motor, Pdf};
 use crate::pedidos::estrutura;
 use crate::recusa::{assinaturas, recusa, recusa_a, recusa_ao_preencher};
@@ -75,7 +76,7 @@ pub fn copiar(motor: &Motor, bytes: &[u8], senha: &str, levar: &Levar, faltam: &
     drop(base);
     let refeita = motor.abrir(&limpa, Some(chave))?.refazer()?;
     drop(limpa);
-    let pdf = if abrir && original.cifrado() { cifrar(motor, &original, &refeita, senha)? } else { refeita };
+    let pdf = if abrir && original.cifrado() { cifrar(motor, &original, &marca::sem(refeita), senha)? } else { marca::certa(refeita, false) };
     conferir(motor, &original, &pdf, senha, &esperadas, &saiu)?;
     Ok(Copia { pdf, paginas, ficaram })
 }

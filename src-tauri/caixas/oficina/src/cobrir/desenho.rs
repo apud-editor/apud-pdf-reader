@@ -37,9 +37,9 @@ pub struct Comando<'a> {
     pub nome: &'a [u8],
     pub valores: Vec<Valor>,
     /// Como estava escrito, do primeiro valor ao fim do nome.
-    escrito: &'a [u8],
-    /// Havia um comentário no meio, que não pode ir junto.
-    comentado: bool,
+    pub escrito: &'a [u8],
+    /// Havia no meio, ou colado no fim, algo que não é da ordem e não pode ir junto: quase sempre um comentário.
+    pub comentado: bool,
     /// Os bytes de uma figura escrita ali mesmo ("BI").
     pub figura: Option<&'a [u8]>,
 }
@@ -54,7 +54,7 @@ impl Comando<'_> {
 
     /// Igual ao que estava, sem os comentários.
     pub fn escrever(&self, saida: &mut Vec<u8>) {
-        if self.comentado {
+        if self.comentado && self.figura.is_none() {
             for v in &self.valores {
                 escrever_valor(v, saida);
                 saida.push(b' ');
@@ -188,9 +188,10 @@ impl<'a> Iterator for Comandos<'a> {
             self.i = self.fim_da_palavra(de);
             let nome = &self.b[de..self.i];
             if nome == b"BI" {
-                return Some(self.figura(comeco).ok_or(NaoSeLe).or_else(|e| self.parar().unwrap_or(Err(e))));
+                return Some(self.figura(comeco, !valores.is_empty()).ok_or(NaoSeLe).or_else(|e| self.parar().unwrap_or(Err(e))));
             }
-            return Some(Ok(Comando { nome, valores, escrito: &self.b[comeco..self.i], comentado: self.comentado, figura: None }));
+            let comentado = self.comentado || self.colado();
+            return Some(Ok(Comando { nome, valores, escrito: &self.b[comeco..self.i], comentado, figura: None }));
         }
     }
 }
@@ -209,6 +210,11 @@ impl<'a> Comandos<'a> {
     fn parar<T>(&mut self) -> Option<Result<T, NaoSeLe>> {
         self.i = self.b.len();
         Some(Err(NaoSeLe))
+    }
+
+    /// Um comentário logo depois da ordem, sem nada entre os dois.
+    fn colado(&self) -> bool {
+        self.b.get(self.i) == Some(&b'%')
     }
 
     fn pular(&mut self) {
@@ -382,7 +388,8 @@ impl<'a> Comandos<'a> {
     }
 
     /// Depois de "BI": a ficha da figura, "ID", os bytes dela e "EI".
-    fn figura(&mut self, comeco: usize) -> Option<Comando<'a>> {
+    /// `sobra`: havia valores antes do "BI", que não são de ninguém.
+    fn figura(&mut self, comeco: usize, mut sobra: bool) -> Option<Comando<'a>> {
         let mut ficha = Vec::new();
         loop {
             self.pular();
@@ -391,7 +398,12 @@ impl<'a> Comandos<'a> {
                 break;
             }
             let Valor::Nome(chave) = self.valor(1).ok()? else { return None };
-            ficha.push((por_extenso(&chave).to_vec(), self.valor(1).ok()?));
+            let (chave, valor) = (por_extenso(&chave).to_vec(), self.valor(1).ok()?);
+            // Dito duas vezes, vale o último.
+            let antes = ficha.len();
+            ficha.retain(|(c, _)| *c != chave);
+            sobra |= ficha.len() < antes;
+            ficha.push((chave, valor));
         }
         // Um separador, e os bytes começam.
         self.i += usize::from(self.b.get(self.i).is_some_and(|b| separa(*b)));
@@ -403,7 +415,7 @@ impl<'a> Comandos<'a> {
         }
         self.i = ei + 2;
         let valores = vec![Valor::Dicionario(ficha)];
-        Some(Comando { nome: b"BI", valores, escrito: &self.b[comeco..self.i], comentado: false, figura: Some(&self.b[de..ate]) })
+        Some(Comando { nome: b"BI", valores, escrito: &self.b[comeco..self.i], comentado: self.comentado || self.colado() || sobra, figura: Some(&self.b[de..ate]) })
     }
 }
 

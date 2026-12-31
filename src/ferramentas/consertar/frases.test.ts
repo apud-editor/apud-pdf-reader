@@ -74,6 +74,7 @@ it("e o que não é de uma página também", () => {
     "Pode faltar alguma coisa que não aparece nas páginas",
   ]);
   expect(lista({ assinado: true })).toHaveLength(1);
+  expect(lista({ semPdfA: true })).toEqual(["O PDF novo não é PDF/A"]);
   expect(lista({}, false)).toHaveLength(1);
 });
 
