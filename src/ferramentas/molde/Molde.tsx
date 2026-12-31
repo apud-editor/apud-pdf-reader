@@ -106,8 +106,8 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
                 <h2>{dizer(sessao.molde.frases.falha, passar)}</h2>
                 <p>{estado.falha!.frase}</p>
               </div>
-            ) : Centro && passar.arquivos.length > 0 ? (
-              <Centro {...passar} />
+            ) : Centro && passar.arquivos.length > 0 && !(sessao.molde.centroDeUm && arquivos.length > 1) ? (
+              <Centro {...passar} adicionar={sessao.molde.aceita.varios ? () => void escolher() : undefined} />
             ) : estado.quais === "algumas" && um?.estado === "pronto" ? (
               <GradeDePaginas arquivo={um} />
             ) : (

@@ -202,6 +202,14 @@ const DESENHOS = {
       </Quadrado>
     </>
   ),
+  "marca-dagua": (
+    <>
+      <Pagina />
+      <Quadrado>
+        <path d="M53 42.5C53 42.5 45.6 50.2 45.6 54.6A7.4 7.4 0 0 0 60.4 54.6C60.4 50.2 53 42.5 53 42.5Z" fill={NA_TINTA} />
+      </Quadrado>
+    </>
+  ),
   reconhecer: (
     <>
       <Cera d={FOLHA} />

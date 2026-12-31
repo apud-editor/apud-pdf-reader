@@ -58,7 +58,7 @@ pub enum Pedido {
     LargarImpressao,
     /// Um por PDF de que se usam páginas.
     Montar { passo: montar::Passo },
-    AcabarMontagem { numeros: Vec<montar::Numero>, imagens: Vec<montar::Imagem>, desenhos: Vec<montar::Desenho> },
+    AcabarMontagem { numeros: Vec<montar::Numero>, imagens: Vec<montar::Imagem>, desenhos: Vec<montar::Desenho>, marca: Option<montar::Marca> },
     LargarMontagem,
     /// Imagens em PDF: começar, uma imagem por pedido, acabar (o PDF vem no anexo).
     ComecarImagens,
@@ -149,8 +149,8 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
             sem_anexo(())
         }
         Pedido::Montar { passo } => sem_anexo(montar::passo(passo, abrir)?),
-        Pedido::AcabarMontagem { numeros, imagens, desenhos } => {
-            let (avisos, pdf) = montar::acabar(&numeros, &imagens, &desenhos)?;
+        Pedido::AcabarMontagem { numeros, imagens, desenhos, marca } => {
+            let (avisos, pdf) = montar::acabar(&numeros, &imagens, &desenhos, marca.as_ref())?;
             Ok((json!(avisos), pdf))
         }
         Pedido::LargarMontagem => {

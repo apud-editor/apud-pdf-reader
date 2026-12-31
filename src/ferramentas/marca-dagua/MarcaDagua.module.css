@@ -1,0 +1,79 @@
+.grade {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  align-items: center;
+  justify-items: center;
+  gap: 28px 26px;
+}
+@container (max-width: 742px) {
+  .grade {
+    grid-template-columns: repeat(2, max-content);
+  }
+}
+.marca {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* O nome do campo já está escrito logo acima, em "Marca". */
+.texto {
+  margin-top: var(--esp-8);
+}
+.texto label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.imagem {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  margin-top: var(--esp-8);
+}
+.imagem img {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: var(--esp-4);
+  border-radius: var(--canto-pp);
+  background: var(--papel);
+  box-shadow: 0 0 0 1px var(--linha);
+  object-fit: contain;
+}
+.imagem p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.imagem span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imagem p:empty {
+  display: none;
+}
+.imagem p:empty + button {
+  flex: 1;
+}
+.cores {
+  display: flex;
+  gap: var(--esp-2);
+  margin-right: -6px;
+}
+/* O nome ao lado das cores: assim o painel inteiro cabe numa janela de 800 pontos de altura. */
+.numaLinha > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.numaLinha h2 {
+  margin: 0;
+}
+.cor {
+  border-color: transparent !important;
+}

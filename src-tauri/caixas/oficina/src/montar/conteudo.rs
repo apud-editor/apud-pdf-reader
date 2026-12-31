@@ -13,6 +13,20 @@ pub struct Visto {
     pub nomes: HashSet<Vec<u8>>,
     /// Quantos estados gráficos ele guardou ("q") e não devolveu ("Q").
     pub abertos: usize,
+    /// Onde está cada "Q" que não devolve nada: quem mostra o PDF passa por ele sem fazer nada.
+    sobram: Vec<usize>,
+    /// Quantos trechos marcados ("BDC" ou "BMC") ele não fechou ("EMC"). Um deles pode ser de uma camada oculta.
+    marcados: usize,
+    /// Um texto começado ("BT") e não acabado ("ET").
+    em_texto: bool,
+}
+
+impl Visto {
+    /// O que falta escrever para o desenho acabar como começou.
+    fn fecho(&self) -> String {
+        let texto = if self.em_texto { "ET\n" } else { "" };
+        format!("{texto}{}{}", "EMC\n".repeat(self.marcados), "Q\n".repeat(self.abertos))
+    }
 }
 
 const fn separa(b: u8) -> bool {
@@ -39,7 +53,12 @@ pub fn olhar(b: &[u8], visto: &mut Visto) {
                 let fim = fim_da_palavra(b, i);
                 match &b[i..fim] {
                     b"q" => visto.abertos += 1,
-                    b"Q" => visto.abertos = visto.abertos.saturating_sub(1),
+                    b"Q" if visto.abertos == 0 => visto.sobram.push(i),
+                    b"Q" => visto.abertos -= 1,
+                    b"BDC" | b"BMC" => visto.marcados += 1,
+                    b"EMC" => visto.marcados = visto.marcados.saturating_sub(1),
+                    b"BT" => visto.em_texto = true,
+                    b"ET" => visto.em_texto = false,
                     // Uma imagem escrita ali mesmo: os bytes dela não são desenho.
                     b"ID" => {
                         i = fim_da_imagem(b, fim);
@@ -256,7 +275,16 @@ pub fn estampar(novos: &mut Objetos, pagina: ObjectId, por_cima: &str, recursos:
     }
 
     let mut visto = Visto::default();
-    olhar(&desenho(d.get(b"Contents").ok(), |o| novos.seguir(o)).unwrap_or_default(), &mut visto);
+    let mut havia = desenho(d.get(b"Contents").ok(), |o| novos.seguir(o)).unwrap_or_default();
+    olhar(&havia, &mut visto);
+    if !visto.sobram.is_empty() {
+        // Sozinho, um "Q" a mais não faz nada. Cercado, ele abriria a cerca, e o que vem depois dele mudaria de lugar.
+        visto.sobram.iter().for_each(|i| havia[*i] = b' ');
+        let mut limpo = Stream::new(Dictionary::new(), havia);
+        // Se não encolher, vai como está.
+        let _ = limpo.compress();
+        d.set("Contents", novos.por_repetivel(limpo));
+    }
     let mut pedacos = match d.get(b"Contents") {
         Ok(o) => match novos.seguir(o) {
             Some(Object::Array(v)) => v.clone(),
@@ -266,8 +294,8 @@ pub fn estampar(novos: &mut Objetos, pagina: ObjectId, por_cima: &str, recursos:
         Err(_) => Vec::new(),
     };
     let antes = novos.por_repetivel(Stream::new(Dictionary::new(), b"q\n".to_vec()));
-    let fecha = "Q\n".repeat(visto.abertos + 1);
-    let depois = novos.por_repetivel(Stream::new(Dictionary::new(), format!("\n{fecha}q\n{por_cima}\nQ\n").into_bytes()));
+    let fecho = visto.fecho();
+    let depois = novos.por_repetivel(Stream::new(Dictionary::new(), format!("\n{fecho}Q\nq\n{por_cima}\nQ\n").into_bytes()));
     pedacos.insert(0, antes.into());
     pedacos.push(depois.into());
     d.set("Contents", pedacos);
@@ -293,6 +321,18 @@ mod testes {
         let desenho = b"q /F1 12 Tf (um \\) /Nao q (dentro) ) Tj % /Comentario q\n/OC /Camada#20Dois BDC/Im0 Do q Q [/A]TJ <</MCID 1>>BDC";
         assert_eq!(visto(desenho), (vec!["A", "Camada Dois", "F1", "Im0", "MCID", "OC"].into_iter().map(String::from).collect(), 1));
         assert_eq!(visto(b"Q Q q q Q").1, 1);
+    }
+
+    #[test]
+    fn acha_o_que_sobra_e_o_que_falta_fechar() {
+        let ver = |b: &[u8]| {
+            let mut v = Visto::default();
+            olhar(b, &mut v);
+            (v.sobram.clone(), v.fecho())
+        };
+        assert_eq!(ver(b"Q q Q (Q) Tj Q q"), (vec![0, 13], "Q\n".into()));
+        assert_eq!(ver(b"/OC /Oculta BDC q BT /P BMC EMC ET EMC EMC /A BMC /B BMC BT"), (vec![], "ET\nEMC\nEMC\nQ\n".into()));
+        assert_eq!(ver(b"q BT ET Q /A <</MCID 0>> BDC EMC"), (vec![], String::new()));
     }
 
     #[test]
