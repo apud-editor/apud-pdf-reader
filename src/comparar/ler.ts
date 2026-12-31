@@ -102,11 +102,11 @@ async function desenhadas(lida: FolhaLida, pg: PaginaSeparada, parar?: AbortSign
 
 type FolhaInteira = Folha & { lida: PaginaLida };
 
-async function comoFolha({ lida: comoVeio, escala, naPagina, campos, anotacoes, reclamou }: FolhaLida, reconhecido: ParaLer["reconhecido"]): Promise<FolhaInteira> {
+async function comoFolha({ lida: comoVeio, escala, naPagina, virada, campos, anotacoes, ligacoes, reclamou }: FolhaLida, reconhecido: ParaLer["reconhecido"]): Promise<FolhaInteira> {
   // Os traços e as cores que alguém pôs por cima do texto não são do texto: disso cuidam as anotações.
   const lida = { ...comoVeio, textos: comOsCampos(comoVeio.textos, campos).map(({ grifo: _g, riscado: _r, sublinhado: _s, comentarios: _c, ...p }) => p) };
   const separada = separar(lida);
-  const folha: FolhaInteira = { lida, separada, naPagina, campos: campos.map((c) => c.caixa), anotacoes: anotacoes.filter((a) => !["Link", "Widget", "Popup", "FreeText"].includes(a.subtype)).map(porInteiro), links: anotacoes.flatMap((a) => (a.subtype === "Link" && !a.dest ? [a.unsafeUrl ?? a.url ?? "outro"] : [])) };
+  const folha: FolhaInteira = { lida, separada, naPagina, virada, campos: campos.map((c) => c.caixa), anotacoes: anotacoes.filter((a) => !["Link", "Widget", "Popup", "FreeText"].includes(a.subtype)).map(porInteiro), links: ligacoes };
   if (lida.estragada) return { ...folha, fora: "nao-abriu" };
   if (reclamou) folha.duvidas = ["pela-metade"];
   if (!separada.ehImagem && !(semTexto(separada) && !lida.textos.some((t) => !t.invisivel) && temDesenho(lida))) return folha;

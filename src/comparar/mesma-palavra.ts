@@ -52,20 +52,6 @@ export function juntar({ a, b, par, mov }: Casadas, como: (p: Palavra, q: Palavr
 
 export const riscadas = (c: Casadas): Achado[] => juntar(c, (p, q) => (!!p.riscada === !!q.riscada ? null : q.riscada ? "novo" : "antigo"), (de, em) => ({ ...de, tipo: "riscado", em: em as Qual }));
 
-/** "site.com" e "site.com/" são o mesmo endereço. */
-export const semBarra = (link: string) => link.replace(/\/$/, "");
-/** O endereço para onde esta palavra leva. */
-export const paraFora = (p: Palavra) => (p.link && "fora" in p.link ? semBarra(p.link.fora) : null);
-export const outrosLinks = (c: Casadas): Achado[] =>
-  juntar(
-    c,
-    (p, q) => {
-      const [x, y] = [paraFora(p), paraFora(q)];
-      return x === null || y === null || x === y ? null : `${x}\n${y}`;
-    },
-    (de, valor) => ({ ...de, tipo: "link", textos: valor.split("\n") as [string, string] }),
-  );
-
 // ─── as colunas ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Uma casa de tabela com palavras que casaram. */
@@ -106,9 +92,13 @@ export function outraColuna(c: Casadas): Achado[] {
     // Duas colunas não viram a mesma: se todos os "X" passaram de Sim para Não, quem diz qual é qual é o cabeçalho.
     const usos = [...maior.values()];
     for (const [de, para] of maior) if (usos.filter((x) => x === para).length > 1 && doAlto.has(de)) maior.set(de, doAlto.get(de)!);
+    // A tabela perdeu um título, e o programa divide as colunas de outro jeito. O que não saiu do lugar na página não mudou de coluna.
+    const dx = (o: Casa) => b[o.b0]!.caixas[0]!.x1 - a[o.a0]!.caixas[0]!.x1;
+    const todos = casas.map(dx).sort((x, y) => x - y);
+    const parada = (o: Casa) => Math.abs(dx(o) - todos[Math.floor(todos.length / 2)]!) < 1;
     const anda = (o: Casa) => o.para.linha - o.de.linha;
     casas.forEach((o, k) => {
-      const coluna = o.para.coluna !== maior.get(o.de.coluna);
+      const coluna = o.para.coluna !== maior.get(o.de.coluna) && !parada(o);
       // Uma linha nova empurra todas as de baixo. Esta não anda nem como a de cima, nem como a de baixo.
       const [antes, depois] = [casas.slice(0, k).findLast((x) => x.de.linha !== o.de.linha), casas.slice(k + 1).find((x) => x.de.linha !== o.de.linha)];
       const daLinha = casas.some((x) => x !== o && x.de.linha === o.de.linha);

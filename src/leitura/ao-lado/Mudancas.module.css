@@ -125,6 +125,11 @@
   margin: var(--esp-16) var(--esp-20);
   font: var(--letra-campo);
 }
+.limite {
+  margin: var(--esp-16) var(--esp-20) 0;
+  color: var(--texto-2);
+  font: var(--letra-apoio);
+}
 .fora {
   margin: var(--esp-12);
   padding: var(--esp-12) var(--esp-16);
@@ -215,6 +220,9 @@
   }
   .frase {
     margin: var(--esp-16);
+  }
+  .limite {
+    margin: var(--esp-16) var(--esp-16) 0;
   }
   .item,
   .titulo {

@@ -43,6 +43,8 @@ export const DA_PAGINA = "\u0001página:";
 
 /** A bolinha que abre um item: cada programa desenha a sua, mas ter ou não ter uma faz diferença. */
 export const DA_LISTA = "\u0001•";
+/** Uma bolinha, um quadradinho: não é palavra, e o PDF pode tê-lo como letra ou como desenho. */
+export const eSinal = (p: Palavra) => p.chave === DA_LISTA || /^[☐☒☑□■○●◯◉]$/u.test(p.chave);
 
 export type NaPagina = Caixa & { pagina: number };
 

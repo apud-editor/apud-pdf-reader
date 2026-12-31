@@ -1,8 +1,10 @@
 // O ALTO E O PÉ DAS PÁGINAS. O que se repete em todas conta uma vez só, e o número da página não conta: ele muda quando o texto
 // anda. Mas um número só é o da página quando a linha o diz ("Página 4", um "4" sozinho), ou quando ele anda junto com as páginas.
 // "Anexo 4", na página 4, é o anexo. E um cabeçalho que falta numa página, ou é outro só nela, também é mudança.
-import { emLinhas, segmentar } from "../conversor/entender/linhas.ts";
+import { emLinhas, segmentar, type Linha } from "../conversor/entender/linhas.ts";
 import { lerRomano } from "../conversor/entender/margens.ts";
+import { textoDaLinha } from "../conversor/entender/paragrafos.ts";
+import type { PaginaSeparada } from "../conversor/entender/separar.ts";
 import type { Pedaco } from "../conversor/ler/tipos.ts";
 import { DA_PAGINA, DE_PAGINA, palavrasDe, type Palavra } from "./palavras.ts";
 import { linhasTortas } from "./tortas.ts";
@@ -12,8 +14,37 @@ const DE = /^(?:de|of|\/)$/i;
 const chaveDe = (l: readonly Palavra[]) => l.map((p) => p.chave).join(" ");
 const valor = (p: Palavra | undefined) => (!p ? null : /^\d{1,5}$/.test(p.chave) ? Number(p.chave) : /^[ivxlc]{1,7}$/i.test(p.chave) ? lerRomano(p.chave) : null);
 
+/**
+ * "29/03 Padaria 34,00" abre uma página, "05/04 Farmácia 12,50" abre a seguinte: para quem só olha o molde, é uma linha que se repete, e
+ * portanto um cabeçalho. É a lista que continua. A linha colada às do texto, com a mesma letra e na mesma margem, volta para ele, a não
+ * ser que esteja, igualzinha, em quase todas as páginas.
+ */
+export function devolverAsDaLista(paginas: PaginaSeparada[], daMargem: Pedaco[][]): void {
+  const linhas = daMargem.map((ps) => emLinhas(segmentar(ps.filter((p) => !p.torto))));
+  const vezes = new Map<string, number>();
+  for (const ls of linhas) for (const t of new Set(ls.map(textoDaLinha))) vezes.set(t, (vezes.get(t) ?? 0) + 1);
+  const deTodas = (l: Linha) => vezes.get(textoDaLinha(l))! > Math.max(1, paginas.length * 0.6);
+  paginas.forEach((pg, i) => {
+    const doTexto = emLinhas(segmentar(pg.textos.filter((p) => !p.torto)));
+    if (!linhas[i]!.length || doTexto.length < 3) return;
+    const passos = doTexto.slice(1).map((l, k) => l.base - doTexto[k]!.base).sort((x, y) => x - y);
+    const passo = passos[Math.floor(passos.length / 2)]!;
+    const volta = (perto: Linha, daBeirada: Linha[]) => {
+      for (const l of daBeirada) {
+        if (Math.abs(l.base - perto.base) > passo * 1.2 || Math.abs(l.tamanho - perto.tamanho) > 0.5 || Math.abs(l.x1 - perto.x1) > 3 || deTodas(l)) return;
+        const dela = daMargem[i]!.filter((p) => !p.torto && Math.abs(p.base - l.base) < l.tamanho / 2);
+        pg.textos.push(...dela);
+        daMargem[i] = daMargem[i]!.filter((p) => !dela.includes(p));
+        perto = l;
+      }
+    };
+    volta(doTexto[0]!, linhas[i]!.filter((l) => l.base < doTexto[0]!.base).reverse());
+    volta(doTexto.at(-1)!, linhas[i]!.filter((l) => l.base > doTexto.at(-1)!.base));
+  });
+}
+
 /** As linhas do alto e do pé de cada página, com o número dela já reconhecido. `numeros`: o que o conversor achou, quando achou. */
-export function linhasDasMargens(daMargem: readonly Pedaco[][], numeros: readonly (number | null)[]): Palavra[][][] {
+export function linhasDasMargens(daMargem: readonly Pedaco[][], numeros: readonly (number | null)[]): { linhas: Palavra[][][]; numeros: (NumeroEscrito | null)[] } {
   const total = daMargem.length;
   const porPagina = daMargem.map((ps, i) => {
     const deitadas = emLinhas(segmentar(ps.filter((p) => !p.torto)));
@@ -55,7 +86,27 @@ export function linhasDasMargens(daMargem: readonly Pedaco[][], numeros: readonl
     }
   }
   const soNumero = (l: Palavra[]) => l.every((p) => !p.letras || p.chave === DE_PAGINA || NOME.test(p.chave) || DE.test(p.chave));
-  return porPagina.map((linhas) => linhas.filter((l) => !soNumero(l)));
+  return { linhas: porPagina.map((linhas) => linhas.filter((l) => !soNumero(l))), numeros: porPagina.map((linhas) => linhas.filter(soNumero).map(numeroEscrito).find((n) => n !== null) ?? null) };
+}
+
+/** O número da página, como está impresso nela. */
+export interface NumeroEscrito {
+  valor: number;
+  /** "Página 3 de 4". */
+  total: number | null;
+  palavras: Palavra[];
+}
+
+function numeroEscrito(l: Palavra[]): NumeroEscrito | null {
+  const ditos = l.map((p) => (/^\d{1,5}$/.test(p.texto) ? Number(p.texto) : lerRomano(p.texto)));
+  const k = ditos.findIndex((n) => n !== null);
+  return k < 0 ? null : { valor: ditos[k]!, total: DE.test(l[k + 1]?.texto ?? "") ? (ditos[k + 2] ?? null) : null, palavras: l };
+}
+
+/** Uma página que está em `p` num e em `q` no outro: o número impresso nela tem de estar tão adiante quanto antes. */
+export function mesmoNumero(a: NumeroEscrito, b: NumeroEscrito, p: number, q: number, deA: number, deB: number): boolean {
+  if (a.valor === b.valor && a.total === b.total) return true;
+  return a.valor - p === b.valor - q && (a.total === null || b.total === null || a.total - deA === b.total - deB);
 }
 
 /** As palavras do mesmo pedaço de linha: um vão largo separa o número da página do nome do capítulo. */
@@ -85,6 +136,30 @@ export interface MargemQueFalta {
   linhas: Palavra[][];
   /** A página do outro, em que ela falta: a primeira. */
   falta: number;
+}
+
+/**
+ * "Contrato nº 12" nas duas páginas do antigo, e no novo "nº 12" na primeira e "nº 13" na segunda: olhando só para o novo, é um número que
+ * anda com as páginas. Página por página, vê-se que ele mudou. Cada linha diz-se uma vez. `ditas`: as linhas em que isso aconteceu, dos dois.
+ * `noTexto`: as palavras que já apareceram como mudança do texto.
+ */
+export function numerosTrocados(antigas: readonly Palavra[][][], novas: readonly Palavra[][][], paginas: readonly (readonly number[])[], noTexto: ReadonlySet<Palavra>): { trocados: [antiga: Palavra, nova: Palavra][]; ditas: ReadonlySet<Palavra[]> } {
+  const saida = new Map<string, [Palavra, Palavra]>();
+  const ditas = new Set<Palavra[]>();
+  const anda = (p: Palavra) => p.chave.startsWith(DA_PAGINA);
+  paginas.forEach(([p], q) => {
+    for (const b of p === undefined ? [] : novas[q]!) for (const a of antigas[p!]!) {
+      if (a.length !== b.length) continue;
+      const outras = b.flatMap((o, k) => (o.chave === a[k]!.chave ? [] : [k]));
+      const [k] = outras;
+      if (outras.length !== 1 || anda(a[k!]!) === anda(b[k!]!) || a[k!]!.texto === b[k!]!.texto || !/^\d+$/.test(a[k!]!.texto + b[k!]!.texto)) continue;
+      if (noTexto.has(a[k!]!) || noTexto.has(b[k!]!)) continue;
+      const linha = chaveDe(b.filter((_, n) => n !== k));
+      if (!saida.has(linha)) saida.set(linha, [a[k!]!, b[k!]!]);
+      ditas.add(a).add(b);
+    }
+  });
+  return { trocados: [...saida.values()], ditas };
 }
 
 /** `paginas[q]`: as páginas do antigo que têm o texto da página `q` do novo. */

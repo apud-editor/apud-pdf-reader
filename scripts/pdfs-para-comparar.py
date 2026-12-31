@@ -8,6 +8,7 @@ import copy
 import io
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -28,7 +29,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph
+from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer, Table
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SAIDA = os.path.join(AQUI, "..", "testes", "pdfs", "comparar")
@@ -491,14 +492,43 @@ def prova():
 
 @par("datas-na-direita")
 def datas():
-    """As datas de um currículo, na ponta direita da linha."""
-    return outra_cara("curriculo", "datas-antigo", "datas-novo")
+    """As datas de um currículo, na ponta direita da linha. O segundo sai com uma folha vazia no fim."""
+    return *outra_cara("curriculo", "datas-antigo", "datas-novo")[:2], [["em-branco", "", ""]]
 
 
 @par("tabela-comprida")
 def comprida():
     """Uma tabela de três páginas, que repete o cabeçalho e quebra uma linha no meio."""
     return outra_cara("relatorio", "comprida-antiga", "comprida-nova")
+
+
+@par("empurrado")
+def empurrado():
+    """O mesmo programa, e um parágrafo a mais no começo. As páginas andam para baixo e o cabeçalho não, que cairia em cima da primeira linha
+    delas, e as tabelas quebram em outra linha. As palavras são sorteadas: só importa onde caem."""
+    vistas = "casa barco horta feira praia chuva café milho terra pedra vento rio ponte igreja escola mercado janela porta mesa livro carta moeda preço prazo valor multa vizinho avó bairro cidade queijo doce sal farinha lenha fogo verde claro grande novo cedo sempre pagar vender levar abrir medir plantar regar o a os as um uma de do da no em com para por que e se quando como mais pouco".split()
+    corpo = ParagraphStyle("e", fontName="Helvetica", fontSize=10, leading=12, spaceBefore=6)
+
+    def pe(tela, doc):
+        tela.setFont("Helvetica", 9)
+        tela.drawString(72, 805, "Caderno de lembranças da vila")
+        tela.drawCentredString(297, 30, f"Página {doc.page}")
+
+    def fazer(nome, comeco):
+        sorte = random.Random(5)
+        partes = [Paragraph(x, corpo) for x in comeco]
+        for i in range(70):
+            partes += [Paragraph(f"{i + 1}. " + " ".join(sorte.choice(vistas) for _ in range(sorte.randint(40, 110))).capitalize() + ".", corpo), Spacer(1, 4)]
+            if i % 15 == 10:
+                linhas = [[sorte.choice(vistas), f"{sorte.randint(1, 28):02}/{sorte.randint(1, 12):02}/2026", f"{sorte.randint(10, 9999)},00"] for _ in range(14)]
+                partes += [Spacer(1, 8), Table(linhas, colWidths=[200, 100, 100], style=[("GRID", (0, 0), (-1, -1), 0.5, "black")])]
+        d = BaseDocTemplate(em(nome), pagesize=A4, title="Caderno", invariant=1)
+        d.addPageTemplates(PageTemplate(frames=[Frame(72, 72, A4[0] - 144, A4[1] - 144)], onPage=pe))
+        d.build(partes)
+
+    fazer("empurrado-antigo", [])
+    fazer("empurrado-novo", ["Este parágrafo entrou na versão nova e empurra todas as páginas do caderno para baixo. " * 3])
+    return "empurrado-antigo", "empurrado-novo", [["entrou", "", "Este parágrafo entrou"]]
 
 
 @par("ficha-preenchida")

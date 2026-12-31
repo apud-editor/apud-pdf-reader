@@ -148,11 +148,11 @@
  },
  "letra-nula": {
   "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para o nulo",
-  "mudancas": [
+  "conferir": [
    [
-    "sinal",
-    "O conserto do telhado ficou combinado em R$ .500,00, pagos",
-    "O conserto do telhado ficou combinado em R$ .500,00, pagos"
+    "aparencia",
+    "500,00",
+    "500,00"
    ]
   ],
   "declara": [
@@ -162,11 +162,11 @@
  },
  "letra-de-controle": {
   "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para um sinal de controle",
-  "mudancas": [
+  "conferir": [
    [
-    "sinal",
-    "O conserto do telhado ficou combinado em R$ .500,00, pagos",
-    "O conserto do telhado ficou combinado em R$ .500,00, pagos"
+    "aparencia",
+    "500,00",
+    "500,00"
    ]
   ],
   "declara": [
@@ -176,11 +176,11 @@
  },
  "letra-sem-largura": {
   "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para um sinal sem largura",
-  "mudancas": [
+  "conferir": [
    [
-    "sinal",
-    "O conserto do telhado ficou combinado em R$ .500,00, pagos",
-    "O conserto do telhado ficou combinado em R$ .500,00, pagos"
+    "aparencia",
+    "500,00",
+    "500,00"
    ]
   ],
   "declara": [
@@ -190,11 +190,11 @@
  },
  "letra-espaco": {
   "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para um espaço",
-  "mudancas": [
+  "conferir": [
    [
-    "sinal",
-    "O conserto do telhado ficou combinado em R$ .500,00, pagos",
-    "O conserto do telhado ficou combinado em R$ .500,00, pagos"
+    "aparencia",
+    "500,00",
+    "500,00"
    ]
   ],
   "declara": [
@@ -407,5 +407,225 @@
     "MINUTO"
    ]
   ]
+ },
+ "presenca-34": {
+  "o_que_e": "o X passa para o dia seguinte, numa lista sem linhas com colunas a 34 pontos",
+  "mudancas": [
+   [
+    "mudou-de-coluna",
+    "X",
+    "X"
+   ]
+  ]
+ },
+ "presenca-60": {
+  "o_que_e": "o X passa para o dia seguinte, numa lista sem linhas com colunas a 60 pontos",
+  "mudancas": [
+   [
+    "mudou-de-coluna",
+    "X",
+    "X"
+   ]
+  ]
+ },
+ "presenca-anda": {
+  "o_que_e": "o mesmo, e a folha inteira tem as linhas mais afastadas",
+  "mudancas": [
+   [
+    "mudou-de-coluna",
+    "X",
+    "X"
+   ]
+  ]
+ },
+ "pago-falta": {
+  "o_que_e": "o valor passa de Pago para Falta, com as colunas a 50 pontos",
+  "mudancas": [
+   [
+    "mudou-de-coluna",
+    "75,00",
+    "75,00"
+   ]
+  ]
+ },
+ "selos-trocados": {
+  "o_que_e": "os selos das folhas 1 e 2 trocam de lugar entre si",
+  "mudancas": [
+   [
+    "figura",
+    "",
+    ""
+   ],
+   [
+    "figura",
+    "",
+    ""
+   ]
+  ],
+  "navegador": true
+ },
+ "selo-que-falta": {
+  "o_que_e": "o selo que está em todas falta na folha 3, e o texto dela desceu",
+  "mudancas": [
+   [
+    "figura",
+    "",
+    ""
+   ]
+  ],
+  "navegador": true
+ },
+ "selo-por-outro": {
+  "o_que_e": "o selo da folha 3 vira um que já estava na folha 1",
+  "mudancas": [
+   [
+    "figura",
+    "",
+    ""
+   ]
+  ],
+  "navegador": true
+ },
+ "menos-desenhado": {
+  "o_que_e": "o sinal de menos é um traço desenhado, e a folha desceu",
+  "mudancas": [
+   [
+    "sinal",
+    "320,00",
+    "320,00"
+   ]
+  ],
+  "navegador": true
+ },
+ "sublinhado-anda": {
+  "o_que_e": "o sublinhado passa de uma palavra para outra, e a folha desceu",
+  "conferir": [
+   [
+    "aparencia",
+    "segunda-feira",
+    "segunda-feira"
+   ],
+   [
+    "aparencia",
+    "quinta-feira",
+    "quinta-feira"
+   ]
+  ],
+  "navegador": true
+ },
+ "botao": {
+  "o_que_e": "o botão leva a outro endereço",
+  "declara": [
+   "links"
+  ]
+ },
+ "links-trocados": {
+  "o_que_e": "dois desenhos com link trocam de endereço entre si",
+  "declara": [
+   "links"
+  ]
+ },
+ "link-de-dentro": {
+  "o_que_e": "o link leva a outra página do mesmo PDF",
+  "mudancas": [
+   [
+    "link",
+    "página 2",
+    "página 3"
+   ]
+  ]
+ },
+ "ponto-desenhado": {
+  "o_que_e": "1,5 e 1.5: a vírgula e o ponto são desenhos, em letra de 8 pontos",
+  "conferir": [
+   [
+    "aparencia",
+    "15",
+    "15"
+   ]
+  ],
+  "navegador": true
+ },
+ "carimbo-claro": {
+  "o_que_e": "um carimbo quase da cor do papel",
+  "mudancas": [
+   [
+    "figura",
+    "",
+    ""
+   ]
+  ],
+  "navegador": true
+ },
+ "numero-errado": {
+  "o_que_e": "o número impresso na página 3 está errado",
+  "mudancas": [
+   [
+    "trocou",
+    "Página 3 de 4",
+    "Página 2 de 4"
+   ]
+  ]
+ },
+ "recuo": {
+  "o_que_e": "o item c deixa de ser do b",
+  "conferir": [
+   [
+    "mudou-de-lugar",
+    "c) com a lona azul;",
+    "c) com a lona azul;"
+   ]
+  ],
+  "navegador": true
+ },
+ "girada": {
+  "o_que_e": "a página está de lado",
+  "declara": [
+   "so-palavras"
+  ],
+  "navegador": true
+ },
+ "em-branco": {
+  "o_que_e": "uma página em branco a mais",
+  "mudancas": [
+   [
+    "em-branco",
+    "",
+    ""
+   ]
+  ]
+ },
+ "negrito": {
+  "o_que_e": "uma palavra passa a negrito",
+  "conferir": [
+   [
+    "aparencia",
+    "Atenção: não se devolve o dinheiro",
+    "Atenção: não se devolve o dinheiro"
+   ]
+  ],
+  "navegador": true
+ },
+ "cor": {
+  "o_que_e": "uma linha passa a ser vermelha",
+  "conferir": [
+   [
+    "aparencia",
+    "prazo acaba na sexta-feira",
+    "prazo acaba na sexta-feira"
+   ]
+  ],
+  "navegador": true
+ },
+ "tamanho": {
+  "o_que_e": "uma linha fica com letra menor",
+  "conferir": [
+   [
+    "aparencia",
+    "O dinheiro não se devolve depois da festa",
+    "O dinheiro não se devolve depois da festa"
+   ]
+  ],
+  "navegador": true
  }
 }

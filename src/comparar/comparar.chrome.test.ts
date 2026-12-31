@@ -36,13 +36,15 @@ const comparar = (antigo: string, novo: string, comReconhecimento = false) => pa
 
 it("um número trocado dentro da planta aparece; a planta maior, não", async () => {
   const trocada = await comparar("figura-antiga", "figura-nova");
-  expect(trocada).toMatchObject({ naoComparados: [], conferir: [], fora: [] });
+  // Em volta da planta, o texto quebrou em outro ponto, com outra letra: disso, só as palavras se compararam.
+  const soPalavras = [{ qual: "novo", pagina: 1, motivo: "so-palavras" }];
+  expect(trocada).toMatchObject({ naoComparados: [], conferir: [], fora: soPalavras });
   expect(trocada.mudancas.map(curta)).toEqual([["figura", "", ""]]);
   for (const lado of [trocada.mudancas[0]!.antigo, trocada.mudancas[0]!.novo]) {
     expect(lado.marcas).toHaveLength(1);
     expect(lado.lugar.pagina).toBe(lado.marcas[0]!.pagina);
   }
-  expect(await comparar("figura-antiga", "figura-maior")).toMatchObject({ naoComparados: [], mudancas: [], conferir: [], fora: [] });
+  expect(await comparar("figura-antiga", "figura-maior")).toMatchObject({ naoComparados: [], mudancas: [], conferir: [], fora: soPalavras });
 });
 
 it("o escaneado contra o digital: só a palavra trocada, e diz que o texto foi lido de uma imagem e que as figuras não entraram", async () => {
@@ -54,19 +56,32 @@ it("o escaneado contra o digital: só a palavra trocada, e diz que o texto foi l
 
 describe("a imagem das páginas não inventa mudança: a lista é a mesma que sem ela", () => {
   // O escaneado e as figuras têm o seu teste.
-  it.each(paresDe("").filter(([nome]) => !/^(?:figura|escaneado)/.test(nome)))("%s", async (_nome, { antigo, novo, mudancas }) => {
+  it.each(paresDe("").filter(([nome]) => !/^(?:figura|escaneado)/.test(nome)))("%s", async (nome, { antigo, novo, mudancas }) => {
     const r = await comparar(antigo, novo);
     if (mudancas[0] === "nada-em-comum") return expect(r.nadaEmComum).toBe(true);
     expect(confere(r.mudancas.map(curta), mudancas)).toEqual(mudancas);
-    expect([r.conferir.map(curta), r.fora]).toEqual([[], []]);
+    // Nestes, a segunda versão tem outra letra e outras margens: nada mudou, e a tela diz que ali só as palavras se compararam.
+    const deOutraLetra = ["letra-e-margens", "datas-na-direita", "prova-em-colunas", "nota-de-rodape", "clausula-tirada", "duas-colunas", "gerador", "outro-programa", "tabela", "tabela-sem-linhas", "tabela-comprida"].includes(nome);
+    expect([r.conferir.map(curta), r.fora.filter((f) => !(deOutraLetra && f.motivo === "so-palavras"))]).toEqual([[], []]);
   });
 });
 
-const PASTAS: Record<string, string> = { "tabela-antiga": "", "figura-antiga": "", colunas: "../", formulario: "../", "nota-fiscal": "../dia-a-dia/", folheto: "../dia-a-dia/", extrato: "../planilhas/", ingles: "../planilhas/" };
+const PASTAS: Record<string, string> = { "tabela-antiga": "", "figura-antiga": "", "colunas-antigo": "", "prova-antiga": "", "riscada-novo": "disfarces/", colunas: "../", formulario: "../", "nota-fiscal": "../dia-a-dia/", folheto: "../dia-a-dia/", extrato: "../planilhas/", ingles: "../planilhas/" };
 describe("salvo de novo por outro programa, o PDF é igual", () => {
   it.each(readdirSync("testes/pdfs/comparar/salvos").map((f) => f.replace(".pdf", "")))("%s", async (nome) => {
-    const r = await comparar(PASTAS[nome]! + nome, `salvos/${nome}`);
-    expect(r).toMatchObject({ mudancas: [], conferir: [], fora: [], naoComparados: [], nadaEmComum: false });
+    const era = nome.replace("draw-", "");
+    const r = await comparar(PASTAS[era]! + era, `salvos/${nome}`);
+    expect(r).toMatchObject({ mudancas: [], conferir: [], nadaEmComum: false });
+    // O Draw desenha a página toda de novo, com outra letra: não há mudança nenhuma, e a tela diz que só as palavras se compararam.
+    if (nome !== era) expect(r.fora.every((f) => f.motivo === "so-palavras")).toBe(true);
+    else expect(saoIguais(r)).toBe(true);
+  });
+});
+
+describe("as mesmas linhas, com mais delas em cada página: nada mudou", () => {
+  it.each(["movimento", "numerada", "com-topo"])("%s", async (nome) => {
+    expect(saoIguais(await comparar(`listas/${nome}-28`, `listas/${nome}-33`))).toBe(true);
+    expect(saoIguais(await comparar(`listas/${nome}-33`, `listas/${nome}-28`))).toBe(true);
   });
 });
 

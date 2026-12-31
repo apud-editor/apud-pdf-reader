@@ -5,14 +5,14 @@ import { emLinhas, maisComum, meio, segmentar } from "../conversor/entender/linh
 import { acharMargens, lerRomano } from "../conversor/entender/margens.ts";
 import { textoDaLinha } from "../conversor/entender/paragrafos.ts";
 import type { PaginaSeparada } from "../conversor/entender/separar.ts";
-import type { Foto } from "../conversor/ler/index.ts";
+import type { Foto, Ligacao } from "../conversor/ler/index.ts";
 import { semNome } from "../conversor/ler/letras.ts";
 import type { Caixa, PaginaLida, Pedaco } from "../conversor/ler/tipos.ts";
 import { emOrdem, type Paragrafo } from "./em-ordem.ts";
 import { DE_PAGINA, palavrasDe, type Palavra } from "./palavras.ts";
 import type { Figura } from "./figuras.ts";
 import type { FotoGuardada } from "./foto.ts";
-import { linhasDasMargens, semRepetir } from "./margens.ts";
+import { devolverAsDaLista, linhasDasMargens, semRepetir, type NumeroEscrito } from "./margens.ts";
 import type { MotivoDeFora } from "./tipos.ts";
 
 /** Uma página como chega da leitura. */
@@ -21,14 +21,16 @@ export interface Folha {
   separada: PaginaSeparada;
   /** Das medidas da leitura para as da página: x' = a·x + c·y + e, y' = b·x + d·y + f. */
   naPagina: readonly number[];
+  /** Quanto foi virada para se ler: a que se vê de lado, um quarto de volta. */
+  virada?: number;
   /** Não se leu, ou é uma imagem que ninguém reconheceu. */
   fora?: MotivoDeFora;
   /** As figuras dela, já desenhadas. Sem isto, não deu para comparar as figuras. */
   figuras?: readonly Omit<Figura, "pagina">[];
   /** O que alguém comentou, grifou, riscou ou carimbou na página: cada anotação, com tudo o que a faz ser ela. */
   anotacoes?: readonly string[];
-  /** Os endereços dos links dela, também os que não estão em cima de texto nenhum. */
-  links?: readonly string[];
+  /** Para onde levam os links e os botões dela. */
+  links?: readonly Ligacao[];
   /** A página como se vê. */
   foto?: Foto | FotoGuardada;
   /** Onde estão os campos de preencher. */
@@ -47,6 +49,8 @@ export interface Documento {
   folhas: readonly Folha[];
   /** As linhas do alto e do pé de cada página. */
   margens: Palavra[][][];
+  /** O número impresso em cada página. */
+  numeros: (NumeroEscrito | null)[];
   /** Os arquivos que vão dentro do PDF. */
   anexos: readonly string[];
   /** As que têm letras que ninguém sabe quais são. */
@@ -63,6 +67,7 @@ export function documentoDe(folhas: readonly Folha[], anexos: readonly string[] 
     const ficou = new Set(p.textos);
     return antes[i]!.filter((t) => !ficou.has(t));
   });
+  devolverAsDaLista(paginas, daMargem);
   numerosSozinhos(paginas, daMargem);
   const corpo = maisComum(paginas.flatMap((p) => p.textos.map((t) => [meio(t.tamanho), t.texto.length] as [number, number]))) ?? 11;
   soltarCarimbos(paginas, daMargem);
@@ -85,11 +90,11 @@ export function documentoDe(folhas: readonly Folha[], anexos: readonly string[] 
   });
   sumario(texto);
   const margensDe = linhasDasMargens(daMargem, margens.map((m) => m.numero));
-  const partes = [semRepetir(margensDe), texto, notas.flatMap((p) => palavrasDe(p))];
+  const partes = [semRepetir(margensDe.linhas), texto, notas.flatMap((p) => palavrasDe(p))];
   const correntes: Documento["correntes"] = [];
   let de = 0;
   for (const p of partes) correntes.push([de, (de += p.length)]);
-  return { palavras: partes.flat(), correntes, folhas, margens: margensDe, anexos, letras: folhas.flatMap((f, i) => (!f.fora && f.lida.textos.some((t) => !t.invisivel && semNome(t.texto)) ? [i] : [])) };
+  return { palavras: partes.flat(), correntes, folhas, margens: margensDe.linhas, numeros: margensDe.numeros, anexos, letras: folhas.flatMap((f, i) => (!f.fora && f.lida.textos.some((t) => !t.invisivel && semNome(t.texto)) ? [i] : [])) };
 }
 
 /**

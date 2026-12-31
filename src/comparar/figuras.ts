@@ -23,6 +23,8 @@ export interface FiguraMudada {
   nova?: Figura;
   /** Pode ser só a foto que foi salva de novo, menor ou mais apertada: a pessoa confere. */
   duvida?: boolean;
+  /** É a mesma, e não está onde estava, ou não tem o tamanho que tinha. */
+  outroLugar?: boolean;
 }
 
 /** Uma figura aberta, sem a beirada branca: cada programa deixa a sua, e ela tiraria as duas do lugar. */
@@ -38,6 +40,9 @@ export type AbrirImagem = (figura: Figura) => Promise<Aberta>;
 const MINI = 16;
 /** O lado maior com que se comparam. Um número escrito numa planta de meia folha tem uns quinze pontos de altura. */
 const LADO = 720;
+const MENOR_LADO = 160;
+/** Quantos pontos, no máximo, para cada medida da página. */
+const AUMENTO = 4;
 
 /** Quanto, em média, as duas miniaturas diferem: 0 é igual, 255 é preto contra branco. */
 export function longe(a: Pontos, b: Pontos): number {
@@ -98,58 +103,131 @@ export function diferem(a: Pontos, b: Pontos): number {
   return mais;
 }
 
-const parecida = (a: ComMini, b: ComMini) => Math.abs(Math.log(a.proporcao / b.proporcao)) < 0.12;
+const parecida = (a: Grupo, b: Grupo) => Math.abs(Math.log(a.proporcao / b.proporcao)) < 0.12;
+
+/** O que mais se sabe das figuras dos dois, além das que faltam conferir. */
+export interface SobreAsFiguras {
+  /** As que estão no mesmo lugar do texto, uma em cada PDF. */
+  noMesmoLugar: readonly (readonly [antiga: Figura, nova: Figura])[];
+  /** Todas, também as que já se viram iguais. */
+  todas: readonly [antigas: readonly Figura[], novas: readonly Figura[]];
+  paginas: readonly [antigo: number, novo: number];
+  /** Avisa de cada uma que é a mesma nos dois, sem estar no mesmo lugar do texto. */
+  mesmas?: (antiga: Figura, nova: Figura) => void;
+}
 
 /** As que mudaram, entraram ou saíram. `null` quando uma delas não se deixou abrir: não dá para dizer nada. */
-export async function compararFiguras(antigas: readonly Figura[], novas: readonly Figura[], abrir: AbrirImagem): Promise<FiguraMudada[] | null> {
+export async function compararFiguras(antigas: readonly Figura[], novas: readonly Figura[], abrir: AbrirImagem, sobre: SobreAsFiguras = soEstas(antigas, novas)): Promise<FiguraMudada[] | null> {
   try {
-    const mini = (fs: readonly Figura[]) =>
-      emFila(fs, async (f): Promise<ComMini> => {
-        const aberta = await abrir(f);
-        return { f, mini: aberta.no(MINI, MINI), proporcao: aberta.largura / aberta.altura };
-      });
-    const [a, b] = [semRepetir(await mini(antigas)), semRepetir(await mini(novas))];
-    const quanto = async (x: ComMini, y: ComMini) => {
-      const p = Math.sqrt(x.proporcao * y.proporcao);
-      const [l, h] = p > 1 ? [LADO, Math.max(8, Math.round(LADO / p))] : [Math.max(8, Math.round(LADO * p)), LADO];
-      return diferem((await abrir(x.f)).no(l, h), (await abrir(y.f)).no(l, h));
+    const [a, b] = [await emGrupos(antigas, abrir), await emGrupos(novas, abrir)];
+    const jaVistas = new Map<string, number>();
+    /** Quanto dois grupos diferem: até `MESMA`, são o mesmo desenho. */
+    const quanto = async (x: Grupo, y: Grupo) => {
+      if (!parecida(x, y) || longe(x.mini, y.mini) > 24) return Infinity;
+      const chave = `${x.n} ${y.n}`;
+      if (!jaVistas.has(chave)) {
+        const p = Math.sqrt(x.proporcao * y.proporcao);
+        // Um desenho pequeno, muito aumentado, mostraria o décimo de ponto que cada programa arredonda.
+        const lado = Math.min(LADO, Math.max(MENOR_LADO, Math.round(Math.min(x.lado, y.lado) * AUMENTO)));
+        const [l, h] = p > 1 ? [lado, Math.max(8, Math.round(lado / p))] : [Math.max(8, Math.round(lado * p)), lado];
+        jaVistas.set(chave, diferem((await abrir(x.figuras[0]!)).no(l, h), (await abrir(y.figuras[0]!)).no(l, h)));
+      }
+      return jaVistas.get(chave)!;
     };
-    // Primeiro as que são a mesma, estejam onde estiverem: uma figura solta muda de lugar com o texto.
-    const [livresA, livresB] = [new Set(a), new Set(b)];
+    const [deA, deB] = [donoDe(a), donoDe(b)];
     const saida: FiguraMudada[] = [];
-    const duvidas: { x: ComMini; y: ComMini; d: number }[] = [];
-    for (const x of a) {
-      const perto = [...livresB].filter((y) => parecida(x, y) && longe(x.mini, y.mini) <= 24).sort((y, z) => longe(x.mini, y.mini) - longe(x.mini, z.mini));
+    // ---- As que estão no mesmo lugar: ou são a mesma, ou uma tomou o lugar da outra ----
+    const [livresA, livresB] = [new Set(antigas), new Set(novas)];
+    const trocadas: { x: Figura; y: Figura; d: number }[] = [];
+    for (const [x, y] of sobre.noMesmoLugar) {
+      if (!livresA.has(x) || !livresB.has(y)) continue;
+      livresA.delete(x);
+      livresB.delete(y);
+      const d = await quanto(deA.get(x)!, deB.get(y)!);
+      if (d >= MESMA) trocadas.push({ x, y, d });
+    }
+    const igual = async (x: Figura, livres: Set<Figura>, daqui: Map<Figura, Grupo>, dela: Map<Figura, Grupo>, avesso: boolean) => {
+      for (const y of livres) {
+        const [p, q] = [daqui.get(x)!, dela.get(y)!];
+        if ((await (avesso ? quanto(q, p) : quanto(p, q))) < MESMA) return y;
+      }
+      return undefined;
+    };
+    const inteiras = new Set<string>();
+    for (const { x, y, d } of trocadas) {
+      // Uma figura nova empurra as outras: a que estava aqui está mais adiante, e não mudou.
+      const [la, ca] = [await igual(x, livresB, deA, deB, false), await igual(y, livresA, deB, deA, true)];
+      if (la) livresB.delete(la);
+      if (ca) livresA.delete(ca);
+      // As duas trocaram de lugar uma com a outra: em cada um está agora a outra, e isso não é o texto que empurrou.
+      if (la && ca && antigas.indexOf(x) < antigas.indexOf(ca) !== novas.indexOf(la) < novas.indexOf(y)) {
+        saida.push({ antiga: x, nova: y }, { antiga: ca, nova: la });
+        continue;
+      }
+      if (la) sobre.mesmas?.(x, la);
+      if (ca) sobre.mesmas?.(ca, y);
+      if (la && !ca) livresB.add(y);
+      if (ca && !la) livresA.add(x);
+      if (la || ca) continue;
+      // O emblema de todas as páginas, quando muda em todas, muda uma vez.
+      const [p, q] = [deA.get(x)!, deB.get(y)!];
+      const emTodas = p.figuras.length > 1 && p.figuras.every((f) => trocadas.some((t) => t.x === f && deB.get(t.y) === q));
+      const chave = `${p.n} ${q.n}`;
+      if (emTodas && inteiras.has(chave)) continue;
+      if (emTodas) inteiras.add(chave);
+      saida.push({ antiga: x, nova: y, ...(d < OUTRA ? { duvida: true } : {}) });
+    }
+    // ---- As outras: primeiro as que são a mesma, estejam onde estiverem. Uma figura solta muda de lugar com o texto ----
+    const soLivres = (grupos: Grupo[], livres: Set<Figura>) => grupos.map((g) => ({ ...g, figuras: g.figuras.filter((f) => livres.has(f)) })).filter((g) => g.figuras.length);
+    const [la, lb] = [soLivres(a, livresA), soLivres(b, livresB)];
+    const [restamA, restamB] = [new Set(la), new Set(lb)];
+    const duvidas: { x: Grupo; y: Grupo; d: number }[] = [];
+    /** De uma que se repete, as que são demais num dos dois, se não for só porque ele tem mais páginas. */
+    const aMais = async (x: Grupo | null, y: Grupo | null) => {
+      const [nx, ny] = [x?.figuras.length ?? 0, y?.figuras.length ?? 0];
+      if (nx === ny) return;
+      const [tem, qual] = nx > ny ? ([x!, 0] as const) : ([y!, 1] as const);
+      const todas = await Promise.all(([0, 1] as const).map(async (k) => {
+        const noLugar = sobre.todas[k].filter((f) => mesmoLugar(f, tem.figuras[0]!));
+        const iguais: Figura[] = [];
+        for (const g of await emGrupos(noLugar, abrir)) if ((k === qual ? longe(g.mini, tem.mini) < 1.5 : (await quanto(...((qual === 0 ? [tem, g] : [g, tem]) as [Grupo, Grupo]))) < MESMA)) iguais.push(...g.figuras);
+        return iguais.length;
+      }));
+      if (todas[qual]! > 1 && sobre.paginas[0] - todas[0]! === sobre.paginas[1] - todas[1]!) return;
+      // Sumiu, ou apareceu, em todas as páginas em que estava: diz-se uma vez.
+      const sobram = tem.figuras.slice(Math.min(nx, ny));
+      for (const f of sobram.length === todas[qual]! ? sobram.slice(0, 1) : sobram) saida.push(qual === 0 ? { antiga: f } : { nova: f });
+    };
+    for (const x of la) {
+      const perto = [...restamB].filter((y) => parecida(x, y) && longe(x.mini, y.mini) <= 24).sort((y, z) => longe(x.mini, y.mini) - longe(x.mini, z.mini));
       for (const y of perto.slice(0, 6)) {
         const d = await quanto(x, y);
         if (d >= MESMA && d < OUTRA) duvidas.push({ x, y, d });
         if (d >= MESMA) continue;
-        livresA.delete(x);
-        livresB.delete(y);
+        restamA.delete(x);
+        restamB.delete(y);
+        if (x.figuras.length === y.figuras.length) x.figuras.forEach((f, k) => sobre.mesmas?.(f, y.figuras[k]!));
+        await aMais(x, y);
         break;
       }
     }
-    for (const { x, y } of duvidas.sort((p, q) => p.d - q.d)) if (livresA.has(x) && livresB.has(y)) {
-      livresA.delete(x);
-      livresB.delete(y);
-      saida.push({ antiga: x.f, nova: y.f, duvida: true });
-    }
+    const mudou = (x: Grupo, y: Grupo, duvida: boolean) => {
+      restamA.delete(x);
+      restamB.delete(y);
+      saida.push({ antiga: x.figuras[0]!, nova: y.figuras[0]!, ...(duvida ? { duvida } : {}) });
+    };
+    for (const { x, y } of duvidas.sort((p, q) => p.d - q.d)) if (restamA.has(x) && restamB.has(y)) mudou(x, y, true);
     // Das que sobraram, a mais parecida é a que mudou. Sem nada que se pareça, vale a ordem.
-    const casar = (serve: (x: ComMini, y: ComMini) => boolean) => {
-      const pares = [...livresA].flatMap((x) => [...livresB].filter((y) => serve(x, y)).map((y) => ({ x, y, d: longe(x.mini, y.mini) + Math.abs(a.indexOf(x) / a.length - b.indexOf(y) / b.length) * 10 }))).sort((p, q) => p.d - q.d);
-      for (const { x, y } of pares) {
-        if (!livresA.has(x) || !livresB.has(y)) continue;
-        livresA.delete(x);
-        livresB.delete(y);
-        saida.push({ antiga: x.f, nova: y.f });
-      }
+    const casar = (serve: (x: Grupo, y: Grupo) => boolean) => {
+      const pares = [...restamA].flatMap((x) => [...restamB].filter((y) => serve(x, y)).map((y) => ({ x, y, d: longe(x.mini, y.mini) + Math.abs(la.indexOf(x) / la.length - lb.indexOf(y) / lb.length) * 10 }))).sort((p, q) => p.d - q.d);
+      for (const { x, y } of pares) if (restamA.has(x) && restamB.has(y)) mudou(x, y, false);
     };
     casar((x, y) => parecida(x, y) && longe(x.mini, y.mini) < 60);
-    const onde = (x: ComMini, todas: ComMini[], casadas: Set<Figura | undefined>) => todas.slice(0, todas.indexOf(x)).filter((o) => casadas.has(o.f)).length;
-    const [jaA, jaB] = [new Set(a.filter((x) => !livresA.has(x)).map((x) => x.f)), new Set(b.filter((y) => !livresB.has(y)).map((y) => y.f))];
-    casar((x, y) => onde(x, a, jaA) === onde(y, b, jaB));
-    for (const x of livresA) saida.push({ antiga: x.f });
-    for (const y of livresB) saida.push({ nova: y.f });
+    const antes = (x: Grupo, todas: Grupo[], restam: Set<Grupo>) => todas.slice(0, todas.indexOf(x)).filter((o) => !restam.has(o)).length;
+    const [jaA, jaB] = [new Set(restamA), new Set(restamB)];
+    casar((x, y) => antes(x, la, jaA) === antes(y, lb, jaB));
+    for (const x of restamA) await aMais(x, null);
+    for (const y of restamB) await aMais(null, y);
     return saida;
   } catch (erro) {
     console.error("comparar as figuras:", erro);
@@ -157,30 +235,38 @@ export async function compararFiguras(antigas: readonly Figura[], novas: readonl
   }
 }
 
-interface ComMini {
-  f: Figura;
+const soEstas = (antigas: readonly Figura[], novas: readonly Figura[]): SobreAsFiguras => ({ noMesmoLugar: [], todas: [antigas, novas], paginas: [antigas, novas].map((fs) => new Set(fs.map((f) => f.pagina)).size) as [number, number] });
+
+/** A mesma imagem, ponto por ponto, no mesmo lugar de uma ou mais páginas: o emblema que está no alto de todas. */
+interface Grupo {
+  n: number;
+  figuras: Figura[];
   mini: Pontos;
   /** A largura para a altura. */
   proporcao: number;
+  /** O maior dos dois, nas medidas da página. */
+  lado: number;
 }
 
-/** O emblema que está no alto de todas as páginas é um só. */
-function semRepetir(fs: ComMini[]): ComMini[] {
-  const ficam: ComMini[] = [];
-  for (const o of fs) {
-    const { caixa: c, pagina } = o.f;
-    const outra = ficam.some((u) => u.f.pagina !== pagina && Math.abs(u.f.caixa.x1 - c.x1) < 4 && Math.abs(u.f.caixa.y1 - c.y1) < 4 && Math.abs(u.f.caixa.x2 - c.x2) < 4 && Math.abs(u.f.caixa.y2 - c.y2) < 4 && longe(u.mini, o.mini) < 1.5);
-    if (!outra) ficam.push(o);
+const mesmoLugar = ({ caixa: c }: Figura, { caixa: o }: Figura) => (["x1", "y1", "x2", "y2"] as const).every((k) => Math.abs(c[k] - o[k]) < 4);
+const mesmosBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+let ultimo = 0;
+async function emGrupos(fs: readonly Figura[], abrir: AbrirImagem): Promise<Grupo[]> {
+  const saida: Grupo[] = [];
+  // Uma de cada vez: abrir todas juntas encheria a memória.
+  for (const f of fs) {
+    const ja = saida.find(({ figuras: [o] }) => o!.pagina !== f.pagina && mesmoLugar(o!, f) && o!.imagem.dados.length > 0 && mesmosBytes(o!.imagem.dados, f.imagem.dados));
+    if (ja) {
+      ja.figuras.push(f);
+      continue;
+    }
+    const aberta = await abrir(f);
+    saida.push({ n: ultimo++, figuras: [f], mini: aberta.no(MINI, MINI), proporcao: aberta.largura / aberta.altura, lado: Math.max(f.caixa.x2 - f.caixa.x1, f.caixa.y2 - f.caixa.y1) });
   }
-  return ficam;
-}
-
-/** Uma de cada vez: abrir todas juntas encheria a memória. */
-async function emFila<T, R>(itens: readonly T[], fazer: (item: T) => Promise<R>): Promise<R[]> {
-  const saida: R[] = [];
-  for (const i of itens) saida.push(await fazer(i));
   return saida;
 }
+const donoDe = (grupos: readonly Grupo[]) => new Map(grupos.flatMap((g) => g.figuras.map((f) => [f, g] as const)));
 
 /** Com o que há em qualquer navegador, também num trabalhador. */
 export const abrirNoNavegador: AbrirImagem = async ({ imagem }) => {

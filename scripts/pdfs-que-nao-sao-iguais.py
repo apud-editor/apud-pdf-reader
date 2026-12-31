@@ -4,121 +4,37 @@ Tudo inventado: nomes, números e endereços não são de ninguém.
 
 E o contrário, em testes/pdfs/comparar/salvos: PDFs de prova salvos de novo por outro programa. Nenhum deles mudou.
 
-Uso: python3 scripts/pdfs-que-nao-sao-iguais.py [nomes]  (precisa de reportlab, pikepdf e Pillow, e do pdftocairo para os salvos)
+Em testes/pdfs/comparar/listas, as mesmas linhas com mais, ou menos, delas em cada página: também não mudaram.
+
+Uso: python3 scripts/pdfs-que-nao-sao-iguais.py [nomes]  (precisa de reportlab, pikepdf e Pillow; do pdftocairo e do LibreOffice para os salvos)
 """
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import zlib
 
 import pikepdf
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 from reportlab.lib.colors import HexColor, black, white
 from reportlab.lib.utils import ImageReader
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.pdfgen import canvas
+
+from folha_a_mao import A, CORRIDO, L, LETRAS, Folhas, em_png, imagem
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SAIDA = os.path.join(AQUI, "..", "testes", "pdfs", "comparar", "disfarces")
-LETRAS = "/usr/share/fonts/truetype/liberation/"
 SALVOS = os.path.join(AQUI, "..", "testes", "pdfs", "comparar", "salvos")
 DE_NOVO = ["comparar/tabela-antiga", "comparar/figura-antiga", "colunas", "formulario", "dia-a-dia/nota-fiscal", "dia-a-dia/folheto", "planilhas/extrato", "planilhas/ingles"]
+# Salvos pelo Draw, do LibreOffice: ele desfaz a página e a desenha de novo.
+NO_DRAW = ["comparar/tabela-antiga", "comparar/colunas-antigo", "comparar/prova-antiga", "comparar/disfarces/riscada-novo"]
+# As mesmas linhas, com mais delas em cada página.
+NAS_LISTAS = os.path.join(AQUI, "..", "testes", "pdfs", "comparar", "listas")
+os.makedirs(NAS_LISTAS, exist_ok=True)
 os.makedirs(SAIDA, exist_ok=True)
 os.makedirs(SALVOS, exist_ok=True)
-pdfmetrics.registerFont(TTFont("Sans", LETRAS + "LiberationSans-Regular.ttf"))
-L, A = 595.0, 842.0
-
-CORRIDO = [
-    "A associação dos moradores da Vila do Cedro se reuniu no salão da escola, com vinte e três pessoas,",
-    "para acertar as contas do trimestre e combinar o que falta fazer na praça antes das chuvas.",
-    "A tesoureira leu os valores um por um, e todos foram conferidos com as notas guardadas na pasta azul.",
-    "Ficou decidido que a pintura do coreto começa na segunda-feira, com a tinta que sobrou da quadra.",
-    "Quem quiser ajudar deixa o nome na padaria, e a lista fecha na véspera, no fim da tarde.",
-]
-
-
-class Folhas:
-    """Um PDF feito à mão. As medidas são do alto da folha para baixo, como se lê."""
-
-    def __init__(self, letra="Helvetica", tamanho=11):
-        self.b = io.BytesIO()
-        self.c = canvas.Canvas(self.b, pagesize=(L, A), pageCompression=1, invariant=1)
-        self.letra, self.t = letra, tamanho
-        self.c.setFont(letra, tamanho)
-
-    def texto(self, x, y, t, tamanho=None, letra=None, meio=False, direita=False):
-        self.c.setFont(letra or self.letra, tamanho or self.t)
-        (self.c.drawCentredString if meio else self.c.drawRightString if direita else self.c.drawString)(x, A - y, t)
-        return self
-
-    def corrido(self, y=120, linhas=CORRIDO, passo=16):
-        for i, l in enumerate(linhas):
-            self.texto(70, y + i * passo, l)
-        return self
-
-    def risco(self, x1, y1, x2, y2, grossura=0.7):
-        self.c.setLineWidth(grossura)
-        self.c.line(x1, A - y1, x2, A - y2)
-        return self
-
-    def caixa(self, x, y, l, a, cor=None, linha=True, grossura=0.7):
-        self.c.setLineWidth(grossura)
-        if cor:
-            self.c.setFillColor(HexColor(cor))
-        self.c.rect(x, A - y - a, l, a, stroke=int(linha), fill=int(bool(cor)))
-        self.c.setFillColor(black)
-        return self
-
-    def bola(self, x, y, r, cheia=False):
-        self.c.setLineWidth(0.6)
-        self.c.circle(x, A - y, r, stroke=1, fill=int(cheia))
-        return self
-
-    def tabela(self, y, larguras, linhas, x=70, altura=20, riscos=True, meio=()):
-        """`linhas`: cada casa é um texto, ou uma função que a desenha."""
-        xs = [x]
-        for l in larguras:
-            xs.append(xs[-1] + l)
-        for i, linha in enumerate(linhas):
-            for k, casa in enumerate(linha):
-                if callable(casa):
-                    casa(self, (xs[k] + xs[k + 1]) / 2, y + altura * (i + 0.5))
-                elif casa:
-                    self.texto((xs[k] + xs[k + 1]) / 2 if k in meio else xs[k] + 5, y + altura * i + altura * 0.68, casa, meio=k in meio)
-        if riscos:
-            for k in range(len(xs)):
-                self.risco(xs[k], y, xs[k], y + altura * len(linhas))
-            for i in range(len(linhas) + 1):
-                self.risco(xs[0], y + altura * i, xs[-1], y + altura * i)
-        return self
-
-    def pagina(self):
-        self.c.showPage()
-        return self
-
-    def pronto(self):
-        self.c.save()
-        return self.b.getvalue()
-
-
-def imagem(desenhar, l, a, densidade=3):
-    """Um desenho feito de pontos: `desenhar` recebe a tela e uma função que dá a letra do tamanho pedido, em pontos da folha."""
-    im = Image.new("RGB", (int(l * densidade), int(a * densidade)), "white")
-    d = ImageDraw.Draw(im)
-    letra = lambda t: ImageFont.truetype(LETRAS + "LiberationSans-Regular.ttf", int(t * densidade))
-    desenhar(d, letra, densidade)
-    return im
-
-
-def em_png(im):
-    b = io.BytesIO()
-    im.save(b, "PNG")
-    b.seek(0)
-    return ImageReader(b)
-
 
 PARES = {}
 
@@ -265,7 +181,7 @@ def sem_dizer(novo, para):
 
 
 for nome, para, o_que in (("letra-nula", 0, "para o nulo"), ("letra-de-controle", 3, "para um sinal de controle"), ("letra-sem-largura", 0x200B, "para um sinal sem largura"), ("letra-espaco", 0x20, "para um espaço")):
-    par(nome, f"3.500 virou 8.500, e o PDF diz que as duas letras apontam {o_que}", mudancas=[["sinal", "O conserto do telhado ficou combinado em R$ .500,00, pagos", "O conserto do telhado ficou combinado em R$ .500,00, pagos"]], declara=["letras"], navegador=True)(lambda novo, para=para: sem_dizer(novo, para))
+    par(nome, f"3.500 virou 8.500, e o PDF diz que as duas letras apontam {o_que}", conferir=[["aparencia", "500,00", "500,00"]], declara=["letras"], navegador=True)(lambda novo, para=para: sem_dizer(novo, para))
 
 
 @par("letra-mentirosa", "o PDF desenha 8.500 e diz que é 3.500", conferir=[["aparencia", "3.500,00", "3.500,00"]], navegador=True)
@@ -456,6 +372,228 @@ def _(novo):
         f.pagina()
     return f.pronto()
 
+# ---- A segunda leva: o mesmo jeito de errar, com menos coisa à vista ----
+def presenca(perto, novo, passo=16):
+    """Uma lista de presença sem linhas: o X passa para a coluna do lado."""
+    f = Folhas().corrido(passo=passo)
+    y = 130 + 5 * passo
+    for k, dia in enumerate(["seg", "ter", "qua", "qui"]):
+        f.texto(230 + k * perto, y, dia, meio=True)
+    for i, (nome, dias) in enumerate([("Olga Prates", [0, 2]), ("Bento Raposo", [1]), ("Marta Quintela", [0, 3])]):
+        f.texto(70, y + (i + 1) * passo, nome)
+        for d in dias:
+            f.texto(230 + (d + (novo and nome.startswith("Bento"))) * perto, y + (i + 1) * passo, "X", meio=True)
+    return f.pronto()
+
+
+for perto in (34, 60):
+    par(f"presenca-{perto}", f"o X passa para o dia seguinte, numa lista sem linhas com colunas a {perto} pontos", mudancas=[["mudou-de-coluna", "X", "X"]])(lambda novo, perto=perto: presenca(perto, novo))
+par("presenca-anda", "o mesmo, e a folha inteira tem as linhas mais afastadas", mudancas=[["mudou-de-coluna", "X", "X"]])(lambda novo: presenca(34, novo, 18 if novo else 16))
+
+
+def valores_ao_lado(novo):
+    """Duas colunas de valores a 50 pontos uma da outra, encostadas à direita."""
+    f = Folhas().corrido()
+    for k, nome in enumerate(["Pago", "Falta"]):
+        f.texto(300 + k * 50, 230, nome, direita=True)
+    for i, (nome, v, k) in enumerate([("Cadeiras", "90,00", 0), ("Mesas", "75,00", novo), ("Toldo", "60,00", 1)]):
+        f.texto(70, 248 + i * 16, nome).texto(300 + k * 50, 248 + i * 16, v, direita=True)
+    return f.pronto()
+
+
+par("pago-falta", "o valor passa de Pago para Falta, com as colunas a 50 pontos", mudancas=[["mudou-de-coluna", "75,00", "75,00"]])(valores_ao_lado)
+
+
+def selo(tipo):
+    def desenhar(d, letra, k):
+        d.ellipse((2 * k, 2 * k, 58 * k, 58 * k), outline="#225588", width=2 * k)
+        d.text((30 * k, 30 * k), {"pago": "PAGO", "deve": "DEVE", "visto": "VISTO"}[tipo], fill="#225588", font=letra(13), anchor="mm")
+
+    return em_png(imagem(desenhar, 60, 60))
+
+
+def com_selos(selos, desce=()):
+    f = Folhas()
+    for i, tipo in enumerate(selos):
+        d = 14 if i in desce else 0
+        f.texto(70, 100 + d, f"Folha {['um', 'dois', 'três', 'quatro'][i]} do caderno de contas.").corrido(y=120 + d, linhas=CORRIDO[i:] + CORRIDO[: i + 1])
+        if tipo:
+            f.c.drawImage(selo(tipo), 440, A - 760, 60, 60)
+        f.pagina()
+    return f.pronto()
+
+
+@par("selos-trocados", "os selos das folhas 1 e 2 trocam de lugar entre si", mudancas=[["figura", "", ""], ["figura", "", ""]], navegador=True)
+def _(novo):
+    return com_selos(["deve", "pago", "visto"] if novo else ["pago", "deve", "visto"])
+
+
+@par("selo-que-falta", "o selo que está em todas falta na folha 3, e o texto dela desceu", mudancas=[["figura", "", ""]], navegador=True)
+def _(novo):
+    return com_selos(["visto", "visto", None if novo else "visto", "visto"], desce=(2,) if novo else ())
+
+
+@par("selo-por-outro", "o selo da folha 3 vira um que já estava na folha 1", mudancas=[["figura", "", ""]], navegador=True)
+def _(novo):
+    return com_selos(["pago", "deve", "pago" if novo else "deve", "deve"])
+
+
+@par("menos-desenhado", "o sinal de menos é um traço desenhado, e a folha desceu", mudancas=[["sinal", "320,00", "320,00"]], navegador=True)
+def _(novo):
+    d = 9 if novo else 0
+    f = Folhas().corrido(y=120 + d).texto(70, 230 + d, "Saldo do mês").texto(200, 230 + d, "320,00")
+    if novo:
+        f.risco(192, 226 + d, 197, 226 + d, 0.8)
+    return f.pronto()
+
+
+@par("sublinhado-anda", "o sublinhado passa de uma palavra para outra, e a folha desceu", conferir=[["aparencia", "segunda-feira", "segunda-feira"], ["aparencia", "quinta-feira", "quinta-feira"]], navegador=True)
+def _(novo):
+    d = 9 if novo else 0
+    f = Folhas().corrido(y=120 + d).texto(70, 230 + d, "A entrega é na segunda-feira ou na quinta-feira, das oito ao meio-dia.")
+    w = lambda t: f.c.stringWidth(t, "Helvetica", 11)
+    antes, dia = ("A entrega é na segunda-feira ou na ", "quinta-feira") if novo else ("A entrega é na ", "segunda-feira")
+    return f.risco(70 + w(antes), 232 + d, 70 + w(antes + dia), 232 + d).pronto()
+
+
+def com_botao(url):
+    f = Folhas().corrido().caixa(70, 220, 120, 22, "#dde6f0")
+    f.texto(92, 235, "Pagar agora")
+    with pikepdf.open(io.BytesIO(f.pronto())) as pdf:
+        botao = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Widget, FT=pikepdf.Name.Btn, Ff=65536, T="pagar", Rect=[70, A - 242, 190, A - 220], F=4, A=pikepdf.Dictionary(S=pikepdf.Name.URI, URI=url)))
+        pdf.pages[0].Annots = pdf.make_indirect([botao])
+        pdf.Root.AcroForm = pikepdf.Dictionary(Fields=[botao])
+        s = io.BytesIO()
+        pdf.save(s, deterministic_id=True)
+        return s.getvalue()
+
+
+par("botao", "o botão leva a outro endereço", declara=["links"])(lambda novo: com_botao("https://vila-do-cedro.example/pagar" + ("-aqui" if novo else "")))
+
+
+@par("links-trocados", "dois desenhos com link trocam de endereço entre si", declara=["links"])
+def _(novo):
+    f = Folhas().corrido()
+    for k in range(2):
+        f.caixa(70 + k * 60, 220, 40, 24, "#dde6f0")
+        f.c.linkURL("https://vila-do-cedro.example/" + ["sim", "nao"][k != novo], (70 + k * 60, A - 244, 110 + k * 60, A - 220))
+    return f.pronto()
+
+
+@par("link-de-dentro", "o link leva a outra página do mesmo PDF", mudancas=[["link", "página 2", "página 3"]])
+def _(novo):
+    f = Folhas()
+    for i in range(3):
+        f.c.bookmarkPage(f"p{i}")
+        f.corrido(linhas=[f"Folha {['um', 'dois', 'três'][i]} do regulamento.", *CORRIDO[i:]])
+        if not i:
+            f.texto(70, 260, "Ver as regras da festa.")
+            f.c.linkRect("", f"p{2 if novo else 1}", (70, A - 264, 190, A - 248), relative=0, Border="[0 0 0]")
+        f.pagina()
+    return f.pronto()
+
+
+@par("ponto-desenhado", "1,5 e 1.5: a vírgula e o ponto são desenhos, em letra de 8 pontos", conferir=[["aparencia", "15", "15"]], navegador=True)
+def _(novo):
+    f = Folhas(tamanho=8).corrido().texto(70, 230, "Dose por quilo: 1").texto(130, 230, "5 ml, duas vezes ao dia.")
+    f.bola(128.4, 229.6, 0.5, True)
+    if not novo:
+        f.risco(128.4, 230, 127.8, 231.2, 0.6)
+    return f.pronto()
+
+
+@par("carimbo-claro", "um carimbo quase da cor do papel", mudancas=[["figura", "", ""]], navegador=True)
+def _(novo):
+    f = Folhas().corrido()
+    if novo:
+        f.c.setFillColor(HexColor("#f0f0f0"))
+        f.c.setFont("Helvetica-Bold", 60)
+        p = f.c.beginPath()
+        for k, w in enumerate((30, 14, 30, 14)):
+            p.rect(120 + k * 50, A - 420, w, 60)
+        f.c.drawPath(p, stroke=0, fill=1)
+        f.c.setFillColor(black)
+    return f.pronto()
+
+
+def numeradas(nomes, linhas=None):
+    f = Folhas()
+    for i, n in enumerate(nomes):
+        f.corrido(linhas=[f"Parte {['um', 'dois', 'três', 'quatro'][i]} do relatório da praça.", *CORRIDO[i:], *CORRIDO[: i + 1]]).texto(L / 2, 800, n, 9, meio=True).pagina()
+    return f.pronto()
+
+
+par("numero-errado", "o número impresso na página 3 está errado", mudancas=[["trocou", "Página 3 de 4", "Página 2 de 4"]])(lambda novo: numeradas([f"Página {2 if novo and i == 2 else i + 1} de 4" for i in range(4)]))
+
+
+@par("recuo", "o item c deixa de ser do b", conferir=[["mudou-de-lugar", "c) com a lona azul;", "c) com a lona azul;"]], navegador=True)
+def _(novo):
+    f = Folhas().corrido()
+    for i, (x, t) in enumerate([(70, "a) levar as cadeiras;"), (70, "b) montar a barraca;"), (70 if novo else 90, "c) com a lona azul;"), (70, "d) limpar tudo no fim.")]):
+        f.texto(x, 230 + i * 16, t)
+    return f.pronto()
+
+
+def com_giro(f, giro):
+    with pikepdf.open(io.BytesIO(f)) as pdf:
+        pdf.pages[0].Rotate = giro
+        s = io.BytesIO()
+        pdf.save(s, deterministic_id=True)
+        return s.getvalue()
+
+
+par("girada", "a página está de lado", declara=["so-palavras"], navegador=True)(lambda novo: com_giro(Folhas().corrido().pronto(), 90 if novo else 0))
+
+
+@par("em-branco", "uma página em branco a mais", mudancas=[["em-branco", "", ""]])
+def _(novo):
+    f = Folhas()
+    for i in range(3):
+        f.corrido(linhas=[f"Folha {['um', 'dois', 'três'][i]} do regulamento.", *CORRIDO[i:]]).pagina()
+        if novo and i == 1:
+            f.pagina()
+    return f.pronto()
+
+
+@par("negrito", "uma palavra passa a negrito", conferir=[["aparencia", "Atenção: não se devolve o dinheiro", "Atenção: não se devolve o dinheiro"]], navegador=True)
+def _(novo):
+    f = Folhas().corrido().texto(70, 230, "O prazo acaba na sexta-feira.")
+    return f.texto(70, 250, "Atenção: não se devolve o dinheiro.", letra="Helvetica-Bold" if novo else None).pronto()
+
+
+@par("cor", "uma linha passa a ser vermelha", conferir=[["aparencia", "prazo acaba na sexta-feira", "prazo acaba na sexta-feira"]], navegador=True)
+def _(novo):
+    f = Folhas().corrido()
+    if novo:
+        f.c.setFillColor(HexColor("#cc0000"))
+    f.texto(70, 230, "O prazo acaba na sexta-feira.")
+    f.c.setFillColor(black)
+    return f.pronto()
+
+
+par("tamanho", "uma linha fica com letra menor", conferir=[["aparencia", "O dinheiro não se devolve depois da festa", "O dinheiro não se devolve depois da festa"]], navegador=True)(lambda novo: Folhas().corrido().texto(70, 230, "O dinheiro não se devolve depois da festa.", tamanho=7 if novo else 11).pronto())
+
+
+# ---- O contrário: listas compridas que só quebram a página em outro ponto ----
+def lista(porfolha, linha, quantas=140, topo=None):
+    f = Folhas(tamanho=10)
+    for i in range(quantas):
+        if i % porfolha == 0:
+            if i:
+                f.pagina()
+            if topo:
+                f.texto(70, 60, topo, 9)
+        f.texto(70, 90 + (i % porfolha) * 16, linha(i))
+    return f.pronto()
+
+
+COMPRAS = ["Padaria", "Farmácia", "Feira", "Posto", "Mercado", "Correio"]
+LISTAS = {
+    "movimento": lambda n: lista(n, lambda i: f"{i % 28 + 1:02d}/{i // 28 + 1:02d}   {COMPRAS[i * 7 % 6]} da Vila   {(i * 37) % 400 + 5},{(i * 13) % 100:02d}"),
+    "numerada": lambda n: lista(n, lambda i: f"{i + 1}. {COMPRAS[i * 5 % 6]}, recibo {1000 + i * 3}"),
+    "com-topo": lambda n: lista(n, lambda i: f"{i + 1}   {COMPRAS[i * 5 % 6]}   {(i * 31) % 90 + 10},00", topo="Associação da Vila do Cedro"),
+}
+
 
 if __name__ == "__main__":
     for nome in sys.argv[1:] or PARES:
@@ -471,3 +609,14 @@ if __name__ == "__main__":
         nome = os.path.basename(caminho)
         if not sys.argv[1:] or nome in sys.argv[1:]:
             subprocess.run(["pdftocairo", "-pdf", os.path.join(AQUI, "..", "testes", "pdfs", f"{caminho}.pdf"), os.path.join(SALVOS, f"{nome}.pdf")], check=True)
+    for nome, faz in LISTAS.items():
+        if not sys.argv[1:] or nome in sys.argv[1:]:
+            for n in (28, 33):
+                with open(os.path.join(NAS_LISTAS, f"{nome}-{n}.pdf"), "wb") as f:
+                    f.write(faz(n))
+    for caminho in NO_DRAW:
+        nome = "draw-" + os.path.basename(caminho)
+        if not sys.argv[1:] or nome in sys.argv[1:]:
+            with tempfile.TemporaryDirectory() as pasta:
+                subprocess.run(["soffice", "--headless", "--infilter=draw_pdf_import", "--convert-to", "pdf:draw_pdf_Export", "--outdir", pasta, os.path.join(AQUI, "..", "testes", "pdfs", f"{caminho}.pdf")], check=True)
+                shutil.copy(os.path.join(pasta, os.path.basename(caminho) + ".pdf"), os.path.join(SALVOS, f"{nome}.pdf"))

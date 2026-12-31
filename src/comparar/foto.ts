@@ -19,6 +19,9 @@ export const identicas = (a: FotoGuardada, b: FotoGuardada) => a.largura === b.l
 /** O tamanho da letra, pela caixa de uma palavra. */
 export const tamanhoDe = (c: Caixa) => (c.y2 - c.y1) / 0.97;
 
+/** A mesma letra, no mesmo tamanho: a palavra tem a mesma largura. */
+export const mesmaLetra = (a: Caixa, b: Caixa) => Math.abs((b.x2 - b.x1) / (a.x2 - a.x1) - 1) < 0.004 && Math.abs(tamanhoDe(a) - tamanhoDe(b)) < 0.05;
+
 /** Das medidas da leitura para os pontos da foto, sem sair dela. */
 export function naFoto({ densidade: d, largura, altura }: Foto, c: Caixa, folga = 0): Caixa {
   const dentro = (v: number, ate: number) => Math.max(0, Math.min(ate, v));
@@ -45,11 +48,13 @@ export function contraste(f: Foto, c: Caixa): number {
 // letra deixa até 0,17, e dois algarismos (mesmo o 6 e o 8) de 0,53 para cima; no 10, 0,69 e 2,01; no 12, 0,82 e 3,09. Menor que 8, um
 // algarismo já não se distingue de outro.
 
-const QUADRADO = 8;
+export const QUADRADO = 8;
 /** Diferença de tinta que ainda é a mesma: 1 é um ponto preto. */
 const QUASE = 0.16;
 /** O que sobra, num quadrado, quando o desenho é outro… */
 const SOBRA = 0.45;
+/** …quando ele andou um tanto quebrado, e cada risco dele se repartiu de outro jeito entre os pontos… */
+const SOBRA_QUEBRADA = 0.7;
 const MENOR_SOBRA = 0.4;
 /** …e quando a letra deste tamanho é outra. */
 export const sobraDaLetra = (tamanho: number) => Math.max(MENOR_SOBRA, Math.min(3, 0.4 + (tamanho - 8) * 0.4));
@@ -89,14 +94,18 @@ const PASSO = 0.25;
 /** Os deslocamentos, do menor para o maior. */
 const PASSOS = Array.from({ length: 169 }, (_, k) => [((k % 13) - 6) * PASSO, (Math.floor(k / 13) - 6) * PASSO] as const).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 
+/** Quase sempre basta um destes. */
+const PRIMEIROS = PASSOS.slice(0, 5);
+const PERTO = PASSOS.filter(([dx, dy]) => Math.hypot(dx, dy) <= 1.05);
+
 /** Encaixa `A` em `B`, um quadrado de cada vez, e devolve se sobrou desenho. `naoConta` está nas medidas de `B`. */
 function encaixe(A: Tinta, B: Tinta, sx: number, sy: number, naoConta: Uint8Array | null, meio = 0) {
   const [la, lb] = [A.largura, B.largura];
-  const sobra = (x0: number, y0: number, dx: number, dy: number, basta: number) => {
+  const sobra = (x0: number, y0: number, dx: number, dy: number, basta: number, de = 0, ate = QUADRADO) => {
     const [ix, iy] = [Math.floor(dx), Math.floor(dy)];
     const [fx, fy] = [dx - ix, dy - iy];
     let soma = 0;
-    for (let y = y0; y < y0 + QUADRADO; y++) {
+    for (let y = y0 + de; y < y0 + ate; y++) {
       const ay = Math.max(0, Math.min(A.altura - 2, y + sy + iy));
       if (y >= B.altura) break;
       for (let x = x0; x < x0 + QUADRADO && x < lb; x++) {
@@ -119,26 +128,100 @@ function encaixe(A: Tinta, B: Tinta, sx: number, sy: number, naoConta: Uint8Arra
       ultimo = p;
       return false;
     }
-    return true;
+    return !emDuasPartes((dx, dy, cabe, de, ate) => sobra(x0, y0, dx, dy, cabe, de, ate), tintaDe(A, x0 + sx, y0 + sy), basta);
   };
 }
 
-/** A palavra é a mesma, e a letra também: o desenho é outro? O fundo não conta: a faixa clara de uma linha de tabela anda com ela. */
-export function outroDesenho(A: Foto, B: Foto, ca: Caixa, cb: Caixa): boolean {
-  const pedaco = (F: Foto, c: Caixa): Tinta & { x: number; y: number } => {
-    const r = naFoto(F, c, 0);
-    const [l, h] = [r.x2 - r.x1, r.y2 - r.y1];
-    const contas = new Uint32Array(256);
-    for (let y = r.y1; y < r.y2; y++) for (let x = r.x1; x < r.x2; x++) contas[F.pontos[y * F.largura + x]!]!++;
-    const fundo = contas.indexOf(Math.max(...contas));
-    const inteira = Math.max(fundo, 255 - fundo);
-    // Dois pontos a mais de cada lado: servem ao encaixe, e não se comparam.
-    const tinta = new Float32Array((l + 4) * (h + 4));
-    for (let y = Math.max(0, 2 - r.y1); y < h + 4 && r.y1 + y - 2 < F.altura; y++) for (let x = Math.max(0, 2 - r.x1); x < l + 4 && r.x1 + x - 2 < F.largura; x++) tinta[y * (l + 4) + x] = Math.abs(F.pontos[(r.y1 + y - 2) * F.largura + r.x1 + x - 2]! - fundo) / inteira;
-    const borrada = borrar(l + 4, h + 4, tinta);
-    return { ...borrada, x: r.x1, y: r.y1 };
+/**
+ * As letras caem em pontos inteiros, e o sublinhado delas não: num quadrado com os dois, um pode andar um ponto e o outro não. Encaixa-se o
+ * de cima de um jeito, e o de baixo de outro. `pulada`: a tinta das linhas que ficariam entre um e outro, sem ninguém dar por ela.
+ */
+function emDuasPartes(sobra: (dx: number, dy: number, basta: number, de: number, ate: number) => number, pulada: (de: number, ate: number) => number, basta: number): boolean {
+  /** Para cada tanto que se anda na altura, o que menos sobra. */
+  const menores = (de: number, ate: number) => {
+    const saida = new Map<number, number>();
+    for (const [dx, dy] of PERTO) {
+      const ja = saida.get(dy) ?? Infinity;
+      if (ja > 0) saida.set(dy, Math.min(ja, sobra(dx, dy, Math.min(basta, ja), de, ate)));
+    }
+    return [...saida].filter(([, v]) => v <= basta);
   };
-  const [a, b] = [pedaco(A, ca), pedaco(B, cb)];
+  for (let corte = 1; corte < QUADRADO; corte++) {
+    const cima = menores(0, corte);
+    if (!cima.length) continue;
+    const baixo = menores(corte, QUADRADO);
+    for (const [y1, v1] of cima) for (const [y2, v2] of baixo) if (v1 + v2 <= basta && v1 + v2 + pulada(Math.ceil(corte - 1 + y1) + 1, Math.floor(corte + y2)) <= basta) return true;
+  }
+  return false;
+}
+
+/** A tinta de algumas linhas de um quadrado. */
+const tintaDe = ({ largura: l, altura: h, tinta }: Tinta, x0: number, y0: number) => (de: number, ate: number) => {
+  let soma = 0;
+  for (let y = Math.max(0, y0 + de); y < Math.min(h, y0 + ate); y++) for (let x = Math.max(0, x0); x < Math.min(l, x0 + QUADRADO); x++) if (tinta[y * l + x]! > QUASE) soma += tinta[y * l + x]!;
+  return soma;
+};
+
+/** Tanta tinta a mais, ou a menos, na mesma palavra: ela é de outra cor. O arredondamento, numa palavra miúda, pesa mais. */
+const OUTRA_COR = (tinta: number) => 5 + tinta * 0.06;
+
+interface Pedaco extends Tinta {
+  x: number;
+  y: number;
+  /** A cor do papel nele. */
+  fundo: number;
+}
+/** Quanto o papel, de 0 a 255, pode estar mais claro ou mais escuro. */
+const OUTRO_FUNDO = 8;
+
+/** O pedaço da foto com uma palavra. O fundo não conta: a faixa clara de uma linha de tabela anda com ela. */
+function pedacoDe(F: Foto, c: Caixa): Pedaco {
+  const r = naFoto(F, c, 0);
+  const [l, h] = [r.x2 - r.x1, r.y2 - r.y1];
+  const contas = new Uint32Array(256);
+  for (let y = r.y1; y < r.y2; y++) for (let x = r.x1; x < r.x2; x++) contas[F.pontos[y * F.largura + x]!]!++;
+  const fundo = contas.indexOf(Math.max(...contas));
+  const inteira = Math.max(fundo, 255 - fundo);
+  // Dois pontos a mais de cada lado: servem ao encaixe, e não se comparam.
+  const tinta = new Float32Array((l + 4) * (h + 4));
+  for (let y = Math.max(0, 2 - r.y1); y < h + 4 && r.y1 + y - 2 < F.altura; y++) for (let x = Math.max(0, 2 - r.x1); x < l + 4 && r.x1 + x - 2 < F.largura; x++) tinta[y * (l + 4) + x] = Math.abs(F.pontos[(r.y1 + y - 2) * F.largura + r.x1 + x - 2]! - fundo) / inteira;
+  return { ...borrar(l + 4, h + 4, tinta), x: r.x1, y: r.y1, fundo };
+}
+
+/** A mesma palavra, com a mesma letra, tem noutra cor mais tinta, ou menos. */
+export const outraCor = (A: Foto, B: Foto, ca: Caixa, cb: Caixa) => deOutraCor(pedacoDe(A, ca), pedacoDe(B, cb));
+
+function deOutraCor(a: Pedaco, b: Pedaco): boolean {
+  if (Math.abs(a.fundo - b.fundo) > OUTRO_FUNDO) return true;
+  // O sublinhado e a linha da tabela não contam, que num dos dois podem cair um ponto para fora da caixa: só se olha acima deles.
+  const risco = ({ largura: l, altura: h, tinta }: Tinta) => {
+    let y = Math.floor(h * 0.6);
+    while (y < h && (l <= h || tinta.subarray(y * l + 3, (y + 1) * l - 3).some((v) => v < 0.12))) y++;
+    return y < h ? y - 1 : Infinity;
+  };
+  const corte = Math.min(risco(a), risco(b));
+  const quanta = ({ largura: l, altura: h, tinta }: Tinta, beirada: number, ate: number) => {
+    let total = 0;
+    for (let y = beirada; y < Math.min(h - beirada, ate); y++) for (let x = beirada; x < l - beirada; x++) total += tinta[y * l + x]!;
+    return total;
+  };
+  // Na beirada pode estar o fim da letra ao lado, ou do fundo da casa: vale a que menos difere, com ela e sem ela.
+  return [1, 4].every((beirada) => {
+    const sb = quanta(b, beirada, corte);
+    // A letra pode ter caído um ponto mais acima, ou mais abaixo, do que o risco.
+    return (corte < Infinity ? [0, -1, 1] : [0]).every((k) => {
+      const sa = quanta(a, beirada, corte + k);
+      return Math.abs(sa - sb) > OUTRA_COR(Math.max(sa, sb));
+    });
+  });
+}
+
+/** A palavra é a mesma, e a letra também: o desenho é outro? */
+export function outroDesenho(A: Foto, B: Foto, ca: Caixa, cb: Caixa): boolean {
+  // O alto de um "5" também vai de um lado ao outro dele.
+  if (cb.x2 - cb.x1 > tamanhoDe(cb) * 0.9 && (faltaSublinhado(A, B, ca, cb) || faltaSublinhado(B, A, cb, ca))) return true;
+  const [a, b] = [pedacoDe(A, ca), pedacoDe(B, cb)];
+  if (deOutraCor(a, b)) return true;
   const [d, basta] = [B.densidade, sobraDaLetra(tamanhoDe(cb))];
   // Onde a palavra começa mesmo, entre os pontos de cada foto.
   const deslocada = (ca.x1 * d - a.x) - (cb.x1 * d - b.x);
@@ -148,6 +231,27 @@ export function outroDesenho(A: Foto, B: Foto, ca: Caixa, cb: Caixa): boolean {
   for (const p of [a, b]) riscosDoPedaco(p, riscos, b);
   const outro = encaixe(a, b, 0, 0, riscos, Math.max(-1, Math.min(1, Math.round(deslocada / PASSO) * PASSO)));
   for (let y = 0; y < b.altura - QUADRADO / 2; y += QUADRADO / 2) for (let x = 0; x < b.largura - QUADRADO / 2; x += QUADRADO / 2) if (outro(x, y, basta)) return true;
+  return false;
+}
+
+/** Um traço que vai de um lado ao outro da palavra, em `A`, e que em `B` não está, nem quase. */
+function faltaSublinhado(A: Foto, B: Foto, ca: Caixa, cb: Caixa): boolean {
+  const traco = (F: Foto, c: Caixa, y: number, quanta: number) => {
+    const { x1, x2 } = naFoto(F, c);
+    if (y < 0 || y >= F.altura || x2 - x1 < 6) return 0;
+    let n = 0;
+    for (let x = x1 + 1; x < x2 - 1; x++) if (255 - F.pontos[y * F.largura + x]! > quanta) n++;
+    return n / (x2 - x1 - 2);
+  };
+  const [ra, d] = [naFoto(A, ca), A.densidade];
+  for (let y = ra.y1 + 1; y < ra.y2; y++) {
+    // Entre duas faixas claras: o fundo de uma linha de tabela não é um traço.
+    if (traco(A, ca, y, 60) < 0.95 || traco(A, ca, y - 3, 60) > 0.9 || traco(A, ca, y + 3, 60) > 0.9) continue;
+    const la = Math.round((y / d - ca.y1 + cb.y1) * d);
+    // O pé das letras de "do" também quase vai de um lado ao outro: em `A` ele está no mesmo lugar, solto do traço.
+    const eOPe = (k: number) => k < 0 && [-4, -3, -2].some((n) => Math.abs(n - k) < 2 && traco(A, ca, y + n, 25) > 0.85 && Array.from({ length: -n - 1 }, (_, m) => traco(A, ca, y - 1 - m, 25)).some((v) => v <= 0.85));
+    if (![0, -1, 1, -2, 2].some((k) => traco(B, cb, la + k, 25) > 0.85 && !eOPe(k))) return true;
+  }
   return false;
 }
 
@@ -178,7 +282,7 @@ export function preparar(foto: Foto): Preparada {
 }
 
 /** Menor que isto, em pontos da foto, um risco pode ser o de uma letra. */
-const COMPRIDO = 40;
+const COMPRIDO = 27;
 
 /**
  * Os riscos compridos, finos e retos: linhas de tabela, sublinhados. Cada programa os desenha um pouco mais grossos, ou mais finos, e
@@ -221,6 +325,15 @@ function riscosDe({ largura: l, altura: h, pontos }: Foto): Uint8Array {
 /** Para `regra`: um ponto da caixa de uma palavra com letra deste tamanho. */
 export const deLetra = (tamanho: number) => 2 + Math.round(sobraDaLetra(tamanho) * 50);
 
+/** As duas fotos caem uma em cima da outra sem quebrar um ponto ao meio. */
+export const emPontosInteiros = (d: number, ...andou: number[]) => andou.every((v) => Math.abs(v * d - Math.round(v * d)) < 0.02);
+
+/** Quanto dois pedaços de papel, sem nada escrito, podem diferir na cor. */
+const CLARA = 0.03;
+
+/** Quanto da parte livre de um quadrado tem de ser mais clara, ou mais escura, para o papel ali ser de outra cor. */
+const QUASE_TODA = 0.75;
+
 /** Falta um risco num dos dois: num quadrado, tanta tinta a mais, ou a menos. */
 const TINTA = 1.6;
 
@@ -249,10 +362,11 @@ function faltaDoRisco(A: Foto, B: Foto, sx: number, sy: number) {
 /**
  * Os lugares em que duas páginas com tudo no mesmo ponto não são iguais. Nas medidas de `b`.
  * `regra`, de cada ponto: 1, já se sabe dele; de 2 em diante, é de uma letra (`deLetra`).
- * Os quadrados que se encostam são um lugar só. `so`: apenas neste pedaço.
+ * Os quadrados que se encostam são um lugar só. `so`: apenas neste pedaço. `folga`: quantas vezes mais pode sobrar.
  */
-export function faltas(a: Preparada, b: Preparada, regra: Uint8Array | null, dx: number, dy: number, so?: Caixa): Caixa[] {
+export function faltas(a: Preparada, b: Preparada, regra: Uint8Array | null, dx: number, dy: number, so?: Caixa, folga = 1): Caixa[] {
   const { largura: l, altura: h, densidade: d } = b.foto;
+  const lugares = juntarQuadrados(d, l, h);
   const [sx, sy] = [Math.round(dx * d), Math.round(dy * d)];
   const lado = QUADRADO / 2;
   const colunas = Math.ceil(l / lado) + 1;
@@ -279,37 +393,197 @@ export function faltas(a: Preparada, b: Preparada, regra: Uint8Array | null, dx:
   const outro = encaixe(a.tinta, b.tinta, sx, sy, fora);
   // Quase tudo já está igual sem encaixar nada: uma passada só diz onde é que não está.
   const cruas = new Float32Array(colunas * linhas);
+  // Um carimbo quase da cor do papel não tem desenho que se encaixe: conta a cor, onde não há mais nada.
+  const [deA, deB, claros] = [new Float32Array(colunas * linhas), new Float32Array(colunas * linhas), new Uint16Array(colunas * linhas)];
   const [ta, tb, la, ha] = [a.tinta.tinta, b.tinta.tinta, a.foto.largura, a.foto.altura];
   for (let y = r.y1; y < r.y2; y++) {
     const ay = Math.max(0, Math.min(ha - 1, y + sy)) * la;
     const cy = Math.floor(y / lado) * colunas;
     for (let x = r.x1, i = y * l + r.x1; x < r.x2; x++, i++) {
       if (fora[i]) continue;
-      const f = Math.abs(ta[ay + Math.max(0, Math.min(la - 1, x + sx))]! - tb[i]!);
-      if (f > QUASE) cruas[cy + Math.floor(x / lado)]! += f;
+      const va = ta[ay + Math.max(0, Math.min(la - 1, x + sx))]!;
+      const f = Math.abs(va - tb[i]!);
+      const c = cy + Math.floor(x / lado);
+      if (f > QUASE) cruas[c]! += f;
+      if (va < 0.3 && tb[i]! < 0.3 && !(regra && regra[i]! > 1)) {
+        claros[c]!++;
+        deA[c]! += va;
+        deB[c]! += tb[i]!;
+      }
     }
   }
-  const daRegra = (x: number, y: number) => {
-    let mais = 0;
-    for (const [dx, dy] of [[4, 4], [1, 1], [6, 1], [1, 6], [6, 6]] as const) if (x + dx < l && y + dy < h) mais = Math.max(mais, regra?.[(y + dy) * l + x + dx] ?? 0);
-    return mais > 1 ? (mais - 2) / 50 : SOBRA;
-  };
-  const saida: Caixa[] = [];
+  const minimo = emPontosInteiros(d, dx, dy) ? SOBRA : SOBRA_QUEBRADA;
+  const daRegra = (x: number, y: number) => (regra ? bastaEm(regra, l, h, x, y, minimo) : minimo) * folga;
   for (let m = Math.floor(r.y1 / lado); m * lado < r.y2; m++) for (let k = Math.floor(r.x1 / lado); k * lado < r.x2; k++) {
     const [aqui, abaixo] = [m * colunas + k, (m + 1) * colunas + k];
     const crua = cruas[aqui]! + (cruas[aqui + 1] ?? 0) + (cruas[abaixo] ?? 0) + (cruas[abaixo + 1] ?? 0);
-    if (riscos[aqui]! < TINTA && (crua <= MENOR_SOBRA || !outro(k * lado, m * lado, daRegra(k * lado, m * lado)))) continue;
-    const [x, y] = [k * lado, m * lado];
-    let caixa: Caixa = { x1: x / d, y1: y / d, x2: Math.min(l, x + QUADRADO) / d, y2: Math.min(h, y + QUADRADO) / d };
-    for (let n = saida.length - 1; n >= 0; n--) {
-      const o = saida[n]!;
-      if (Math.max(o.x1 - caixa.x2, caixa.x1 - o.x2, o.y1 - caixa.y2, caixa.y1 - o.y2) > 2) continue;
-      caixa = { x1: Math.min(o.x1, caixa.x1), y1: Math.min(o.y1, caixa.y1), x2: Math.max(o.x2, caixa.x2), y2: Math.max(o.y2, caixa.y2) };
-      saida.splice(n, 1);
+    const quais = [aqui, aqui + 1, abaixo, abaixo + 1];
+    const soma = (de: ArrayLike<number>) => quais.reduce((n, c) => n + (de[c] ?? 0), 0);
+    const outraClara = soma(claros) === QUADRADO * QUADRADO && Math.abs(soma(deA) - soma(deB)) > QUADRADO * QUADRADO * CLARA;
+    if (!outraClara && riscos[aqui]! < TINTA * folga && (crua <= MENOR_SOBRA || !outro(k * lado, m * lado, daRegra(k * lado, m * lado)))) continue;
+    lugares.mais(k * lado, m * lado);
+  }
+  return lugares.todos;
+}
+
+/** Os quadrados que se encostam são um lugar só. */
+export function juntarQuadrados(d: number, l: number, h: number) {
+  const todos: Caixa[] = [];
+  return {
+    todos,
+    mais(x: number, y: number) {
+      let caixa: Caixa = { x1: x / d, y1: y / d, x2: Math.min(l, x + QUADRADO) / d, y2: Math.min(h, y + QUADRADO) / d };
+      for (let n = todos.length - 1; n >= 0; n--) {
+        const o = todos[n]!;
+        if (Math.max(o.x1 - caixa.x2, caixa.x1 - o.x2, o.y1 - caixa.y2, caixa.y1 - o.y2) > 2) continue;
+        caixa = { x1: Math.min(o.x1, caixa.x1), y1: Math.min(o.y1, caixa.y1), x2: Math.max(o.x2, caixa.x2), y2: Math.max(o.y2, caixa.y2) };
+        todos.splice(n, 1);
+      }
+      todos.push(caixa);
+    },
+  };
+}
+
+/** Quanta diferença, ponto por ponto, têm um quadrado de `b` e o mesmo, sem encaixar nada, de `a`. */
+export function diferenca(a: Foto, b: Foto, sx: number, sy: number, c: Caixa): number {
+  const r = naFoto(b, c);
+  let soma = 0;
+  for (let y = r.y1; y < r.y2; y++) for (let x = r.x1; x < r.x2; x++) {
+    const [ax, ay] = [x + sx, y + sy];
+    soma += Math.abs((ax >= 0 && ay >= 0 && ax < a.largura && ay < a.altura ? a.pontos[ay * a.largura + ax]! : 255) - b.pontos[y * b.largura + x]!);
+  }
+  return soma / 255;
+}
+
+/**
+ * Quando dois PDFs saíram do mesmo programa, quase tudo cai nos mesmos pontos, com o mesmo cinza. O que não cai é outra coisa, por
+ * pequeno que seja: a vírgula que virou ponto, a palavra em azul-escuro, um carimbo quase da cor do papel.
+ */
+export function faltasExatas(a: Foto, b: Foto, regra: Uint8Array | null, sx: number, sy: number): Caixa[] {
+  const { largura: l, altura: h, densidade: d } = b;
+  const lado = QUADRADO / 2;
+  const colunas = Math.ceil(l / lado) + 1;
+  const somas = new Float32Array(colunas * (Math.ceil(h / lado) + 1));
+  for (let y = 1; y < h - 1; y++) for (let x = 1, i = y * l + 1; x < l - 1; x++, i++) {
+    if (regra?.[i] === 1) continue;
+    const [ax, ay] = [x + sx, y + sy];
+    const f = Math.abs((ax >= 0 && ay >= 0 && ax < a.largura && ay < a.altura ? a.pontos[ay * a.largura + ax]! : 255) - b.pontos[i]!);
+    if (f > 3) somas[Math.floor(y / lado) * colunas + Math.floor(x / lado)]! += f / 255;
+  }
+  const lugares = juntarQuadrados(d, l, h);
+  somas.forEach((v, i) => {
+    if (v > 0.12) lugares.mais((i % colunas) * lado, Math.floor(i / colunas) * lado);
+  });
+  return lugares.todos;
+}
+
+/**
+ * Um quadrado de `b`, ou só as linhas `de` até `ate` dele, tem o seu desenho em `a`, neste lugar? `foraA`, `foraB`: o que se confere de outro
+ * jeito, ou já se disse. `depressa`: o "não" ainda não é certo.
+ */
+export function conferidor(a: Preparada, b: Preparada, foraA: Uint8Array, foraB: Uint8Array) {
+  const [la, ha, lb, hb] = [a.foto.largura, a.foto.altura, b.foto.largura, b.foto.altura];
+  const conta = new Uint8Array(QUADRADO * QUADRADO);
+  const pontos = new Float32Array(QUADRADO * QUADRADO);
+  const [ta, tb] = [a.tinta.tinta, b.tinta.tinta];
+  return (sx: number, sy: number, x0: number, y0: number, basta: number, depressa = false, de = 0, ate = QUADRADO): boolean => {
+    const falta = faltaDoRisco(a.foto, b.foto, sx, sy);
+    let [riscos, quantos, maior, sa, sb, claras, escuras] = [0, 0, 0, 0, 0, 0, 0];
+    for (let v = 0, k = 0; v < QUADRADO; v++) for (let u = 0; u < QUADRADO; u++, k++) {
+      const [x, y] = [x0 + u, y0 + v];
+      conta[k] = 0;
+      if (v < de || v >= ate || x >= lb || y >= hb || foraB[y * lb + x]) continue;
+      const [ax, ay] = [x + sx, y + sy];
+      const ia = ax >= 0 && ay >= 0 && ax < la && ay < ha ? ay * la + ax : -1;
+      if (ia >= 0 && foraA[ia]) continue;
+      const i = y * lb + x;
+      if (b.riscos[i] || (ia >= 0 && a.riscos[ia])) {
+        riscos += falta(x, y);
+        continue;
+      }
+      conta[k] = 1;
+      pontos[k] = tb[i]!;
+      const va = ia < 0 ? 0 : ta[ia]!;
+      quantos++;
+      sa += va;
+      sb += tb[i]!;
+      maior = Math.max(maior, va, tb[i]!);
+      if (va > tb[i]! + CLARA) escuras++;
+      else if (tb[i]! > va + CLARA) claras++;
     }
-    saida.push(caixa);
+    if (riscos >= TINTA) return false;
+    if (!quantos) return true;
+    if (maior < 0.3 && quantos >= conta.length / 2 && Math.max(claras, escuras) > quantos * QUASE_TODA) return false;
+    // Quase da cor do papel: conta a cor, e não o desenho. Encostado numa palavra, pode ser a beirada dela.
+    if (maior < 0.3 && quantos === conta.length) return Math.abs(sa - sb) <= quantos * CLARA;
+    const sobra = (dx: number, dy: number, basta: number, de = 0, ate = QUADRADO) => {
+      const [ix, iy] = [Math.floor(dx), Math.floor(dy)];
+      const [fx, fy] = [dx - ix, dy - iy];
+      let soma = 0;
+      for (let v = de, k = de * QUADRADO; v < ate; v++) {
+        const linha = Math.max(0, Math.min(ha - 2, y0 + v + sy + iy)) * la;
+        for (let u = 0; u < QUADRADO; u++, k++) {
+          if (!conta[k]) continue;
+          const i = linha + Math.max(0, Math.min(la - 2, x0 + u + sx + ix));
+          const va = fx || fy ? (ta[i]! * (1 - fx) + ta[i + 1]! * fx) * (1 - fy) + (ta[i + la]! * (1 - fx) + ta[i + la + 1]! * fx) * fy : ta[i]!;
+          const f = Math.abs(va - pontos[k]!);
+          if (f > QUASE) soma += f;
+        }
+        if (soma > basta) return soma;
+      }
+      return soma;
+    };
+    if (depressa) return PRIMEIROS.some((p) => sobra(p[0], p[1], basta) <= basta);
+    return PASSOS.some((p) => sobra(p[0], p[1], basta) <= basta) || emDuasPartes(sobra, tintaDe(a.tinta, x0 + sx, y0 + sy), basta);
+  };
+}
+
+/** Para dois PDFs do mesmo programa: os quadrados de `b` que em `a`, neste lugar, são os mesmos ponto por ponto. Todos de uma vez. */
+export function mesmosQuadrados(a: Foto, b: Foto, foraA: Uint8Array, foraB: Uint8Array, sx: number, sy: number): (x: number, y: number) => boolean {
+  const { largura: l, altura: h } = b;
+  const lado = QUADRADO / 2;
+  const colunas = Math.ceil(l / lado) + 1;
+  const somas = new Uint32Array(colunas * (Math.ceil(h / lado) + 1));
+  for (let y = 0; y < h; y++) {
+    const ay = y + sy;
+    const dentro = ay >= 0 && ay < a.altura;
+    for (let x = 0, i = y * l; x < l; x++, i++) {
+      if (foraB[i]) continue;
+      const ax = x + sx;
+      const ia = dentro && ax >= 0 && ax < a.largura ? ay * a.largura + ax : -1;
+      if (ia >= 0 && foraA[ia]) continue;
+      const f = b.pontos[i]! - (ia < 0 ? 255 : a.pontos[ia]!);
+      if (f) somas[Math.floor(y / lado) * colunas + Math.floor(x / lado)]! += Math.abs(f);
+    }
+  }
+  return (x, y) => {
+    const i = Math.floor(y / lado) * colunas + Math.floor(x / lado);
+    return somas[i]! + somas[i + 1]! + (somas[i + colunas] ?? 0) + (somas[i + colunas + 1] ?? 0) < IDENTICO;
+  };
+}
+/** Um ponto ou dois, um quase nada mais claros. */
+const IDENTICO = 12;
+
+/** Os quadrados com alguma tinta fora de `fora`. */
+export function comTinta({ foto: { largura: l, altura: h }, tinta: { tinta } }: Preparada, fora: Uint8Array): [x: number, y: number][] {
+  const lado = QUADRADO / 2;
+  const colunas = Math.ceil(l / lado) + 1;
+  const linhas = Math.ceil(h / lado) + 1;
+  const somas = new Float32Array(colunas * linhas);
+  for (let y = 1; y < h - 1; y++) for (let x = 1, i = y * l + 1; x < l - 1; x++, i++) if (tinta[i]! > 0.02 && !fora[i]) somas[Math.floor(y / lado) * colunas + Math.floor(x / lado)]! += tinta[i]!;
+  const saida: [number, number][] = [];
+  for (let m = 0; m < linhas - 1; m++) for (let k = 0; k < colunas - 1; k++) {
+    const i = m * colunas + k;
+    if (somas[i]! + somas[i + 1]! + somas[i + colunas]! + somas[i + colunas + 1]! > 0.6) saida.push([k * lado, m * lado]);
   }
   return saida;
+}
+
+/** Quanto pode sobrar num quadrado: mais onde há letra, e tanto mais quanto maior ela for. */
+export function bastaEm(regra: Uint8Array, l: number, h: number, x: number, y: number, minimo = SOBRA): number {
+  let mais = 0;
+  for (const [dx, dy] of [[4, 4], [1, 1], [6, 1], [1, 6], [6, 6]] as const) if (x + dx < l && y + dy < h) mais = Math.max(mais, regra[(y + dy) * l + x + dx]!);
+  return mais > 1 ? (mais - 2) / 50 : minimo;
 }
 
 // ─── os sinais desenhados ────────────────────────────────────────────────────────────────────────────────────────

@@ -61,16 +61,22 @@ export function PainelDasMudancas({ mudancas }: { mudancas: Mudancas }) {
             {itens(certas, lista.length)}
           </>
         )}
+        {!resultado.nadaEmComum && <p className={css.limite}>{LIMITE}</p>}
       </div>
     </section>
   );
 }
 
+/** O que a comparação não garante, mude o que mudar. */
+const LIMITE = "Uma mudança só na cor, no tamanho ou no tipo da letra, ou num desenho muito pequeno, pode não aparecer.";
+
 /** Só diz que é igual quando tudo se leu, tudo se comparou, e nada ficou em dúvida. */
 function semMudancas({ resultado }: Mudancas): string {
   if (resultado.nadaEmComum) return "Os dois não têm quase nada em comum.";
   if (saoIguais(resultado)) return "O texto dos dois é igual.";
-  return resultado.conferir.length ? "Nenhuma mudança certa." : "Nenhuma mudança no que foi comparado.";
+  if (resultado.conferir.length) return "Nenhuma mudança confirmada.";
+  const soPalavras = !resultado.naoComparados.length && resultado.fora.every((f) => f.motivo === "so-palavras");
+  return soPalavras ? "As palavras dos dois são as mesmas." : "Nenhuma mudança no que foi comparado.";
 }
 
 function Item({ mudanca: m, atual, primeira, aoIr }: { mudanca: Mudanca; atual: boolean; primeira: boolean; aoIr: () => void }) {

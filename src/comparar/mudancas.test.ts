@@ -137,6 +137,29 @@ describe("o alto e o pé das páginas", () => {
     const [a, b] = [comPe([BASE, MAIS], (n) => `Edição de março ${n}`), comPe([BASE, MAIS], (n) => `Edição de abril ${n}`)];
     expect(mudancas(a, b)).toEqual([["trocou", "março", "abril"]]);
   });
+
+  it("o número do contrato que mudou só na segunda página, e por acaso parece contar as páginas, é mudança", () => {
+    const [a, b] = [comPe([BASE, MAIS], () => "Contrato nº 12/2026"), comPe([BASE, MAIS], (n) => `Contrato nº ${n + 11}/2026`)];
+    expect(mudancas(a, b)).toEqual([["trocou", "12", "13"]]);
+    expect(mudancas(b, a)).toEqual([["trocou", "13", "12"]]);
+    // O que conta as páginas nos dois não é mudança, tenha o novo quantas tiver.
+    expect(mudancas(comPe([BASE, MAIS], (n) => `Caderno 7, ${n + 4}`), comPe([[...BASE, ...MAIS]], (n) => `Caderno 7, ${n + 4}`))).toEqual([]);
+  });
+
+  it("uma lista que continua de uma página à outra não tem cabeçalho, quebre onde quebrar", () => {
+    const linhas = Array.from({ length: 120 }, (_, i) => `${String((i % 28) + 1).padStart(2, "0")}/0${1 + Math.floor(i / 28)} Compra ${10 + ((i * 37) % 90)},00`);
+    const em = (n: number, ls = linhas) => documentoDe(Array.from({ length: Math.ceil(ls.length / n) }, (_, p) => folha(pagina(p + 1, { textos: ls.slice(p * n, p * n + n).map((l, k) => escrita(l, 72, 60 + k * 21)) }))));
+    expect(mudancas(em(28), em(33))).toEqual([]);
+    // A primeira linha de uma página, que passaria por cabeçalho, mudou: aparece.
+    expect(mudancas(em(28), em(33, linhas.with(28, linhas[28]!.replace(/\d+,00/, "7,00"))))).toEqual([["trocou", linhas[28]!.split(" ")[2], "7,00"]]);
+  });
+
+  it("o número impresso numa página que não anda com ela é mudança; contar de outro número, uma só", () => {
+    const paginas = [BASE.slice(0, 1), BASE.slice(1), MAIS.slice(0, 2), MAIS.slice(2)];
+    const a = comPe(paginas, (n) => `Página ${n}`);
+    expect(mudancas(a, comPe(paginas, (n) => `Página ${n === 3 ? 8 : n}`))).toEqual([["trocou", "Página 3", "Página 8"]]);
+    expect(mudancas(a, comPe(paginas, (n) => `Página ${n + 4}`))).toHaveLength(1);
+  });
 });
 
 describe("o sumário", () => {

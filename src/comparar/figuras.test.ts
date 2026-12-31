@@ -5,8 +5,10 @@ import { compararFiguras, diferem, semBeirada, type AbrirImagem, type Figura, ty
 type Desenho = (x: number, y: number) => number;
 /** Uma figura é uma conta: que cinza há em cada ponto, de 0 a 1 nos dois lados. */
 const desenhos = new Map<Figura, { desenho: Desenho; largura: number; altura: number }>();
+const numeros = new Map<Desenho, number>();
 const figura = (desenho: Desenho, pagina = 0, lugar = 0, largura = 300, altura = 200): Figura => {
-  const f: Figura = { pagina, caixa: { x1: lugar, y1: lugar, x2: lugar + largura, y2: lugar + altura }, imagem: { tipo: "png", dados: new Uint8Array() } };
+  if (!numeros.has(desenho)) numeros.set(desenho, numeros.size + 1);
+  const f: Figura = { pagina, caixa: { x1: lugar, y1: lugar, x2: lugar + largura, y2: lugar + altura }, imagem: { tipo: "png", dados: new Uint8Array([numeros.get(desenho)!]) } };
   desenhos.set(f, { desenho, largura, altura });
   return f;
 };
@@ -52,9 +54,28 @@ it("a que mudou acha a sua; a que entrou e a que saiu ficam sozinhas", async () 
 });
 
 it("o emblema do alto de todas as páginas conta uma vez", async () => {
-  const [a, b] = [[0, 1, 2].map((p) => figura(morro, p)), [0, 1, 2].map((p) => figura(planta("7"), p))];
+  const sete = planta("7");
+  const [a, b] = [[0, 1, 2].map((p) => figura(morro, p)), [0, 1, 2].map((p) => figura(sete, p))];
   expect(await compararFiguras(a, b, abrir)).toEqual([{ antiga: a[0], nova: b[0] }]);
   expect(await compararFiguras(a, [figura(morro)], abrir)).toEqual([]);
+});
+
+it("duas que trocaram de página, uma que falta numa, uma que virou outra que já havia: nenhuma se cala", async () => {
+  const [sete, oito] = [planta("7"), planta("8")];
+  const [a, b] = [[figura(sete, 0), figura(oito, 1)], [figura(oito, 0), figura(sete, 1)]];
+  const sobre = (x: Figura[], y: Figura[], noMesmoLugar: [Figura, Figura][]) => ({ noMesmoLugar, todas: [x, y] as const, paginas: [4, 4] as const });
+  expect(await compararFiguras(a, b, abrir, sobre(a, b, [[a[0]!, b[0]!], [a[1]!, b[1]!]]))).toEqual([{ antiga: a[0], nova: b[0] }, { antiga: a[1], nova: b[1] }]);
+  // O selo de todas as páginas falta na terceira. As outras três já se viram iguais.
+  const [selos, tres] = [[0, 1, 2, 3].map((p) => figura(sete, p)), [0, 1, 3].map((p) => figura(sete, p))];
+  expect(await compararFiguras([selos[2]!], [], abrir, sobre(selos, tres, []))).toEqual([{ antiga: selos[2] }]);
+  // Com uma página a mais, há um a mais, e ninguém mudou nada.
+  expect(await compararFiguras([], [selos[3]!], abrir, { ...sobre(selos.slice(0, 3), selos, []), paginas: [3, 4] })).toEqual([]);
+});
+
+it("uma figura nova empurra as outras: só ela entrou", async () => {
+  const [sete, oito] = [planta("7"), planta("8")];
+  const [a, b] = [[figura(sete)], [figura(oito), figura(sete, 0, 300)]];
+  expect(await compararFiguras(a, b, abrir, { noMesmoLugar: [[a[0]!, b[0]!]], todas: [a, b], paginas: [1, 1] })).toEqual([{ nova: b[0] }]);
 });
 
 it("uma que não abre: das figuras não se diz nada", async () => {

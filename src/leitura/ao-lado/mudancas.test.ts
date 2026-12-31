@@ -20,8 +20,10 @@ it.each([
   [{ ...mudanca("riscado", lado("A multa"), lado("A multa")), em: "antigo" as const }, "Está riscado no antigo: A multa"],
   [{ ...mudanca("coberto", lado("A multa"), lado("A multa")), em: "novo" as const }, "Não se vê no novo: A multa"],
   [mudanca("sinal", lado("Mensal"), lado("Mensal")), "Mudou uma marca ao lado de: Mensal"],
-  [{ ...mudanca("aparencia", lado("3.500"), lado("3.500")), duvida: "desenho" as const }, "Não se vê igual nos dois: 3.500"],
-  [{ ...mudanca("aparencia", lado(""), lado("")), duvida: "desenho" as const }, "Um pedaço da página não se vê igual nos dois"],
+  [{ ...mudanca("aparencia", lado("3.500"), lado("3.500")), duvida: "desenho" as const }, "Não se vê igual nos dois: 3.500. As letras são as mesmas. O desenho não é o mesmo. Olhe nas duas páginas."],
+  [{ ...mudanca("aparencia", lado(""), lado("")), duvida: "desenho" as const }, "Um pedaço da página não se vê igual nos dois. O desenho não é o mesmo. Olhe nas duas páginas."],
+  [{ ...mudanca("em-branco", NADA, NADA), em: "novo" as const }, "Entrou uma página em branco"],
+  [{ ...mudanca("em-branco", NADA, NADA), em: "antigo" as const }, "Saiu uma página em branco"],
   [{ ...mudanca("figura", lado(""), lado("")), duvida: "figura" as const }, "Uma figura mudou. Pode ser a mesma, salva de outro jeito."],
   [{ ...mudanca("saiu", lado("A rega"), NADA), duvida: "ao-lado" as const }, "Saiu: A rega. Pode estar na página que não se leu."],
 ])("a mudança em palavras (%#)", (m, frase) => expect(emPalavras(m)).toBe(frase));
@@ -46,8 +48,10 @@ it("o que ficou fora: de qual dos dois, todas as páginas, e por quê", () => {
       { qual: "antigo", pagina: 3, motivo: "imagem" },
       { qual: "antigo", pagina: 9, motivo: "imagem" },
       { qual: "novo", pagina: 7, motivo: "letras" },
+      { qual: "novo", pagina: 8, motivo: "so-palavras" },
+      { qual: "novo", pagina: 9, motivo: "so-palavras" },
     ], [12, 12]),
-  ).toEqual(["O antigo, p. 1 a 3 e 9: são imagens, e o texto não foi lido", "O novo, p. 4: não abriu", "O novo, p. 7: tem letras que o programa não consegue ler"]);
+  ).toEqual(["O antigo, p. 1 a 3 e 9: são imagens, e o texto não foi lido", "O novo, p. 4: não abriu", "O novo, p. 8 e 9: têm outra letra ou outro arranjo, e só as palavras foram comparadas", "O novo, p. 7: tem letras que o programa não consegue ler"]);
 });
 
 it("quando são todas as páginas, diz do PDF inteiro", () => {

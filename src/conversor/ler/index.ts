@@ -34,10 +34,14 @@ export interface FolhaLida {
   escala: number;
   /** Destas medidas para as da página (contratos/pdf.ts), já com o giro: x' = a·x + c·y + e, y' = b·x + d·y + f. */
   naPagina: readonly number[];
+  /** Quanto a página foi virada para se ler: numa que se vê em pé, zero. */
+  virada: number;
   /** O que está guardado em cada campo de escrever e em cada lista. O desenho dele pode ser antigo, e dizer outra coisa. */
   campos: readonly CampoGuardado[];
   /** As anotações como o PDF.js as entrega: links, campos, comentários, carimbos. */
   anotacoes: readonly AnotacaoDoPdf[];
+  /** Tudo o que se clica e leva a algum lugar, de cima para baixo, também os botões e o que não está em cima de texto. */
+  ligacoes: readonly Ligacao[];
   /** O PDF.js reclamou de algo que não conseguiu ler nesta página. O que se leu pode não ser tudo. */
   reclamou: boolean;
   /** Desenha um pedaço da página, só com os pedidos dados (ou só a anotação dada). */
@@ -49,6 +53,12 @@ export interface FolhaLida {
   /** A página desenha letras de que não diz nada: parecem um espaço, ou coisa nenhuma, e têm tinta. Só depois de desenhar. */
   escondeLetras: () => boolean;
   soltar: () => void;
+}
+
+export interface Ligacao {
+  /** `outro`: um comando do PDF, ou um arquivo. O leitor não o cumpre; só diz qual é. `perdido`: a página para onde ia não se achou. */
+  para: LinkLido | { outro: string } | { perdido: true };
+  comTexto: boolean;
 }
 
 export interface AnotacaoDoPdf {
@@ -66,6 +76,8 @@ export interface AnotacaoDoPdf {
   /** O endereço como está escrito, também quando não é de internet. */
   unsafeUrl?: string;
   dest?: unknown;
+  action?: string;
+  actions?: unknown;
   /** O arquivo que ela leva, para pedir ao PDF. */
   fileId?: string | null;
   hidden?: boolean;
@@ -146,7 +158,7 @@ export class LeitorDoPdf {
       return { x1: Math.min(ax, bx), y1: Math.min(ay, by), x2: Math.max(ax, bx), y2: Math.max(ay, by) };
     };
     const reclamou = (this.estragos?.() ?? -1) > antes;
-    const { textos, comentarios, rabiscos } = await this.#anotar(numero, anotacoes, d.textos, naVista);
+    const { textos, comentarios, rabiscos, ligacoes } = await this.#anotar(numero, anotacoes, d.textos, naVista);
 
     const lida: PaginaLida = {
       numero,
@@ -169,8 +181,10 @@ export class LeitorDoPdf {
       lida,
       escala,
       naPagina: [ax - ox, ay - oy, bx - ox, by - oy, ox, oy],
+      virada: (folha.rotate - vista.rotation + 360) % 360,
       campos: anotacoes.flatMap((a) => guardado(a, naVista) ?? []),
       anotacoes,
+      ligacoes,
       reclamou,
       desenhar: async (caixa, oQue, op) => (await this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op))!.imagem,
       desenharJusto: (caixa, oQue, op) => this.#desenhar(folha, vista.rotation, escala, d.anotacoes, caixa, oQue, op, true),
@@ -184,6 +198,7 @@ export class LeitorDoPdf {
     const comentarios: Comentario[] = [];
     const rabiscos: Rabisco[] = [];
     const ondeEsta = new Map<string, Caixa[]>();
+    const ligacoes: { caixa: Caixa; ligacao: Ligacao }[] = [];
     for (const a of anotacoes) {
       const caixa = naVista(a.rect);
       const quadros: Caixa[] = [];
@@ -198,10 +213,16 @@ export class LeitorDoPdf {
 
       if (a.subtype === "Link") {
         const link = await this.#link(a);
-        if (link) textos = mudarDentro(textos, caixa, (p) => (p.link = link));
+        let comTexto = false;
+        if (link) textos = mudarDentro(textos, caixa, (p) => {
+          p.link = link;
+          comTexto = true;
+        });
+        ligacoes.push({ caixa, ligacao: { para: link ?? comando(a), comTexto } });
         continue;
       }
       if (a.subtype === "Widget") {
+        if (a.url || a.unsafeUrl || a.dest || a.action || a.actions) ligacoes.push({ caixa, ligacao: { para: (await this.#link(a)) ?? comando(a), comTexto: false } });
         textos = campo(a, caixa, textos);
         continue;
       }
@@ -227,7 +248,8 @@ export class LeitorDoPdf {
       const data = this.pdfjs.PDFDateString.toDateObject(a.modificationDate ?? a.creationDate ?? "");
       comentarios.push({ pagina: paginaAtual, numero, texto, autor: a.titleObj?.str.trim() ?? "", data: data ?? null, ponto: preso ? null : { x: caixa.x1, y: (caixa.y1 + caixa.y2) / 2 } });
     }
-    return { textos, comentarios, rabiscos };
+    ligacoes.sort((x, y) => (Math.abs(x.caixa.y1 - y.caixa.y1) > 3 ? x.caixa.y1 - y.caixa.y1 : x.caixa.x1 - y.caixa.x1));
+    return { textos, comentarios, rabiscos, ligacoes: ligacoes.map((l) => l.ligacao) };
   }
 
   async #link(a: AnotacaoDoPdf): Promise<LinkLido | null> {
@@ -410,3 +432,5 @@ function paraNo(n: NoDoPdf): No {
   }
   return no;
 }
+
+const comando = (a: AnotacaoDoPdf): Ligacao["para"] => (a.dest ? { perdido: true } : { outro: JSON.stringify([a.unsafeUrl ?? a.url ?? null, a.action ?? null, a.actions ?? null]) });

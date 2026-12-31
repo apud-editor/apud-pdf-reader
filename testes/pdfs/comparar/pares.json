@@ -191,12 +191,29 @@
  "datas-na-direita": {
   "antigo": "datas-antigo.pdf",
   "novo": "datas-novo.pdf",
-  "mudancas": []
+  "mudancas": [
+   [
+    "em-branco",
+    "",
+    ""
+   ]
+  ]
  },
  "tabela-comprida": {
   "antigo": "comprida-antiga.pdf",
   "novo": "comprida-nova.pdf",
   "mudancas": []
+ },
+ "empurrado": {
+  "antigo": "empurrado-antigo.pdf",
+  "novo": "empurrado-novo.pdf",
+  "mudancas": [
+   [
+    "entrou",
+    "",
+    "Este parágrafo entrou"
+   ]
+  ]
  },
  "ficha-preenchida": {
   "antigo": "../ficha.pdf",

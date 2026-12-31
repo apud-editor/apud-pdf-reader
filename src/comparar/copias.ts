@@ -7,8 +7,9 @@ import type { Lado, Mudanca, Qual, Resultado } from "./tipos.ts";
 export interface Copia {
   em: Qual;
   folha: Folha;
-  /** A página do outro PDF que é igual a ela. */
+  /** A página do outro PDF que é igual a ela ou, de uma em branco, a que está onde ela estaria. */
   igual: Folha;
+  emBranco?: true;
 }
 
 /** Com menos palavras que isto, duas páginas iguais não são cópias: são duas folhas de rosto, duas fichas vazias. */
@@ -38,6 +39,29 @@ export function acharCopias(folhas: Record<Qual, readonly Folha[]>): Copia[] {
   return saida.sort((x, y) => x.folha.lida.numero - y.folha.lida.numero);
 }
 
+/** As páginas em branco que só um dos dois tem: nelas não há palavra que diga que faltam. `brancas`: de cada PDF, quais são. */
+export function acharEmBranco(folhas: Record<Qual, readonly Folha[]>, brancas: Record<Qual, ReadonlySet<Folha>>): Copia[] {
+  const em: Qual = brancas.novo.size > brancas.antigo.size ? "novo" : "antigo";
+  // A que não abriu no outro pode ser uma delas.
+  const aMais = brancas[em].size - brancas[outro(em)].size - folhas[outro(em)].filter((f) => f.fora).length;
+  if (aMais <= 0) return [];
+  // Cada uma, pelas páginas escritas que vêm antes dela.
+  const antes = (q: Qual) => folhas[q].flatMap((f, i) => (brancas[q].has(f) ? [{ folha: f, n: folhas[q].slice(0, i).filter((o) => !brancas[q].has(o)).length }] : []));
+  const dela = antes(outro(em)).map((o) => o.n);
+  const [soltas, outras] = [[] as Copia[], [] as Copia[]];
+  for (const { folha, n } of antes(em)) {
+    const escritas = folhas[outro(em)].filter((f) => !brancas[outro(em)].has(f));
+    const copia: Copia = { em, folha, igual: escritas[Math.min(n, escritas.length - 1)] ?? folhas[outro(em)][0]!, emBranco: true };
+    const k = dela.indexOf(n);
+    if (k < 0) soltas.push(copia);
+    else {
+      dela.splice(k, 1);
+      outras.push(copia);
+    }
+  }
+  return [...soltas, ...outras].slice(0, aMais).sort((x, y) => x.folha.lida.numero - y.folha.lida.numero);
+}
+
 /** O que está escrito na página, e onde. Vazia quando não dá para dizer que outra é a mesma. */
 function chaveDe({ lida, fora, duvidas }: Folha): string {
   if (fora || duvidas?.includes("pela-metade")) return "";
@@ -52,9 +76,10 @@ const mesmaFoto = (a: Folha["foto"], b: Folha["foto"]) => !a || !b || ("apertada
 export function comAsCopias(r: Resultado, copias: readonly Copia[], lado: (folha: Folha) => Lado): Resultado {
   if (!copias.length || r.nadaEmComum) return r;
   const mudancas = [...r.mudancas];
-  for (const { em, folha, igual } of copias) {
+  for (const { em, folha, igual, emBranco } of copias) {
     const [cheio, vazio]: [Lado, Lado] = [lado(folha), { texto: "", marcas: [], lugar: { pagina: igual.lida.numero } }];
-    const nova: Mudanca = em === "novo" ? { tipo: "entrou", antigo: vazio, novo: cheio } : { tipo: "saiu", antigo: cheio, novo: vazio };
+    const tipo = emBranco ? "em-branco" : em === "novo" ? "entrou" : "saiu";
+    const nova: Mudanca = em === "novo" ? { tipo, antigo: vazio, novo: cheio, em } : { tipo, antigo: cheio, novo: vazio, em };
     const i = mudancas.findIndex((m) => m[em].lugar.pagina > folha.lida.numero);
     mudancas.splice(i < 0 ? mudancas.length : i, 0, nova);
   }

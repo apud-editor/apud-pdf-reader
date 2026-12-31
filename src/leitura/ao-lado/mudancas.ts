@@ -131,7 +131,10 @@ export function comeco(m: Mudanca): string {
       return "Mudou uma marca ao lado de: ";
     case "aparencia":
       return texto ? "Não se vê igual nos dois: " : "Um pedaço da página não se vê igual nos dois";
+    case "em-branco":
+      return m.em === "novo" ? "Entrou uma página em branco" : "Saiu uma página em branco";
     case "figura":
+      if (m.duvida === "lugar") return "Uma figura mudou de lugar ou de tamanho";
       return antigo.marcas.length && novo.marcas.length ? "Uma figura mudou" : novo.marcas.length ? "Entrou uma figura" : "Saiu uma figura";
   }
 }
@@ -141,12 +144,16 @@ export const fim = (m: Mudanca) => (m.tipo === "numeracao" ? " (o texto é o mes
 const PODE_SER: Record<Duvida, string> = {
   leitura: "Pode ser só uma letra lida errado.",
   "ao-lado": "Pode estar na página que não se leu.",
-  desenho: "",
+  desenho: "O desenho não é o mesmo. Olhe nas duas páginas.",
   figura: "Pode ser a mesma, salva de outro jeito.",
   lugar: "Pode ser só o jeito de um dos dois.",
 };
 /** Por que esta vale conferir, em vez de ser certa. */
-export const porque = (m: Mudanca) => (m.duvida ? PODE_SER[m.duvida] : "");
+export const porque = (m: Mudanca) => {
+  if (!m.duvida) return "";
+  // "3.500,00" e "3.500,00": sem isto, a pessoa lê duas vezes o mesmo número e não entende.
+  return (m.duvida === "desenho" && m.tipo === "aparencia" && m.antigo.texto ? "As letras são as mesmas. " : "") + PODE_SER[m.duvida];
+};
 
 export const emPalavras = (m: Mudanca) => {
   const [a, b] = [encurtar(m.antigo.texto), encurtar(m.novo.texto)];
@@ -163,6 +170,7 @@ const PORQUE: Record<MotivoDeFora, readonly [uma: string, varias: string, inteir
   imagem: ["é uma imagem, e o texto não foi lido", "são imagens, e o texto não foi lido", "é escaneado, e o texto não foi lido"],
   "em-parte": ["é uma imagem, e só uma parte do texto foi lida", "são imagens, e só uma parte do texto foi lida", "é escaneado, e só uma parte do texto foi lida"],
   reconhecida: ["é uma imagem, e alguma palavra pode ter sido lida errado", "são imagens, e alguma palavra pode ter sido lida errado", "é escaneado, e alguma palavra pode ter sido lida errado"],
+  "so-palavras": ["tem outra letra ou outro arranjo, e só as palavras foram comparadas", "têm outra letra ou outro arranjo, e só as palavras foram comparadas", "tem outra letra ou outro arranjo, e só as palavras foram comparadas"],
   letras: ["tem letras que o programa não consegue ler", "têm letras que o programa não consegue ler", "tem letras que o programa não consegue ler"],
 };
 

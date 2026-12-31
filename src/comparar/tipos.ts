@@ -27,9 +27,10 @@ export interface Lado {
  * - `link`: o texto é o mesmo, e o endereço para onde ele leva é outro.
  * - `sinal`: a bolinha, o quadradinho ou o desenho pequeno junto do texto não é mais o mesmo.
  * - `figura`: uma imagem ou um desenho não é mais o mesmo.
+ * - `em-branco`: uma página em branco que só um dos dois tem.
  * - `aparencia`: as palavras são as mesmas, e a página, vista, não é.
  */
-export type TipoDaMudanca = "trocou" | "entrou" | "saiu" | "mudou-de-lugar" | "mudou-de-coluna" | "numeracao" | "riscado" | "coberto" | "link" | "sinal" | "figura" | "aparencia";
+export type TipoDaMudanca = "trocou" | "entrou" | "saiu" | "mudou-de-lugar" | "mudou-de-coluna" | "numeracao" | "riscado" | "coberto" | "link" | "sinal" | "figura" | "em-branco" | "aparencia";
 
 /** Por que uma mudança pode não ser uma. */
 export type Duvida =
@@ -48,7 +49,7 @@ export interface Mudanca {
   tipo: TipoDaMudanca;
   antigo: Lado;
   novo: Lado;
-  /** Em qual dos dois está `riscado`, ou `coberto`. */
+  /** Em qual dos dois está `riscado`, ou `coberto`, ou a página a mais. */
   em?: Qual;
   /** Só nas que valem conferir. */
   duvida?: Duvida;
@@ -67,7 +68,9 @@ export type MotivoDeFora =
   /** Tem letras que o PDF desenha sem dizer quais são. */
   | "letras"
   /** É uma imagem, e o texto dela foi reconhecido: pode faltar, ou sobrar, uma palavra. */
-  | "reconhecida";
+  | "reconhecida"
+  /** Tem outra letra, ou outro arranjo: as palavras se compararam, e o desenho da página não. */
+  | "so-palavras";
 
 export interface DeFora {
   qual: Qual;

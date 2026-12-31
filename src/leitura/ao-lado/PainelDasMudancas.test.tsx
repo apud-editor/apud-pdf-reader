@@ -123,16 +123,18 @@ it("Próxima, Anterior e o F8 levam os dois lados ao lugar, cada um na sua pági
 
 it("sem diferença nenhuma, diz que o texto é igual, e não há por onde andar", async () => {
   await comparados(resultado());
-  expect(painel()!.textContent).toBe("MudançasO texto dos dois é igual.");
+  expect(painel()!.textContent).toBe(`MudançasO texto dos dois é igual.${LIMITE}`);
 });
 
+const LIMITE = "Uma mudança só na cor, no tamanho ou no tipo da letra, ou num desenho muito pequeno, pode não aparecer.";
 const FORA: readonly DeFora[] = [{ qual: "novo", pagina: 4, motivo: "nao-abriu" }];
 const NADA = "Nenhuma mudança no que foi comparado.";
 it.each<[string, Partial<Resultado>, string]>([
-  ["uma página não se leu", { fora: FORA }, `MudançasFicou fora da comparaçãoO novo, p. 4: não abriu${NADA}`],
-  ["as figuras não se compararam", { naoComparados: ["figuras"] }, `MudançasFicou fora da comparaçãoAs figuras: não foram comparadas${NADA}`],
-  ["alguém anotou num dos dois", { naoComparados: ["anotacoes"] }, `MudançasFicou fora da comparaçãoAs anotações: não são as mesmas nos dois${NADA}`],
-  ["os links e os anexos são outros", { naoComparados: ["links", "anexos"] }, `MudançasFicou fora da comparaçãoOs links: não são os mesmos nos doisOs arquivos anexados: não são os mesmos nos dois${NADA}`],
+  ["uma página não se leu", { fora: FORA }, `MudançasFicou fora da comparaçãoO novo, p. 4: não abriu${NADA}${LIMITE}`],
+  ["as figuras não se compararam", { naoComparados: ["figuras"] }, `MudançasFicou fora da comparaçãoAs figuras: não foram comparadas${NADA}${LIMITE}`],
+  ["alguém anotou num dos dois", { naoComparados: ["anotacoes"] }, `MudançasFicou fora da comparaçãoAs anotações: não são as mesmas nos dois${NADA}${LIMITE}`],
+  ["os links e os anexos são outros", { naoComparados: ["links", "anexos"] }, `MudançasFicou fora da comparaçãoOs links: não são os mesmos nos doisOs arquivos anexados: não são os mesmos nos dois${NADA}${LIMITE}`],
+  ["a letra de um é outra", { fora: [{ qual: "novo", pagina: 1, motivo: "so-palavras" }] }, `MudançasFicou fora da comparaçãoO novo, p. 1: tem outra letra ou outro arranjo, e só as palavras foram comparadasAs palavras dos dois são as mesmas.${LIMITE}`],
   ["os dois não têm nada em comum", { nadaEmComum: true, naoComparados: ["figuras"] }, "MudançasOs dois não têm quase nada em comum."],
 ])("quando %s, a tela diz, e não diz que é igual", async (_, r, frase) => {
   await comparados(resultado(r));
@@ -141,7 +143,7 @@ it.each<[string, Partial<Resultado>, string]>([
 
 it("a dúvida do reconhecimento vai para Vale conferir, com o motivo e outra marca, e nunca some atrás de um igual", async () => {
   await comparados(resultado({ conferir: [{ ...mudanca("trocou", lado("rn"), lado("m")), duvida: "leitura" }] }));
-  expect(painel()!.textContent).toBe("MudançasAnterior1 de 1PróximaNenhuma mudança certa.Vale conferirp. 1rn virou mPode ser só uma letra lida errado.");
+  expect(painel()!.textContent).toBe(`MudançasAnterior1 de 1PróximaNenhuma mudança confirmada.Vale conferirp. 1rn virou mPode ser só uma letra lida errado.${LIMITE}`);
   expect([marcas(0), marcas(1)]).toEqual([["incerta (atual)"], ["incerta (atual)"]]);
 });
 
