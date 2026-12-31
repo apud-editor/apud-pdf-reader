@@ -13,10 +13,10 @@ mod fontes;
 mod foto;
 mod geometria;
 mod leitura;
-mod letra;
+pub(crate) mod letra;
 mod limpo;
 mod linhas;
-mod mapa;
+pub(crate) mod mapa;
 mod pagina;
 #[cfg(test)]
 mod provas;

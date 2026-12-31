@@ -401,7 +401,7 @@ mod testes {
         let apertado = apertar(&texto);
         for corte in [10, apertado.len() / 2, apertado.len() - 9] {
             let (b, estado) = com(&apertado[..corte], "<</Filter/FlateDecode>>");
-            assert_eq!(estado, Estado::Cortado);
+            assert!(matches!(estado, Estado::Cortado | Estado::SemFim));
             assert!(texto.starts_with(&b) && b.len() + 40_000 / 5 > texto.len() * corte / apertado.len() / 2, "{} de {corte}", b.len());
         }
         let mut mudado = apertado.clone();

@@ -251,6 +251,12 @@ impl<'a> Mapa<'a> {
         d.get(chave).ok().and_then(|o| self.seguir(o))
     }
 
+    /// O conteúdo de um fluxo, até onde ele se lê.
+    pub fn aberto(&self, numero: u32) -> Option<Vec<u8>> {
+        let c = self.coisas.get(&numero)?;
+        Some(abrir(c.dados.as_deref()?, &filtros(c.objeto.as_dict().ok()?, |o| self.seguir(o)), ABERTO_DEMAIS).bytes)
+    }
+
     /// Quantos conteúdos têm o tamanho que dizem, ou se abrem até o fim com a conta certa.
     pub fn inteiros(&self) -> usize {
         let sem_filtro = |c: &&Coisa| c.exato && c.objeto.as_dict().is_ok_and(|d| filtros(d, |o| self.seguir(o)).is_empty());

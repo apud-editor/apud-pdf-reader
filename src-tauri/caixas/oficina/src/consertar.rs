@@ -3,6 +3,7 @@
 //! se lê (`salvar.rs`), e sai um arquivo novo. O que faltou em cada página se diz: nunca se diz que veio tudo se não veio.
 
 mod abrir;
+mod acabar;
 mod achar;
 mod arvore;
 mod desenho;

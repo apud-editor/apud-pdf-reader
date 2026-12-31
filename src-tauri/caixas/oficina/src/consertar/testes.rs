@@ -157,6 +157,43 @@ fn a_foto_e_a_letra_perdidas_nao_levam_a_pagina() {
     }
 }
 
+/// Um PDF sem índice, só com estes objetos, do 1 em diante.
+fn solto(objetos: &[&str]) -> Vec<u8> {
+    let corpo: String = objetos.iter().enumerate().map(|(i, o)| format!("{} 0 obj\n{o}\nendobj\n", i + 1)).collect();
+    format!("%PDF-1.4\n{corpo}").into_bytes()
+}
+
+/// O que sai não pode apontar para nada, nem trazer uma coisa no lugar de outra: há leitores que reclamam.
+#[test]
+fn o_que_a_pagina_chama_e_sumiu_ganha_alguem_no_lugar() {
+    let desenho = |d: &str| format!("<</Length {}>>stream\n{d}\nendstream", d.len());
+    let estragado = solto(&[
+        "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[7 0 R 90 0 R 8 0 R]>>>>",
+        "<</Type/Pages/Count 2/Kids[3 0 R 4 0 R]/MediaBox[0 0 200 200]/Resources 91 0 R>>",
+        "<</Type/Page/Parent 2 0 R/Contents 5 0 R/Annots[7 0 R 92 0 R]>>",
+        "<</Type/Page/Parent 2 0 R/Contents 6>>",
+        &desenho("q /G1 gs /F1 12 Tf BT 20 100 Td (Pera e uva) Tj ET Q /Im1 Do BT /F2 12 Tf 20 50 Td <00240025> Tj ET"),
+        "7",
+        "<</Type/Annot/Subtype/Widget/FT/Tx/T(nome)>>",
+        "[1 2]",
+    ]);
+    let (c, novo) = feito(&estragado, "");
+    assert_eq!((c.paginas, c.faltas.iter().map(|f| (f.pagina, f.em_branco)).collect::<Vec<_>>()), (2, vec![(1, false), (2, true)]));
+    assert!(textos(&novo, "")[0].starts_with("Peraeuva"));
+    let d = lopdf::Document::load_mem(&novo).unwrap();
+    let paginas: Vec<_> = d.get_pages().into_values().map(|p| d.get_dictionary(p).unwrap()).collect();
+    let usa = |lista: &str, nome: &str| d.get_dict_in_dict(d.get_dict_in_dict(paginas[0], b"Resources").unwrap(), lista.as_bytes()).unwrap().get(nome.as_bytes()).and_then(|o| d.dereference(o)).unwrap().1;
+    assert!(usa("XObject", "Im1").as_stream().is_ok());
+    assert!(usa("ExtGState", "G1").as_dict().is_ok());
+    assert_eq!(usa("Font", "F1").as_dict().unwrap().get(b"BaseFont").unwrap().as_name().unwrap(), b"Helvetica");
+    // Dois bytes por letra, e ninguém sabe quais são: não se inventa um texto.
+    assert_eq!(usa("Font", "F2").as_dict().unwrap().get(b"Subtype").unwrap().as_name().unwrap(), b"Type0");
+    assert!(!paginas[1].has(b"Contents"));
+    assert_eq!(paginas[0].get(b"Annots").unwrap().as_array().unwrap().len(), 0);
+    let campos = d.get_dict_in_dict(d.catalog().unwrap(), b"AcroForm").unwrap().get(b"Fields").unwrap().as_array().unwrap();
+    assert_eq!(campos.len(), 1);
+}
+
 #[test]
 fn dois_pdfs_colados_saem_um_depois_do_outro() {
     let (um, outro) = (prova("horta"), prova("giradas"));

@@ -3,11 +3,13 @@
 
 use super::abrir::{abrir, abrir_ate_o_buraco, desapertar, filtros, maior_buraco, Estado, ABERTO_DEMAIS};
 use super::achar::separa;
+use super::acabar::{medir_aparencias, sem_dono, Letras};
 use super::arvore::Arvore;
 use super::desenho::{limpar, Pedaco};
 use super::jpeg;
 use super::mapa::{e_do_tipo, Mapa};
 use super::quebras::Quebras;
+use crate::cobrir::mapa::Mapa as TabelaDeNomes;
 use crate::inteiro::apertar;
 use flate2::{write::ZlibEncoder, Compression};
 use jpeg_encoder::{ColorType, Encoder};
@@ -237,6 +239,7 @@ impl Oficio<'_, '_> {
             }
         }
         self.examinar_todos(&papeis);
+        self.trocar_letras(&mut papeis);
         if arvore.catalogo.is_none() {
             // Era o começo do documento que dizia que camadas ficam escondidas.
             let camadas: Vec<u32> = papeis.keys().copied().filter(|n| self.m.coisas.get(n).is_some_and(|c| e_do_tipo(&c.objeto, b"OCG"))).collect();
@@ -261,7 +264,9 @@ impl Oficio<'_, '_> {
 
         for n in &paginas {
             self.conteudo(*n);
+            self.completar(*n);
         }
+        medir_aparencias(self.m, &papeis.keys().copied().collect::<Vec<_>>());
         let vivos: Vec<u32> = papeis.keys().copied().filter(|n| self.m.coisas.contains_key(n)).collect();
         let mut novos = Vec::new();
         for &n in &vivos {
@@ -276,6 +281,18 @@ impl Oficio<'_, '_> {
         }
         let faltas = paginas.iter().map(|n| self.marcas.get(n).copied().unwrap_or(0)).collect();
         Salvo { paginas, faltas, catalogo, sobre, estrago, sumario }
+    }
+
+    /// O texto de uma letra que se perdeu passa a outra.
+    fn trocar_letras(&mut self, papeis: &mut HashMap<u32, Papel>) {
+        let mut letras: Vec<u32> = papeis.iter().filter(|(n, p)| **p == Letra && self.m.coisas.contains_key(n)).map(|(n, _)| *n).collect();
+        letras.sort_unstable();
+        let primeiro = self.livre;
+        let mut troca = Letras::nova(&mut self.livre);
+        letras.into_iter().for_each(|n| troca.trocar(self.m, n));
+        let faltas = troca.faltas;
+        faltas.into_iter().for_each(|(n, f)| self.marcar(n, f));
+        papeis.extend((primeiro..self.livre).map(|n| (n, DaLetra)));
     }
 
     /// Cada página passa a dizer sozinha tudo o que herdava da lista.
@@ -301,6 +318,7 @@ impl Oficio<'_, '_> {
                 quebrada |= self.m.coisas[mae].estrago;
                 for chave in HERDA {
                     if self.m.campo(&pagina, chave).is_none() {
+                        quebrada |= matches!(d.get(chave), Ok(Object::Reference((n, _))) if self.m.perdido(*n, self.indice_inteiro));
                         if let Some(v) = d.get(chave).ok().filter(|_| self.m.campo(d, chave).is_some()) {
                             pagina.set(chave, v.clone());
                         }
@@ -615,7 +633,8 @@ impl Oficio<'_, '_> {
     fn refazer_foto(&self, d: &Dictionary, formato: &[u8], b: &[u8]) -> Exame {
         if !matches!(formato, b"DCTDecode" | b"DCT") {
             // Dos outros formatos, cada leitor desenha o que consegue.
-            return if b.len() > 64 { Exame::Marcar } else { Exame::Perdido };
+            let comeca_bem = formato != b"JPXDecode" || b.starts_with(&[0, 0, 0, 12, b'j', b'P', b' ', b' ', 13, 10, 0x87, 10]) || b.starts_with(&[0xff, 0x4f, 0xff, 0x51]);
+            return if b.len() > 64 && comeca_bem { Exame::Marcar } else { Exame::Perdido };
         }
         match jpeg::conferir(b) {
             jpeg::Foto::Perdida => return Exame::Perdido,
@@ -649,14 +668,19 @@ impl Oficio<'_, '_> {
     /// Remonta o desenho de uma página que perdeu algum pedaço.
     fn conteudo(&mut self, pagina: u32) {
         let Some(d) = self.m.dicionario(pagina) else { return };
-        let Ok(dito) = d.get(b"Contents") else { return };
-        let mut partes: Vec<u32> = Vec::new();
-        let mut junta = |o: &Object| if let Object::Reference((n, _)) = o { partes.push(*n) };
-        match (dito, self.m.seguir(dito)) {
-            (_, Some(Object::Array(v))) | (Object::Array(v), _) => v.iter().for_each(&mut junta),
-            (o, _) => junta(o),
+        let partes = self.partes(d);
+        if partes.is_empty() && !matches!(d.get(b"Contents"), Err(_) | Ok(Object::Array(_) | Object::Null)) {
+            self.marcar(pagina, EM_BRANCO);
+            if let Some(Object::Dictionary(d)) = self.m.coisas.get_mut(&pagina).map(|c| &mut c.objeto) {
+                d.remove(b"Contents");
+            }
+            return;
         }
-        let sumiu = |n: &u32| !self.m.coisas.contains_key(n) && self.m.perdido(*n, self.indice_inteiro);
+        // Um pedaço que não é desenho também se perdeu.
+        let sumiu = |n: &u32| match self.m.coisas.get(n) {
+            Some(c) => c.dados.is_none(),
+            None => self.m.perdido(*n, self.indice_inteiro),
+        };
         if !partes.iter().any(|n| self.pedacos.contains_key(n) || sumiu(n)) {
             return;
         }
@@ -664,7 +688,7 @@ impl Oficio<'_, '_> {
             if let Some(p) = self.pedacos.get(n) {
                 return Pedaco { bytes: p.bytes.clone(), ..*p };
             }
-            let inteiro = self.m.coisas.get(n).and_then(|c| Some(abrir(c.dados.as_deref()?, &filtros(c.objeto.as_dict().ok()?, |o| self.m.seguir(o)), ABERTO_DEMAIS).bytes));
+            let inteiro = self.m.aberto(*n);
             Pedaco { inteiro: inteiro.is_some(), bytes: inteiro.unwrap_or_default(), continua: false }
         }).collect();
         let limpo = limpar(&pedacos);
@@ -677,7 +701,52 @@ impl Oficio<'_, '_> {
             d.set("Contents", (numero, 0));
         }
     }
+
+    /// O que a página chama pelo nome e se perdeu ganha alguém no lugar.
+    fn completar(&mut self, pagina: u32) {
+        let Some(d) = self.m.dicionario(pagina).filter(|_| self.marcas.contains_key(&pagina)) else { return };
+        let mut desenho = Vec::new();
+        for n in self.partes(d) {
+            desenho.extend(self.m.aberto(n).unwrap_or_default());
+            desenho.push(b'\n');
+        }
+        let faltam = sem_dono(self.m, d, &desenho);
+        if faltam.is_empty() {
+            return;
+        }
+        let dicionario = |o: Option<&Object>| o.and_then(|o| o.as_dict().ok()).cloned().unwrap_or_default();
+        let mut usa = dicionario(self.m.campo(d, b"Resources"));
+        let mut calada = None;
+        for ((lista, nome), dois) in faltam {
+            let mut nomes = dicionario(self.m.campo(&usa, lista.as_bytes()));
+            let quem = if dois {
+                let n = *calada.get_or_insert_with(|| Letras::nova(&mut self.livre).calada(self.m));
+                self.marcar(pagina, PEDACO);
+                Object::Reference((n, 0))
+            } else {
+                NENHUM
+            };
+            nomes.set(nome, quem);
+            usa.set(lista, nomes);
+        }
+        if let Some(Object::Dictionary(d)) = self.m.coisas.get_mut(&pagina).map(|c| &mut c.objeto) {
+            d.set("Resources", usa);
+        }
+    }
+
+    /// Os pedaços do desenho de uma página, na ordem.
+    fn partes(&self, d: &Dictionary) -> Vec<u32> {
+        let Ok(dito) = d.get(b"Contents") else { return Vec::new() };
+        let numero = |o: &Object| o.as_reference().ok().map(|r| r.0);
+        match self.m.seguir(dito) {
+            Some(Object::Array(v)) => v.iter().filter_map(numero).collect(),
+            _ => numero(dito).into_iter().collect(),
+        }
+    }
 }
+
+/// Um objeto que não existe: no lugar dele entra o que não atrapalha o resto.
+const NENHUM: Object = Object::Reference((u32::MAX, 0));
 
 impl Papel {
     fn max_de(self, outro: Papel) -> Papel {
@@ -756,14 +825,11 @@ fn nomes_ate_aqui(mut b: Vec<u8>) -> Option<Vec<u8>> {
     b.truncate(linha + 1);
     let ultima = |que: &str| memchr::memmem::rfind(&b, que.as_bytes()).unwrap_or(0);
     let aberta = ["bfchar", "bfrange"].into_iter().find(|t| ultima(&format!("begin{t}")) > ultima(&format!("end{t}")));
-    if ultima("beginbf") == 0 {
-        return None;
-    }
     if let Some(t) = aberta {
         b.extend_from_slice(format!("end{t}\n").as_bytes());
     }
-    b.extend_from_slice(b"endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
-    Some(b)
+    let nomes = TabelaDeNomes::ler(&b);
+    (!nomes.letras.is_empty()).then(|| nomes.escrever_letras(nomes.largo.unwrap_or(2)))
 }
 
 /// Tira de um objeto o que aponta para nada, e põe no lugar o que faz falta.
@@ -775,9 +841,27 @@ struct Faxina<'f, 'm, 'a> {
     novos: &'f mut Vec<(u32, Object, Option<Vec<u8>>)>,
 }
 
+/// Sem o tipo e o nome, nenhum leitor sabe que letra é.
+fn e_letra(d: &Dictionary) -> bool {
+    let tipo = d.get(b"Subtype").and_then(Object::as_name).unwrap_or_default();
+    tipo == b"Type3" || !tipo.is_empty() && (d.has(b"BaseFont") || d.has(b"FontDescriptor"))
+}
+
 impl Faxina<'_, '_, '_> {
-    fn existe(&self, n: u32) -> bool {
-        self.m.coisas.get(&n).is_some_and(|c| self.daqui.contains(&n) || !e_do_tipo(&c.objeto, b"Page"))
+    fn existe(&self, n: u32, papel: Papel) -> bool {
+        let Some(c) = self.m.coisas.get(&n) else { return false };
+        let diz = |chave| c.objeto.as_dict().is_ok_and(|d| d.has(chave));
+        let serve = match papel {
+            Conteudo => c.dados.is_some() || matches!(c.objeto, Object::Array(_)),
+            Figura => c.dados.is_some() && diz(b"Subtype"),
+            Letra => c.dados.is_none() && c.objeto.as_dict().is_ok_and(e_letra),
+            ArquivoDeLetra | Nomes => c.dados.is_some(),
+            // Sem o lugar dela, uma anotação não se mostra.
+            Anotacao => matches!(c.objeto, Object::Array(_)) || diz(b"Rect"),
+            Jeito | Sombra | Desenho => matches!(c.objeto, Object::Dictionary(_) | Object::Array(_)),
+            _ => true,
+        };
+        serve && (self.daqui.contains(&n) || !e_do_tipo(&c.objeto, b"Page"))
     }
 
     fn novo(&mut self, o: Dictionary, dados: Option<Vec<u8>>) -> Object {
@@ -789,8 +873,11 @@ impl Faxina<'_, '_, '_> {
 
     fn limpar(&mut self, o: Object, pai: Papel, na_pagina: bool) -> Option<Object> {
         match o {
-            Object::Reference((n, _)) if self.existe(n) => Some(Object::Reference((n, 0))),
+            Object::Reference((n, _)) if self.existe(n, pai) => Some(Object::Reference((n, 0))),
             Object::Reference(_) => self.no_lugar(pai),
+            Object::Dictionary(d) if pai == Letra && !e_letra(&d) => self.no_lugar(pai),
+            // Lixo onde só cabe um objeto.
+            Object::Array(_) | Object::String(..) | Object::Integer(_) | Object::Real(_) | Object::Boolean(_) if matches!(pai, Letra | Figura | Jeito) => None,
             Object::Array(v) => {
                 if let [Object::Name(tipo), Object::Reference((n, _))] = &v[..] {
                     if tipo == b"ICCBased" && !self.m.coisas.contains_key(n) {
@@ -810,7 +897,12 @@ impl Faxina<'_, '_, '_> {
             Object::Dictionary(d) => {
                 let mut limpo = Dictionary::new();
                 for (c, v) in d {
-                    if let Some(v) = self.limpar(v, papel(pai, &c, na_pagina), false) {
+                    let mut v = self.limpar(v, papel(pai, &c, na_pagina), false);
+                    // Nestas listas só cabe quem existe.
+                    if let (Some(Object::Array(v)), b"Fields" | b"Kids" | b"CO") = (&mut v, &c[..]) {
+                        v.retain(|o| matches!(self.m.seguir(o), Some(Object::Dictionary(_))));
+                    }
+                    if let Some(v) = v {
                         limpo.set(c, v);
                     }
                 }

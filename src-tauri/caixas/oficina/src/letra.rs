@@ -42,6 +42,11 @@ pub fn ler(texto: &str) -> Option<Vec<Vec<Letra>>> {
     texto.split('\n').map(|l| l.chars().map(uma).collect()).collect()
 }
 
+/// O número de uma letra dentro do arquivo, e a largura dela.
+pub fn numero(c: char) -> Option<(u16, u16)> {
+    medidas().letras.get(&c).copied()
+}
+
 pub fn largura(letras: &[Letra], tamanho: f64) -> f64 {
     letras.iter().map(|l| l.largura as f64).sum::<f64>() * tamanho / 1000.0
 }
@@ -74,27 +79,39 @@ pub fn pecas(numeros: [ObjectId; 5]) -> [(ObjectId, Object); 5] {
         }
         esperado = n.checked_add(1);
     }
-    let do_sistema = dictionary! {
-        "Registry" => Object::String(b"Adobe".to_vec(), StringFormat::Literal),
-        "Ordering" => Object::String(b"Identity".to_vec(), StringFormat::Literal),
-        "Supplement" => 0,
-    };
     [
         (fonte, Object::Dictionary(dictionary! {
             "Type" => "Font", "Subtype" => "Type0", "BaseFont" => NOME, "Encoding" => "Identity-H",
             "DescendantFonts" => vec![Object::Reference(medida)], "ToUnicode" => para_copiar,
         })),
         (medida, Object::Dictionary(dictionary! {
-            "Type" => "Font", "Subtype" => "CIDFontType2", "BaseFont" => NOME, "CIDSystemInfo" => do_sistema,
+            "Type" => "Font", "Subtype" => "CIDFontType2", "BaseFont" => NOME, "CIDSystemInfo" => do_sistema(),
             "FontDescriptor" => descricao, "CIDToGIDMap" => "Identity", "DW" => 1000, "W" => larguras,
         })),
-        (descricao, Object::Dictionary(dictionary! {
-            "Type" => "FontDescriptor", "FontName" => NOME, "Flags" => 4, "FontBBox" => m.caixa.map(Object::Integer).to_vec(),
-            "ItalicAngle" => 0, "Ascent" => m.alto, "Descent" => m.pe, "CapHeight" => m.maiuscula, "StemV" => 80, "FontFile2" => arquivo,
-        })),
-        (arquivo, apertada(dictionary! { "Length1" => ARQUIVO.len() as i64 }, ARQUIVO.to_vec())),
+        (descricao, Object::Dictionary(dizer_como_e(NOME, arquivo))),
+        (arquivo, no_arquivo()),
         (para_copiar, apertada(Dictionary::new(), mapa(&por_numero).into_bytes())),
     ]
+}
+
+pub fn do_sistema() -> Dictionary {
+    dictionary! {
+        "Registry" => Object::String(b"Adobe".to_vec(), StringFormat::Literal),
+        "Ordering" => Object::String(b"Identity".to_vec(), StringFormat::Literal),
+        "Supplement" => 0,
+    }
+}
+
+pub fn dizer_como_e(nome: &str, arquivo: ObjectId) -> Dictionary {
+    let m = medidas();
+    dictionary! {
+        "Type" => "FontDescriptor", "FontName" => nome, "Flags" => 4, "FontBBox" => m.caixa.map(Object::Integer).to_vec(),
+        "ItalicAngle" => 0, "Ascent" => m.alto, "Descent" => m.pe, "CapHeight" => m.maiuscula, "StemV" => 80, "FontFile2" => arquivo,
+    }
+}
+
+pub fn no_arquivo() -> Object {
+    apertada(dictionary! { "Length1" => ARQUIVO.len() as i64 }, ARQUIVO.to_vec())
 }
 
 fn apertada(d: Dictionary, conteudo: Vec<u8>) -> Object {
