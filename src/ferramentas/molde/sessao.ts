@@ -112,6 +112,8 @@ export class Sessao<O extends object> {
   #pasta: string | null = null;
   #vezDoDestino = 0;
   #perguntando = false;
+  /** Com o arquivo da lista não há o que fazer: o próximo entra no lugar dele. */
+  #semJeito = false;
   /** Os arquivos de um trabalho que parou no meio, saindo do disco. */
   #desfazendo: Promise<void> | null = null;
   #pararDeOuvir: (() => void) | undefined;
@@ -162,8 +164,8 @@ export class Sessao<O extends object> {
       espera?.receber(servem);
       return !!espera;
     }
-    // Depois de pronto, um arquivo novo começa outra vez.
-    let lista = this.estado.fase === "pronto" ? [] : [...this.estado.arquivos];
+    // Depois de pronto, ou de um arquivo que não tem jeito, um novo começa outra vez.
+    let lista = this.estado.fase === "pronto" || this.#semJeito ? [] : [...this.estado.arquivos];
     if (lugares) {
       // Dois de uma vez ocupam os dois. Um só vai para o lugar que a pessoa apontou, para o vazio ou, sem nenhum vazio, para o segundo.
       const vazio = ([0, 1] as const).find((l) => !lista.some((a) => a.lugar === l)) ?? 1;
@@ -223,6 +225,7 @@ export class Sessao<O extends object> {
     const outro = arquivos[0]?.caminho !== this.estado.arquivos[0]?.caminho;
     if (outro) this.#nome = null;
     this.#paraSalvar = null;
+    this.#semJeito = false;
     const opcoes = outro ? { ...this.estado.opcoes, ...this.molde.esquecer } : this.estado.opcoes;
     this.#mudar({ ...junto, arquivos, opcoes, ...((outro || arquivos.length !== 1) && { quais: "todas", escritas: "" }) });
     for (const id of this.#capas.keys()) if (!arquivos.some((a) => a.id === id)) this.#capas.delete(id);
@@ -542,6 +545,7 @@ export class Sessao<O extends object> {
       }
       const escrita = await this.apoio.salvador.escreverPasta(pasta).catch(() => pasta);
       if (signal.aborted) return;
+      this.#semJeito = escolhaResolve(erro) === "outro-arquivo";
       this.#mudar({ fase: "erro", falha: { frase: fraseDe(erro, escrita), mudarResolve: mudarResolve(erro), escolhaResolve: escolhaResolve(erro) } });
     }
   }

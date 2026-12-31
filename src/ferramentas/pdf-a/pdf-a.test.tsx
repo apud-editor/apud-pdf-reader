@@ -13,6 +13,9 @@ import { aConferir } from "../montagem.ts";
 import { valeConferir } from "./frases.ts";
 import { pdfA } from "./pdf-a.ts";
 
+const janela = vi.hoisted(() => ({ escolher: vi.fn<() => Promise<{ caminho: string; nome: string }[]>>() }));
+vi.mock("../../ponte/escolher.ts", async (original) => ({ ...(await original<object>()), escolherArquivos: janela.escolher }));
+
 const [TESE, ATA, EDITAL] = ["C:\\Casa\\Tese.pdf", "C:\\Casa\\Ata.pdf", "C:\\Casa\\Edital.pdf"];
 let apoio: ApoioDeMentira;
 let responder: (caminho: string) => Partial<Convertido> | Promise<Partial<Convertido>>;
@@ -140,16 +143,38 @@ it("entre vários, diz qual não deu e volta para a lista", async () => {
   expect(achar("button", "Converter em PDF/A")).toBeTruthy();
 });
 
-it("a folha grande demais: diz o motivo, sozinha ou entre outros", async () => {
+it("a folha grande demais, sozinha: diz o motivo", async () => {
   responder = (caminho) => (caminho === TESE ? Promise.reject(new ErroDaOficina("folha-enorme")) : {});
   await entrar(TESE);
   await mandar();
   expect(texto()).toContain("O PDF tem uma folha com mais de 5 metros, e o PDF/A não aceita.");
   expect(procurar("button", "Tentar de novo")).toBeUndefined();
+  expect(salvos()).toEqual([]);
+});
+
+it("a folha grande demais, entre outros: diz de qual PDF é", async () => {
+  responder = (caminho) => (caminho === TESE ? Promise.reject(new ErroDaOficina("folha-enorme")) : {});
   await entrar(TESE, ATA);
   await mandar();
   expect(texto()).toContain("O PDF “Tese” tem uma folha com mais de 5 metros, e o PDF/A não aceita. Tire esse PDF da lista e tente de novo.");
   expect(salvos()).toEqual([]);
+});
+
+it("recusado sozinho, o PDF dá lugar aos que vêm depois, e não os trava", async () => {
+  responder = (caminho) => (caminho === TESE ? Promise.reject(new ErroDaOficina("folha-enorme")) : {});
+  await entrar(TESE);
+  await mandar();
+  janela.escolher.mockResolvedValueOnce([]).mockResolvedValueOnce([ATA, EDITAL].map(escolhido));
+  // Fechar a janela sem escolher nada não tira o que estava na lista.
+  clicar(achar("button", "Escolher PDF…"));
+  await espera();
+  expect(texto()).toContain("Tese");
+  clicar(achar("button", "Adicionar"));
+  await espera();
+  expect(texto()).not.toContain("Tese");
+  await mandar();
+  expect(texto()).toContain("Conferidos: seguem o PDF/A-2b.");
+  expect(salvos()).toEqual(["Ata (PDF-A).pdf", "Edital (PDF-A).pdf"]);
 });
 
 it("a cópia que não abre com todas as páginas não se salva", async () => {
