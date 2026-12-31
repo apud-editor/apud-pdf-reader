@@ -416,9 +416,10 @@ fn sem_a_pagina(sao: &[u8], qual: usize, solta: bool) -> Option<(Vec<u8>, usize,
     Some((b, lugar, filhos))
 }
 
-/// Troca cada algarismo da lista de um PDF que já teve uma página apagada, e diz no que deu cada troca, com o motivo.
-fn na_lista(inteiro: &[u8], senha: &str, qual: usize, solta: bool) -> Option<Vec<(&'static str, String)>> {
-    let (sao, lista, havia) = sem_a_pagina(inteiro, qual, solta)?;
+/// Troca cada algarismo da lista de um PDF que já teve páginas apagadas, uma de cada vez, e diz no que deu cada troca, com o motivo.
+fn na_lista(inteiro: &[u8], senha: &str, quais: &[usize], solta: bool) -> Option<Vec<(&'static str, String)>> {
+    let (primeira, outras) = quais.split_first()?;
+    let (sao, lista, havia) = outras.iter().try_fold(sem_a_pagina(inteiro, *primeira, solta)?, |(b, ..), q| sem_a_pagina(&b, *q, solta))?;
     let r = consertar(&sao, senha, None).unwrap().0;
     if !matches!(r, Conserto::EmOrdem { .. }) {
         return Some(vec![("SÃO, E NÃO EM ORDEM", format!("{r:?}"))]);
@@ -435,13 +436,13 @@ fn na_lista(inteiro: &[u8], senha: &str, qual: usize, solta: bool) -> Option<Vec
         let b = com_outro_algarismo(&sao, onde, mais);
         let p = provar((&sao, &textos), &b, senha);
         let avisou = ["incerta", "ultimaMudanca", "semOrdem", "listaAntiga"].iter().any(|a| p.motivo.contains(&format!("\"{a}\":true"))) || !p.motivo.contains("\"faltas\":[]") || !p.motivo.contains("\"semLugar\":0");
-        // A lista ficou igual à de quem apagou a página vizinha: não há o que notar.
+        // A lista ficou igual à de quem apagou a página vizinha: não há o que notar, a não ser que o índice diga qual saiu.
         let ficou = String::from_utf8_lossy(&b[comeco..fim]).into_owned();
         let mut antes = havia.iter();
         let de_outra = ficou.split(" 0 R").filter_map(|n| n.trim().parse::<u32>().ok()).all(|n| antes.any(|a| *a == n));
         let deu = match () {
             () if p.certas == textos.len() => "tudo certo",
-            () if p.motivo.contains("em-ordem") && de_outra => "em ordem, como se fosse outra a apagada",
+            () if p.motivo.contains("em-ordem") && de_outra && solta => "em ordem, como se fosse outra a apagada",
             () if p.motivo.contains("em-ordem") => "EM ORDEM, E NÃO",
             () if !avisou => "SEM AVISO",
             () => "avisou",
@@ -453,12 +454,20 @@ fn na_lista(inteiro: &[u8], senha: &str, qual: usize, solta: bool) -> Option<Vec
 /// Num PDF que já teve uma página apagada, a que falta e a que saiu parecem a mesma coisa.
 #[test]
 fn depois_de_apagar_uma_pagina_a_lista_com_um_numero_trocado_avisa() {
+    let uma = (0..3).flat_map(|i| [(vec![i], true), (vec![i], false)]);
+    // Apagadas em duas vezes, e o índice diz quais foram.
+    let duas = [(vec![2, 0], false), (vec![0, 1], false)];
+    let casos: Vec<(Vec<usize>, bool)> = uma.chain(duas).collect();
     for (nome, inteiro, senha) in provas().into_iter().filter(|(n, _, _)| ["misturado", "giradas", "moderno"].contains(&n.as_str())) {
-        for (qual, solta) in (0..3).flat_map(|i| [(i, true), (i, false)]) {
-            let v = na_lista(&inteiro, senha, qual, solta).unwrap();
+        for (quais, solta) in &casos {
+            // Uma lista de menos de três não perde mais nenhuma.
+            let Some(v) = na_lista(&inteiro, senha, quais, *solta) else {
+                assert!(quais.len() > 1 && nome != "giradas", "{nome}, sem {quais:?}");
+                continue;
+            };
             assert!(v.iter().any(|(deu, _)| *deu == "avisou"), "{nome}");
             for (deu, motivo) in v {
-                assert!(deu.starts_with(char::is_lowercase), "{nome}, sem a {}, {solta}: {deu} {motivo}", qual + 1);
+                assert!(deu.starts_with(char::is_lowercase), "{nome}, sem {quais:?}, {solta}: {deu} {motivo}");
             }
         }
     }
@@ -470,14 +479,16 @@ fn depois_de_apagar_uma_pagina_a_lista_com_um_numero_trocado_avisa() {
 fn um_algarismo_na_lista_depois_de_apagar() {
     let parte = std::env::var("PARTE").unwrap_or("0/1".into());
     let (parte, de) = parte.split_once('/').map(|(a, b)| (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap())).unwrap();
-    let mut contas: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut contas: BTreeMap<String, usize> = BTreeMap::new();
     for (nome, inteiro, senha) in provas().into_iter().filter(|(n, b, s)| s.is_empty() && !JA_ESTRAGADOS.iter().any(|r| n.contains(r)) && b.len() <= 400_000) {
-        for (qual, solta) in (0..12).flat_map(|i| [(i, true), (i, false)]).skip(parte).step_by(de) {
-            for (deu, motivo) in na_lista(&inteiro, senha, qual, solta).unwrap_or_default() {
-                *contas.entry("tudo").or_default() += 1;
-                *contas.entry(deu).or_default() += 1;
+        let quais = (0..12).map(|i| vec![i]).chain((0..4).flat_map(|i| (0..4).map(move |j| vec![i, j])));
+        for (quais, solta) in quais.flat_map(|v| [(v.clone(), true), (v, false)]).skip(parte).step_by(de) {
+            let como = format!("{} {}", if quais.len() == 1 { "uma," } else { "duas," }, if solta { "solta" } else { "livre" });
+            for (deu, motivo) in na_lista(&inteiro, senha, &quais, solta).unwrap_or_default() {
+                *contas.entry(format!("{como}: tudo")).or_default() += 1;
+                *contas.entry(format!("{como}: {deu}")).or_default() += 1;
                 if deu.starts_with(char::is_uppercase) {
-                    println!("{deu}: {nome}, sem a {}, {}: {motivo}", qual + 1, if solta { "solta" } else { "livre" });
+                    println!("{deu}: {nome}, sem {quais:?}, {como}: {motivo}");
                 }
             }
         }

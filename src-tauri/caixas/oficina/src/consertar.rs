@@ -260,8 +260,8 @@ fn uma(motor: &Motor, bytes: &[u8], lido: &mut Varrido, parte: Parte, senha: &st
         return Ok((Recomposto::Nada, Feito::default()));
     }
     let em_ordem = !arvore.torta && !arvore.incerta && !arvore.mudou;
-    // Uma lista de páginas esquisita, mas que não perdeu nada, não é um estrago.
-    let esquisita = || indice_certo && !arvore.muda && !mapa.sem_final && arvore.folhas.iter().all(|f| f.is_some_and(|n| mapa.coisas.contains_key(&n))) && !mapa.coisas.values().any(|c| c.estrago && c.objeto.as_dict().is_ok_and(|d| d.has(b"Kids")));
+    // Uma lista de páginas esquisita, mas que não perdeu nada, não é um estrago. Uma página que o índice diz ter sido apagada, é.
+    let esquisita = || indice_certo && !arvore.muda && !arvore.antiga && !mapa.sem_final && arvore.folhas.iter().all(|f| f.is_some_and(|n| mapa.coisas.contains_key(&n))) && !mapa.coisas.values().any(|c| c.estrago && c.objeto.as_dict().is_ok_and(|d| d.has(b"Kids")));
     let inteiro = !salvo.estrago && !nomes.mudou && !mapa.trava_mudou && !arvore.outra_conta && original.as_ref().is_some_and(|p| p.cifrado() == mapa.cifra.is_some()) && arvore.sem_lugar == 0 && !mapa.parou && (em_ordem || esquisita());
     if let Some(p) = original.as_ref().filter(|p| inteiro && indice_certo && p.paginas() == paginas && vistas.is_none_or(|v| v as usize == paginas)) {
         if (0..paginas).all(|i| p.tem_pagina(i)) {
