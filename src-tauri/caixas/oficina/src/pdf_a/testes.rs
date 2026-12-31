@@ -72,6 +72,13 @@ fn iguais(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// A letra que não veio no PDF se desenha com a do computador, e nem todo computador tem a japonesa.
+fn tem_tinta(bytes: &[u8], linhas: usize) -> bool {
+    let motor = crate::pdfium::motor().unwrap();
+    let desenho = motor.abrir(bytes, None).unwrap().desenho(0, (595, 842), false).unwrap().unwrap();
+    desenho.chunks_exact(4).take(595 * linhas).any(|p| p[0] < 128)
+}
+
 #[test]
 fn os_pdfs_dificeis_viram_pdf_a() {
     let mut nomes: Vec<String> = std::fs::read_dir(pasta().join("pdf-a")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n.ends_with(".pdf")).collect();
@@ -85,7 +92,11 @@ fn os_pdfs_dificeis_viram_pdf_a() {
             continue;
         }
         let Feito { dito, copia, porques } = feito.unwrap_or_else(|e| panic!("{nome}: {e:?}"));
-        assert_eq!(dito, esperado(&nome), "{nome}: {porques:?}");
+        let mut certo = esperado(&nome);
+        if nome == "letra-do-japao.pdf" && !tem_tinta(&antes, 100) {
+            certo.sem_letra = vec![1];
+        }
+        assert_eq!(dito, certo, "{nome}: {porques:?}");
         assert_eq!(copia.is_none(), dito.ja_era, "{nome}");
         let Some(copia) = copia else { continue };
         assert_eq!(conferir::conferir(&copia), [], "{nome}");
@@ -301,12 +312,13 @@ fn o_texto_sem_letra_nenhuma_fica_dito() {
         };
         let letra = dictionary! { "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "Horta", "Encoding" => "Identity-H", "DescendantFonts" => vec![filha.into()] };
         let sinais: String = texto.encode_utf16().map(|c| format!("{c:04X}")).collect();
-        converter(uma_pagina(&format!("BT /F 20 Tf {modo} Tr 40 150 Td <{sinais}> Tj ET"), dictionary! { "Font" => dictionary! { "F" => letra } }), "").unwrap().dito
+        let pdf = uma_pagina(&format!("BT /F 20 Tf {modo} Tr 40 150 Td <{sinais}> Tj ET"), dictionary! { "Font" => dictionary! { "F" => letra } });
+        (tem_tinta(&pdf, 842), converter(pdf, "").unwrap().dito)
     };
     // Letras da Etiópia.
-    let d = com("\u{1230}\u{120b}\u{121d}", 0);
-    assert_eq!((&d.imagens[..], &d.sem_letra[..]), (&[1][..], &[1][..]));
-    assert!(com("\u{1230}\u{120b}\u{121d}", 3).sem_letra.is_empty(), "sem tinta, não falta nada");
+    let (desenhada, d) = com("\u{1230}\u{120b}\u{121d}", 0);
+    assert_eq!((&d.imagens[..], d.sem_letra.is_empty()), (&[1][..], desenhada));
+    assert!(com("\u{1230}\u{120b}\u{121d}", 3).1.sem_letra.is_empty(), "sem tinta, não falta nada");
 }
 
 /// Uma cor sem nada dentro derrubava a oficina.
