@@ -62,7 +62,7 @@ Todas salvam uma cópia nova, nunca por cima.
 
 A 4e espera o "sim" porque um dado mal coberto é um dano que não se desfaz.
 
-**Desenhadas, mas fora da primeira versão:** PDF em Excel e Word em PDF. Não aparecem no programa até existirem. "Assinar" também fica para depois.
+**Feitas depois da primeira versão:** Assinar na página (6a) e pelo gov.br (6b), PDF em Excel (7a), Marca-d'água (8a), Word em PDF (8b), Comparar dois PDFs (8c), Consertar PDF (8d) e Converter em PDF/A (8e). Cada uma tem o seu registro em `documentos/estado/`.
 
 ## Etapa 5: acabar
 | Parte | O que é | Depende de | Modelo |
