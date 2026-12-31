@@ -49,6 +49,15 @@ async function digitar(p: Page) {
   await p.getByLabel("Seu nome").fill("Joana Prates");
   await p.waitForSelector("[role=radiogroup] text");
 }
+async function comEstragado(nome: string) {
+  const p = await telas.abrir();
+  await p.getByRole("link", { name: "Ferramentas" }).or(botao(p, "Ferramentas")).first().click();
+  await p.getByRole("main").getByRole("button", { name: /^Consertar.PDF/ }).click();
+  const [escolha] = await Promise.all([p.waitForEvent("filechooser"), botao(p, "Escolher PDF…").click()]);
+  await escolha.setFiles(`testes/pdfs/${nome}`);
+  await botao(p, "Consertar").click();
+  return p;
+}
 async function comAssinatura() {
   const p = await naFerramenta(/Assinar/, "dia-a-dia/contrato.pdf");
   await digitar(p);
@@ -239,6 +248,21 @@ const TELAS: Record<string, () => Promise<Page>> = {
     // Nenhuma palavra a menos: só o que ele não desenha. As letras dependem do computador que roda o teste.
     const conferir = await p.getByRole("region", { name: "Vale conferir" }).getByRole("listitem").allInnerTexts();
     expect(conferir.map((c) => c.replace(/\s+/g, " ")).filter((c) => !/^As? letras? /.test(c))).toEqual(["A figura não apareceu p. 3", "O gráfico não apareceu p. 1", "O PDF pode sair um pouco diferente do que o Word mostra"]);
+    return p;
+  },
+  "Consertar PDF, com uma página em branco": async () => {
+    const p = await comEstragado("conteudo-estragado.pdf");
+    await p.getByRole("heading", { name: "5 de 6 páginas foram recuperadas. A 4 ficou em branco." }).waitFor();
+    return p;
+  },
+  "Consertar PDF, do que está em ordem": async () => {
+    const p = await comEstragado("horta.pdf");
+    await p.getByRole("heading", { name: "Este PDF está em ordem." }).waitFor();
+    return p;
+  },
+  "Consertar PDF, sem nada que se salve": async () => {
+    const p = await comEstragado("estragado.pdf");
+    await p.getByText("Não deu para recuperar nenhuma página.").first().waitFor();
     return p;
   },
   "a espera": async () => {
