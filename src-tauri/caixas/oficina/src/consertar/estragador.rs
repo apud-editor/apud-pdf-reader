@@ -25,6 +25,17 @@ pub fn estragos(sao: &[u8]) -> Vec<Estragado> {
     for (nome, como) in QUEBRAS {
         sai(format!("quebras {nome}"), como(sao));
     }
+    let decimos = |n: usize| sao.len() * n / 10;
+    for n in [1, 5] {
+        sai(format!("sem os primeiros {}%", n * 10), sao[decimos(n)..].to_vec());
+    }
+    for n in [3, 6] {
+        let (de, ate) = (decimos(n), (decimos(n) + 1024).min(sao.len()));
+        sai(format!("sem 1024 em {}%", n * 10), [&sao[..de], &sao[ate..]].concat());
+        sai(format!("1024 repetidos em {}%", n * 10), [&sao[..ate], &sao[de..]].concat());
+        sai(format!("1024 de lixo em {}%", n * 10), [&sao[..de], &lixo(ate - de), &sao[ate..]].concat());
+    }
+    sai("aberto e salvo como texto".into(), String::from_utf8_lossy(sao).into_owned().into_bytes());
     let lixo = lixo(5000);
     sai("lixo curto no começo".into(), [b"<br />\n<b>Warning</b>: sem permissao\n", sao].concat());
     sai("lixo no começo".into(), [&lixo, sao].concat());

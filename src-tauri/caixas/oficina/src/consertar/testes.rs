@@ -103,7 +103,7 @@ fn o_que_a_tela_nao_mostra_inteiro_se_refaz() {
 #[test]
 fn nada_se_perde_calado() {
     // (o PDF, a senha, quantas páginas se recuperam somando todos os estragos)
-    for (nome, senha, ao_menos) in [("horta", "", 134), ("outro-inteiro", "", 183), ("ficha-com-senha", "vaso", 53), ("assinado-com-campos", "", 36), ("cifra-aes-256-moderno", "vaso", 32)] {
+    for (nome, senha, ao_menos) in [("horta", "", 170), ("outro-inteiro", "", 215), ("ficha-com-senha", "vaso", 69), ("assinado-com-campos", "", 41), ("cifra-aes-256-moderno", "vaso", 36)] {
         let sao = prova(nome);
         let textos = textos(&sao, senha);
         let mut certas = 0;
@@ -218,6 +218,40 @@ fn o_download_que_recomecou_e_um_pdf_so() {
     let (c, novo) = feito(&[&sao[..sao.len() / 2], &sao].concat(), "");
     assert_eq!((c.colados, c.paginas, c.faltas.len()), (1, 6, 0));
     assert_eq!(textos(&novo, ""), textos(&sao, ""));
+}
+
+/// O PDFium não pula uma quebra de linha a mais antes do conteúdo apertado, e mostraria a página em branco.
+#[test]
+fn a_quebra_a_mais_antes_do_conteudo_sai() {
+    let certo = a_mao(&uma_pagina(fluxo("/Filter/FlateDecode", &apertado(com_texto(9).as_bytes()))));
+    let torto = a_mao(&uma_pagina(fluxo("/Filter/FlateDecode", &[b"\n", &apertado(com_texto(9).as_bytes())[..]].concat())));
+    let (c, novo) = feito(&torto[..torto.len() - 60], "");
+    assert_eq!((c.faltas.len(), textos(&novo, "")), (0, textos(&certo, "")));
+}
+
+/// O download que voltou um pouco atrás do lugar em que parou.
+#[test]
+fn o_pedaco_que_veio_duas_vezes_sai_do_arquivo() {
+    let sao = prova("fotos");
+    for onde in [sao.len() / 4, sao.len() / 2] {
+        let (c, novo) = feito(&[&sao[..onde], &sao[onde - 1500..]].concat(), "");
+        assert_eq!((c.paginas, c.faltas.as_slice(), textos(&novo, "")), (6, &[][..], textos(&sao, "")));
+    }
+}
+
+/// Os bytes que entraram num desenho escrito sem apertar, e o arquivo aberto e salvo como texto, que troca o que não é letra.
+#[test]
+fn o_lixo_no_meio_de_um_desenho_sem_apertar_se_nota() {
+    let texto = com_texto(12);
+    let sao = a_mao(&uma_pagina(fluxo("", texto.as_bytes())));
+    assert_eq!(deu(&sao), Conserto::EmOrdem { paginas: 1 });
+    let onde = sao.windows(8).position(|j| j == b"(linha 5").unwrap();
+    let mut sujo = sao.clone();
+    sujo[onde..onde + 60].copy_from_slice(&super::estragador::lixo(60));
+    assert!(matches!(deu(&sujo), Conserto::Consertado(c) if c.faltas.len() == 1));
+    let acentos = [texto.as_bytes(), b"BT /F1 12 Tf 72 90 Td (pe de caf\xe9, sab\xe3o, a\xe7ucar) Tj ET"].concat();
+    let como_texto = String::from_utf8_lossy(&a_mao(&uma_pagina(fluxo("", &acentos)))).into_owned();
+    assert!(matches!(deu(como_texto.as_bytes()), Conserto::Consertado(c) if c.faltas.len() == 1));
 }
 
 #[test]

@@ -3,7 +3,7 @@ import type { Consertado, Falta } from "../../ponte/consertar.ts";
 import { aMostrar, oQueE, resumo, valeConferir } from "./frases.ts";
 
 const falta = (pagina: number, oque: Partial<Falta> = {}): Falta => ({ pagina, emBranco: false, pedaco: false, figura: false, letra: false, ...oque });
-const conserto = (mais: Partial<Consertado> = {}): Consertado => ({ paginas: 12, faltas: [], semLugar: 0, incerta: false, semOrdem: false, colados: 1, sumario: false, assinado: false, ...mais });
+const conserto = (mais: Partial<Consertado> = {}): Consertado => ({ paginas: 12, faltas: [], semLugar: 0, incerta: false, ultimaMudanca: false, semOrdem: false, colados: 1, sumario: false, assinado: false, ...mais });
 /** O espaço que não quebra a linha é um espaço para quem lê. */
 const dito = (mais?: Partial<Consertado>) => resumo(conserto(mais)).replaceAll("\u00a0", " ");
 const lista = (mais: Partial<Consertado>, comAnotacoes = true) =>
@@ -32,6 +32,7 @@ it("não diz que são todas quando faltam páginas, ou quando não se sabe quant
   expect(dito({ semLugar: 3, faltas: [falta(1, branco)] })).toBe("11 de 15 páginas foram recuperadas. A 1 ficou em branco. 3 se perderam.");
   expect(dito({ incerta: true })).toBe("12 páginas foram recuperadas.");
   expect(dito({ paginas: 1, incerta: true })).toBe("1 página foi recuperada.");
+  expect(dito({ ultimaMudanca: true })).toBe("12 páginas foram recuperadas.");
   expect(dito({ incerta: true, faltas: [falta(4, branco)] })).toBe("11 páginas foram recuperadas. A 4 ficou em branco.");
 });
 
@@ -48,9 +49,10 @@ it("toda página que não saiu inteira está na lista, mesmo sem se saber o que 
 
 it("e o que não é de uma página também", () => {
   expect(lista({})).toEqual([]);
-  expect(lista({ semLugar: 2, incerta: true, semOrdem: true, colados: 2, sumario: true })).toEqual([
+  expect(lista({ semLugar: 2, incerta: true, ultimaMudanca: true, semOrdem: true, colados: 2, sumario: true })).toEqual([
     "2 páginas se perderam, e não dá para saber onde elas ficavam",
     "Pode haver mais páginas perdidas: o arquivo não diz quantas eram",
+    "A última mudança feita no arquivo pode ter se perdido",
     "A ordem das páginas se perdeu, e pode ser outra",
     "O sumário não veio inteiro",
     "Havia 2 PDFs neste arquivo. As páginas de um vêm depois das do outro",

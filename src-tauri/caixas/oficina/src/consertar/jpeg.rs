@@ -37,7 +37,8 @@ struct Moldura {
 /// Para cada 16 bits, o sinal e quantos bits ele ocupa. Zero bits: não existe.
 type Tabela = Vec<(u8, u8)>;
 
-pub fn conferir(b: &[u8]) -> Foto {
+/// `comprida`: tem mais bytes do que diz ter, e o que sobrar no fim não é enchimento.
+pub fn conferir(b: &[u8], comprida: bool) -> Foto {
     let Some(comeco) = b.windows(3).take(64).position(|j| j == [0xff, 0xd8, 0xff]) else { return Foto::Perdida };
     let b = &b[comeco..];
     let mut i = 2;
@@ -85,7 +86,7 @@ pub fn conferir(b: &[u8]) -> Foto {
                 if m.altura == 0 || m.cores.is_empty() {
                     return Foto::Inteira;
                 }
-                let Some(andou) = varrer(&b[i..], dados, m, &tabelas, intervalo) else { return Foto::Defeito };
+                let Some(andou) = varrer(&b[i..], dados, m, &tabelas, intervalo, comprida) else { return Foto::Defeito };
                 i += andou;
                 varreduras += 1;
             }
@@ -200,7 +201,7 @@ impl Bits<'_> {
 }
 
 /// Uma passada pela imagem. Devolve quantos bytes ela ocupa, se tudo bateu.
-fn varrer(b: &[u8], cabeca: &[u8], m: &mut Moldura, tabelas: &[[Option<Tabela>; 4]; 2], intervalo: usize) -> Option<usize> {
+fn varrer(b: &[u8], cabeca: &[u8], m: &mut Moldura, tabelas: &[[Option<Tabela>; 4]; 2], intervalo: usize, comprida: bool) -> Option<usize> {
     let quantas = usize::from(*cabeca.first()?);
     let resto = cabeca.get(1 + quantas * 2..4 + quantas * 2)?;
     let (de, ate, alto) = (usize::from(resto[0]), usize::from(resto[1]), resto[2] >> 4);
@@ -264,7 +265,7 @@ fn varrer(b: &[u8], cabeca: &[u8], m: &mut Moldura, tabelas: &[[Option<Tabela>; 
         }
     }
     // Há programas que completam a última faixa com quadros lisos, além da conta. Um buraco também faz sobrar quadros.
-    if !m.progressivo && !tem_buraco(&b[..bits.i]) {
+    if !m.progressivo && !comprida && !tem_buraco(&b[..bits.i]) {
         while bits.b.get(bits.i).is_some_and(|c| *c != 0xff) || bits.tem - bits.faltam >= 8 {
             for &(qual, dc, ac) in &usa {
                 for _ in 0..if sozinha { 1 } else { m.cores[qual].h * m.cores[qual].v } {
@@ -415,19 +416,19 @@ mod testes {
             (true, SamplingFactor::F_1_1, ColorType::Luma, None),
         ] {
             let sao = feito(progressivo, amostra, cor, reinicio);
-            assert_eq!(conferir(&sao), Foto::Inteira, "{progressivo} {cor:?}");
+            assert_eq!(conferir(&sao, false), Foto::Inteira, "{progressivo} {cor:?}");
             // Sem a marca do fim, os quadradinhos estão todos lá.
-            assert_eq!(conferir(&sao[..sao.len() - 2]), if progressivo { Foto::Defeito } else { Foto::Inteira });
+            assert_eq!(conferir(&sao[..sao.len() - 2], false), if progressivo { Foto::Defeito } else { Foto::Inteira });
             for i in 1..20 {
                 let onde = 800 + (sao.len() - 1000) * i / 20;
-                assert_eq!(conferir(&sao[..onde]), Foto::Defeito, "corte {i}");
+                assert_eq!(conferir(&sao[..onde], false), Foto::Defeito, "corte {i}");
                 total += 1;
-                calados += usize::from(conferir(&com_zeros(&sao, onde, 64)) == Foto::Inteira);
+                calados += usize::from(conferir(&com_zeros(&sao, onde, 64), false) == Foto::Inteira);
             }
         }
         assert!(calados * 20 <= total, "{calados} de {total} passaram por inteiros");
-        assert_eq!(conferir(b"nada disso"), Foto::Perdida);
-        assert_eq!(conferir(&[0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xd9]), Foto::Perdida);
+        assert_eq!(conferir(b"nada disso", false), Foto::Perdida);
+        assert_eq!(conferir(&[0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xd9], false), Foto::Perdida);
     }
 
     #[test]
@@ -437,7 +438,7 @@ mod testes {
             let mut v = sao.clone();
             let onde = i * 7919 % if i % 2 == 0 { 700 } else { v.len() };
             v[onde] = r;
-            conferir(&v);
+            conferir(&v, false);
         }
     }
 }

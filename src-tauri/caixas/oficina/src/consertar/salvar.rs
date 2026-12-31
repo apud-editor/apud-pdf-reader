@@ -5,10 +5,12 @@ use super::abrir::{abrir, abrir_ate_o_buraco, desapertar, filtros, maior_buraco,
 use super::achar::separa;
 use super::acabar::{medir_aparencias, sem_dono, Letras};
 use super::arvore::Arvore;
-use super::desenho::{limpar, Pedaco};
+use super::desenho::{limpar, so_comandos, Pedaco};
 use super::jpeg;
+use super::jpx;
 use super::mapa::{e_do_tipo, Mapa};
 use super::quebras::Quebras;
+use crate::cobrir::desenho::comandos;
 use crate::cobrir::mapa::Mapa as TabelaDeNomes;
 use crate::inteiro::apertar;
 use flate2::{write::ZlibEncoder, Compression};
@@ -453,7 +455,9 @@ impl Oficio<'_, '_> {
         for (n, papel, estado) in exames {
             let estragado = self.m.coisas[&n].estrago;
             let furado = || self.m.coisas[&n].dados.as_deref().and_then(maior_buraco).is_some_and(|(_, n)| n >= 16);
-            let estado = if estado == Estado::ContaErrada && !self.conta_vale && self.m.coisas[&n].exato && !furado() { Estado::Inteiro } else { estado };
+            // Há programas que erram todas as contas. O desenho, então, fala por si.
+            let fala_por_si = || !matches!(papel, Conteudo | Desenho | Aparencia) || self.m.aberto(n).is_some_and(|b| so_comandos(&b));
+            let estado = if estado == Estado::ContaErrada && !self.conta_vale && self.m.coisas[&n].exato && !furado() && fala_por_si() { Estado::Inteiro } else { estado };
             if estado == Estado::Inteiro && !estragado {
                 continue;
             }
@@ -490,21 +494,25 @@ impl Oficio<'_, '_> {
         };
         let filtros = filtros(d, |o| self.m.seguir(o));
         let e_texto = matches!(papel, Conteudo | Desenho | Aparencia | Nomes);
+        let tem_conta = matches!(filtros.first(), Some((b"FlateDecode" | b"Fl", _)));
         let estado = match &filtros[..] {
             [] if c.curto => Estado::Cortado,
             // No meio de um texto ninguém escreve zeros.
             [] if e_texto && maior_buraco(dados).is_some_and(|(p, n)| n >= 16 && !dentro_de_figura(dados, p)) => Estado::ContaErrada,
+            // Aberto e salvo como texto: o que não era letra virou este sinal, de três bytes.
+            _ if c.comprido && !tem_conta && memchr::memmem::find(dados, "\u{fffd}".as_bytes()).is_some() => Estado::ContaErrada,
+            [] if matches!(papel, Conteudo | Desenho | Aparencia) && !legivel(dados) => Estado::ContaErrada,
             // Aqui não há conta que diga se um byte mudou com as quebras.
             [] if !e_texto && self.mexido.is_some_and(|q| q == Quebras::EraCr || !c.exato) => Estado::ContaErrada,
             [] if papel == ArquivoDeLetra => da_letra(dados, c.exato),
             [] => Estado::Inteiro,
-            [(foto, _)] if e_de_foto(foto) => da_foto(foto, dados, c.curto || !c.exato && maior_buraco(dados).is_some_and(|(_, n)| n >= 16), self.mexido.is_some_and(|q| q == Quebras::EraCr || !c.exato)),
+            [(foto, _)] if e_de_foto(foto) => da_foto(foto, dados, c.comprido, c.curto || !c.exato && maior_buraco(dados).is_some_and(|(_, n)| n >= 16), self.mexido.is_some_and(|q| q == Quebras::EraCr || !c.exato)),
             _ => {
                 let a = abrir(dados, &filtros, if e_de_foto(filtros[filtros.len() - 1].0) { ABERTO_DEMAIS } else { 0 });
                 // Do tamanho que diz ter, e sem defeito: foi escrito assim.
                 let estado = if a.estado == Estado::SemFim { if c.exato && self.mexido.is_none() { Estado::Inteiro } else { Estado::Cortado } } else { a.estado };
                 match &a.foto {
-                    Some((foto, _)) if estado == Estado::Inteiro => da_foto(foto, &a.bytes, false, false),
+                    Some((foto, _)) if estado == Estado::Inteiro => da_foto(foto, &a.bytes, false, false, false),
                     _ => estado,
                 }
             }
@@ -636,7 +644,7 @@ impl Oficio<'_, '_> {
             let comeca_bem = formato != b"JPXDecode" || b.starts_with(&[0, 0, 0, 12, b'j', b'P', b' ', b' ', 13, 10, 0x87, 10]) || b.starts_with(&[0xff, 0x4f, 0xff, 0x51]);
             return if b.len() > 64 && comeca_bem { Exame::Marcar } else { Exame::Perdido };
         }
-        match jpeg::conferir(b) {
+        match jpeg::conferir(b, false) {
             jpeg::Foto::Perdida => return Exame::Perdido,
             jpeg::Foto::Inteira => return Exame::Marcar,
             jpeg::Foto::Defeito => {}
@@ -795,16 +803,32 @@ fn da_letra(b: &[u8], exato: bool) -> Estado {
 }
 
 /// `mexida`: algum byte pode ter mudado com as quebras de linha.
-fn da_foto(formato: &[u8], b: &[u8], curto: bool, mexida: bool) -> Estado {
+fn da_foto(formato: &[u8], b: &[u8], comprida: bool, curto: bool, mexida: bool) -> Estado {
     let furada = |zeros| maior_buraco(b).is_some_and(|(_, n)| n >= zeros);
     let inteira = match formato {
-        b"DCTDecode" | b"DCT" => return if !mexida && jpeg::conferir(b) == jpeg::Foto::Inteira { Estado::Inteiro } else { Estado::Cortado },
+        b"DCTDecode" | b"DCT" => return if !mexida && jpeg::conferir(b, comprida) == jpeg::Foto::Inteira { Estado::Inteiro } else { Estado::Cortado },
         // Aqui, um pedaço liso da figura pode virar zeros: só um buraco grande prova alguma coisa.
-        b"JPXDecode" => b[b.len().saturating_sub(32)..].windows(2).any(|j| j == [0xff, 0xd9]) && !furada(512),
+        b"JPXDecode" => jpx::inteiro(b) && !furada(512),
         b"JBIG2Decode" => !furada(128),
         _ => !furada(32),
     };
     if inteira && !curto && !mexida { Estado::Inteiro } else { Estado::Cortado }
+}
+
+/// Um desenho escrito sem apertar é feito de comandos. Bytes que não são texto, fora do lugar deles, entraram por estrago.
+fn legivel(b: &[u8]) -> bool {
+    let estranho = |c: &u8| !matches!(c, 0 | b'\t' | b'\n' | 12 | b'\r' | b' '..=b'~');
+    let mut c = comandos(b);
+    loop {
+        let de = c.onde();
+        match c.next() {
+            Some(Ok(comando)) if comando.nome.iter().any(estranho) => return false,
+            Some(Ok(_)) => {}
+            // Há quem escreva comandos errados: só isso não prova nada.
+            Some(Err(_)) => return !b[de.min(b.len())..].iter().take(256).any(estranho),
+            None => return true,
+        }
+    }
 }
 
 /// Uma figura escrita no meio do desenho da página pode ter zeros.

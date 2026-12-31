@@ -142,6 +142,10 @@ impl Limpo {
     }
 }
 
+pub fn so_comandos(b: &[u8]) -> bool {
+    comandos(b).all(|c| c.is_ok_and(|c| serve(&c)))
+}
+
 /// Um comando que existe, com os valores que ele pede. Perto de um defeito, o resto é lixo que calhou de se ler.
 fn serve(c: &Comando) -> bool {
     use Valor::{Dicionario, Lista, Nome, Numero, Texto};

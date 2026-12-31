@@ -22,6 +22,8 @@ export interface Consertado {
   semLugar: number;
   /** Não dá para saber se havia mais páginas. */
   incerta: boolean;
+  /** Cortado no meio da última mudança feita nele: dela pode faltar alguma coisa. */
+  ultimaMudanca: boolean;
   /** A lista que dizia a ordem das páginas se perdeu. */
   semOrdem: boolean;
   /** Quantos PDFs havia colados neste. */
@@ -70,7 +72,7 @@ const doPrograma: Consertador = {
   },
 };
 
-const INTEIRO: Consertado = { paginas: 6, faltas: [], semLugar: 0, incerta: false, semOrdem: false, colados: 1, sumario: false, assinado: false };
+const INTEIRO: Consertado = { paginas: 6, faltas: [], semLugar: 0, incerta: false, ultimaMudanca: false, semOrdem: false, colados: 1, sumario: false, assinado: false };
 const falta = (pagina: number, oque: Partial<Falta> = {}): Falta => ({ pagina, emBranco: false, pedaco: false, figura: false, letra: false, ...oque });
 
 /** No navegador não há oficina: aqui está o que a de verdade responde para estes PDFs de prova. Os outros estão em ordem. */

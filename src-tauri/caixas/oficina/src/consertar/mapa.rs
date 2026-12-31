@@ -1,7 +1,7 @@
 //! O que há num PDF, número por número, sem o índice: a versão mais nova de cada objeto, já decifrada, e o que se sabe que
 //! existia e não está mais lá.
 
-use super::abrir::{abrir, abrir_ate_o_buraco, filtros, Estado, ABERTO_DEMAIS};
+use super::abrir::{a_pular, abrir, abrir_ate_o_buraco, filtros, Estado, ABERTO_DEMAIS};
 use super::achar::{separa, Achado, Leitor, Lugar, Varrido, MAIOR_NUMERO};
 use super::quebras::{self, Quebras};
 use crate::falha::{Falha, Motivo};
@@ -21,6 +21,8 @@ pub struct Coisa<'a> {
     pub primeiro: usize,
     /// O fluxo diz que tem mais bytes do que há.
     pub curto: bool,
+    /// Tem mais bytes do que diz, e não são só quebras de linha.
+    pub comprido: bool,
     /// O fluxo tem os bytes que diz ter, nem mais nem menos. Se as quebras mudaram, a do fim dele não pode completar a conta.
     pub exato: bool,
 }
@@ -86,8 +88,23 @@ impl<'a> Mapa<'a> {
                     dados = Some(Cow::Owned(b));
                 }
             }
+            if let (Some(tudo), Object::Dictionary(d)) = (&mut dados, &objeto) {
+                let pula = if matches!(filtros(d, Some).first(), Some((b"FlateDecode" | b"Fl", _))) { a_pular(tudo) } else { 0 };
+                if pula > 0 {
+                    *tudo = Cow::Owned(tudo[pula..].to_vec());
+                }
+            }
             let sem_fim = a.fluxo.as_ref().is_some_and(|f| f.onde.end == b.len());
-            let coisa = Coisa { objeto, dados, estrago: a.estrago || sem_fim, primeiro: a.lugar, curto: a.fluxo.as_ref().is_some_and(|f| f.dito.is_some_and(|n| n > f.onde.len() + 2)), exato: a.fluxo.as_ref().is_some_and(|f| f.dito == Some(f.onde.len()) && (quebras.is_none() || b.get(f.onde.end).is_some_and(|c| separa(*c)))) };
+            let (tem, dito) = a.fluxo.as_ref().map_or((0, None), |f| (f.onde.len(), f.dito));
+            let coisa = Coisa {
+                objeto,
+                dados,
+                estrago: a.estrago || sem_fim,
+                primeiro: a.lugar,
+                curto: dito.is_some_and(|n| n > tem + 2),
+                comprido: dito.is_some_and(|n| tem > n + 2 && tem - n > bruto.map_or(0, |b| memchr::memmem::find_iter(b, b"\r\n").count())),
+                exato: a.fluxo.as_ref().is_some_and(|f| dito == Some(tem) && (quebras.is_none() || b.get(f.onde.end).is_some_and(|c| separa(*c)))),
+            };
             if e_do_tipo(&coisa.objeto, b"ObjStm") {
                 pacotes.push((a.numero, a.lugar));
             }
@@ -222,7 +239,7 @@ impl<'a> Mapa<'a> {
             }
             let mut l = Leitor::novo(&b[..ate.min(b.len())], de, 1_000_000);
             if let Some(objeto) = l.inteiro() {
-                novas.push((numero, Coisa { objeto, dados: None, estrago: l.estrago || duvida, primeiro: lugar.saturating_add(i), curto: false, exato: false }));
+                novas.push((numero, Coisa { objeto, dados: None, estrago: l.estrago || duvida, primeiro: lugar.saturating_add(i), curto: false, comprido: false, exato: false }));
             }
         }
         for (numero, coisa) in novas {
@@ -301,7 +318,7 @@ impl<'a> Mapa<'a> {
 
     pub fn por_nova(&mut self, numero: u32, objeto: Object, dados: Option<Vec<u8>>) {
         let primeiro = self.coisas.get(&numero).map_or(usize::MAX, |c| c.primeiro);
-        self.coisas.insert(numero, Coisa { objeto, dados: dados.map(Cow::Owned), estrago: false, primeiro, curto: false, exato: false });
+        self.coisas.insert(numero, Coisa { objeto, dados: dados.map(Cow::Owned), estrago: false, primeiro, curto: false, comprido: false, exato: false });
     }
 }
 

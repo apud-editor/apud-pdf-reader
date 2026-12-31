@@ -52,8 +52,7 @@ fn iguais(sao: &Pdf, textos: &[String], novo: &Pdf, assinado: bool) -> Vec<usize
 #[derive(Default)]
 struct Conta {
     paginas: usize,
-    antes: usize,
-    depois: usize,
+    certas: usize,
     qpdf: usize,
     /// Páginas que não estão iguais, e das quais nada se diz.
     caladas: usize,
@@ -133,7 +132,7 @@ fn em_ordem(sao: &Pdf, textos: &[String], novo: &Pdf, c: &Consertado) -> Vec<usi
 fn quanto_se_recupera() {
     let so = std::env::var("SO").unwrap_or_default();
     let jeito = std::env::var("JEITO").unwrap_or_default();
-    let com_antes = std::env::var("ANTES").is_ok();
+    let com_qpdf = std::process::Command::new("qpdf").arg("--version").output().is_ok();
     let pasta = std::env::var("ESTRAGADOS").ok().map(std::path::PathBuf::from);
     // Para vários processos dividirem o trabalho: "0/4", "1/4"…
     let parte = std::env::var("PARTE").unwrap_or("0/1".into());
@@ -156,7 +155,7 @@ fn quanto_se_recupera() {
             let c = contas.entry(e.nome.clone()).or_default();
             c.paginas += textos.len();
             let p = provar((&bytes, &textos), &e.bytes, senha);
-            c.depois += p.certas;
+            c.certas += p.certas;
             c.caladas += p.caladas.len();
             c.alarmes += p.alarmes;
             if !p.caladas.is_empty() || p.alarmes > 0 || p.certas < textos.len() {
@@ -167,11 +166,10 @@ fn quanto_se_recupera() {
                 std::fs::write(pasta.join(format!("{nome}.pdf")), &e.bytes).unwrap();
                 std::fs::write(pasta.join(format!("{nome} (saiu).pdf")), &p.pdf).unwrap();
             }
-            if com_antes {
+            if com_qpdf {
                 let motor = motor().unwrap();
                 let sao = motor.abrir(&bytes, Some(senha)).unwrap();
                 let conta = |novo: &[u8]| motor.abrir(novo, Some(senha)).map(|p| iguais(&sao, &textos, &p, false).len()).unwrap_or_default();
-                c.antes += crate::remontar::remontar(&motor, &e.bytes, senha).map(|r| conta(&r.pdf)).unwrap_or_default();
                 c.qpdf += do_qpdf(&e.bytes, senha, vez).map(|p| conta(&p)).unwrap_or_default();
             }
         }
@@ -179,12 +177,12 @@ fn quanto_se_recupera() {
     let mut saida = String::new();
     let mut tudo = Conta::default();
     for (nome, c) in &contas {
-        saida += &format!("{nome:42} {:5} páginas  antes {:5}  depois {:5}  qpdf {:5}  caladas {:4}  alarmes {:4}\n", c.paginas, c.antes, c.depois, c.qpdf, c.caladas, c.alarmes);
-        for (soma, n) in [(&mut tudo.paginas, c.paginas), (&mut tudo.antes, c.antes), (&mut tudo.depois, c.depois), (&mut tudo.qpdf, c.qpdf), (&mut tudo.caladas, c.caladas), (&mut tudo.alarmes, c.alarmes)] {
+        saida += &format!("{nome:42} {:5} páginas  certas {:5}  qpdf {:5}  caladas {:4}  alarmes {:4}\n", c.paginas, c.certas, c.qpdf, c.caladas, c.alarmes);
+        for (soma, n) in [(&mut tudo.paginas, c.paginas), (&mut tudo.certas, c.certas), (&mut tudo.qpdf, c.qpdf), (&mut tudo.caladas, c.caladas), (&mut tudo.alarmes, c.alarmes)] {
             *soma += n;
         }
     }
-    saida += &format!("{:42} {:5} páginas  antes {:5}  depois {:5}  qpdf {:5}  caladas {:4}  alarmes {:4}\n", "TUDO", tudo.paginas, tudo.antes, tudo.depois, tudo.qpdf, tudo.caladas, tudo.alarmes);
+    saida += &format!("{:42} {:5} páginas  certas {:5}  qpdf {:5}  caladas {:4}  alarmes {:4}\n", "TUDO", tudo.paginas, tudo.certas, tudo.qpdf, tudo.caladas, tudo.alarmes);
     let _ = std::io::stdout().write_all(saida.as_bytes());
     std::fs::write(std::env::temp_dir().join(format!("medida-{parte}.txt")), saida + &mentiras.join("\n")).unwrap();
 }

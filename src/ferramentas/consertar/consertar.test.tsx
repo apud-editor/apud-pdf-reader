@@ -11,7 +11,7 @@ import { apoioDeMentira, bytes, motorDeMentira, type ApoioDeMentira } from "../p
 import { consertar } from "./consertar.ts";
 
 const [MANUAL, RUIM, BANCO] = ["C:\\Casa\\Manual.pdf", "C:\\Casa\\Ruim.pdf", "C:\\Casa\\Banco.pdf"];
-const INTEIRO: Consertado = { paginas: 12, faltas: [], semLugar: 0, incerta: false, semOrdem: false, colados: 1, sumario: false, assinado: false };
+const INTEIRO: Consertado = { paginas: 12, faltas: [], semLugar: 0, incerta: false, ultimaMudanca: false, semOrdem: false, colados: 1, sumario: false, assinado: false };
 let apoio: ApoioDeMentira;
 let responder: (caminho: string, senha: string) => Conserto | Promise<Conserto>;
 let pedidos: { caminho: string; senha: string; vistas: number; parar: AbortSignal }[];

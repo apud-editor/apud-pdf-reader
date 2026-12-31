@@ -10,6 +10,7 @@ mod desenho;
 #[cfg(test)]
 mod estragador;
 mod jpeg;
+mod jpx;
 mod mapa;
 #[cfg(test)]
 mod medida;
@@ -54,6 +55,8 @@ pub struct Consertado {
     pub sem_lugar: u32,
     /// O arquivo está cortado de um jeito que não dá para saber se havia mais páginas.
     pub incerta: bool,
+    /// O arquivo está cortado no meio da última mudança feita nele, e dela pode faltar alguma coisa.
+    pub ultima_mudanca: bool,
     /// A lista que dizia a ordem das páginas se perdeu: elas estão na ordem em que estavam no arquivo.
     pub sem_ordem: bool,
     /// Quantos PDFs havia colados neste.
@@ -89,7 +92,10 @@ pub fn consertar(bytes: &[u8], senha: &str, vistas: Option<u32>) -> Result<(Cons
     if let Some(o_que) = oque::olhar(bytes, !lido.achados.is_empty()) {
         return Ok((Conserto::NaoEPdf { o_que }, Vec::new()));
     }
-    let (conserto, pdf) = recompor(bytes, &lido, senha, vistas)?;
+    let (conserto, pdf) = match sem_o_repetido(bytes, &lido) {
+        Some(b) => recompor(&b, &varrer(&b), senha, vistas, true)?,
+        None => recompor(bytes, &lido, senha, vistas, false)?,
+    };
     Ok(match conserto {
         Recomposto::EmOrdem(paginas) => (Conserto::EmOrdem { paginas }, Vec::new()),
         Recomposto::Nada => (Conserto::Nada, Vec::new()),
@@ -119,12 +125,35 @@ enum Recomposto {
     Pronto(Consertado),
 }
 
-fn recompor(bytes: &[u8], lido: &Varrido, senha: &str, vistas: Option<u32>) -> Result<(Recomposto, Vec<u8>), Falha> {
+/// Um download que parou e voltou pode trazer duas vezes o mesmo pedaço. Dentro de um conteúdo, que diz de que tamanho é,
+/// ele se reconhece: o que há a mais é igual ao que vem antes.
+fn sem_o_repetido(b: &[u8], lido: &Varrido) -> Option<Vec<u8>> {
+    if aponta_um_indice(b, lido) {
+        return None;
+    }
+    let (onde, demais) = lido.achados.iter().filter_map(|a| a.fluxo.as_ref()).find_map(|f| {
+        // O fim da última linha não se conta no conteúdo.
+        let demais = f.onde.len().checked_sub(f.dito?).filter(|n| *n >= 16)?;
+        (demais..=demais + 2).find_map(|k| {
+            let mut iguais = 0;
+            (f.onde.start.saturating_sub(k)..(f.onde.end + 2).min(b.len()) - k).find_map(|i| {
+                iguais = if b[i] == b[i + k] { iguais + 1 } else { 0 };
+                (iguais == k).then_some((i + 1, k))
+            })
+        })
+    })?;
+    // Uma fila do mesmo byte também é igual a ela mesma, e é outro defeito.
+    let variado = b[onde..onde + demais].iter().fold([false; 256], |mut v, c| (v[usize::from(*c)] = true, v).1).iter().filter(|v| **v).count() > 8;
+    variado.then(|| [&b[..onde], &b[onde + demais..]].concat())
+}
+
+/// `mexido`: já se tirou um defeito dele.
+fn recompor(bytes: &[u8], lido: &Varrido, senha: &str, vistas: Option<u32>, mexido: bool) -> Result<(Recomposto, Vec<u8>), Falha> {
     let partes = partes(bytes, lido);
     let mut prontos: Vec<(Consertado, Vec<u8>)> = Vec::new();
     let mut falha = None;
     for parte in &partes {
-        let pode_estar_bom = partes.len() == 1 && comeca_bem(bytes, lido);
+        let pode_estar_bom = !mexido && partes.len() == 1 && comeca_bem(bytes, lido);
         match uma(&*motor()?, bytes, lido, parte.clone(), senha, pode_estar_bom, vistas) {
             Ok((Recomposto::Pronto(c), pdf)) => prontos.push((c, pdf)),
             Ok((Recomposto::EmOrdem(n), _)) => return Ok((Recomposto::EmOrdem(n), Vec::new())),
@@ -183,12 +212,12 @@ fn uma(motor: &Motor, bytes: &[u8], lido: &Varrido, parte: Range<usize>, senha: 
     let indice_certo = indice_certo && mapa.finais.iter().all(|d| d.get(b"Prev").and_then(Object::as_i64).map_or(true, |i| usize::try_from(i).is_ok_and(|i| i < bytes.len())));
     let mexido = mexido.filter(|q| *q != quebras::Quebras::EraCr || !mapa.quebras_certas());
     let arvore = arvore::arvore(&mapa);
-    let salvo = salvar::salvar(&mut mapa, &arvore, indice_certo, mexido, mexido.is_some() || memchr::memchr(b'\r', bytes).is_none());
+    let salvo = salvar::salvar(&mut mapa, &arvore, indice_certo && !arvore.mudou, mexido, mexido.is_some() || memchr::memchr(b'\r', bytes).is_none());
     let paginas = salvo.paginas.len();
     if salvo.faltas.iter().all(|f| f & salvar::EM_BRANCO != 0) {
         return Ok((Recomposto::Nada, Vec::new()));
     }
-    let em_ordem = !arvore.torta && !arvore.incerta;
+    let em_ordem = !arvore.torta && !arvore.incerta && !arvore.mudou;
     // Uma lista de páginas esquisita, mas que não perdeu nada, não é um estrago.
     let esquisita = || indice_certo && !mapa.sem_final && arvore.folhas.iter().all(|f| f.is_some_and(|n| mapa.coisas.contains_key(&n))) && !mapa.coisas.values().any(|c| c.estrago && c.objeto.as_dict().is_ok_and(|d| d.has(b"Kids")));
     let inteiro = !salvo.estrago && original.as_ref().is_some_and(|p| p.cifrado() == mapa.cifra.is_some()) && arvore.sem_lugar == 0 && !mapa.parou && (em_ordem || esquisita());
@@ -199,7 +228,7 @@ fn uma(motor: &Motor, bytes: &[u8], lido: &Varrido, parte: Range<usize>, senha: 
     }
     let assinado = mapa.coisas.values().filter_map(|c| c.objeto.as_dict().ok()).any(|d| d.has(b"ByteRange") && d.has(b"Contents"));
     let faltas = salvo.faltas.iter().enumerate().filter_map(|(i, f)| Falta::de(i, *f)).collect();
-    let consertado = Consertado { paginas: paginas as u32, faltas, sem_lugar: arvore.sem_lugar as u32, incerta: arvore.incerta || mapa.parou, sem_ordem: arvore.sem_ordem, colados: 1, sumario: salvo.sumario, assinado };
+    let consertado = Consertado { paginas: paginas as u32, faltas, sem_lugar: arvore.sem_lugar as u32, incerta: arvore.incerta || mapa.parou, ultima_mudanca: arvore.mudou, sem_ordem: arvore.sem_ordem, colados: 1, sumario: salvo.sumario, assinado };
     let pdf = escrever(mapa, &salvo)?;
     conferir(motor, &pdf, senha, paginas)?;
     Ok((Recomposto::Pronto(consertado), pdf))
@@ -313,6 +342,7 @@ fn colar(prontos: Vec<(Consertado, Vec<u8>)>, senha: &str) -> Result<(Consertado
         tudo.paginas += c.paginas;
         tudo.sem_lugar += c.sem_lugar;
         tudo.incerta |= c.incerta;
+        tudo.ultima_mudanca |= c.ultima_mudanca;
         tudo.sem_ordem |= c.sem_ordem;
         tudo.sumario |= c.sumario;
         tudo.assinado |= c.assinado;

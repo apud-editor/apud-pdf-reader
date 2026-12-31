@@ -17,6 +17,8 @@ pub struct Arvore {
     pub sem_lugar: usize,
     /// Não se sabe quantas páginas havia.
     pub incerta: bool,
+    /// O arquivo mudou outra vez depois de pronto, e dessa mudança pode faltar um pedaço.
+    pub mudou: bool,
     /// A lista não estava em ordem.
     pub torta: bool,
     /// A ordem das páginas é a do arquivo, porque a lista que a dizia se perdeu.
@@ -81,8 +83,8 @@ pub fn arvore(m: &Mapa) -> Arvore {
         a.torta = true;
         (folhas, incerta) = a.sem_topo();
     }
-    let mut pronta = Arvore { catalogo, folhas, sem_lugar: a.sem_lugar, incerta: incerta || m.sem_final, torta: a.torta, sem_ordem: a.sem_ordem };
-    if pronta.incerta || pronta.sem_lugar > 0 {
+    let mut pronta = Arvore { catalogo, folhas, sem_lugar: a.sem_lugar, incerta, mudou: m.sem_final, torta: a.torta, sem_ordem: a.sem_ordem };
+    if pronta.incerta || pronta.mudou || pronta.sem_lugar > 0 {
         pronta.contar(m);
     }
     pronta
@@ -97,7 +99,7 @@ impl Arvore {
             usize::try_from(d.get(b"N").ok()?.as_i64().ok()?).ok()
         });
         if let Some(n) = dito.filter(|n| *n >= self.folhas.len() && *n <= self.folhas.len() + EM_BRANCO_DEMAIS) {
-            (self.sem_lugar, self.incerta) = (n - self.folhas.len(), false);
+            (self.sem_lugar, self.incerta, self.mudou) = (n - self.folhas.len(), false, false);
         }
     }
 }

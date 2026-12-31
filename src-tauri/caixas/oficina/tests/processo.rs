@@ -266,11 +266,27 @@ fn conserta_sem_tocar_no_original() {
     assert!(fs::read(&arquivo).unwrap() == estragado && fs::metadata(&arquivo).unwrap().modified().unwrap() == quando);
     // Os nomes que a interface espera (src/ponte/consertar.ts).
     let dito = serde_json::to_value(&deu).unwrap();
-    assert_eq!(dito, json!({ "deu": "consertado", "paginas": 6, "faltas": [], "semLugar": 0, "incerta": dito["incerta"], "semOrdem": false, "colados": 1, "sumario": false, "assinado": false }));
+    assert_eq!(dito, json!({ "deu": "consertado", "paginas": 6, "faltas": [], "semLugar": 0, "incerta": false, "ultimaMudanca": false, "semOrdem": false, "colados": 1, "sumario": false, "assinado": false }));
     assert_eq!(serde_json::to_value(Conserto::NaoEPdf { o_que: OQue::PaginaDaInternet }).unwrap(), json!({ "deu": "nao-e-pdf", "o_que": "pagina-da-internet" }));
     let saiu = arquivo.with_file_name("saiu.pdf");
     fs::write(&saiu, novo).unwrap();
     assert_eq!(oficina().ler(&saiu, "").unwrap().lido.paginas, 6);
+}
+
+/// O PDF anotado aqui e copiado pela metade: as páginas estão todas, e o comentário que se perdeu não passa calado.
+#[test]
+fn o_comentario_que_se_perdeu_no_corte_se_diz() {
+    let arquivo = horta("consertar-anotado", "horta.pdf");
+    let antes = fs::read(&arquivo).unwrap().len();
+    let marca = oficina().ler(&arquivo, "").unwrap().marca;
+    oficina().gravar(&arquivo, "", &marca, por("a")).unwrap();
+    let anotado = fs::read(&arquivo).unwrap();
+    let nunca = AtomicBool::new(false);
+    for parte in [3, 5, 7] {
+        fs::write(&arquivo, &anotado[..antes + (anotado.len() - antes) * parte / 10]).unwrap();
+        let (deu, _) = oficina().consertar(&arquivo, "", None, &nunca).unwrap();
+        assert!(matches!(&deu, Conserto::Consertado(c) if c.paginas == 6 && c.ultima_mudanca && c.faltas.iter().map(|f| f.pagina).eq([2])), "{parte}: {deu:?}");
+    }
 }
 
 /// Um arquivo que prende a oficina não prende a pessoa.
@@ -289,6 +305,6 @@ fn cancelar_o_conserto_responde_logo() {
         let agora = Instant::now();
         parar.store(true, Ordering::Relaxed);
         assert_eq!(trabalho.join().unwrap().err().unwrap().motivo, Motivo::Cancelou);
-        assert!(agora.elapsed() < Duration::from_secs(5), "{:?}", agora.elapsed());
+        assert!(agora.elapsed() < Duration::from_secs(2), "{:?}", agora.elapsed());
     });
 }

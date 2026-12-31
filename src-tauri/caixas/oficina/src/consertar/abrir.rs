@@ -93,7 +93,7 @@ pub fn abrir(dados: &[u8], filtros: &[(&[u8], Option<&Dictionary>)], guarda: usi
                 return a;
             }
         };
-        let bytes = match dito.and_then(|d| Previsao::de(d)) {
+        let bytes = match dito.and_then(Previsao::de) {
             Some(p) if matches!(*nome, b"FlateDecode" | b"Fl" | b"LZWDecode" | b"LZW") => p.desfazer(bytes),
             _ => bytes,
         };
@@ -132,9 +132,7 @@ pub struct Desapertado {
 
 /// O Flate, com a conta conferida.
 pub fn desapertar(b: &[u8], guarda: usize) -> Desapertado {
-    // Alguns fluxos trazem uma quebra de linha a mais antes do conteúdo.
-    let sobra = b.iter().take(4).take_while(|c| matches!(c, b'\r' | b'\n')).count();
-    let anda = [0, sobra].into_iter().find(|&i| comeco_de_flate(&b[i..]));
+    let anda = [0, quebras_antes(b)].into_iter().find(|&i| comeco_de_flate(&b[i..]));
     let de = anda.map_or(0, |i| i + 2);
     let mut z = Decompress::new(false);
     let mut saida = Vec::with_capacity(guarda.min(b.len().saturating_mul(4)).min(16 << 20));
@@ -152,7 +150,7 @@ pub fn desapertar(b: &[u8], guarda: usize) -> Desapertado {
             Ok(Status::StreamEnd) => {
                 // Há programas que não escrevem a conta; cortada, vale o começo dela.
                 let conta = b.get(de + z.total_in() as usize..).unwrap_or(&[]);
-                let bate = soma.finish().to_be_bytes().starts_with(&conta[..conta.len().min(4)]);
+                let bate = soma.finish().to_be_bytes().starts_with(&conta[..conta.len().min(4)]) && (conta.len() >= 4 || !tem_buraco(b));
                 // Sem o começo próprio dele, o que saiu é acaso.
                 break if anda.is_none() { Estado::Cortado } else if bate { Estado::Inteiro } else { Estado::ContaErrada };
             }
@@ -167,6 +165,17 @@ pub fn desapertar(b: &[u8], guarda: usize) -> Desapertado {
         }
     };
     Desapertado { bytes: saida, estado, lido: de + z.total_in() as usize }
+}
+
+/// Alguns fluxos trazem uma quebra de linha a mais antes do conteúdo, e nem todo leitor a pula.
+fn quebras_antes(b: &[u8]) -> usize {
+    b.iter().take(4).take_while(|c| matches!(c, b'\r' | b'\n')).count()
+}
+
+/// Quanto pular para o conteúdo apertado começar no lugar dele.
+pub fn a_pular(b: &[u8]) -> usize {
+    let n = quebras_antes(b);
+    if n > 0 && !comeco_de_flate(b) && comeco_de_flate(&b[n..]) { n } else { 0 }
 }
 
 fn comeco_de_flate(b: &[u8]) -> bool {
@@ -196,7 +205,7 @@ fn hexadecimal(b: &[u8]) -> (Vec<u8>, Estado) {
     let dados = &b[..fim.unwrap_or(b.len())];
     let ruim = dados.iter().position(|c| hexa(*c).is_none() && !separa(*c));
     let algarismos: Vec<u8> = dados[..ruim.unwrap_or(dados.len())].iter().filter_map(|c| hexa(*c)).collect();
-    let inteiro = ruim.is_none() && !tem_buraco(dados) && (fim.is_some() || algarismos.len() % 2 == 0);
+    let inteiro = ruim.is_none() && !tem_buraco(dados) && (fim.is_some() || algarismos.len().is_multiple_of(2));
     (algarismos.chunks(2).map(|p| p[0] << 4 | p.get(1).unwrap_or(&0)).collect(), se(inteiro))
 }
 
