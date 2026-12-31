@@ -97,6 +97,8 @@ it.each<[Conserto, string]>([
   expect(texto()).not.toContain("Vai se chamar");
   expect(achar("button", "Escolher PDF…")).toBeTruthy();
   expect(salvos()).toEqual([]);
+  // É uma resposta, e não um defeito do programa.
+  expect(console.error).not.toHaveBeenCalled();
 });
 
 it("a senha de um PDF que não abria só se descobre no conserto, e se escreve no cartão dele", async () => {

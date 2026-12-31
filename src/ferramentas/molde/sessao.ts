@@ -504,7 +504,8 @@ export class Sessao<O extends object> {
         this.#completar(arquivos[0]!.id, { estado: problema, senha: undefined, temSenha: true });
         return void this.#prever();
       }
-      console.error("ferramenta:", erro);
+      // "Isto não é um PDF" é resposta, e não defeito.
+      if (escolhaResolve(erro) !== "outro-arquivo") console.error("ferramenta:", erro);
       // O que entrou aos poucos sai antes de a tela dizer que nada foi salvo. "Tentar de novo" refaz.
       if (entrega) {
         this.#paraSalvar = null;
