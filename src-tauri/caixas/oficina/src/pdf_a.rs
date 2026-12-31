@@ -45,7 +45,7 @@ pub struct Ficou {
     pub contas: bool,
     /// As páginas em que havia som ou vídeo.
     pub midia: BTreeSet<usize>,
-    /// De cada link que não faz mais nada (abria um programa, rodava JavaScript), a página dele.
+    /// De cada link que não faz mais nada (abria um programa, rodava JavaScript), a página dele. Os do sumário: 0.
     pub links: Vec<usize>,
     /// Alguma coisa só aparecia no papel, ou só na tela.
     pub papel: bool,

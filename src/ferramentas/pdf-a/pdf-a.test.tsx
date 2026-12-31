@@ -77,6 +77,14 @@ it("diz as páginas que viraram imagem e o que não foi", async () => {
   for (const frase of ["As páginas viraram imagem", "p. 2 e 5", "O PDF novo não tem a assinatura digital", "O PDF novo abre sem senha", "O som ou o vídeo não toca mais", "Alguns links não funcionam maisp. 4", "O anexo “regas.csv” não foi para o PDF novo", "A impressão pode sair diferente do original"]) expect(conferir).toContain(frase);
 });
 
+it("do link que estava no sumário, não diz página", async () => {
+  responder = () => ({ links: [0] });
+  await entrar(TESE);
+  await mandar();
+  expect(texto()).toContain("Um link não funciona mais");
+  expect(texto()).not.toContain("p. 0");
+});
+
 it("o que já é PDF/A não ganha arquivo, e se abre o próprio", async () => {
   responder = () => ({ jaEra: true });
   await entrar(TESE);

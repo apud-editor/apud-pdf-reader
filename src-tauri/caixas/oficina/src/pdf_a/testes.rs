@@ -155,6 +155,21 @@ fn o_link_que_ainda_serve_continua() {
     assert_eq!(links, [b"https://exemplo.com.br"]);
 }
 
+/// O título do sumário que abria um programa, e deixa de abrir, fica dito; o que só leva a uma página, não.
+#[test]
+fn o_titulo_do_sumario_que_para_fica_dito() {
+    let mut doc = Document::load_mem(&prova("horta.pdf")).unwrap();
+    let sumario = doc.catalog().unwrap().get(b"Outlines").and_then(Object::as_reference).unwrap();
+    let primeiro = doc.get_dictionary(sumario).unwrap().get(b"First").and_then(Object::as_reference).unwrap();
+    let titulo = doc.get_dictionary_mut(primeiro).unwrap();
+    titulo.remove(b"Dest");
+    titulo.set("A", dictionary! { "S" => "Launch", "F" => Object::string_literal("regas.exe") });
+    let mut b = Vec::new();
+    doc.save_to(&mut b).unwrap();
+    assert_eq!(converter(b, "").unwrap().dito.ficou.links, [0]);
+    assert!(converter(prova("horta.pdf"), "").unwrap().dito.ficou.links.is_empty());
+}
+
 /// Um PDF/A não tem nada que só apareça no papel: o que era assim sai, e a tela fica sabendo.
 #[test]
 fn o_que_so_se_imprimia_fica_dito() {

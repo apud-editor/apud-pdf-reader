@@ -46,7 +46,7 @@ pub fn catalogo(o: &mut Olhar, bytes: &[u8], pdf: &Inteiro, c: &Dictionary) {
         // O veraPDF não olha aqui, mas um programa que roda sozinho ao abrir não cabe num PDF/A.
         o.se(n.get(b"JavaScript").is_ok_and(|j| !folhas(pdf, j, "Names").is_empty()), "6.5.1-1");
     }
-    sumario(o, pdf, c);
+    titulos(pdf, c).into_iter().for_each(|d| acao(o, pdf, d.get(b"A").ok()));
     if let Some(f) = pdf.dicionario(c, "AcroForm") {
         o.se(!matches!(pdf.campo(f, "NeedAppearances"), None | Some(Object::Boolean(false))), "6.4.1-3");
         o.se(f.has(b"XFA"), "6.4.2-1");
@@ -58,14 +58,16 @@ pub fn catalogo(o: &mut Olhar, bytes: &[u8], pdf: &Inteiro, c: &Dictionary) {
     }
 }
 
-fn sumario(o: &mut Olhar, pdf: &Inteiro, c: &Dictionary) {
+/// Todos os títulos do sumário.
+pub fn titulos<'a>(pdf: &'a Inteiro, c: &'a Dictionary) -> Vec<&'a Dictionary> {
     let mut por_ver: Vec<&Object> = pdf.dicionario(c, "Outlines").and_then(|d| d.get(b"First").ok()).into_iter().collect();
-    let mut vistos = HashSet::new();
+    let (mut vistos, mut todos) = (HashSet::new(), Vec::new());
     while let Some(i) = por_ver.pop() {
         let Some(d) = pdf.seguir(i).and_then(|i| i.as_dict().ok()).filter(|d| vistos.insert(std::ptr::from_ref(*d))) else { continue };
-        acao(o, pdf, d.get(b"A").ok());
+        todos.push(d);
         por_ver.extend(["First", "Next"].iter().filter_map(|k| d.get(k.as_bytes()).ok()));
     }
+    todos
 }
 
 fn campos(o: &mut Olhar, pdf: &Inteiro, todos: Option<&Object>) {

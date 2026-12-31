@@ -70,12 +70,13 @@ fn tem_contas(pdf: &Inteiro) -> bool {
 }
 
 fn links_que_param(pdf: &Inteiro) -> Vec<usize> {
+    let para = |d: &Dictionary| d.get(b"A").is_ok_and(|a| que_fica(pdf, a).is_none());
     let da_pagina = |i: usize| {
         let Some(Object::Array(v)) = pdf.pagina(i).and_then(|p| pdf.campo(p, "Annots")) else { return 0 };
-        let para = |d: &Dictionary| nome(pdf, d, "Subtype") == b"Link" && d.get(b"A").is_ok_and(|a| que_fica(pdf, a).is_none());
-        v.iter().filter_map(|a| pdf.seguir(a)?.as_dict().ok()).filter(|d| para(d)).count()
+        v.iter().filter_map(|a| pdf.seguir(a)?.as_dict().ok()).filter(|d| nome(pdf, d, "Subtype") == b"Link" && para(d)).count()
     };
-    (0..pdf.paginas().len()).flat_map(|i| std::iter::repeat_n(i + 1, da_pagina(i))).collect()
+    let do_sumario = pdf.catalogo().map_or(0, |c| conferir::resto::titulos(pdf, c).into_iter().filter(|d| para(d)).count());
+    std::iter::repeat_n(0, do_sumario).chain((0..pdf.paginas().len()).flat_map(|i| std::iter::repeat_n(i + 1, da_pagina(i)))).collect()
 }
 
 /// De uma ação e das que vêm depois dela, a primeira que um PDF/A aceita.
