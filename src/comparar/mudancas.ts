@@ -8,7 +8,7 @@ import { casar } from "./casar.ts";
 import { FORA, type Documento } from "./documento.ts";
 import { conferirNumeracao } from "./numeracao.ts";
 import { margensQueFaltam } from "./margens.ts";
-import { outraColuna, outroLugarNaLinha, outrosLinks, riscadas, semBarra, type Achado, type Casadas } from "./mesma-palavra.ts";
+import { outraColuna, outroLugarNaLinha, outrosLinks, paraFora, riscadas, semBarra, type Achado, type Casadas } from "./mesma-palavra.ts";
 import { DA_LISTA, DA_PAGINA, DE_PAGINA, emendarPartidas, vocabularioDe, type NaPagina, type Palavra } from "./palavras.ts";
 import type { Quadro } from "../contratos/pdf.ts";
 import { encostam } from "../conversor/ler/tipos.ts";
@@ -86,7 +86,7 @@ export class Comparacao {
     const { antigo, novo } = this;
     const fora = deFora(antigo, novo, vistas);
     const e = this.#e;
-    if (!e) return { mudancas: [], conferir: [], fora, nadaEmComum: true, naoComparados: naoComparados(antigo, novo, !!figuras, []), pares: [] };
+    if (!e) return { mudancas: [], conferir: [], fora, nadaEmComum: true, naoComparados: naoComparados(antigo, novo, !!figuras), pares: [] };
     const mudancas: Mudanca[] = [];
     const conferir: Mudanca[] = [];
     const ordem = new Map<Mudanca, number>();
@@ -133,7 +133,7 @@ export class Comparacao {
       por(m, nova ? e.depoisDa("novo", nova) : (e.parDe("antigo", e.depoisDa("antigo", antiga!)) ?? 0), duvida ? "figura" : undefined);
     }
     const emOrdem = (ms: Mudanca[]) => ms.sort((x, y) => ordem.get(x)! - ordem.get(y)!);
-    return { mudancas: emOrdem(mudancas), conferir: emOrdem(conferir), fora, nadaEmComum: false, naoComparados: naoComparados(antigo, novo, !!figuras, mudancas), pares: e.pares() };
+    return { mudancas: emOrdem(mudancas), conferir: emOrdem(conferir), fora, nadaEmComum: false, naoComparados: naoComparados(antigo, novo, !!figuras, e.linksDitos(mudancas)), pares: e.pares() };
   }
 }
 
@@ -177,11 +177,10 @@ function deFora(antigo: Documento, novo: Documento, vistas: Vistas | null): DeFo
 }
 
 /** O que um dos dois tem, o outro não tem igual, e não é nem texto nem figura. */
-function naoComparados(antigo: Documento, novo: Documento, comFiguras: boolean, mudancas: readonly Mudanca[]): NaoComparado[] {
+function naoComparados(antigo: Documento, novo: Documento, comFiguras: boolean, ditos: ReadonlySet<string> = new Set()): NaoComparado[] {
   const iguais = (x: readonly string[], y: readonly string[]) => x.length === y.length && [...x].sort().join("\n") === [...y].sort().join("\n");
   const anotacoes = (d: Documento) => d.folhas.flatMap((f) => f.anotacoes ?? []);
-  // Os endereços que já saíram como mudança não contam de novo. Cada programa parte um link em quantos pedaços quer.
-  const ditos = new Set(mudancas.flatMap((m) => (m.tipo === "link" ? [m.antigo.texto, m.novo.texto] : [])));
+  // Cada programa parte um link em quantos pedaços quer.
   const links = (d: Documento) => [...new Set(d.folhas.flatMap((f) => (f.links ?? []).map(semBarra)))].filter((l) => !ditos.has(l));
   const saida: [NaoComparado, boolean][] = [
     ["figuras", comFiguras],
@@ -548,6 +547,12 @@ class Encontro {
     const espacadas = (ps: Palavra[]) => ps.filter((p) => p.letras).length >= 4 && ps.every((p) => !p.letras || [...p.chave].length === 1);
     const semEspaco = (ps: Palavra[]) => ps.map((p) => p.chave).join("");
     return (espacadas(daqui) || espacadas(dela)) && semEspaco(daqui) === semEspaco(dela) && mesmosVaos(daqui, dela);
+  }
+
+  /** Os endereços que já se disseram: os que mudaram, e os que estão no texto que entrou ou saiu. */
+  linksDitos(mudancas: readonly Mudanca[]): Set<string> {
+    const doTexto = (ps: readonly Palavra[], par: Int32Array) => ps.flatMap((p, i) => (par[i]! < 0 ? (paraFora(p) ?? []) : []));
+    return new Set([...mudancas.flatMap((m) => (m.tipo === "link" ? [m.antigo.texto, m.novo.texto] : [])), ...doTexto(this.a, this.par), ...doTexto(this.b, this.rap)]);
   }
 
   /** Todas as que não casaram, neste trecho, estão à vista no mesmo lugar do outro. */

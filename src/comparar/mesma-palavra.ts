@@ -54,7 +54,8 @@ export const riscadas = (c: Casadas): Achado[] => juntar(c, (p, q) => (!!p.risca
 
 /** "site.com" e "site.com/" são o mesmo endereço. */
 export const semBarra = (link: string) => link.replace(/\/$/, "");
-const paraFora = (p: Palavra) => (p.link && "fora" in p.link ? semBarra(p.link.fora) : null);
+/** O endereço para onde esta palavra leva. */
+export const paraFora = (p: Palavra) => (p.link && "fora" in p.link ? semBarra(p.link.fora) : null);
 export const outrosLinks = (c: Casadas): Achado[] =>
   juntar(
     c,

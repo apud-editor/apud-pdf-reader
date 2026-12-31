@@ -116,9 +116,20 @@ it("com um tema de contraste do Windows, o risco e o sublinhado continuam à vis
   await p.context().close();
 });
 
+it("uma linha riscada e um valor em outra coluna: o contorno e o tracejado ficam em cima deles, e a lista diz o que foi", PRAZO, async () => {
+  const p = await comparar("comparar/disfarces/riscada-antigo", "comparar/disfarces/riscada-novo");
+  expect(await itens(p)).toEqual(["p. 1 Está riscado no novo: A multa por atraso é de dois por cento ao mês."]);
+  expect((await debaixo(p)).map((l) => l.texto)).toEqual(Array(2).fill("A multa por atraso é de dois por cento ao mês."));
+  await p.context().close();
+  const outro = await comparar("comparar/disfarces/coluna-antigo", "comparar/disfarces/coluna-novo", { largura: 1000, altura: 700 });
+  expect(await itens(outro)).toEqual(["p. 1 Mudou de coluna: 450,00"]);
+  expect((await debaixo(outro)).map((l) => l.texto)).toEqual(["450,00", "450,00"]);
+  await outro.context().close();
+});
+
 it("escaneado contra digital: o texto se reconhece antes, e só a palavra trocada aparece", PRAZO, async () => {
   const p = await comparar("comparar/curto-antigo", "comparar/curto-escaneado");
-  await expect.poll(() => itens(p)).toEqual(["As figuras", "p. 1 trinta virou vinte"]);
+  await expect.poll(() => itens(p)).toEqual(["O novo é escaneado, e alguma palavra pode ter sido lida errado", "As figuras: não foram comparadas", "p. 1 trinta virou vinte"]);
   expect((await debaixo(p))[0]!.texto).toBe("trinta");
   await p.context().close();
 });
@@ -126,8 +137,9 @@ it("escaneado contra digital: o texto se reconhece antes, e só a palavra trocad
 it("igual só se diz quando tudo se leu", PRAZO, async () => {
   const igual = await comparar("comparar/contrato", "comparar/letra-e-margens", {}, 0);
   await expect.poll(() => painel(igual).getByText("O texto dos dois é igual.").count()).toBe(1);
-  const faltou = await comparar("horta", "pagina-estragada", {}, 0);
+  const faltou = await comparar("horta", "pagina-estragada", {}, 1);
   await painel(faltou).getByText("O novo, p. 4: não abriu").waitFor();
+  expect((await itens(faltou)).slice(1).map((t) => t.replace(/(Saiu: .{6}).*(?=Pode)/, "$1… "))).toEqual(["p. 5 do antigo e p. 4 do novo Saiu: A rega… Pode estar na página que não se leu.", "p. 6 do antigo e p. 4 do novo Saiu: Quando… Pode estar na página que não se leu."]);
   expect(await painel(faltou).getByText(/igual/).count()).toBe(0);
   await Promise.all([igual, faltou].map((p) => p.context().close()));
 });
