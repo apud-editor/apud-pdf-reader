@@ -20,6 +20,12 @@ use std::time::{Duration, Instant};
 
 /// Quanto dura um passo, mais ou menos.
 const PASSO: Duration = Duration::from_millis(250);
+
+/// Até quando vai o passo que começou agora. Abrir de novo um PDF de milhares de páginas demora: o passo compensa.
+fn ate_quando(comeco: Instant) -> Instant {
+    comeco + PASSO.max(comeco.elapsed() * 5)
+}
+const TAMANHO_DA_FOLHA: &str = "6.1.13-11";
 /// Quantas vezes se escreve de novo, com mais páginas virando imagem.
 const VEZES: usize = 4;
 
@@ -208,8 +214,9 @@ impl Convertendo {
         let faltas = conferir(&self.copia);
         let mut por_fazer = Vec::new();
         for f in &faltas {
-            // O que é do arquivo todo não tem página que conserte, e o que já é imagem não tem outro jeito.
-            let Some(i) = f.pagina.filter(|i| !self.feitas.contains(i)) else {
+            // O que é do arquivo todo não tem página que conserte, e o que já é imagem não tem outro jeito. E uma folha de
+            // mais de cinco metros não cabe num PDF/A de jeito nenhum.
+            let Some(i) = f.pagina.filter(|i| !self.feitas.contains(i) && f.regra != TAMANHO_DA_FOLHA) else {
                 return Err(nao_deu(format!("falta {} em {:?}", f.regra, f.pagina)));
             };
             let e = self.imagens.entry(i).or_insert((false, Porque::Regra(f.regra)));
@@ -230,9 +237,9 @@ impl Convertendo {
         if de == 0 {
             mesmas_paginas(&antes, &depois)?;
         }
-        let total = antes.paginas();
+        let (total, fim) = (antes.paginas(), ate_quando(comeco));
         let mut i = de;
-        while i < total && comeco.elapsed() < PASSO {
+        while i < total && (i == de || Instant::now() < fim) {
             if let Some(p) = self.mudou(&antes, &depois, i)? {
                 if self.feitas.contains(&i) {
                     return Err(Falha::nova(Motivo::NaoViraPdfA, format!("a página {} mudou mesmo virando imagem: {p:?}", i + 1)));
@@ -283,7 +290,7 @@ impl Convertendo {
         };
         let Some(d) = diferenca_fora_de(antes, depois, i, crate::conferir::LADO, tapar)? else { return Ok(None) };
         if std::env::var("DEBUG_CARA").is_ok() {
-            std::fs::write("/tmp/copia-ruim.pdf", &self.copia).ok();
+            std::fs::write(format!("/tmp/copia-ruim-{}.pdf", self.vez), &self.copia).ok();
             println!("CARA {i} {:.2} {} {:.2} troca={} tinta={}", d.media, d.maior, d.pedaco, self.trocadas.contains(&i), self.com_tinta);
         }
         // De uma letra para outra, e de uma tinta para outra, a cor de cada pedaço quase não muda: o que se procura é o
@@ -296,13 +303,14 @@ impl Convertendo {
         let comeco = Instant::now();
         let motor = motor()?;
         let original = motor.abrir(&self.original, Some(&self.senha))?;
+        let fim = ate_quando(comeco);
         let Some(pdf) = &mut self.base else { return Ok(Fase::Pronto) };
         while let Some(i) = faltam.pop() {
             let com = self.imagens.get(&i).is_some_and(|p| p.0);
             imagem::por(&original, pdf, i, com, &mut self.invisivel).map_err(|f| Falha::nova(Motivo::NaoViraPdfA, f.detalhe))?;
             self.feitas.insert(i);
             self.parecidas.remove(&i);
-            if comeco.elapsed() > PASSO {
+            if Instant::now() > fim {
                 break;
             }
         }
