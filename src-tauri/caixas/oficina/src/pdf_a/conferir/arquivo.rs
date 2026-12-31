@@ -140,7 +140,8 @@ fn lista(b: &[u8], de: usize) -> Option<()> {
     loop {
         match l.next()? {
             Pedaco::Palavra(b"stream") => break,
-            p if ficha.len() < 4000 => ficha.push(p),
+            // Uma lista com muitos buracos diz cada trecho, e pode ter dezenas de milhares.
+            p if ficha.len() < 10_000_000 => ficha.push(p),
             _ => return None,
         }
     }
@@ -243,5 +244,30 @@ fn objeto(o: &mut Olhar, b: &[u8], de: usize, numero: u32, geracao: u16, pdf: &D
     };
     if !depois_de_quebra(b, fim - 6) || quebra(&b[fim..]) == 0 {
         o.falta("6.1.9-1");
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// O PDF em que faltam muitos números diz um trecho para cada um dos que há.
+    #[test]
+    fn a_lista_com_muitos_buracos() {
+        let (mut b, mut trechos, mut linhas) = (Vec::new(), String::new(), Vec::new());
+        for n in (1..20_001).step_by(2) {
+            linhas.extend([&[1][..], &(b.len() as u32).to_be_bytes(), &[0, 0]].concat());
+            trechos += &format!("{n} 1 ");
+            b.extend_from_slice(format!("{n} 0 obj\nnull\nendobj\n").as_bytes());
+        }
+        let com = |ate: usize| {
+            let mut b = b.clone();
+            let de = b.len();
+            b.extend_from_slice(format!("20001 0 obj\n<</Type/XRef/Size 20002/W[1 4 2]/Index[{trechos}]/Length {ate}>>stream\n").as_bytes());
+            b.extend_from_slice(&linhas[..ate]);
+            lista(&b, de).is_some()
+        };
+        assert!(com(linhas.len()));
+        assert!(!com(linhas.len() - 7), "falta uma linha");
     }
 }

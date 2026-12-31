@@ -87,5 +87,5 @@ Para o PDF em PDF/A. Inventados por `scripts/pdfs-para-pdf-a.py` (pede o LibreOf
 | `do-ghostscript.pdf`, `do-libreoffice-a1.pdf`, `-a2`, `-a3` | Já são PDF/A |
 | `do-word.pdf` | Escrito como o Word escreve (não foi feito nele) |
 | `do-libreoffice.pdf`, `do-latex.pdf`, `do-latex-antigo.pdf`, `do-latex-em-pontos.pdf`, `do-xelatex.pdf`, `do-chrome.pdf`, `do-reportlab.pdf` | O que cada programa faz |
-| `um-defeito.zip` | 465 vezes o mesmo PDF/A, com um defeito só em cada um (`scripts/pdfs-com-um-defeito.py`). Os `acaso-` foram achados estragando PDFs ao acaso (`scripts/estragar-ao-acaso.py`) |
+| `um-defeito.zip` | 468 vezes o mesmo PDF/A, com um defeito só em cada um (`scripts/pdfs-com-um-defeito.py`). Os `acaso-` foram achados estragando PDFs ao acaso (`scripts/estragar-ao-acaso.py`) |
 | `veraPDF.json` | O que o veraPDF, o validador de referência, diz de todos os PDFs desta pasta e das outras (`scripts/o-que-o-verapdf-diz.py`). A conferência do leitor é comparada com isto |

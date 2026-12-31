@@ -157,6 +157,18 @@ impl Inteiro {
         &self.paginas
     }
 
+    /// A mesma página em dois lugares passa a ser duas, iguais.
+    pub fn separar_repetidas(&mut self) {
+        let mut vistas = std::collections::HashSet::new();
+        for i in 0..self.paginas.len() {
+            if !vistas.insert(self.paginas[i]) {
+                if let Some(p) = self.pagina(i).cloned() {
+                    self.paginas[i] = self.por(p);
+                }
+            }
+        }
+    }
+
     /// Como o arquivo estava cifrado, para a cópia continuar igual.
     pub fn cifra(&self) -> Option<&EncryptionState> {
         self.pdf.encryption_state.as_ref()

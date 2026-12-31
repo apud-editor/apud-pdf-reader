@@ -135,6 +135,16 @@ fn a_seta_tem_ponta_e_o_carimbo_diz_o_que_e() {
     assert!(desenho(b"Stamp").contains("Tj"), "{}", desenho(b"Stamp"));
 }
 
+/// Há quem escreva uma vez só duas páginas iguais. Na cópia, cada uma tem o seu lugar.
+#[test]
+fn a_pagina_repetida_vira_duas() {
+    let antes = prova("../../src-tauri/caixas/oficina/tests/pdfs/pagina-repetida.pdf");
+    let copia = converter(antes.clone(), "").unwrap().copia.unwrap();
+    let (a, b) = (ler(&antes, "").unwrap(), ler(&copia, "").unwrap());
+    assert_eq!(a.paginas, b.paginas);
+    assert!(a.paginas > 1 && (0..a.paginas as usize).all(|i| texto(&antes, i) == texto(&copia, i)));
+}
+
 /// O link que apitava antes de ir ao site continua a ir ao site, e o que só mandava imprimir fica dito.
 #[test]
 fn o_link_que_ainda_serve_continua() {

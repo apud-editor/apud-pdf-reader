@@ -47,7 +47,8 @@ pub fn conferir(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
     }
     se(!trocas_certas(pdf, f), "6.2.11.8-1");
     if tipo == b"Type3" {
-        return;
+        let desenhos = pdf.dicionario(f, "CharProcs");
+        return se(!desenhos.is_some_and(|d| d.iter().all(|(_, o)| matches!(pdf.seguir(o), Some(Object::Stream(_))))), "letra");
     }
     let Some(Bytes { b, chave, tipo: qual, .. }) = dentro else {
         return se(uso.visivel || medidas.is_some_and(|m| ["FontFile", "FontFile2", "FontFile3"].iter().any(|k| m.has(k.as_bytes()))), "6.2.11.4.1-1");
@@ -178,9 +179,9 @@ pub fn larguras_compostas(pdf: &Inteiro, filha: &Dictionary) -> Option<(HashMap<
     if let Some(Object::Array(w)) = pdf.campo(filha, "W") {
         let n = |o: &Object| pdf.seguir(o).and_then(|n| n.as_float_f64().ok());
         let mut i = 0;
-        while i < w.len() {
+        while i + 1 < w.len() {
             let de = n(&w[i])? as u32;
-            match pdf.seguir(w.get(i + 1)?)? {
+            match pdf.seguir(&w[i + 1])? {
                 Object::Array(v) => {
                     for (k, v) in (de..).zip(v) {
                         l.insert(k, n(v)?);
@@ -196,6 +197,34 @@ pub fn larguras_compostas(pdf: &Inteiro, filha: &Dictionary) -> Option<(HashMap<
         }
     }
     Some((l, comum))
+}
+
+/// A lista das larguras se entende de um jeito só: números inteiros, nada sobrando, e nenhum sinal com duas larguras.
+fn larguras_certas(pdf: &Inteiro, filha: &Dictionary) -> bool {
+    let Some(w) = pdf.campo(filha, "W") else { return !filha.has(b"W") };
+    let Object::Array(w) = w else { return false };
+    let sinal = |o: &Object| pdf.seguir(o)?.as_i64().ok().filter(|n| (0..=65535).contains(n));
+    let largura = |o: &Object| pdf.seguir(o)?.as_float_f64().ok();
+    let mut ditas: HashMap<i64, f64> = HashMap::new();
+    let mut dizer = |n: i64, l: f64| *ditas.entry(n).or_insert(l) == l;
+    let mut i = 0;
+    while i < w.len() {
+        let bom = match (sinal(&w[i]), w.get(i + 1).and_then(|o| pdf.seguir(o)), w.get(i + 2).and_then(largura)) {
+            (Some(de), Some(Object::Array(v)), _) => {
+                i += 2;
+                (de..).zip(v).all(|(n, l)| largura(l).is_some_and(|l| dizer(n, l)))
+            }
+            (Some(de), Some(ate), Some(l)) => {
+                i += 3;
+                sinal(ate).is_some_and(|ate| de <= ate && (de..=ate).all(|n| dizer(n, l)))
+            }
+            _ => false,
+        };
+        if !bom {
+            return false;
+        }
+    }
+    true
 }
 
 pub fn filha<'a>(pdf: &'a Inteiro, f: &'a Dictionary) -> Option<&'a Dictionary> {
@@ -276,6 +305,7 @@ fn composta(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
         _ => false,
     };
     let Some(p) = Programa::ler(&b).filter(|_| serve) else { return se(true, "6.2.11.4.1-1") };
+    se(!larguras_certas(pdf, filha), "6.2.11.5-1");
     let Some((larguras, comum)) = larguras_compostas(pdf, filha) else { return se(true, "6.2.11.5-1") };
     let troca = match pdf.campo(filha, "CIDToGIDMap") {
         None => {

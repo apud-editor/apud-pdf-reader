@@ -253,6 +253,15 @@ fn dicionario(pdf: &Inteiro, d: &mut Dictionary, estados: &HashSet<ObjectId>, e_
             }
         }
         b"Form" => [&b"PS"[..], b"Subtype2", b"OPI", b"Ref"].iter().for_each(|k| drop(d.remove(k))),
+        // Na lista dos desenhos de uma letra só há desenhos.
+        b"Type3" => {
+            if let Some(todos) = pdf.dicionario(d, "CharProcs") {
+                let bom = |o: &Object| matches!(pdf.seguir(o), Some(Object::Stream(_)));
+                if !todos.iter().all(|(_, o)| bom(o)) {
+                    d.set("CharProcs", todos.iter().filter(|(_, o)| bom(o)).map(|(k, o)| (k.clone(), o.clone())).collect::<Dictionary>());
+                }
+            }
+        }
         b"CIDFontType2" if !d.has(b"CIDToGIDMap") => d.set("CIDToGIDMap", Object::Name(b"Identity".to_vec())),
         _ => {}
     }
@@ -496,6 +505,7 @@ fn arvore(pdf: &mut Inteiro) {
     if pdf.catalogo().is_some_and(|c| conferir::arvore(pdf, c)) {
         return;
     }
+    pdf.separar_repetidas();
     let folhas: Vec<ObjectId> = pdf.paginas().to_vec();
     // A lista estava quebrada: uma nova, e cada página leva o que recebia da antiga.
     let raiz = pdf.por(dictionary! { "Type" => "Pages", "Count" => folhas.len() as i64, "Kids" => folhas.iter().map(|id| Object::Reference(*id)).collect::<Vec<_>>() });

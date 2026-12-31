@@ -222,6 +222,21 @@ impl TrueType<'_> {
     pub fn inteira(b: &[u8]) -> bool {
         let n16 = |i: usize| b.get(i..i + 2).map(|p| usize::from(u16::from_be_bytes([p[0], p[1]])));
         let n32 = |i: usize| b.get(i..i + 4).map(|p| u32::from_be_bytes([p[0], p[1], p[2], p[3]]) as usize);
-        n16(4).is_some_and(|n| (0..n).all(|i| matches!((n32(20 + 16 * i), n32(24 + 16 * i)), (Some(de), Some(t)) if de + t <= b.len())))
+        let tabelas = n16(4).unwrap_or(0);
+        let onde = |i: usize| Some((n32(20 + 16 * i)?, n32(24 + 16 * i)?)).filter(|(de, t)| de + t <= b.len());
+        // A tabela que diz o desenho de cada letra é uma lista de outras.
+        let letras = |de: usize, tamanho: usize| {
+            n16(de + 2).is_some_and(|n| (0..n).all(|i| {
+                let Some(aqui) = n32(de + 8 + 8 * i).filter(|aqui| aqui + 8 <= tamanho) else { return false };
+                let dito = match n16(de + aqui) {
+                    Some(0 | 2 | 4 | 6) => n16(de + aqui + 2),
+                    Some(8 | 10 | 12 | 13) => n32(de + aqui + 4),
+                    Some(14) => n32(de + aqui + 2),
+                    _ => None,
+                };
+                dito.is_some_and(|t| aqui + t <= tamanho)
+            }))
+        };
+        tabelas > 0 && (0..tabelas).all(|i| onde(i).is_some_and(|(de, t)| b.get(12 + 16 * i..16 + 16 * i) != Some(b"cmap") || letras(de, t)))
     }
 }
