@@ -3,7 +3,7 @@
 import { Channel } from "@tauri-apps/api/core";
 import { noDiscoComoNaTela } from "./como-na-tela.ts";
 import { ponte } from "./index.ts";
-import { chamar } from "./oficina.ts";
+import { chamar, ErroDaOficina } from "./oficina.ts";
 
 /** O mesmo de src-tauri/caixas/oficina/src/pdf_a.rs. O exemplo que os dois lados leem: testes/contratos/pdf-a.json. */
 export interface Convertido {
@@ -62,7 +62,8 @@ const doPrograma: ConverterEmPdfA = async (caminho, senha, aoAndar, parar) => {
 export const SEM_NADA_A_DIZER: Convertido = { jaEra: false, imagens: [], parecidas: [], assinatura: false, senha: false, contas: false, midia: [], anexos: [] };
 
 /** No navegador não há oficina: aqui está o que a de verdade responde para estes PDFs de prova. O PDF "novo" é o mesmo. */
-const RESPOSTAS: Record<string, Partial<Convertido>> = {
+const RESPOSTAS: Record<string, Partial<Convertido> | "nao-vira-pdf-a"> = {
+  "folha-enorme.pdf": "nao-vira-pdf-a",
   "do-libreoffice-a2.pdf": { jaEra: true },
   "letra-do-japao.pdf": { imagens: [1] },
   "som-video-e-anexos.pdf": { midia: [1], anexos: ["regas.csv"] },
@@ -78,7 +79,9 @@ const deMentira: ConverterEmPdfA = async (caminho, _senha, aoAndar, parar) => {
   // Um arquivo que a pessoa escolheu só tem o conteúdo: o caminho dele não diz o nome.
   let convertido = SEM_NADA_A_DIZER;
   for (const [nome, dito] of Object.entries(RESPOSTAS)) {
-    if ((await ponte.lerArquivo(`/testes/pdfs/pdf-a/${nome}`)).byteLength === pdf.length) convertido = { ...SEM_NADA_A_DIZER, ...dito };
+    if ((await ponte.lerArquivo(`/testes/pdfs/pdf-a/${nome}`)).byteLength !== pdf.length) continue;
+    if (dito === "nao-vira-pdf-a") throw new ErroDaOficina(dito);
+    convertido = { ...SEM_NADA_A_DIZER, ...dito };
   }
   return { convertido, pdf: convertido.jaEra ? new Uint8Array() : pdf, comAnotacoes: true };
 };

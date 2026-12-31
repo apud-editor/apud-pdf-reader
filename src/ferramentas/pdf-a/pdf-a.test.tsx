@@ -115,6 +115,9 @@ it("o que não tem jeito não vira arquivo nenhum, nem com aviso", async () => {
   expect(texto()).toContain("Não deu para converter em PDF/A");
   expect(texto()).not.toContain("6.1.13");
   expect(texto()).not.toContain("Conferido");
+  // Repetir daria no mesmo: só se oferece escolher outro.
+  expect(procurar("button", "Tentar de novo")).toBeUndefined();
+  expect(texto()).not.toContain("Vai se chamar");
   expect(salvos()).toEqual([]);
 });
 

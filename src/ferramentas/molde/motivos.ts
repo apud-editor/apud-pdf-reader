@@ -81,7 +81,11 @@ export const mudarResolve = (erro: unknown) =>
   erro instanceof ErroAoSalvar && ["so-leitura", "sumiu", "sem-espaco", "nome-proibido", "caminho-longo"].includes(erro.motivo);
 
 /** Escolher de outro jeito resolve: "Tentar de novo" volta para as escolhas. */
-export const escolhaResolve = (erro: unknown) => (erro instanceof ErroDaFerramenta ? erro.escolhaResolve : undefined);
+export function escolhaResolve(erro: unknown) {
+  if (erro instanceof ErroDaFerramenta) return erro.escolhaResolve;
+  // Repetir daria no mesmo.
+  return erro instanceof ErroDaOficina && erro.motivo === "nao-vira-pdf-a" ? "outro-arquivo" : undefined;
+}
 
 /** O que `lerArquivo` e o motor rejeitam, na palavra do cartão. */
 export function problemaDe(erro: unknown): Problema {

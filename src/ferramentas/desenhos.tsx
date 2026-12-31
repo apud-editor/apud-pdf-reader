@@ -223,8 +223,9 @@ const DESENHOS = {
     <>
       <Pagina />
       <Quadrado>
-        <rect x="43.6" y="42.6" width="18.8" height="5.6" rx="1.9" fill={NA_TINTA} />
-        <path d="M46.2 50V57.2A2.6 2.6 0 0 0 48.8 59.8H57.2A2.6 2.6 0 0 0 59.8 57.2V50M50.8 53.2H55.2" stroke={NA_TINTA} strokeWidth="2.6" {...traco} />
+        <rect x="43" y="42.4" width="20" height="5.4" rx="1.9" fill={NA_TINTA} />
+        <path d="M44.6 49.4H61.4V57A3 3 0 0 1 58.4 60H47.6A3 3 0 0 1 44.6 57Z" fill={NA_TINTA} />
+        <rect x="49.8" y="52" width="6.4" height="2.6" rx="1.3" fill={TINTA} />
       </Quadrado>
     </>
   ),

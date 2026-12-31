@@ -49,6 +49,15 @@ async function digitar(p: Page) {
   await p.getByLabel("Seu nome").fill("Joana Prates");
   await p.waitForSelector("[role=radiogroup] text");
 }
+async function emPdfA(...nomes: string[]) {
+  const p = await telas.abrir();
+  await p.getByRole("link", { name: "Ferramentas" }).or(botao(p, "Ferramentas")).first().click();
+  await p.getByRole("main").getByRole("button", { name: /^Converter.em.PDF\/A/ }).click();
+  const [escolha] = await Promise.all([p.waitForEvent("filechooser"), botao(p, "Escolher PDFs…").or(botao(p, "Escolher PDF…")).first().click()]);
+  await escolha.setFiles(nomes.map((n) => `testes/pdfs/pdf-a/${n}`));
+  await botao(p, "Converter em PDF/A").click();
+  return p;
+}
 async function comAssinatura() {
   const p = await naFerramenta(/Assinar/, "dia-a-dia/contrato.pdf");
   await digitar(p);
@@ -239,6 +248,21 @@ const TELAS: Record<string, () => Promise<Page>> = {
     // Nenhuma palavra a menos: só o que ele não desenha. As letras dependem do computador que roda o teste.
     const conferir = await p.getByRole("region", { name: "Vale conferir" }).getByRole("listitem").allInnerTexts();
     expect(conferir.map((c) => c.replace(/\s+/g, " ")).filter((c) => !/^As? letras? /.test(c))).toEqual(["A figura não apareceu p. 3", "O gráfico não apareceu p. 1", "O PDF pode sair um pouco diferente do que o Word mostra"]);
+    return p;
+  },
+  "Converter em PDF/A, com o que vale conferir de cada um": async () => {
+    const p = await emPdfA("letra-do-japao.pdf", "som-video-e-anexos.pdf");
+    await p.getByRole("heading", { name: "Conferidos: seguem o PDF/A-2b." }).waitFor();
+    return p;
+  },
+  "Converter em PDF/A, do que já é": async () => {
+    const p = await emPdfA("do-libreoffice-a2.pdf");
+    await p.getByRole("heading", { name: "Este PDF já é PDF/A." }).waitFor();
+    return p;
+  },
+  "Converter em PDF/A, do que não tem jeito": async () => {
+    const p = await emPdfA("folha-enorme.pdf");
+    await p.getByRole("heading", { name: "Não deu para converter em PDF/A" }).waitFor();
     return p;
   },
   "a espera": async () => {
