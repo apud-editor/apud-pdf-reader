@@ -86,6 +86,12 @@ impl Inteiro {
         }
     }
 
+    /// O mesmo, com a trava de um arquivo que não está mais inteiro.
+    pub fn cifrar_com(&mut self, cifra: &EncryptionState, identidade: &Object) {
+        self.pdf.encryption_state = Some(cifra.clone());
+        self.pdf.trailer.set("ID", identidade.clone());
+    }
+
     pub fn raiz(&self) -> ObjectId {
         self.pdf.trailer.get(b"Root").and_then(Object::as_reference).unwrap_or_default()
     }

@@ -242,6 +242,18 @@ pub fn acabar(numeros: &[Numero], imagens: &[Imagem], desenhos: &[Desenho], marc
     })
 }
 
+/// Tudo de uma vez, com os PDFs já na memória, sem mexer no que outro pedido esteja montando.
+pub fn de_uma_vez(passos: Vec<(Passo, &[u8])>) -> Result<Vec<u8>, Falha> {
+    com_folga(move || {
+        let Some((primeiro, _)) = passos.first() else { return Err(Falha::nova(Motivo::PedidoErrado, "não há o que montar")) };
+        let mut livro = Livro::novo(primeiro.lugares, primeiro.fontes > 1);
+        for (passo, pdf) in &passos {
+            livro.juntar(&ler(pdf, &passo.de, None)?, passo)?;
+        }
+        livro.acabar(&[], &[], &[], None).map(|(_, pdf)| pdf)
+    })
+}
+
 fn ler_ou_lembrar(fonte: &Origem, abrir: impl Fn(&Path) -> Result<Vec<u8>, Falha>) -> Result<Arc<Lida>, Falha> {
     let mudou = std::fs::metadata(&fonte.caminho).and_then(|m| m.modified()).ok();
     let mut ultima = aberto(&ULTIMA);
@@ -277,7 +289,7 @@ fn ler(bytes: &[u8], fonte: &Origem, mudou: Option<SystemTime>) -> Result<Lida, 
     if paginas != fonte.total as usize {
         return Err(Falha::nova(Motivo::Estrutura, format!("a tela viu {} páginas, e o motor, {paginas}", fonte.total)));
     }
-    let folhas = (0..paginas).map(|i| (pdf.tamanho(i), pdf.pagina(i).is_some())).collect();
+    let folhas = (0..paginas).map(|i| (pdf.tamanho(i), pdf.tem_pagina(i))).collect();
     let pede_senha = !senha.is_empty() && motor.abrir(bytes, None).is_err_and(|f| f.motivo == Motivo::PedeSenha);
 
     let com_todas = |doc: Documento<'static>| (doc.paginas().len() == paginas).then_some(doc).ok_or_else(|| Falha::nova(Motivo::Estrutura, "os dois motores veem números de páginas diferentes"));
@@ -702,7 +714,7 @@ fn conferir(motor: &Motor, bytes: &[u8], folhas: &[((f64, f64), bool)]) -> Resul
     }
     for (i, ((l, a), abria)) in folhas.iter().enumerate() {
         let (nl, na) = pdf.tamanho(i);
-        if *abria && (pdf.pagina(i).is_none() || (nl - l).abs() > 0.05 || (na - a).abs() > 0.05) {
+        if *abria && (!pdf.tem_pagina(i) || (nl - l).abs() > 0.05 || (na - a).abs() > 0.05) {
             return Err(nao_deu(format!("a página {} saiu diferente", i + 1)));
         }
     }

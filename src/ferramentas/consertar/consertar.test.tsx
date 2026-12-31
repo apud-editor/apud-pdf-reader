@@ -3,7 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { esvaziarAbas } from "../../moldura/abas.ts";
 import { achar, clicar, fazer, mostrar, procurar } from "../../pecas/para-testes.tsx";
-import type { Consertado, Consertador, Conserto } from "../../ponte/consertar.ts";
+import { INTEIRO as DE_SEIS, type Consertado, type Consertador, type Conserto } from "../../ponte/consertar.ts";
 import { ErroDaOficina } from "../../ponte/oficina.ts";
 import { FICHAS } from "../fichas.ts";
 import { ferramenta } from "../ferramenta.tsx";
@@ -11,7 +11,7 @@ import { apoioDeMentira, bytes, motorDeMentira, type ApoioDeMentira } from "../p
 import { consertar } from "./consertar.ts";
 
 const [MANUAL, RUIM, BANCO] = ["C:\\Casa\\Manual.pdf", "C:\\Casa\\Ruim.pdf", "C:\\Casa\\Banco.pdf"];
-const INTEIRO: Consertado = { paginas: 12, faltas: [], semLugar: 0, incerta: false, ultimaMudanca: false, semOrdem: false, colados: 1, sumario: false, assinado: false };
+const INTEIRO: Consertado = { ...DE_SEIS, paginas: 12 };
 let apoio: ApoioDeMentira;
 let responder: (caminho: string, senha: string) => Conserto | Promise<Conserto>;
 let pedidos: { caminho: string; senha: string; vistas: number; parar: AbortSignal }[];
@@ -34,6 +34,9 @@ const oficina: Consertador = {
 };
 const espera = () => act(() => new Promise<void>((r) => setTimeout(r, 20)));
 const texto = () => document.querySelector("main")!.textContent!.replaceAll("\u00a0", " ");
+/** O selo redondo, com o certo, tem outro tamanho que os das ferramentas. */
+const O_CERTO = "0 0 60 60";
+const selo = () => document.querySelector("main svg[class*=selo]")?.getAttribute("viewBox");
 const salvos = () => [...apoio.salvador.arquivos.keys()];
 
 async function entrar(caminho: string) {
@@ -57,6 +60,7 @@ it("o que não abre entra assim mesmo, em branco, e sai consertado com outro nom
   expect(document.querySelector("h2")!.textContent!.replaceAll("\u00a0", " ")).toBe("11 de 12 páginas foram recuperadas. A 4 ficou em branco.");
   expect(texto()).toContain("Ruim (consertado).pdf");
   expect(texto()).toContain("Ficou em branco");
+  expect(selo()).not.toBe(O_CERTO);
   expect(salvos()).toEqual(["Ruim (consertado).pdf"]);
   expect(apoio.disco).toEqual(antes);
   clicar(achar("button", "Abrir o PDF"));
@@ -69,6 +73,7 @@ it("diz à oficina quantas páginas a tela mostra: a que falta não passa por PD
   await mandar();
   expect(pedidos).toMatchObject([{ vistas: 11 }]);
   expect(texto()).toContain("As 12 páginas foram recuperadas.");
+  expect(selo()).toBe(O_CERTO);
 });
 
 it("o que está em ordem não ganha arquivo, e se abre o próprio", async () => {

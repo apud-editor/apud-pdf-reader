@@ -257,3 +257,18 @@ fn os_saos_de_uma_pasta() {
     }
     println!("{em_ordem} em ordem de {vistos}");
 }
+
+/// Quanto tempo e quanta memória um arquivo só pede (`ARQUIVO`). Com `LER`, o que acontece quando o leitor o abre.
+#[test]
+#[ignore]
+fn quanto_um_arquivo_pede() {
+    let bytes = std::fs::read(std::env::var("ARQUIVO").unwrap()).unwrap();
+    let agora = std::time::Instant::now();
+    let deu = if std::env::var("LER").is_ok() {
+        crate::pedidos::remontar(&bytes, "").map(|r| format!("remontado, {} perdidas", r.perdidas.len())).map_err(|f| format!("{:?} {}", f.motivo, f.detalhe))
+    } else {
+        consertar(&bytes, "", None).map(|(c, _)| serde_json::to_string(&c).unwrap()).map_err(|f| format!("{:?} {}", f.motivo, f.detalhe))
+    };
+    let pico = std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().find(|l| l.starts_with("VmHWM")).map(str::to_owned);
+    println!("{deu:?} em {:?}, {pico:?}", agora.elapsed());
+}

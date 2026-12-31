@@ -142,8 +142,15 @@ impl Limpo {
     }
 }
 
+/// Só há comandos que existem, com o que eles pedem. Entre "BX" e "EX" pode haver outros: quem fez o arquivo avisou.
 pub fn so_comandos(b: &[u8]) -> bool {
-    comandos(b).all(|c| c.is_ok_and(|c| serve(&c)))
+    let mut avisado = false;
+    comandos(b).all(|c| {
+        c.is_ok_and(|c| {
+            avisado = c.nome == b"BX" || avisado && c.nome != b"EX";
+            avisado || serve(&c)
+        })
+    })
 }
 
 /// Um comando que existe, com os valores que ele pede. Perto de um defeito, o resto é lixo que calhou de se ler.

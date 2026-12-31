@@ -12,7 +12,7 @@ const NO_LEQUE = 5;
 /** O arquivo como ficou, com o selo do que ele virou. */
 export function Pronto({ feito }: { feito: ArquivoPronto }) {
   const { molde, estado } = usarSessao();
-  const selo = <Selo nome={molde.selo} className={css.selo} />;
+  const selo = <Selo nome={feito.selo ?? molde.selo} className={css.selo} />;
   // Uma imagem é uma folha só; um Word ou um PDF, quase sempre várias.
   const varias = !/\.(png|jpg)$/i.test(feito.salvos[0]?.nome ?? "") && (feito.varias ?? estado.arquivos.some(temVarias));
   const noLeque = feito.capas.slice(0, NO_LEQUE);

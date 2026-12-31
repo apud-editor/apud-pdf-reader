@@ -54,6 +54,12 @@ const Cadeado = ({ aberto }: { aberto?: boolean }) => (
     <path d={aberto ? "M48.5 50V45.5A4.5 4.5 0 0 1 57 43.6" : "M48.5 50V46.5A4.5 4.5 0 0 1 57.5 46.5V50"} stroke={NA_TINTA} strokeWidth="2.6" {...traco} />
   </>
 );
+const Chave = () => (
+  <>
+    <path d="M56.6 41.6A5.8 5.8 0 1 0 62.4 47.4" stroke={NA_TINTA} strokeWidth="3.4" {...traco} />
+    <path d="M52.4 51.6L46 58" stroke={NA_TINTA} strokeWidth="4.6" {...traco} />
+  </>
+);
 const Foto = () => (
   <>
     <circle cx="60" cy="45" r="2.8" fill={NA_TINTA} />
@@ -214,8 +220,7 @@ const DESENHOS = {
     <>
       <Pagina />
       <Quadrado>
-        <path d="M56.6 41.6A5.8 5.8 0 1 0 62.4 47.4" stroke={NA_TINTA} strokeWidth="3.4" {...traco} />
-        <path d="M52.4 51.6L46 58" stroke={NA_TINTA} strokeWidth="4.6" {...traco} />
+        <Chave />
       </Quadrado>
     </>
   ),
@@ -245,6 +250,7 @@ const SELOS = {
   word: <Letra>W</Letra>,
   excel: <Letra>X</Letra>,
   imagem: <Foto />,
+  consertado: <Chave />,
   senha: <Cadeado />,
   "sem-senha": <Cadeado aberto />,
 };

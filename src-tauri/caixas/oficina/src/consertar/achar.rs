@@ -3,7 +3,7 @@
 
 use lopdf::{Dictionary, Object, StringFormat};
 use memchr::memmem::{self, Finder};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 /// Um arquivo feito de colchetes e zeros viraria uma montanha na memória.
@@ -75,6 +75,9 @@ pub fn varrer(b: &[u8]) -> Varrido {
     let mut v = Varrido::default();
     let obj = Finder::new(b"obj");
     let numeros = numeros_soltos(b, &obj);
+    // Onde começa outro PDF: o que um corte deixou aberto acaba ali, e não o engole.
+    let algarismo = |i: usize| b.get(i).is_some_and(u8::is_ascii_digit);
+    let capas: Vec<usize> = memmem::find_iter(b, b"%PDF-").filter(|p| algarismo(p + 5) && b.get(p + 6) == Some(&b'.') && algarismo(p + 7)).collect();
     let (mut i, mut gasto) = (0, 0);
     let mut fim_marcado = 0;
     let mut no_ultimo = false;
@@ -101,7 +104,8 @@ pub fn varrer(b: &[u8]) -> Varrido {
         }
         // Um objeto que é só um número pode ter lido como dele o número do seguinte.
         gasto += entre_objetos(b, i.min(cabeca.lugar)..cabeca.lugar, &mut v);
-        let mut l = Leitor::novo(b, p + 3, PEDACOS_DEMAIS.saturating_sub(gasto));
+        let ate_a_capa = &b[..capas.get(capas.partition_point(|c| *c <= p)).copied().unwrap_or(b.len())];
+        let mut l = Leitor::novo(ate_a_capa, p + 3, PEDACOS_DEMAIS.saturating_sub(gasto));
         let objeto = l.inteiro();
         gasto += l.gasto;
         if gasto >= PEDACOS_DEMAIS || v.achados.len() > MAIOR_NUMERO as usize {
@@ -116,13 +120,13 @@ pub fn varrer(b: &[u8]) -> Varrido {
         };
         let mut achado = Achado { numero: cabeca.numero, geracao: cabeca.geracao, lugar: cabeca.lugar, objeto, fluxo: None, estrago: l.estrago };
         if let Object::Dictionary(d) = &achado.objeto {
-            if let Some(onde) = comeco_do_fluxo(b, i) {
+            if let Some(onde) = comeco_do_fluxo(ate_a_capa, i) {
                 let dito = match d.get(b"Length") {
                     Ok(Object::Integer(n)) => usize::try_from(*n).ok(),
                     Ok(Object::Reference((n, _))) => numeros.get(n).copied(),
                     _ => None,
                 };
-                let (fluxo, depois) = fluxo(b, onde, dito, &mut fim_marcado);
+                let (fluxo, depois) = fluxo(b, ate_a_capa.len(), onde, dito, &mut fim_marcado);
                 (achado.fluxo, i) = (Some(fluxo), depois);
             } else {
                 // Tinha conteúdo, e o começo dele se perdeu.
@@ -166,8 +170,8 @@ fn cabeca(b: &[u8], p: usize) -> Option<Cabeca> {
 }
 
 /// Os objetos que são só um número: há fluxos que dizem ali o tamanho deles.
-fn numeros_soltos(b: &[u8], obj: &Finder) -> HashMap<u32, usize> {
-    let mut v = HashMap::new();
+fn numeros_soltos(b: &[u8], obj: &Finder) -> BTreeMap<u32, usize> {
+    let mut v = BTreeMap::new();
     for p in obj.find_iter(b) {
         let resto = &b[p + 3..(p + 40).min(b.len())];
         let Some(de) = resto.iter().position(|c| !separa(*c)) else { continue };
@@ -210,8 +214,9 @@ fn comeco_do_fluxo(b: &[u8], mut i: usize) -> Option<usize> {
     Some(i)
 }
 
-/// O fluxo que começa em `de`, e onde o arquivo continua depois dele. `marcado`: o último "endstream" que se procurou.
-fn fluxo(b: &[u8], de: usize, dito: Option<usize>, marcado: &mut usize) -> (Fluxo, usize) {
+/// O fluxo que começa em `de`, e onde o arquivo continua depois dele. `capa`: onde começa outro PDF, ou o fim do arquivo. Um
+/// PDF anexado sem apertar também tem uma, e aí vale o tamanho dito. `marcado`: o último "endstream" que se procurou.
+fn fluxo(b: &[u8], capa: usize, de: usize, dito: Option<usize>, marcado: &mut usize) -> (Fluxo, usize) {
     let fecha = |i: usize| {
         let resto = b.get(i..)?;
         let anda = resto.iter().take(4).take_while(|c| separa(**c)).count();
@@ -224,7 +229,8 @@ fn fluxo(b: &[u8], de: usize, dito: Option<usize>, marcado: &mut usize) -> (Flux
     if *marcado < de {
         *marcado = memmem::find(&b[de..], b"endstream").map_or(b.len(), |p| p + de);
     }
-    let marcado = *marcado;
+    let b = &b[..capa];
+    let marcado = (*marcado).min(capa);
     let mut proximo = None;
     for p in memmem::find_iter(&b[de..marcado], b"obj") {
         let p = p + de;
@@ -316,7 +322,7 @@ pub struct Leitor<'a> {
     b: &'a [u8],
     pub i: usize,
     pub estrago: bool,
-    gasto: usize,
+    pub gasto: usize,
     pode: usize,
     /// Onde acabou o último buraco.
     buraco: usize,
@@ -439,7 +445,7 @@ impl<'a> Leitor<'a> {
         let mut d = Dictionary::new();
         // Um buraco pode ter levado o fim deste e o começo de outro: quando as chaves se repetem, já é o outro.
         let (buracos_antes, mut e_outro) = (self.buracos, false);
-        let (mut depois_de_nome, mut fechos) = (false, 0);
+        let (mut depois_de_nome, mut fechos, mut ultima) = (false, 0, Vec::new());
         loop {
             self.pular();
             if self.b[self.i.min(self.b.len())..].starts_with(b">>") {
@@ -454,10 +460,16 @@ impl<'a> Leitor<'a> {
                 let antes = self.estrago;
                 let letra = |i: usize| self.b.get(i).is_some_and(u8::is_ascii_alphanumeric);
                 let fecho = matches!(self.b[self.i], b')' | b']' | b'}') && !(self.i > 0 && letra(self.i - 1) && letra(self.i + 1));
-                let palavra = depois_de_nome && !self.b[self.i].is_ascii_digit() && self.b[self.i..self.fim_da_palavra()].iter().all(u8::is_ascii_alphanumeric);
+                let resto = &self.b[self.i..self.fim_da_palavra()];
+                let palavra = depois_de_nome && !self.b[self.i].is_ascii_digit() && resto.iter().all(u8::is_ascii_alphanumeric);
+                let de_letra = palavra && [&b"BaseFont"[..], b"FontName", b"FontFamily", b"Name"].contains(&&ultima[..]);
+                if let Some(Object::Name(n)) = d.get_mut(&ultima).ok().filter(|_| palavra && !de_letra) {
+                    // Uma quebra de linha entrou no meio dele.
+                    n.extend_from_slice(resto);
+                }
                 self.largar_um();
                 // Um fecho a mais, ou um nome de letra escrito com espaço: há programas que fazem assim.
-                if palavra || fecho && fechos < 2 {
+                if de_letra || fecho && fechos < 2 {
                     self.estrago = antes;
                 }
                 fechos += usize::from(fecho);
@@ -484,6 +496,7 @@ impl<'a> Leitor<'a> {
                         self.estrago = true;
                     }
                     e_outro |= self.buracos > buracos_antes && d.has(&chave);
+                    ultima.clone_from(&chave);
                     if !e_outro && (!encosta || matches!(v, Object::Dictionary(_) | Object::Array(_))) {
                         d.set(chave, v);
                     }

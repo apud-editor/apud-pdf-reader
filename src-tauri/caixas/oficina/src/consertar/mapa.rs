@@ -1,14 +1,14 @@
 //! O que há num PDF, número por número, sem o índice: a versão mais nova de cada objeto, já decifrada, e o que se sabe que
 //! existia e não está mais lá.
 
-use super::abrir::{a_pular, abrir, abrir_ate_o_buraco, filtros, Estado, ABERTO_DEMAIS};
+use super::abrir::{a_pular, abrir, abrir_ate_o_buraco, filtros, Estado, DESENHO_DEMAIS};
 use super::achar::{separa, Achado, Leitor, Lugar, Varrido, MAIOR_NUMERO};
 use super::quebras::{self, Quebras};
 use crate::falha::{Falha, Motivo};
 use lopdf::encryption::{decrypt_object, encrypt_object};
 use lopdf::{Dictionary, Document, EncryptionState, Object, ObjectId, Stream};
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 #[derive(Debug)]
@@ -25,6 +25,8 @@ pub struct Coisa<'a> {
     pub comprido: bool,
     /// O fluxo tem os bytes que diz ter, nem mais nem menos. Se as quebras mudaram, a do fim dele não pode completar a conta.
     pub exato: bool,
+    /// Houve uma versão mais nova, que se perdeu.
+    pub antiga: bool,
 }
 
 #[derive(Default)]
@@ -33,7 +35,7 @@ pub struct Mapa<'a> {
     /// Do mais velho para o mais novo.
     pub finais: Vec<Dictionary>,
     /// Os números que um índice, ou um pacote cortado, diz que existiam.
-    pub existiam: HashSet<u32>,
+    pub existiam: BTreeSet<u32>,
     pub tem_indice: bool,
     /// Depois do último final ainda há objetos: o arquivo mudou outra vez, e o que o dizia se perdeu.
     pub sem_final: bool,
@@ -42,40 +44,58 @@ pub struct Mapa<'a> {
     pub parou: bool,
     /// De algum objeto sobrou só o começo, ou só o fim.
     pub sumiram: bool,
-    /// O índice está certo quase todo, e numa linha não.
-    pub indice_erra: bool,
+    /// O índice, ou o tamanho de um conteúdo, não diz o que há no arquivo. Aqui não falta nada, mas há leitores que confiam neles.
+    pub desmentido: bool,
+    /// Os objetos que o último índice diz que não existem mais.
+    pub apagados: BTreeSet<u32>,
+    /// O arquivo mudou depois de pronto.
+    pub tem_mudanca: bool,
     /// De quantos bytes é o arquivo.
     pub tamanho: usize,
-    /// O que os pacotes de objetos ainda podem abrir, em bytes.
+    /// O que os pacotes de objetos ainda podem abrir, em bytes, e em pedaços.
     folga: usize,
+    folga_de_pedacos: usize,
 }
 
+/// Quanto se abre, somados todos, dos índices e dos pacotes de objetos: um arquivo pequeno pode pedir muito mais do que cabe na
+/// memória. Cada número de um pacote ocupa umas trinta vezes o que ocupava lá, por isso eles também se contam.
+const INDICES_DEMAIS: usize = 32 << 20;
+const PACOTES_DEMAIS: usize = 256 << 20;
+const PEDACOS_DEMAIS: usize = 8_000_000;
+const NUMEROS_DEMAIS: usize = 1_000_000;
+
 impl<'a> Mapa<'a> {
-    /// `parte`: de onde até onde vai este PDF, num arquivo que tem dois colados.
-    pub fn novo(b: &'a [u8], varrido: &Varrido, parte: Range<usize>, senha: &str, quebras: Option<Quebras>) -> Result<Self, Falha> {
-        let mut m = Self { parou: varrido.parou, tamanho: parte.len(), folga: ABERTO_DEMAIS, ..Self::default() };
-        let mut indices: Vec<_> = varrido.indices.iter().filter(|(l, _)| parte.contains(l)).cloned().collect();
+    /// `parte`: de onde até onde vai este PDF, num arquivo que tem dois colados. Os objetos dela passam para cá: guardados duas
+    /// vezes, os de um arquivo grande não cabem na memória.
+    pub fn novo(b: &'a [u8], varrido: &mut Varrido, parte: Range<usize>, senha: &str, quebras: Option<Quebras>) -> Result<Self, Falha> {
+        let mut m = Self { parou: varrido.parou, tamanho: parte.len(), folga: PACOTES_DEMAIS, folga_de_pedacos: PEDACOS_DEMAIS, ..Self::default() };
+        let mut indices: Vec<(usize, Indice)> = varrido.indices.iter().filter(|(l, _)| parte.contains(l)).map(|(l, v)| (*l, Indice::Antigo(v))).collect();
         let achados: Vec<&Achado> = varrido.achados.iter().filter(|a| parte.contains(&a.lugar)).collect();
         let mut finais: Vec<(usize, Dictionary)> = varrido.finais.iter().filter(|(i, _)| parte.contains(i)).cloned().collect();
         for a in achados.iter().filter(|a| e_do_tipo(&a.objeto, b"XRef")) {
             let Object::Dictionary(d) = &a.objeto else { continue };
             finais.push((a.lugar, d.clone()));
             if let Some(f) = &a.fluxo {
-                let (ditos, certo) = indice_moderno(d, &b[f.onde.clone()]);
-                m.indice_erra |= !certo;
-                indices.push((a.lugar, ditos));
+                indices.push((a.lugar, Indice::Moderno(d, &b[f.onde.clone()])));
             }
         }
         finais.sort_by_key(|(i, _)| *i);
         m.sem_final = finais.last().is_some_and(|(i, _)| achados.iter().any(|a| a.lugar > *i));
         indices.sort_by_key(|(i, _)| *i);
         let mut ditos: BTreeMap<u32, Lugar> = BTreeMap::new();
-        indices.into_iter().for_each(|(_, v)| ditos.extend(v));
+        let mut folga = INDICES_DEMAIS;
+        for (_, i) in indices {
+            match i {
+                Indice::Antigo(v) => ditos.extend(v.iter().copied()),
+                Indice::Moderno(d, dados) => m.desmentido |= !indice_moderno(d, dados, &mut ditos, &mut folga),
+            }
+        }
         m.tem_indice = !ditos.is_empty();
         m.existiam = ditos.iter().filter(|(_, l)| **l != Lugar::Apagado).map(|(n, _)| *n).collect();
         // O primeiro de todos não continua outro. Se ele se perdeu, os que há são de mudanças, menos num PDF feito para a internet.
         let para_a_web = || achados.iter().take(3).any(|a| a.objeto.as_dict().is_ok_and(|d| d.has(b"Linearized")));
         let primeiro_indice = finais.iter().find(|(_, d)| !d.has(b"Prev")).map(|(i, _)| *i).or_else(|| (!finais.is_empty() && !para_a_web()).then_some(parte.start));
+        m.tem_mudanca = finais.iter().filter(|(_, d)| d.has(b"Prev")).count() > usize::from(para_a_web());
         m.finais = finais.into_iter().map(|(_, d)| d).collect();
         m.identidade = m.finais.iter().rev().find_map(|d| d.get(b"ID").ok()).cloned();
         let trava = m.destravar(&achados, senha)?;
@@ -84,26 +104,28 @@ impl<'a> Mapa<'a> {
         let mut pacotes = Vec::new();
         // De onde veio cada um, para um pacote antigo não passar na frente de um objeto novo.
         let mut lugares: BTreeMap<u32, usize> = BTreeMap::new();
-        for a in &achados {
+        let achados: Vec<(u32, usize)> = achados.iter().map(|a| (a.numero, a.lugar)).collect();
+        for a in varrido.achados.iter_mut().filter(|a| parte.contains(&a.lugar)) {
             if e_do_tipo(&a.objeto, b"XRef") {
                 continue;
             }
             let id = (a.numero, a.geracao);
             let bruto = a.fluxo.as_ref().map(|f| &b[f.onde.clone()]);
-            let (objeto, mut dados) = m.decifrar(id, &a.objeto, bruto, trava == Some(a.numero));
+            let (decifrado, mut dados) = m.decifrar(id, &a.objeto, bruto, trava == Some(a.numero));
             if let (Some(q), Some(bruto), Some(f), Object::Dictionary(d)) = (quebras, bruto, &a.fluxo, &a.objeto) {
                 let abre = |bruto: &[u8]| m.decifrar(id, &a.objeto, Some(bruto), false).1.unwrap_or_default().into_owned();
                 if let Some(b) = quebras::refazer(q, bruto, f.dito, d, abre, &mut paciencia) {
                     dados = Some(Cow::Owned(b));
                 }
             }
+            let objeto = decifrado.unwrap_or_else(|| std::mem::replace(&mut a.objeto, Object::Null));
             if let (Some(tudo), Object::Dictionary(d)) = (&mut dados, &objeto) {
                 let pula = if matches!(filtros(d, Some).first(), Some((b"FlateDecode" | b"Fl", _))) { a_pular(tudo) } else { 0 };
                 if pula > 0 {
                     *tudo = Cow::Owned(tudo[pula..].to_vec());
                 }
             }
-            let sem_fim = a.fluxo.as_ref().is_some_and(|f| f.onde.end == b.len());
+            let sem_fim = a.fluxo.as_ref().is_some_and(|f| f.onde.end == b.len() || f.onde.end == parte.end);
             let (tem, dito) = a.fluxo.as_ref().map_or((0, None), |f| (f.onde.len(), f.dito));
             let coisa = Coisa {
                 objeto,
@@ -113,7 +135,9 @@ impl<'a> Mapa<'a> {
                 curto: dito.is_some_and(|n| n > tem + 2),
                 comprido: dito.is_some_and(|n| tem > n + 2 && tem - n > bruto.map_or(0, |b| memchr::memmem::find_iter(b, b"\r\n").count())),
                 exato: a.fluxo.as_ref().is_some_and(|f| dito == Some(tem) && (quebras.is_none() || b.get(f.onde.end).is_some_and(|c| separa(*c)))),
+                antiga: false,
             };
+            m.desmentido |= coisa.curto || coisa.comprido;
             if e_do_tipo(&coisa.objeto, b"ObjStm") {
                 pacotes.push((a.numero, a.lugar));
             }
@@ -125,14 +149,14 @@ impl<'a> Mapa<'a> {
         for (numero, lugar) in varrido.sumidos.iter().filter(|(_, l)| parte.contains(l)) {
             m.existiam.insert(*numero);
             if let Some(velha) = m.coisas.get_mut(numero).filter(|_| lugares[numero] < *lugar) {
-                velha.estrago = true;
+                (velha.estrago, velha.antiga) = (true, true);
             }
         }
         let sem_cabeca = || varrido.sem_cabeca.iter().filter(|l| parte.contains(l));
         m.sumiram = varrido.sumidos.iter().any(|(_, l)| parte.contains(l)) || sem_cabeca().next().is_some();
         // O que vem depois do primeiro índice de todos é uma mudança.
         m.sem_final |= primeiro_indice.is_some_and(|i| sem_cabeca().any(|l| *l > i));
-        m.versoes_velhas(&ditos, &lugares, &achados.iter().map(|a| a.lugar).collect::<Vec<_>>(), parte.start + varrido.comecos.iter().find(|c| parte.contains(c)).map_or(0, |c| c - parte.start));
+        m.versoes_velhas(b, &ditos, &lugares, &achados, parte.start + varrido.comecos.iter().find(|c| parte.contains(c)).map_or(0, |c| c - parte.start));
         Ok(m)
     }
 
@@ -142,7 +166,9 @@ impl<'a> Mapa<'a> {
             // Da versão nova sobrou um pedaço, e a de antes está inteira: vale ela, e fica dito que não é a última.
             if nova.estrago && !velha.estrago || lugares[&numero] > lugar {
                 velha.primeiro = nova.primeiro;
-                velha.estrago |= nova.estrago && lugares[&numero] < lugar;
+                let perdida = nova.estrago && lugares[&numero] < lugar;
+                velha.estrago |= perdida;
+                velha.antiga |= perdida;
                 return;
             }
         }
@@ -151,7 +177,15 @@ impl<'a> Mapa<'a> {
     }
 
     /// De um objeto que mudou, pode ter ficado só a versão antiga. Um índice em que se confia diz onde estava a nova.
-    fn versoes_velhas(&mut self, ditos: &BTreeMap<u32, Lugar>, lugares: &BTreeMap<u32, usize>, achados: &[usize], comeco: usize) {
+    fn versoes_velhas(&mut self, b: &[u8], ditos: &BTreeMap<u32, Lugar>, lugares: &BTreeMap<u32, usize>, achados: &[(u32, usize)], comeco: usize) {
+        // Onde um índice pode apontar: o objeto, ou o espaço antes dele.
+        let todos: BTreeSet<&(u32, usize)> = achados.iter().collect();
+        let aponta = |n: u32, i: usize| {
+            let i = i.saturating_add(comeco);
+            todos.contains(&(n, i + b.get(i..).unwrap_or(&[]).iter().take(64).take_while(|c| separa(**c)).count()))
+        };
+        self.desmentido |= ditos.iter().any(|(n, l)| matches!(l, Lugar::Em(i) if lugares.contains_key(n) && !aponta(*n, *i)));
+        self.apagados = ditos.iter().filter(|(_, l)| **l == Lugar::Apagado).map(|(n, _)| *n).collect();
         let certo = |n: &u32, l: &Lugar| match (l, lugares.get(n)) {
             (Lugar::Em(i), Some(a)) => i.saturating_add(comeco) == *a,
             _ => false,
@@ -159,8 +193,7 @@ impl<'a> Mapa<'a> {
         let certos = ditos.iter().filter(|(n, l)| certo(n, l)).count();
         let soltos = ditos.iter().filter(|(n, l)| matches!(l, Lugar::Em(_)) && lugares.contains_key(n)).count();
         // Além do objeto que vem depois do que se achou: um índice que erra por pouco não prova nada.
-        let alem = |i: usize, a: usize| achados.get(achados.partition_point(|l| *l <= a)).is_none_or(|depois| i >= *depois);
-        self.indice_erra |= certos < soltos && certos >= 4 && certos * 10 >= soltos * 9;
+        let alem = |i: usize, a: usize| achados.get(achados.partition_point(|l| l.1 <= a)).is_none_or(|depois| i >= depois.1);
         let adiante = |i: usize, a: usize| i > a && alem(i, a);
         let sem_erro = certos >= 2 && ditos.iter().all(|(n, l)| certo(n, l) || !matches!((l, lugares.get(n)), (Lugar::Em(i), Some(a)) if !adiante(i.saturating_add(comeco), *a)));
         for (n, l) in ditos {
@@ -170,7 +203,7 @@ impl<'a> Mapa<'a> {
                 Lugar::NoPacote(p) => lugares.get(p).is_none_or(|p| lugares.get(n).is_some_and(|a| p > a)),
             };
             if let Some(velha) = self.coisas.get_mut(n).filter(|_| mais_nova) {
-                velha.estrago = true;
+                (velha.estrago, velha.antiga) = (true, true);
             }
         }
     }
@@ -207,20 +240,21 @@ impl<'a> Mapa<'a> {
         Ok(achado.map(|a| a.numero))
     }
 
-    fn decifrar<'b>(&self, id: ObjectId, objeto: &Object, bruto: Option<&'b [u8]>, e_a_trava: bool) -> (Object, Option<Cow<'b, [u8]>>) {
+    /// O objeto, quando ele muda, e o conteúdo dele.
+    fn decifrar<'b>(&self, id: ObjectId, objeto: &Object, bruto: Option<&'b [u8]>, e_a_trava: bool) -> (Option<Object>, Option<Cow<'b, [u8]>>) {
         let Some(cifra) = self.cifra.as_ref().filter(|_| !e_a_trava) else {
-            return (objeto.clone(), bruto.map(Cow::Borrowed));
+            return (None, bruto.map(Cow::Borrowed));
         };
         match (objeto, bruto) {
             (Object::Dictionary(d), Some(b)) => {
                 let (d, dados) = decifrar_fluxo(cifra, id, d, b);
-                (Object::Dictionary(d), Some(Cow::Owned(dados)))
+                (Some(Object::Dictionary(d)), Some(Cow::Owned(dados)))
             }
             _ => {
                 let mut o = objeto.clone();
                 // Um texto que não se decifra fica como está: não é por ele que a página deixa de sair.
                 let _ = decrypt_object(cifra, id, &mut o);
-                (o, None)
+                (Some(o), None)
             }
         }
     }
@@ -232,32 +266,39 @@ impl<'a> Mapa<'a> {
         if lugares.get(&numero) != Some(&lugar) {
             return;
         }
-        let aberto = abrir_ate_o_buraco(dados, &filtros(d, |o| self.seguir(o)), self.folga);
-        self.folga = self.folga.saturating_sub(aberto.bytes.len());
+        let filtros = filtros(d, |o| self.seguir(o));
+        let aberto = abrir_ate_o_buraco(dados, &filtros, self.folga);
+        let estado = aberto.com_o_tamanho(*exato, dados.len(), &filtros);
+        let coube = aberto.bytes.len() < self.folga;
+        self.folga -= aberto.bytes.len();
         let b = aberto.bytes;
         let n = |c: &[u8]| usize::try_from(self.seguir(d.get(c).ok()?)?.as_i64().ok()?).ok();
-        let certo = (aberto.estado == Estado::Inteiro || aberto.estado == Estado::SemFim && *exato) && !estrago;
+        let certo = (estado == Estado::Inteiro || estado == Estado::SemFim && *exato) && !estrago && coube;
         // Algum byte mudou, e não se sabe em qual deles.
-        let duvida = aberto.estado == Estado::ContaErrada && !exato;
+        let duvida = estado == Estado::ContaErrada && !exato;
         // Sem o tamanho do começo, ele acaba onde deixam de vir números.
         let primeiro = n(b"First").unwrap_or_else(|| b.iter().position(|c| !c.is_ascii_digit() && !separa(*c)).unwrap_or(b.len()));
-        let quantos = n(b"N").unwrap_or(usize::MAX);
+        let quantos = n(b"N").unwrap_or(usize::MAX).min(NUMEROS_DEMAIS);
         let cabeca = &b[..primeiro.min(b.len())];
         let ditos: Vec<usize> = cabeca.split(|c| separa(*c)).filter(|p| !p.is_empty()).map_while(|p| std::str::from_utf8(p).ok()?.parse().ok()).take(quantos.saturating_mul(2)).collect();
         let pares: Vec<(u32, usize)> = ditos.chunks_exact(2).filter(|p| (1..=MAIOR_NUMERO as usize).contains(&p[0])).map(|p| (p[0] as u32, primeiro.saturating_add(p[1]))).collect();
         let mut novas = Vec::new();
+        let mut folga = self.folga_de_pedacos;
         for (i, &(numero, de)) in pares.iter().enumerate() {
             let ate = pares.get(i + 1).map_or(b.len(), |p| p.1);
             // Num pacote cortado, o último pode ter ficado pela metade.
-            if de >= b.len() || (!certo && ate >= b.len()) || ate < de {
+            if de >= b.len() || (!certo && ate >= b.len()) || ate < de || folga == 0 {
                 self.existiam.insert(numero);
                 continue;
             }
-            let mut l = Leitor::novo(&b[..ate.min(b.len())], de, 1_000_000);
-            if let Some(objeto) = l.inteiro() {
-                novas.push((numero, Coisa { objeto, dados: None, estrago: l.estrago || duvida, primeiro: lugar.saturating_add(i), curto: false, comprido: false, exato: false }));
+            let mut l = Leitor::novo(&b[..ate.min(b.len())], de, folga.min(1_000_000));
+            let objeto = l.inteiro();
+            folga = folga.saturating_sub(l.gasto.max(1));
+            if let Some(objeto) = objeto {
+                novas.push((numero, Coisa { objeto, dados: None, estrago: l.estrago || duvida, primeiro: lugar.saturating_add(i), curto: false, comprido: false, exato: false, antiga: false }));
             }
         }
+        (self.folga_de_pedacos, self.parou) = (folga, self.parou || folga == 0 || !coube);
         for (numero, coisa) in novas {
             if !lugares.get(&numero).is_some_and(|l| *l > lugar) {
                 self.por(numero, lugar, coisa, lugares);
@@ -287,7 +328,7 @@ impl<'a> Mapa<'a> {
     /// O conteúdo de um fluxo, até onde ele se lê.
     pub fn aberto(&self, numero: u32) -> Option<Vec<u8>> {
         let c = self.coisas.get(&numero)?;
-        Some(abrir(c.dados.as_deref()?, &filtros(c.objeto.as_dict().ok()?, |o| self.seguir(o)), ABERTO_DEMAIS).bytes)
+        Some(abrir(c.dados.as_deref()?, &filtros(c.objeto.as_dict().ok()?, |o| self.seguir(o)), DESENHO_DEMAIS).bytes)
     }
 
     /// Quantos conteúdos têm o tamanho que dizem, ou se abrem até o fim com a conta certa.
@@ -334,33 +375,49 @@ impl<'a> Mapa<'a> {
 
     pub fn por_nova(&mut self, numero: u32, objeto: Object, dados: Option<Vec<u8>>) {
         let primeiro = self.coisas.get(&numero).map_or(usize::MAX, |c| c.primeiro);
-        self.coisas.insert(numero, Coisa { objeto, dados: dados.map(Cow::Owned), estrago: false, primeiro, curto: false, comprido: false, exato: false });
+        self.coisas.insert(numero, Coisa { objeto, dados: dados.map(Cow::Owned), estrago: false, primeiro, curto: false, comprido: false, exato: false, antiga: false });
     }
 }
 
-/// O índice dos PDFs novos é ele mesmo um conteúdo apertado.
-fn indice_moderno(d: &Dictionary, dados: &[u8]) -> (Vec<(u32, Lugar)>, bool) {
-    let mut v = Vec::new();
+/// Num arquivo malfeito, os índices abertos podem não caber na memória. O PDFium os abre todos.
+pub fn indices_cabem(b: &[u8], varrido: &Varrido) -> bool {
+    let mut folga = INDICES_DEMAIS;
+    varrido.achados.iter().filter(|a| e_do_tipo(&a.objeto, b"XRef")).all(|a| {
+        if let (Object::Dictionary(d), Some(f)) = (&a.objeto, &a.fluxo) {
+            folga -= abrir(&b[f.onde.clone()], &filtros(d, Some), folga).bytes.len();
+        }
+        folga > 0
+    })
+}
+
+enum Indice<'o> {
+    Antigo(&'o [(u32, Lugar)]),
+    Moderno(&'o Dictionary, &'o [u8]),
+}
+
+/// O índice dos PDFs novos é ele mesmo um conteúdo apertado. Devolve se ele está certo. `folga`: quanto ainda se pode abrir.
+fn indice_moderno(d: &Dictionary, dados: &[u8], ditos: &mut BTreeMap<u32, Lugar>, folga: &mut usize) -> bool {
     let inteiros = |c: &[u8]| -> Option<Vec<usize>> { d.get(c).ok()?.as_array().ok()?.iter().map(|o| o.as_i64().ok()?.try_into().ok()).collect() };
-    let Some([a, b, c]) = inteiros(b"W").and_then(|w| <[usize; 3]>::try_from(w).ok()).filter(|w| w.iter().all(|n| *n <= 8)) else { return (v, false) };
-    let aberto = abrir(dados, &filtros(d, Some), 64 << 20);
-    let certo = matches!(aberto.estado, Estado::Inteiro | Estado::SemFim);
+    let Some([a, b, c]) = inteiros(b"W").and_then(|w| <[usize; 3]>::try_from(w).ok()).filter(|w| w.iter().all(|n| *n <= 8) && *folga > 0) else { return false };
+    let aberto = abrir(dados, &filtros(d, Some), *folga);
+    *folga -= aberto.bytes.len();
+    let certo = matches!(aberto.estado, Estado::Inteiro | Estado::SemFim) && *folga > 0;
     let tamanho = d.get(b"Size").and_then(Object::as_i64).ok().and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
     let trechos = inteiros(b"Index").filter(|v| v.len() % 2 == 0).unwrap_or_else(|| vec![0, tamanho]);
     let mut linhas = aberto.bytes.chunks_exact((a + b + c).max(1));
     for t in trechos.chunks_exact(2) {
         for n in 0..t[1].min(MAIOR_NUMERO as usize) {
-            let Some(linha) = linhas.next() else { return (v, certo) };
+            let Some(linha) = linhas.next() else { return certo };
             let campo = linha[a..a + b].iter().fold(0usize, |n, c| n << 8 | usize::from(*c));
             let lugar = match if a == 0 { 1 } else { linha[a - 1] } {
                 1 => Lugar::Em(campo),
                 2 => Lugar::NoPacote(campo.min(MAIOR_NUMERO as usize) as u32),
                 _ => Lugar::Apagado,
             };
-            v.push(((t[0].saturating_add(n)).min(MAIOR_NUMERO as usize) as u32, lugar));
+            ditos.insert((t[0].saturating_add(n)).min(MAIOR_NUMERO as usize) as u32, lugar);
         }
     }
-    (v, certo)
+    certo
 }
 
 pub fn e_do_tipo(o: &Object, tipo: &[u8]) -> bool {

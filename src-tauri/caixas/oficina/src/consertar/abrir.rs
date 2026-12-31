@@ -6,6 +6,8 @@ use lopdf::{Dictionary, Object};
 
 /// Um conteúdo pequeno que se abre em muitos gigabytes só aparece em arquivo forjado.
 pub const ABERTO_DEMAIS: usize = 512 << 20;
+/// O desenho de uma página. O que passar disto não se lê, e a tela diz que ela perdeu um pedaço.
+pub const DESENHO_DEMAIS: usize = 64 << 20;
 
 const NO_MEIO: usize = 256 << 20;
 
@@ -31,6 +33,15 @@ pub struct Aberto {
     pub ate: usize,
     /// O formato de foto que sobrou por abrir, e o que se diz dele.
     pub foto: Option<(Vec<u8>, Dictionary)>,
+}
+
+impl Aberto {
+    /// O estado, contando com o tamanho que o arquivo dizia. Sem a conta que confere e com outro tamanho, nada prova que o que
+    /// se abriu é o que estava lá.
+    pub fn com_o_tamanho(&self, exato: bool, lidos: usize, filtros: &[(&[u8], Option<&Dictionary>)]) -> Estado {
+        let sem_conta = matches!(filtros.first(), Some((b"FlateDecode" | b"Fl", _))) && lidos.saturating_sub(self.ate) < 4;
+        if self.estado == Estado::Inteiro && !exato && sem_conta && lidos > 0 { Estado::ContaErrada } else { self.estado }
+    }
 }
 
 /// Os filtros de um fluxo, com o que se diz de cada um.

@@ -3,7 +3,7 @@ import type { MotorDeTela } from "../../contratos/pdf.ts";
 import type { Consertador } from "../../ponte/consertar.ts";
 import { ErroDaFerramenta, semFinal, type Molde } from "../index.ts";
 import { conferirPdf } from "../molde/conferir.ts";
-import { aMostrar, EM_ORDEM, NADA_SE_SALVOU, oQueE, resumo, valeConferir } from "./frases.ts";
+import { aMostrar, EM_ORDEM, NADA_SE_SALVOU, oQueE, resumo, valeConferir, veioTudo } from "./frases.ts";
 
 export const consertar = ({ consertar }: Consertador, motor: MotorDeTela): Molde<object> => ({
   aceita: { tipo: "pdf", estragado: true },
@@ -24,7 +24,14 @@ export const consertar = ({ consertar }: Consertador, motor: MotorDeTela): Molde
         throw new ErroDaFerramenta(NADA_SE_SALVOU, "outro-arquivo");
       case "consertado":
         await conferirPdf(motor, pdf, conserto.paginas, { senha, parar });
-        return { arquivos: [pdf], titulo: resumo(conserto), varias: conserto.paginas > 1, conferir: valeConferir(conserto, comAnotacoes), mostrar: aMostrar(conserto) };
+        return {
+          arquivos: [pdf],
+          titulo: resumo(conserto),
+          varias: conserto.paginas > 1,
+          selo: veioTudo(conserto, comAnotacoes) ? undefined : "consertado",
+          conferir: valeConferir(conserto, comAnotacoes),
+          mostrar: aMostrar(conserto),
+        };
     }
   },
 });

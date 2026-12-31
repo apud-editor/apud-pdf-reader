@@ -28,7 +28,7 @@ pub fn remontar(motor: &Motor, bytes: &[u8], senha: &str) -> Result<Remontado, F
     }
     // Se não serviu, o PDFium escreve de novo o que conseguiu ler.
     let pdf = motor.abrir(bytes, Some(senha))?;
-    let perdidas = (0..pdf.paginas()).filter(|i| pdf.pagina(*i).is_none()).map(|i| i as u32 + 1).collect();
+    let perdidas = (0..pdf.paginas()).filter(|i| !pdf.tem_pagina(*i)).map(|i| i as u32 + 1).collect();
     let refeito = pdf.refazer()?;
     motor.abrir(&refeito, Some(senha))?;
     Ok(Remontado { pdf: refeito, perdidas })
@@ -49,7 +49,7 @@ fn conserto(motor: &Motor, doc: &Documento, bytes: &[u8], senha: &str) -> Result
     }
     let pdf = [bytes, &doc.final_novo(&trocadas)?].concat();
     let conferido = motor.abrir(&pdf, Some(senha))?;
-    let abrem = (0..conferido.paginas()).filter(|i| conferido.pagina(*i).is_some()).count();
+    let abrem = (0..conferido.paginas()).filter(|i| conferido.tem_pagina(*i)).count();
     drop(conferido);
     if abrem != doc.paginas().len() {
         return Err(Falha::nova(Motivo::Estrutura, "o conserto não bastou"));

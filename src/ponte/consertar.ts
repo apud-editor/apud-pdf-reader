@@ -28,8 +28,22 @@ export interface Consertado {
   semOrdem: boolean;
   /** Quantos PDFs havia colados neste. */
   colados: number;
+  /** Os que havia colados neste, e de que não se salvou nenhuma página. */
+  perdidos: number;
+  /** Os que havia colados neste, com uma senha que não é a que se deu. */
+  trancados: number;
+  /** A lista das páginas é a de antes da última mudança: uma página apagada pode ter voltado. */
+  listaAntiga: boolean;
   /** O sumário perdeu alguma coisa. */
   sumario: boolean;
+  /** Um campo do formulário perdeu alguma coisa, talvez o que estava escrito nele. */
+  formulario: boolean;
+  /** Um anexo se perdeu, ou não veio inteiro. */
+  anexos: boolean;
+  /** Um link perdeu o destino. */
+  links: boolean;
+  /** Perdeu-se alguma coisa que não aparece nas páginas, e que não é nenhuma dessas. */
+  escondido: boolean;
   /** Tinha assinatura digital, que não vale para um arquivo diferente. */
   assinado: boolean;
 }
@@ -72,7 +86,25 @@ const doPrograma: Consertador = {
   },
 };
 
-const INTEIRO: Consertado = { paginas: 6, faltas: [], semLugar: 0, incerta: false, ultimaMudanca: false, semOrdem: false, colados: 1, sumario: false, assinado: false };
+/** Um conserto em que nada se perdeu. */
+export const INTEIRO: Consertado = {
+  paginas: 6,
+  faltas: [],
+  semLugar: 0,
+  incerta: false,
+  ultimaMudanca: false,
+  semOrdem: false,
+  colados: 1,
+  perdidos: 0,
+  trancados: 0,
+  listaAntiga: false,
+  sumario: false,
+  formulario: false,
+  anexos: false,
+  links: false,
+  escondido: false,
+  assinado: false,
+};
 const falta = (pagina: number, oque: Partial<Falta> = {}): Falta => ({ pagina, emBranco: false, pedaco: false, figura: false, letra: false, ...oque });
 
 /** No navegador não há oficina: aqui está o que a de verdade responde para estes PDFs de prova. Os outros estão em ordem. */

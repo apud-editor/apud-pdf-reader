@@ -9,32 +9,32 @@ use flate2::write::ZlibEncoder;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-fn prova(nome: &str) -> Vec<u8> {
+pub fn prova(nome: &str) -> Vec<u8> {
     let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let onde = [format!("../../../testes/pdfs/{nome}.pdf"), format!("tests/pdfs/{nome}.pdf")];
     onde.iter().find_map(|c| std::fs::read(raiz.join(c)).ok()).unwrap_or_else(|| panic!("{nome}?"))
 }
 
-fn textos(pdf: &[u8], senha: &str) -> Vec<String> {
+pub fn textos(pdf: &[u8], senha: &str) -> Vec<String> {
     let motor = motor().unwrap();
     let pdf = motor.abrir(pdf, Some(senha)).unwrap();
     (0..pdf.paginas()).map(|i| escritas(&pdf, i)).collect()
 }
 
 /// O conserto, que tem de ter saído.
-fn feito(bytes: &[u8], senha: &str) -> (Consertado, Vec<u8>) {
+pub fn feito(bytes: &[u8], senha: &str) -> (Consertado, Vec<u8>) {
     match consertar(bytes, senha, None) {
         Ok((Conserto::Consertado(c), pdf)) => (c, pdf),
         outro => panic!("não consertou: {:?}", outro.map(|(c, _)| c)),
     }
 }
 
-fn deu(bytes: &[u8]) -> Conserto {
+pub fn deu(bytes: &[u8]) -> Conserto {
     consertar(bytes, "", None).unwrap().0
 }
 
 /// Um PDF escrito à mão. Os objetos se numeram a partir de 1, e o primeiro é o catálogo.
-fn a_mao(objetos: &[Vec<u8>]) -> Vec<u8> {
+pub fn a_mao(objetos: &[Vec<u8>]) -> Vec<u8> {
     let mut b = b"%PDF-1.7\n".to_vec();
     let mut lugares = Vec::new();
     for (i, o) in objetos.iter().enumerate() {
@@ -48,11 +48,11 @@ fn a_mao(objetos: &[Vec<u8>]) -> Vec<u8> {
     b
 }
 
-fn fluxo(dict: &str, dados: &[u8]) -> Vec<u8> {
+pub fn fluxo(dict: &str, dados: &[u8]) -> Vec<u8> {
     [format!("<<{dict}/Length {}>>\nstream\n", dados.len()).as_bytes(), dados, b"\nendstream"].concat()
 }
 
-fn apertado(dados: &[u8]) -> Vec<u8> {
+pub fn apertado(dados: &[u8]) -> Vec<u8> {
     let mut z = ZlibEncoder::new(Vec::new(), flate2::Compression::best());
     z.write_all(dados).unwrap();
     z.finish().unwrap()
@@ -117,6 +117,24 @@ fn nada_se_perde_calado() {
         }
         println!("{nome}: {certas}");
         assert!(certas >= ao_menos, "{nome}: {certas}, eram {ao_menos}");
+    }
+}
+
+/// O mesmo arquivo dá sempre a mesma resposta, e não a da ordem em que as coisas calharam de ser lidas.
+#[test]
+fn duas_vezes_da_o_mesmo() {
+    // Em cada cópia, o número do documento é outro, e a cifra sorteia.
+    let sem_acaso = |mut pdf: Vec<u8>| {
+        let i = memchr::memmem::rfind(&pdf, b"/ID").unwrap_or(pdf.len());
+        pdf[i..].fill(b' ');
+        pdf
+    };
+    for (nome, senha) in [("dia-a-dia/oficio", ""), ("planilhas/titulos", ""), ("cores", ""), ("ficha-com-senha", "vaso")] {
+        for e in estragos(&prova(nome)) {
+            let vez = || consertar(&e.bytes, senha, None).map(|(c, pdf)| (c, pdf.len(), if senha.is_empty() { sem_acaso(pdf) } else { Vec::new() })).map_err(|f| f.motivo);
+            let primeira = vez();
+            assert!((0..3).all(|_| vez() == primeira), "{nome}, {}", e.nome);
+        }
     }
 }
 
@@ -349,7 +367,7 @@ fn o_que_se_sorteia_nao_derruba_nem_se_cala() {
     assert!(caladas.len() * 200 <= paginas, "{paginas} páginas, e {}", caladas.join("\n"));
 }
 
-fn trocado(b: &[u8], de: &[u8], por: &[u8]) -> Vec<u8> {
+pub fn trocado(b: &[u8], de: &[u8], por: &[u8]) -> Vec<u8> {
     let i = memchr::memmem::find(b, de).unwrap();
     [&b[..i], por, &b[i + de.len()..]].concat()
 }

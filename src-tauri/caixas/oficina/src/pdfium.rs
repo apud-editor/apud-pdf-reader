@@ -309,6 +309,13 @@ impl Pdf<'_> {
         (medidas[0].into(), medidas[1].into())
     }
 
+    /// A página está lá. Não lê o desenho dela, que num arquivo malfeito pode ser enorme.
+    pub fn tem_pagina(&self, indice: usize) -> bool {
+        let mut medidas = [0f32; 2]; // como FS_SIZEF
+        // SAFETY: o PDFium escreve dois números onde há lugar para dois.
+        unsafe { self.motor.0.FPDF_GetPageSizeByIndexF(self.documento.cast(), indice as c_int, (&raw mut medidas).cast()) != 0 }
+    }
+
     /// Desenha a página como ela sai no papel. É o mesmo desenho na prévia e na impressora. `false`: a página não abre.
     ///
     /// Vai em camadas, cada uma num PDF aberto de novo (`abrir`), porque o que se tira de uma página some só daquela

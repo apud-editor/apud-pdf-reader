@@ -34,7 +34,7 @@ const ANOTACOES: [&[u8]; 28] = [
 ];
 
 /// Uma letra a mais, a menos ou trocada. Com `duvida`, também um pedaço trocado de um nome comprido.
-fn quase(escrito: &[u8], certo: &[u8], duvida: bool) -> bool {
+pub fn quase(escrito: &[u8], certo: &[u8], duvida: bool) -> bool {
     let iguais = escrito.iter().zip(certo).take_while(|(a, b)| a == b).count();
     let (e, c) = (&escrito[iguais..], &certo[iguais..]);
     let no_fim = e.iter().rev().zip(c.iter().rev()).take_while(|(a, b)| a == b).count();
@@ -47,6 +47,13 @@ fn quase(escrito: &[u8], certo: &[u8], duvida: bool) -> bool {
 pub fn falta(m: &Mapa, d: &Dictionary, papel: Papel, pagina: bool, duvida: bool) -> bool {
     let nome = |chave: &[u8]| m.campo(d, chave).and_then(|o| o.as_name().ok());
     let tem = |chave: &[u8]| m.campo(d, chave).is_some();
+    // Uma medida que não é só de números, ou um desenho que é outra coisa.
+    let medida = |chave: &[u8]| match m.campo(d, chave) {
+        Some(Object::Array(v)) => v.iter().all(|o| m.seguir(o).is_none_or(|o| o.as_float().is_ok())),
+        Some(outro) => outro.is_null(),
+        None => true,
+    };
+    let desenho = |chave: &[u8]| m.campo(d, chave).is_none_or(|o| matches!(o, Object::Dictionary(_) | Object::Null));
     let errado = match (papel, nome(b"Subtype")) {
         (Papel::Letra, tipo) => {
             let codigo = match m.campo(d, b"Encoding") {
@@ -60,10 +67,10 @@ pub fn falta(m: &Mapa, d: &Dictionary, papel: Papel, pagina: bool, duvida: bool)
             !codigo || !comum() || duvida && !larguras(m, d) || tipo != Some(b"Type3") && !tem(b"BaseFont") || tipo == Some(b"Type0") && !tem(b"DescendantFonts")
         }
         // A janelinha de um comentário nem sempre diz onde fica.
-        (Papel::Anotacao, tipo) => !tem(b"Rect") && tipo != Some(b"Popup") || !tipo.is_some_and(|t| ANOTACOES.contains(&t)),
+        (Papel::Anotacao, tipo) => !tem(b"Rect") && tipo != Some(b"Popup") || !tipo.is_some_and(|t| ANOTACOES.contains(&t)) || !medida(b"Rect") || !medida(b"QuadPoints") || !desenho(b"AP"),
         (Papel::DaLetra, _) if duvida && d.has(b"W") => !m.campo(d, b"W").is_some_and(|w| da_composta(m, w)),
         (Papel::Figura | Papel::Mascara, Some(b"Image")) => !tem(b"Width") || !tem(b"Height"),
-        _ => pagina && !tem(b"MediaBox"),
+        _ => pagina && (!tem(b"MediaBox") || !medida(b"MediaBox") || !medida(b"CropBox")),
     };
     // Nas listas, e no que não se sabe o que é, os nomes são de quem fez o PDF.
     let tem_campos = match papel {

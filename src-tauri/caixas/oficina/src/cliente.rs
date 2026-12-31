@@ -33,6 +33,8 @@ use std::time::{Duration, Instant};
 const TEMPO: Duration = Duration::from_secs(60);
 /// Ao imprimir, quem demora é a impressora, ou a pessoa numa janela dela. Para isso há o "Cancelar".
 const SEM_PRESSA: Duration = Duration::from_secs(600);
+/// Um arquivo estragado de 1,4 GB leva uns 40 segundos. O malfeito de propósito pode não acabar nunca.
+const TEMPO_DO_CONSERTO: u32 = 3;
 /// De quanto em quanto tempo se olha se a pessoa mandou parar, e quanto se espera, depois disso, por quem não responde.
 const PASSO: Duration = Duration::from_millis(100);
 const DESISTE: Duration = Duration::from_secs(3);
@@ -119,7 +121,7 @@ impl Oficina {
     ///
     /// Use uma oficina só para isto: um arquivo malfeito pode prendê-la, e ela cai sozinha no fim do tempo.
     pub fn consertar(&self, caminho: &Path, senha: &str, vistas: Option<u32>, parar: &AtomicBool) -> Result<(Conserto, Vec<u8>), Falha> {
-        self.sem_pressa_com_anexo(Pedido::Consertar { caminho: caminho.into(), senha: senha.into(), vistas }, parar)
+        self.com_anexo_em(self.tempo * TEMPO_DO_CONSERTO, Pedido::Consertar { caminho: caminho.into(), senha: senha.into(), vistas }, parar)
     }
 
     /// O mesmo que [`Self::ler`], de um PDF remontado, que só existe na memória. Ele não tem marca.
@@ -320,10 +322,14 @@ impl Oficina {
     }
 
     fn sem_pressa_com_anexo<T: DeserializeOwned>(&self, pedido: Pedido, parar: &AtomicBool) -> Result<(T, Vec<u8>), Falha> {
+        self.com_anexo_em(SEM_PRESSA.max(self.tempo), pedido, parar)
+    }
+
+    fn com_anexo_em<T: DeserializeOwned>(&self, tempo: Duration, pedido: Pedido, parar: &AtomicBool) -> Result<(T, Vec<u8>), Falha> {
         if parar.load(Ordering::Relaxed) {
             return Err(Falha::nova(Motivo::Cancelou, "a pessoa parou"));
         }
-        self.pedir_ate(pedido, &[], SEM_PRESSA.max(self.tempo), Some(parar))
+        self.pedir_ate(pedido, &[], tempo, Some(parar))
     }
 
     fn pedir<T: DeserializeOwned>(&self, pedido: Pedido) -> Result<(T, Vec<u8>), Falha> {
@@ -365,6 +371,8 @@ impl Viva {
         }
         let nao_subiu = |o_que: String| Falha::nova(Motivo::Caiu, format!("a oficina não subiu: {o_que}"));
         let mut filho = comando.spawn().map_err(|e| nao_subiu(e.to_string()))?;
+        #[cfg(windows)]
+        crate::teto::por(&filho);
         let (Some(entrada), Some(saida)) = (filho.stdin.take(), filho.stdout.take()) else {
             return Err(nao_subiu("sem entrada ou saída".into()));
         };

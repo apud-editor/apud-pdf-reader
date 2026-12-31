@@ -2,7 +2,7 @@
 
 use super::mapa::{e_do_tipo, Mapa};
 use lopdf::{Dictionary, Object};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Uma conta estragada não pode virar um milhão de folhas em branco.
 const EM_BRANCO_DEMAIS: usize = 20_000;
@@ -26,19 +26,22 @@ pub struct Arvore {
     pub muda: bool,
     /// A ordem das páginas é a do arquivo, porque a lista que a dizia se perdeu.
     pub sem_ordem: bool,
+    /// Uma página que a pessoa apagou pode ter voltado: a lista que não a tem se perdeu, e a de antes tomou o lugar dela.
+    pub antiga: bool,
 }
 
 struct Andar<'m, 'a> {
     m: &'m Mapa<'a>,
-    vistos: HashSet<u32>,
+    vistos: BTreeSet<u32>,
     muda: bool,
     /// De cada nó, as páginas e os nós que dizem estar nele.
-    filhas: HashMap<u32, Vec<u32>>,
+    filhas: BTreeMap<u32, Vec<u32>>,
     torta: bool,
     sem_lugar: usize,
     em_branco: usize,
     repetidas: usize,
     sem_ordem: bool,
+    antiga: bool,
 }
 
 fn e_no(d: &Dictionary) -> bool {
@@ -54,7 +57,7 @@ fn e_pagina(d: &Dictionary) -> bool {
 }
 
 pub fn arvore(m: &Mapa) -> Arvore {
-    let mut a = Andar { m, muda: false, vistos: HashSet::new(), filhas: HashMap::new(), torta: false, sem_lugar: 0, em_branco: 0, repetidas: 0, sem_ordem: false };
+    let mut a = Andar { m, muda: false, vistos: BTreeSet::new(), filhas: BTreeMap::new(), torta: false, sem_lugar: 0, em_branco: 0, repetidas: 0, sem_ordem: false, antiga: false };
     for (&n, c) in &m.coisas {
         let Ok(d) = c.objeto.as_dict() else { continue };
         if e_no(d) || e_pagina(d) {
@@ -87,7 +90,7 @@ pub fn arvore(m: &Mapa) -> Arvore {
         a.torta = true;
         (folhas, incerta) = a.sem_topo();
     }
-    let mut pronta = Arvore { catalogo, folhas, sem_lugar: a.sem_lugar, incerta, mudou: m.sem_final, torta: a.torta, muda: a.muda, sem_ordem: a.sem_ordem };
+    let mut pronta = Arvore { catalogo, folhas, sem_lugar: a.sem_lugar, incerta, mudou: m.sem_final, torta: a.torta, muda: a.muda, sem_ordem: a.sem_ordem, antiga: a.antiga };
     if pronta.incerta || pronta.mudou || pronta.sem_lugar > 0 {
         pronta.contar(m);
     }
@@ -118,6 +121,8 @@ impl Andar<'_, '_> {
         };
         let mut estragado = self.m.coisas[&n].estrago || filhos.is_empty();
         self.torta |= self.m.coisas[&n].estrago;
+        let antiga = self.m.coisas[&n].antiga;
+        self.antiga |= antiga;
         // Cada filho com as páginas dele; vazio, é um que se perdeu.
         let mut grupos: Vec<(u32, Vec<Option<u32>>)> = Vec::new();
         for filho in filhos {
@@ -125,6 +130,9 @@ impl Andar<'_, '_> {
                 self.torta = true;
                 continue;
             };
+            if antiga && self.m.apagados.contains(f) {
+                continue;
+            }
             let d = self.m.dicionario(*f);
             if self.vistos.contains(f) {
                 // A mesma página pode aparecer duas vezes; um nó, nunca.
@@ -160,7 +168,7 @@ impl Andar<'_, '_> {
         }
         if estragado {
             for f in self.filhas.get(&n).cloned().unwrap_or_default() {
-                if !self.vistos.contains(&f) && !grupos.iter().any(|(g, _)| *g == f) {
+                if !self.vistos.contains(&f) && !self.m.apagados.contains(&f) && !grupos.iter().any(|(g, _)| *g == f) {
                     let paginas = if self.m.dicionario(f).is_some_and(e_no) { self.no(f, fundo + 1) } else { self.vistos.insert(f).then_some(vec![Some(f)]).unwrap_or_default() };
                     // No lugar dela, a lista aponta para o que não é página.
                     if let Some((_, vazio)) = grupos.iter_mut().find(|(g, v)| v.is_empty() && self.m.coisas.contains_key(g)) {
@@ -173,6 +181,7 @@ impl Andar<'_, '_> {
                     self.sem_ordem |= !grupos.is_empty();
                     grupos.insert(antes, (f, paginas));
                     self.torta = true;
+                    self.antiga |= self.m.tem_mudanca;
                 }
             }
         }
@@ -221,10 +230,12 @@ impl Andar<'_, '_> {
 
     fn soltas(&mut self, mut quais: Vec<u32>, fundo: usize) -> Vec<Option<u32>> {
         let mut v = Vec::new();
+        quais.retain(|n| !self.m.apagados.contains(n));
+        self.antiga |= !quais.is_empty() && self.m.tem_mudanca;
         self.sem_ordem |= quais.len() > 1;
         // Muitos programas numeram as páginas para quem as lê em voz alta: essa conta segue a ordem delas.
         let conta = |n: &u32| self.m.dicionario(*n).and_then(|d| self.m.campo(d, b"StructParents")?.as_i64().ok());
-        let contas: HashSet<i64> = quais.iter().filter_map(conta).collect();
+        let contas: BTreeSet<i64> = quais.iter().filter_map(conta).collect();
         if contas.len() == quais.len() {
             quais.sort_by_key(conta);
         }
@@ -246,14 +257,14 @@ impl Andar<'_, '_> {
         let mut melhor: Option<Self> = None;
         let mut paginas = Vec::new();
         for n in topos.into_iter().take(20) {
-            let mut outra = Self { muda: false, vistos: HashSet::new(), filhas: self.filhas.clone(), torta: true, sem_lugar: 0, em_branco: 0, repetidas: 0, sem_ordem: false, m };
+            let mut outra = Self { muda: false, vistos: BTreeSet::new(), filhas: self.filhas.clone(), torta: true, sem_lugar: 0, em_branco: 0, repetidas: 0, sem_ordem: false, antiga: false, m };
             let v = outra.no(n, 0);
             if v.iter().flatten().filter(|n| m.coisas.contains_key(n)).count() > paginas.len() {
                 (paginas, melhor) = (v, Some(outra));
             }
         }
         if let Some(outra) = melhor {
-            (self.sem_lugar, self.sem_ordem) = (outra.sem_lugar, outra.sem_ordem);
+            (self.sem_lugar, self.sem_ordem, self.antiga) = (outra.sem_lugar, outra.sem_ordem, outra.antiga || m.tem_mudanca);
             return (paginas, false);
         }
         self.vistos.clear();

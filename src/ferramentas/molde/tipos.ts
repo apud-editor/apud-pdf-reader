@@ -93,6 +93,8 @@ export interface Feito {
   conferir?: readonly Conferir[];
   /** No alto, no lugar do nome do arquivo, que desce para a linha de baixo. Uma frase inteira, com o ponto. */
   titulo?: string;
+  /** No lugar do `selo` do molde, quando o que saiu não é o que se esperava. */
+  selo?: NomeDoSelo;
   /** O arquivo novo tem mais de uma página, e isso não se vê no original. */
   varias?: boolean;
   /** Não foi preciso fazer arquivo nenhum: esta frase diz por quê, e o original continua à mão. `arquivos` vem vazia. */
