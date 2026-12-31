@@ -314,6 +314,7 @@
    ]
   ],
   "declara": [
+   "figuras",
    "reconhecida"
   ],
   "navegador": true
@@ -342,7 +343,8 @@
    ]
   ],
   "declara": [
-   "em-parte"
+   "em-parte",
+   "figuras"
   ],
   "navegador": true
  },

@@ -48,6 +48,8 @@ export interface Vistas {
 
 /** Duas medidas que são a mesma, sem arredondamento nenhum. */
 const EXATO = 1e-6;
+/** De uma folha escaneada, salva de novo como estava, pelo menos esta parte das palavras se lê no mesmo ponto. De duas passadas no escaner, 2 em cada 100. */
+const MESMA_IMAGEM = 0.3;
 /** Mais que isto numa página não são mudanças pequenas: ela é que é outra. */
 const MUITAS = 40;
 /** Até tantas palavras com outra letra numa página, foram elas que mudaram. Mais, foi a letra da página. */
@@ -543,6 +545,11 @@ class Visita {
     });
   }
 
+  /** Uma das duas é uma imagem, e o texto dela foi reconhecido. */
+  #escaneada(p: number, q: number) {
+    return !!this.antigo.folhas[p]!.separada.reconhecida || !!this.novo.folhas[q]!.separada.reconhecida;
+  }
+
   /** Quanto as palavras de uma página andaram na outra, quando andaram todas o mesmo tanto. */
   #mesmoLugar(p: number, q: number): Onde | null {
     const { a, b } = this.c;
@@ -558,6 +565,9 @@ class Visita {
     const juntas = andou.filter((o) => o.letra && Math.abs(o.dx - dx) < JUNTAS && Math.abs(o.dy - dy) < JUNTAS).length;
     // Outro programa arredonda cada medida: as palavras ficam quase no mesmo ponto, e não no mesmo.
     const exatas = andou.filter((o) => Math.abs(o.dx - dx) < EXATO && Math.abs(o.dy - dy) < EXATO).length;
+    // O mesmo papel, passado duas vezes no escaner, nunca cai nos mesmos pontos: uma folha por cima da outra só daria grãos e beiradas.
+    // Só se é a mesma imagem, mexida por cima ou salva de novo, é que o que não é igual quer dizer alguma coisa.
+    if (exatas < andou.length * MESMA_IMAGEM && this.#escaneada(p, q)) return null;
     return juntas < Math.max(daA.length, daB.length) * 0.8 ? null : { dx, dy, deUmPrograma: exatas > andou.length * 0.9 };
   }
 
@@ -688,7 +698,7 @@ class Visita {
       // Uma caixinha que desceu um tanto quebrado sai com outros cinzas em cada risco, como as figuras.
       const quase = !inteiro && pequena(r) && parecenca(B.foto, r, A.foto, dx, dy) > QUASE;
       if (quase && !faltas(A.preparada, B.preparada, regra, dx, dy, r, 2).length) continue;
-      this.#regioes.push({ ...naPagina(r), certa: pequena(r) && !quase, andou: aLinhaAndou(r) });
+      this.#regioes.push({ ...naPagina(r), certa: pequena(r) && !quase && !this.#escaneada(p, q), andou: aLinhaAndou(r) });
     }
     return resto;
   }
