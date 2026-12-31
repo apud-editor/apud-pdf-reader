@@ -1,6 +1,6 @@
 # O que já foi decidido
 
-Decisões do Francisco até 24/12/2026, salvo onde diz "proposta". O desenho está em [desenho.md](desenho.md); o motor, em [motor.md](motor.md).
+Decisões do Francisco até 31/12/2026, salvo onde diz "proposta". O desenho está em [desenho.md](desenho.md); o motor, em [motor.md](motor.md).
 
 ## O programa
 - Separado do Apud Editor, com nome e logo próprios: **Apud PDF Reader**.
@@ -11,8 +11,18 @@ Decisões do Francisco até 24/12/2026, salvo onde diz "proposta". O desenho est
 ## O que entra na primeira versão
 - **Ler:** formulário; área em PDF escaneado; copiar uma área como imagem; caixa de texto e sublinhado; desfazer; teclado e leitor de tela; PDF com senha; leitor padrão do Windows; só o texto.
 - **Ferramentas:** PDF em Word; juntar, organizar, dividir, numerar; diminuir o tamanho; imagens em PDF e PDF em imagens; colocar e tirar a senha; cobrir dados; reconhecer o texto.
-- **Depois:** assinar; Word em PDF; PDF em Excel; marca-d'água; comparar dois PDFs; consertar PDF; PDF/A (proposta, menos "assinar", que ele decidiu).
 - **Fora (proposta):** PowerPoint; escanear pelo celular; site em PDF; resumo por IA; editar o texto do PDF; exigir conta.
+
+## O que entrou depois dela
+Assinar, na página e pelo gov.br; PDF em Excel; marca-d'água; Word em PDF; comparar dois PDFs; consertar PDF; PDF/A. O que cada uma faz está em "As ferramentas", mais abaixo.
+
+**Ficou de fora destas:**
+- **Assinar:** certificado digital dentro do programa.
+- **Marca-d'água:** repetir em ladrilho, escolher a letra, tirar a marca de um PDF.
+- **Word em PDF:** Excel e PowerPoint em PDF, editar o Word.
+- **Comparar:** salvar um relatório, comparar três, juntar as duas versões, comparar Word.
+- **Consertar:** recuperar arquivo apagado, tirar senha esquecida, vários de uma vez.
+- **PDF/A:** os outros níveis (1, 3, 4, "a" e "u"), PDF/X, carimbo do tempo.
 
 ## Os princípios (proposta aceita com o protótipo)
 1. **Nunca perder o lugar.** Todo salto deixa um "Voltar para a p. N". Zoom, tela cheia e painéis não tiram a pessoa de onde estava. O PDF reabre onde parou.
@@ -49,3 +59,12 @@ Três zonas. À esquerda, o que se faz no PDF, com nome: Grifar (a cor atual emb
 - "Só algumas" páginas se escolhe clicando nelas ou digitando.
 - **Cobrir dados:** nunca só desenhar um retângulo por cima. Apagar o texto e a imagem embaixo, e os dados escondidos do arquivo; conferir a cópia antes de dizer que está pronta.
 - **PDF em Word:** o fim traz "Vale conferir", com a página de cada ponto. No escaneado, escolhe-se "Reconhecer o texto" (marcado) ou "Deixar como imagem".
+- **PDF em Excel:** cada tabela vira uma aba, ou todas ficam juntas. Na dúvida, o valor é texto. Sem tabela, não se cria arquivo.
+- **Assinar:** "Na página" ou "Pelo gov.br", nunca "com o gov.br". Nenhuma frase chama quem assinou de "ele" ou "ela". O leitor não assina pelo gov.br: abre o site depois do clique e acha o PDF que a pessoa baixou.
+- **PDF assinado:** só se anota numa cópia. A tela não fala de certificado cancelado: para isso há "Conferir no site do governo…".
+- **Marca-d'água:** por cima de todas as páginas, clara o bastante para se ler o que está embaixo. O texto continua a se copiar, e a ficha, a se preencher.
+- **Word em PDF:** se há Word no computador, quem converte é ele, escondido. Sem ele, converte o leitor, e a tela avisa que pode sair um pouco diferente. O `.doc` antigo e o que tem senha pedem o Word.
+- **Comparar dois PDFs:** lado a lado, só para ler. Nunca dizer que é igual quando não é: o que não se leu ou não se comparou aparece na tela.
+- **Consertar PDF:** nunca dizer que recuperou tudo se faltou algo. A página que se perdeu fica em branco, e a tela diz qual é.
+- **PDF/A:** sai sempre o PDF/A-2b, sem escolha de nível, e só se diz que é PDF/A depois de conferir a cópia.
+- **A página Ferramentas** tem quatro fileiras. A última, "Conferir e guardar", tem Reconhecer o texto, Comparar, Consertar e PDF/A.
