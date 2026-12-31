@@ -19,7 +19,9 @@
 }
 .alto button {
   height: 28px;
-  margin-right: -10px;
+  /* O painel só tem 8 px de folga à direita: 1 px além dela e ele rola para o lado. */
+  margin-right: -8px;
+  padding: 0 var(--esp-8);
 }
 .lugares {
   display: grid;

@@ -210,3 +210,21 @@ it("feita enquanto o PDF ainda abre, a assinatura espera por ele e vai para a p�
   expect(await p.locator("[data-posta]").count()).toBe(1);
   await p.context().close();
 });
+
+it("com uma assinatura guardada, o painel não rola para o lado, nem com o Windows em 150%", { timeout: 60_000 }, async () => {
+  const p = await telas.abrir("pdf=dia-a-dia/contrato.pdf", { ampliado: 1.5 });
+  await noAssinar(p);
+  await botao(p, "Assinatura…").click();
+  await jeito(p, "Digitar");
+  await p.getByLabel("Seu nome").fill("Joana Prates");
+  await p.waitForSelector("[role=radiogroup] text");
+  await botao(p, "Pôr na página").click();
+  await botao(p, "Apagar").waitFor();
+  const sobra = await botao(p, "Apagar").evaluate((e) => {
+    let rola = e.parentElement!;
+    while (!["auto", "scroll"].includes(getComputedStyle(rola).overflowX)) rola = rola.parentElement!;
+    return rola.scrollWidth - rola.clientWidth;
+  });
+  expect(sobra).toBe(0);
+  await p.context().close();
+});
