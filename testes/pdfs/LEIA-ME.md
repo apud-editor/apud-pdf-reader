@@ -79,3 +79,8 @@ Os pares de Comparar dois PDFs: o antigo e o novo do mesmo papel. Inventados por
 | `ficha-preenchida` | Outras respostas numa ficha, e um campo cujo desenho ficou antigo |
 | `datas-na-direita` | As datas na ponta direita da linha |
 | `nada-em-comum` | O contrato e uma receita |
+
+### `comparar/disfarces/` e `comparar/salvos/`
+Inventados por `scripts/pdfs-que-nao-sao-iguais.py` (pede `reportlab`, `pikepdf` e `Pillow`, e o `pdftocairo`; com nomes na linha de comando, só refaz esses).
+- **`disfarces/`**: pares que parecem iguais a quem só lê as palavras, e não são. O `pares.json` diz o que é cada um, o que tem de aparecer (`mudancas`, `conferir`) e o que a tela tem de declarar (`declara`). Com `navegador`, só se vê pela imagem da página.
+- **`salvos/`**: PDFs desta pasta salvos de novo por outro programa. Nenhum mudou.

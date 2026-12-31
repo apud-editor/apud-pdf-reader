@@ -20,12 +20,12 @@ export interface NaPagina extends Marca {
   jeito: Jeito;
 }
 /** `contorno`: o texto é o mesmo, e o que mudou está em volta dele, ou por cima. `incerta`: vale conferir. */
-export type Jeito = "saiu" | "entrou" | "mudou-de-lugar" | "contorno" | "incerta";
+export type Jeito = "saiu" | "entrou" | "mudou-de-lugar" | "contorno" | "figura" | "incerta";
 
 const JEITO: Partial<Record<TipoDaMudanca, Jeito>> = {
   "mudou-de-lugar": "mudou-de-lugar",
   "mudou-de-coluna": "mudou-de-lugar",
-  figura: "contorno",
+  figura: "figura",
   riscado: "contorno",
   coberto: "contorno",
   sinal: "contorno",

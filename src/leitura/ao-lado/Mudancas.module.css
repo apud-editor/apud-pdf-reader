@@ -45,10 +45,16 @@
   border-bottom-width: 2px;
 }
 .marcas [data-jeito="contorno"] {
+  --cor: var(--grifo-azul);
+  --traco: var(--traco-azul);
+  outline: 1.5px solid var(--pg-texto);
+  outline-offset: 1px;
+}
+.marcas [data-jeito="figura"] {
   outline: 2px dashed var(--pg-texto);
   outline-offset: 3px;
 }
-.marcas [data-jeito="contorno"]::after {
+.marcas :is([data-jeito="contorno"], [data-jeito="figura"])::after {
   content: none;
 }
 /* A que a pessoa está vendo: mais forte, como o grifo aceso (Pintura.module.css). */
@@ -62,7 +68,12 @@
 .marcas [data-atual]:not([data-jeito="saiu"])::after {
   border-bottom-width: 2.5px;
 }
+/* O que importa está debaixo dela, e às vezes é só uma bolinha: a cor não fica mais forte. */
 .marcas [data-jeito="contorno"][data-atual] {
+  background: var(--cor);
+  outline-width: 2px;
+}
+.marcas [data-jeito="figura"][data-atual] {
   background: transparent;
   outline: 3px solid var(--pg-texto);
 }
