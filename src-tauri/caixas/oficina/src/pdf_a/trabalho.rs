@@ -5,9 +5,9 @@ use super::anotacoes::{self, Mexidos};
 use super::conferir::desenhos::{conteudo, onde, Desenhos, Uso};
 use super::conferir::{conferir, letras, Olhar};
 use super::letra::{do_computador, Oficio};
-use super::{anexos, arrumar, cores, desenho, ficha, imagem, Convertido, Ficou};
+use super::{anexos, arrumar, cores, desenho, ficha, imagem, tamanho, Convertido, Ficou};
 use crate::cobrir::fechar::apertar_tudo;
-use crate::cobrir::limpo::{aberto, faltam_desenhos, nome};
+use crate::cobrir::limpo::{aberto, faltam_desenhos, nome, numeros};
 use crate::cobrir::pagina::folha;
 use crate::conferir::{diferenca_fora_de, mesmas_paginas, Diferenca};
 use crate::diminuir::em_paralelo;
@@ -31,8 +31,10 @@ const COMPARAR: f64 = 0.45;
 /// Quantas páginas viram imagem ao mesmo tempo: cada uma ocupa uns 40 MB enquanto isso.
 const DE_UMA_VEZ: usize = 4;
 const TAMANHO_DA_FOLHA: &str = "6.1.13-11";
+/// Em pontos: uns cinco metros.
+const MAIOR_FOLHA: f64 = 14400.0;
 /// Quantas vezes se escreve de novo, com mais páginas virando imagem.
-const VEZES: usize = 4;
+const VEZES: usize = 5;
 
 /// Por que uma página virou imagem.
 #[derive(Debug, Clone, PartialEq)]
@@ -73,11 +75,15 @@ pub struct Convertendo {
     corrigidas: BTreeMap<usize, Vec<(u16, u16)>>,
     /// As que já não se liam.
     em_branco: BTreeSet<usize>,
+    /// As imagens em que falta um texto, porque nem o PDF nem o computador têm a letra dele.
+    sem_letra: BTreeSet<usize>,
     /// Há cores de impressora: cada leitor as mostra do seu jeito, e com o perfil elas mudam um pouco.
     com_tinta: bool,
     /// As que viram imagem: se levam as anotações junto, e por quê.
     imagens: BTreeMap<usize, (bool, Porque)>,
     feitas: BTreeSet<usize>,
+    /// As que nem como imagem ficaram iguais, e se tentam mais uma vez com tudo dentro dela.
+    teimosas: BTreeSet<usize>,
     vez: usize,
     quanto: f64,
     copia: Vec<u8>,
@@ -99,9 +105,11 @@ impl Convertendo {
             parecidas: BTreeSet::new(),
             corrigidas: BTreeMap::new(),
             em_branco: BTreeSet::new(),
+            sem_letra: BTreeSet::new(),
             com_tinta: false,
             imagens: BTreeMap::new(),
             feitas: BTreeSet::new(),
+            teimosas: BTreeSet::new(),
             vez: 0,
             quanto: 0.0,
             copia: Vec::new(),
@@ -177,6 +185,9 @@ impl Convertendo {
                 Inteiro::mesmo_assinado(&com, "", &aberto)?
             }
         };
+        if !tamanho::cabe(&lido) {
+            return Err(nao_deu("há peças demais numa página"));
+        }
         let mut lido = lido;
         self.em_branco = por_em_branco(&mut lido, &pdf);
         Ok((Fase::Limpar(Box::new(lido)), 0.1))
@@ -253,7 +264,11 @@ impl Convertendo {
             // O que é do arquivo todo não tem página que conserte, e o que já é imagem não tem outro jeito. E uma folha de
             // mais de cinco metros não cabe num PDF/A de jeito nenhum.
             let Some(i) = f.pagina.filter(|i| !self.feitas.contains(i) && f.regra != TAMANHO_DA_FOLHA) else {
-                return Err(nao_deu(format!("falta {} em {:?}", f.regra, f.pagina)));
+                let enorme = f.regra == TAMANHO_DA_FOLHA && f.pagina.and_then(|i| pdf.herdado(pdf.pagina(i)?, "MediaBox")).is_some_and(|c| {
+                    matches!(numeros(pdf, Some(c))[..], [x1, y1, x2, y2] if (x2 - x1).abs().max((y2 - y1).abs()) > MAIOR_FOLHA)
+                });
+                let falha = nao_deu(format!("falta {} em {:?}", f.regra, f.pagina));
+                return Err(if enorme { Falha::nova(Motivo::FolhaEnorme, falha.detalhe) } else { falha });
             };
             let e = self.imagens.entry(i).or_insert((false, Porque::Regra(f.regra)));
             e.0 |= f.na_anotacao;
@@ -277,10 +292,13 @@ impl Convertendo {
         let mut i = de;
         while i < total && (i == de || Instant::now() < fim) {
             if let Some(p) = self.mudou(&antes, &depois, i)? {
-                if self.feitas.contains(&i) {
+                if !self.feitas.remove(&i) {
+                    self.imagens.insert(i, (false, p));
+                } else if self.teimosas.insert(i) {
+                    self.imagens.entry(i).and_modify(|e| e.0 = true);
+                } else {
                     return Err(nao_deu(format!("a página {} mudou mesmo virando imagem: {p:?}", i + 1)));
                 }
-                self.imagens.insert(i, (false, p));
             }
             i += 1;
         }
@@ -345,7 +363,11 @@ impl Convertendo {
         while !faltam.is_empty() && Instant::now() < fim {
             let mut tiradas = Vec::new();
             for i in faltam.split_off(faltam.len().saturating_sub(DE_UMA_VEZ)) {
-                tiradas.push(imagem::tirar(&original, pdf, i, self.imagens.get(&i).is_some_and(|p| p.0)).map_err(|f| nao_deu(f.detalhe))?);
+                let tirada = imagem::tirar(&original, pdf, i, self.imagens.get(&i).is_some_and(|p| p.0), self.teimosas.contains(&i)).map_err(|f| nao_deu(f.detalhe))?;
+                if tirada.em_branco {
+                    self.sem_letra.insert(i);
+                }
+                tiradas.push(tirada);
                 self.feitas.insert(i);
                 self.parecidas.remove(&i);
             }
@@ -372,6 +394,7 @@ impl Convertendo {
             imagens: mais_um(&mut self.imagens.keys().copied()),
             parecidas: mais_um(&mut self.parecidas.iter().copied()),
             em_branco: mais_um(&mut self.em_branco.iter().copied()),
+            sem_letra: mais_um(&mut self.sem_letra.iter().copied()),
             ficou: std::mem::take(&mut self.ficou),
         };
         Ok((c, (!self.ja_era).then(|| std::mem::take(&mut self.copia))))

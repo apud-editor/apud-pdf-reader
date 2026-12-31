@@ -44,6 +44,8 @@ pub mod reconhecido;
 mod recusa;
 mod remontar;
 pub mod senha;
+#[cfg(windows)]
+pub mod teto;
 mod verificar;
 mod word;
 

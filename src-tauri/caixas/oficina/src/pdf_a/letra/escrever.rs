@@ -121,7 +121,7 @@ pub fn escrever(nome: &str, regua: f64, sinais: &[Sinal]) -> Option<Vec<u8>> {
 }
 
 /// Os primeiros nomes são de uma lista fixa do formato; os do arquivo vêm depois.
-const PROPRIOS: usize = 391;
+pub const PROPRIOS: usize = 391;
 
 /// O número de um nome dessa lista.
 fn do_formato(n: &[u8]) -> Option<u16> {

@@ -1,6 +1,6 @@
 //! As regras que valem para qualquer objeto do arquivo, usado ou não.
 
-use super::Olhar;
+use super::{tipos, Olhar};
 use crate::cobrir::limpo::{aberto, inteiro, nome, texto};
 use crate::inteiro::Inteiro;
 use lopdf::{Dictionary, Object, Stream};
@@ -87,6 +87,7 @@ fn dentro(o: &mut Olhar, pdf: &Inteiro, objeto: &Object, fundo: usize) {
         _ => return,
     };
     d.iter().for_each(|(_, x)| dentro(o, pdf, x, fundo));
+    o.se(tipos::trocados(pdf, d, false).next().is_some(), "tipo");
     // Só estes nomes se escrevem em UTF-8 por obrigação: os das letras, os das tintas e os da estrutura.
     for chave in ["BaseFont", "FontName"] {
         o.se(!em_utf8_na_letra(nome(pdf, d, chave)), "6.1.8-1");
@@ -97,9 +98,9 @@ fn dentro(o: &mut Olhar, pdf: &Inteiro, objeto: &Object, fundo: usize) {
     if let Some(m) = pdf.dicionario(d, "RoleMap") {
         o.se(m.iter().any(|(c, v)| !em_utf8(c) || !em_utf8(v.as_name().unwrap_or_default())), "6.1.8-1");
     }
-    if let Some(anexo) = pdf.dicionario(d, "EF") {
+    if d.has(b"EF") {
         o.se(!d.has(b"F") || !d.has(b"UF"), "6.8-2");
-        for (_, f) in anexo {
+        for (_, f) in pdf.dicionario(d, "EF").into_iter().flatten() {
             let Some(Object::Stream(s)) = pdf.seguir(f) else { continue };
             let bom = fundo > 0 && aberto(pdf, s).is_some_and(|b| super::ate(&b, fundo - 1).is_empty());
             o.se(!bom, "6.8-5");

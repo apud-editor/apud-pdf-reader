@@ -11,6 +11,7 @@ mod ficha;
 mod imagem;
 mod letra;
 pub mod marca;
+mod tamanho;
 mod trabalho;
 
 use crate::falha::{Falha, Motivo};
@@ -49,6 +50,12 @@ pub struct Ficou {
     pub links: Vec<usize>,
     /// Alguma coisa só aparecia no papel, ou só na tela.
     pub papel: bool,
+    /// As páginas em que havia uma anotação escondida, com algo escrito ou desenhado. Num PDF/A nada se esconde.
+    pub escondidas: BTreeSet<usize>,
+    /// As páginas em que havia um campo escondido e preenchido.
+    pub campos_escondidos: BTreeSet<usize>,
+    /// O que o PDF mandava fazer sozinho, ao abrir ou ao virar a página.
+    pub comandos: bool,
     /// Os anexos que não são PDF/A.
     pub anexos: Vec<String>,
 }
@@ -64,6 +71,8 @@ pub struct Convertido {
     pub parecidas: Vec<usize>,
     /// As que já não se liam no original.
     pub em_branco: Vec<usize>,
+    /// Das que viraram imagem, as em que um texto não se desenhou: nem o PDF nem o computador têm a letra dele.
+    pub sem_letra: Vec<usize>,
     #[serde(flatten)]
     pub ficou: Ficou,
 }

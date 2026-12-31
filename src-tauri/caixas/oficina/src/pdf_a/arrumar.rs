@@ -4,6 +4,7 @@
 use super::conferir::desenhos::{e_intencao, e_mistura, Jpx};
 use super::conferir::objetos::{em_utf8, em_utf8_na_letra, sem_acentos, FILTROS};
 use super::conferir::resto::e_acao_boa;
+use super::conferir::tipos;
 use super::{conferir, Ficou};
 use crate::cobrir::figuras::{medidas, pelo_pdfium};
 use crate::cobrir::limpo::{aberto, abrir_com, inteiro, nome, numeros, resolvido, texto};
@@ -23,6 +24,7 @@ pub fn arrumar(motor: &Motor, pdf: &mut Inteiro, ficou: &mut Ficou) {
     ficou.contas = tem_contas(pdf);
     ficou.links = links_que_param(pdf);
     ficou.papel = camada_muda_no_papel(pdf);
+    ficou.comandos = tem_comandos(pdf);
     soltar_letras(pdf);
     let estados = estados(pdf);
     let ids: Vec<ObjectId> = pdf.objetos().keys().copied().collect();
@@ -63,9 +65,23 @@ enum Novo {
 /// O formulário que faz contas, confere o que se escreve ou tem botão que faz algo além de ir a um lugar: nada disso
 /// cabe num PDF/A.
 fn tem_contas(pdf: &Inteiro) -> bool {
+    if pdf.catalogo().and_then(|c| pdf.dicionario(c, "AcroForm")).is_some_and(|f| f.has(b"XFA")) {
+        return true;
+    }
     pdf.objetos().values().filter_map(|o| o.as_dict().ok()).any(|d| {
         let campo = d.has(b"FT") || nome(pdf, d, "Subtype") == b"Widget";
         campo && (d.has(b"AA") || d.has(b"A"))
+    })
+}
+
+/// O que o PDF mandava fazer sem ninguém pedir: ao abrir, ao virar a página, ao passar por cima.
+fn tem_comandos(pdf: &Inteiro) -> bool {
+    let cheio = |d: &Dictionary, k: &str| pdf.dicionario(d, k).is_some_and(|a| !a.is_empty());
+    let Some(c) = pdf.catalogo() else { return false };
+    let ao_abrir = matches!(pdf.campo(c, "OpenAction"), Some(a @ Object::Dictionary(_)) if que_fica(pdf, a).is_none());
+    ao_abrir || cheio(c, "AA") || pdf.dicionario(c, "Names").is_some_and(|n| cheio(n, "JavaScript")) || (0..pdf.paginas().len()).filter_map(|i| pdf.pagina(i)).any(|p| {
+        let das_anotacoes = || matches!(pdf.campo(p, "Annots"), Some(Object::Array(v)) if v.iter().filter_map(|a| pdf.seguir(a)?.as_dict().ok()).any(|a| nome(pdf, a, "Subtype") != b"Widget" && cheio(a, "AA")));
+        cheio(p, "AA") || das_anotacoes()
     })
 }
 
@@ -202,6 +218,13 @@ fn valor(pdf: &Inteiro, o: &mut Object, estados: &HashSet<ObjectId>, e_estado: b
 }
 
 fn dicionario(pdf: &Inteiro, d: &mut Dictionary, estados: &HashSet<ObjectId>, e_estado: bool) {
+    let trocados: Vec<Vec<u8>> = tipos::trocados(pdf, d, e_estado).cloned().collect();
+    for k in trocados {
+        // Tirado, vale o que o leitor supõe quando não há nada ali.
+        if let Some(certo) = d.remove(&k).as_ref().and_then(|o| tipos::inteiro(pdf.seguir(o)?)) {
+            d.set(k, certo);
+        }
+    }
     let tipo = nome(pdf, d, "Subtype").to_vec();
     for k in [&b"Metadata"[..], b"PieceInfo", b"AA", b"CharSet", b"CIDSet", b"AF"] {
         d.remove(k);
@@ -249,8 +272,19 @@ fn dicionario(pdf: &Inteiro, d: &mut Dictionary, estados: &HashSet<ObjectId>, e_
             if !e_intencao(nome(pdf, d, "Intent")) {
                 d.remove(b"Intent");
             }
-            if matches!(pdf.campo(d, "ImageMask"), Some(Object::Boolean(true))) {
+            let e_mascara = |d: &Dictionary| matches!(pdf.campo(d, "ImageMask"), Some(Object::Boolean(true)));
+            if e_mascara(d) {
                 d.set("BitsPerComponent", 1);
+                for k in [&b"Mask"[..], b"SMask", b"ColorSpace"] {
+                    d.remove(k);
+                }
+            }
+            // A máscara que tapa ou não tapa é de um jeito, e a que tapa aos poucos, de outro.
+            if let Some(Object::Stream(m)) = pdf.campo(d, "Mask").filter(|m| matches!(m, Object::Stream(m) if !e_mascara(&m.dict))) {
+                let aos_poucos = nome(pdf, &m.dict, "ColorSpace") == b"DeviceGray" && !d.has(b"SMask");
+                if let Some(m) = d.remove(b"Mask").filter(|_| aos_poucos) {
+                    d.set("SMask", m);
+                }
             }
         }
         b"Form" => [&b"PS"[..], b"Subtype2", b"OPI", b"Ref"].iter().for_each(|k| drop(d.remove(k))),

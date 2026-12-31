@@ -44,7 +44,7 @@ fn cada_erro_diz_o_que_e() {
         ("senha.pdf", "", Motivo::PedeSenha),
         ("senha.pdf", "errada", Motivo::SenhaErrada),
         ("estragado.pdf", "", Motivo::Estragado),
-        ("pdf-a/folha-enorme.pdf", "", Motivo::NaoViraPdfA),
+        ("pdf-a/folha-enorme.pdf", "", Motivo::FolhaEnorme),
     ] {
         assert_eq!(oficina.em_pdf_a(&prova(nome), senha, &segue, |_| {}).unwrap_err().motivo, motivo, "{nome}");
     }

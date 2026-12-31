@@ -56,6 +56,7 @@ const DA_OFICINA: Partial<Record<Motivo, string>> = {
   assinado: "O PDF tem uma assinatura digital, que se perderia.",
   protegido: "Quem fez o PDF não deixa mudar nada nele.",
   "grande-demais": "O PDF é grande demais.",
+  "folha-enorme": "O PDF tem uma folha com mais de 5 metros, e o PDF/A não aceita.",
   "sem-senha": "O PDF não tem senha.",
   "senha-nao-serve": "A senha tem um sinal que nem todo leitor aceita.",
   sumiu: "O PDF não está mais na pasta.",
@@ -84,7 +85,7 @@ export const mudarResolve = (erro: unknown) =>
 export function escolhaResolve(erro: unknown) {
   if (erro instanceof ErroDaFerramenta) return erro.escolhaResolve;
   // Repetir daria no mesmo.
-  return erro instanceof ErroDaOficina && erro.motivo === "nao-vira-pdf-a" ? "outro-arquivo" : undefined;
+  return erro instanceof ErroDaOficina && ["nao-vira-pdf-a", "folha-enorme"].includes(erro.motivo) ? "outro-arquivo" : undefined;
 }
 
 /** O que `lerArquivo` e o motor rejeitam, na palavra do cartão. */

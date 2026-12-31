@@ -25,6 +25,7 @@ export const DA_OFICINA: Record<Motivo, string> = {
   // Estes só acontecem ao imprimir, ao colocar ou tirar a senha, ao converter, ou são do programa.
   "ja-existe": DE_NOVO,
   "nao-vira-pdf-a": DE_NOVO,
+  "folha-enorme": DE_NOVO,
   "sem-senha": DE_NOVO,
   "senha-nao-serve": DE_NOVO,
   "nao-deixa-imprimir": DE_NOVO,

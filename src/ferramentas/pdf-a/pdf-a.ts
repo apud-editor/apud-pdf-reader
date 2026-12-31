@@ -26,9 +26,10 @@ export const pdfA = (converter: ConverterEmPdfA, motor: MotorDeTela): Molde<obje
       parar.throwIfAborted();
       const { caminho, senha = "", total, nome } = arquivo;
       const feito = await converter(caminho, senha, (foi) => andar(feitas + Math.floor(foi * total)), parar).catch((erro: unknown) => {
-        if (!varios || !(erro instanceof ErroDaOficina) || erro.motivo !== "nao-vira-pdf-a") throw erro;
+        const folhaEnorme = erro instanceof ErroDaOficina && erro.motivo === "folha-enorme";
+        if (!varios || !(erro instanceof ErroDaOficina) || !(folhaEnorme || erro.motivo === "nao-vira-pdf-a")) throw erro;
         console.error("PDF/A:", erro);
-        throw new ErroDaFerramenta(naoVira(semFinal(nome)), true);
+        throw new ErroDaFerramenta(naoVira(semFinal(nome), folhaEnorme), true);
       });
       if (feito.convertido.jaEra) {
         jaEram++;

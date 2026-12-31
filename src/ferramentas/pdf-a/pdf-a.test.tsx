@@ -140,6 +140,18 @@ it("entre vários, diz qual não deu e volta para a lista", async () => {
   expect(achar("button", "Converter em PDF/A")).toBeTruthy();
 });
 
+it("a folha grande demais: diz o motivo, sozinha ou entre outros", async () => {
+  responder = (caminho) => (caminho === TESE ? Promise.reject(new ErroDaOficina("folha-enorme")) : {});
+  await entrar(TESE);
+  await mandar();
+  expect(texto()).toContain("O PDF tem uma folha com mais de 5 metros, e o PDF/A não aceita.");
+  expect(procurar("button", "Tentar de novo")).toBeUndefined();
+  await entrar(TESE, ATA);
+  await mandar();
+  expect(texto()).toContain("O PDF “Tese” tem uma folha com mais de 5 metros, e o PDF/A não aceita. Tire esse PDF da lista e tente de novo.");
+  expect(salvos()).toEqual([]);
+});
+
 it("a cópia que não abre com todas as páginas não se salva", async () => {
   saiu = "11";
   await entrar(TESE);
@@ -169,6 +181,11 @@ it("as frases do que ficou diferente", () => {
   expect(ditas({ anexos: ["a.csv", "b.mp3"] })).toEqual(["Os anexos “a.csv” e “b.mp3” não foram para o PDF novo"]);
   expect(ditas({ anexos: ["1", "2", "3", "4"] })).toEqual(["4 anexos não foram para o PDF novo"]);
   expect(ditas({ anexos: [""] })).toEqual(["O anexo não foi para o PDF novo"]);
+  expect(ditas({ semLetra: [2] })).toEqual(["Um texto saiu em branco, porque falta a letra dele"]);
+  expect(ditas({ escondidas: [0], camposEscondidos: [0, 1] })).toEqual(["Uma anotação escondida não foi para o PDF novo", "Os campos escondidos do formulário saíram das páginas"]);
+  expect(ditas({ comandos: true })).toEqual(["Os comandos automáticos do PDF não foram para o PDF novo"]);
+  // Num formulário, as contas já são os comandos.
+  expect(ditas({ contas: true, comandos: true })).toHaveLength(1);
   expect(ditas({ contas: true })).toEqual(["O formulário não faz mais contas sozinho, e os botões dele não funcionam"]);
   expect(valeConferir({ convertido: SEM_NADA_A_DIZER, comAnotacoes: false })).toEqual([{ texto: "As anotações que faltava gravar não foram para o PDF novo" }]);
 });

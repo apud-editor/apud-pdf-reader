@@ -1,11 +1,12 @@
 //! O arquivo de uma letra que vai dentro do PDF: quantos desenhos tem, quanto cada um anda e como é.
 
-use super::contorno::{do_tipo1, Contorno};
+use super::contorno::{do_tipo1, tipo1_bem_feito, Contorno};
 use super::larguras::{self, Larguras};
+use super::postscript::letra_bem_escrita;
 use crate::cobrir::fontes::{tabelas, NoTrueType};
 use crate::cobrir::letra::{nomes_dos_sinais, unicode_do_nome};
 use crate::cobrir::limpo::{aberto, inteiro, nome};
-use crate::cobrir::tipo1::Tipo1;
+use crate::cobrir::tipo1::{partes, Tipo1};
 use crate::inteiro::Inteiro;
 use lopdf::{Dictionary, Object};
 use std::borrow::Cow;
@@ -74,6 +75,22 @@ impl<'a> Programa<'a> {
             }
             [1, 0, ..] => Self::cff(b),
             _ => Some(Self::Tipo1(Box::new(Tipo1::ler(b)?))),
+        }
+    }
+
+    /// O arquivo dela está inteiro. Um byte errado muda o que cada leitor entende, mesmo que este ainda a leia.
+    pub fn inteiro(&self, b: &[u8]) -> bool {
+        match self {
+            Self::TrueType(_) => TrueType::inteira(b),
+            Self::Tipo1(t) => {
+                let escrita = |(claro, aberto): (Vec<u8>, Vec<u8>)| letra_bem_escrita(&claro, &aberto);
+                partes(b).is_some_and(escrita) && t.desenhos.contains_key(&b".notdef"[..]) && t.desenhos.keys().all(|n| tipo1_bem_feito(t, n))
+            }
+            // A leitura das larguras já passa por cada desenho.
+            Self::Cff { .. } => match b.starts_with(b"OTTO") {
+                true => tabelas(b).and_then(|t| t.get(b"CFF ").map(|c| larguras::bem_feito(c))).unwrap_or(false),
+                false => larguras::bem_feito(b),
+            },
         }
     }
 
@@ -182,9 +199,11 @@ impl<'a> Programa<'a> {
         Some(n * self.escala())
     }
 
-    /// As duas larguras são a mesma, para um PDF/A: no máximo um milésimo de diferença.
+    /// As duas larguras são a mesma, para um PDF/A: no máximo um milésimo de diferença. A largura de uma letra antiga pode
+    /// ser uma conta de dividir, e há quem fique só com o inteiro: tem de servir dos dois jeitos.
     pub fn mesma_largura(&self, q: &Qual, dita: f64) -> bool {
-        self.largura(q).is_some_and(|n| (n - dita).abs() <= 1.0)
+        let perto = |n: f64| (n - dita).abs() <= 1.0;
+        self.largura(q).is_some_and(|n| perto(n) && (!matches!(self, Self::Tipo1(_)) || perto((n / self.escala()).trunc() * self.escala())))
     }
 
     /// `None`: o desenho está estragado. Vazio: não tem tinta, como o espaço.
@@ -224,6 +243,15 @@ impl TrueType<'_> {
         let n32 = |i: usize| b.get(i..i + 4).map(|p| u32::from_be_bytes([p[0], p[1], p[2], p[3]]) as usize);
         let tabelas = n16(4).unwrap_or(0);
         let onde = |i: usize| Some((n32(20 + 16 * i)?, n32(24 + 16 * i)?)).filter(|(de, t)| de + t <= b.len());
+        // O formato 4 vai por trechos, e cada um pode apontar para uma lista de desenhos. O do fim (0xFFFF) não vale nada.
+        let trechos = |de: usize| {
+            let Some(n) = n16(de + 6).map(|n| n / 2) else { return false };
+            (0..n).all(|i| {
+                let aqui = de + 16 + 6 * n + 2 * i;
+                let (Some(ate), Some(desde), Some(pulo)) = (n16(de + 14 + 2 * i), n16(de + 16 + 2 * n + 2 * i), n16(aqui)) else { return false };
+                pulo == 0 || desde == 0xffff || aqui + pulo + 2 * ate.saturating_sub(desde) + 2 <= b.len()
+            })
+        };
         // A tabela que diz o desenho de cada letra é uma lista de outras.
         let letras = |de: usize, tamanho: usize| {
             n16(de + 2).is_some_and(|n| (0..n).all(|i| {
@@ -234,9 +262,17 @@ impl TrueType<'_> {
                     Some(14) => n32(de + aqui + 2),
                     _ => None,
                 };
-                dito.is_some_and(|t| aqui + t <= tamanho)
+                dito.is_some_and(|t| aqui + t <= tamanho) && (n16(de + aqui) != Some(4) || trechos(de + aqui))
             }))
         };
-        tabelas > 0 && (0..tabelas).all(|i| onde(i).is_some_and(|(de, t)| b.get(12 + 16 * i..16 + 16 * i) != Some(b"cmap") || letras(de, t)))
+        // As tabelas dos desenhos e das larguras têm o tamanho que o número de desenhos pede.
+        let tabela = |nome: &[u8; 4]| (0..tabelas).find(|i| b.get(12 + 16 * i..16 + 16 * i) == Some(nome)).and_then(onde);
+        let contas = || {
+            let ((contagem, _), (cabeca, _), (regua, _)) = (tabela(b"maxp")?, tabela(b"head")?, tabela(b"hhea")?);
+            let (desenhos, larguras, cada) = (n16(contagem + 4)?, n16(regua + 34)?, if n16(cabeca + 50)? == 0 { 2 } else { 4 });
+            let ((_, lugares), (_, medidas)) = (tabela(b"loca")?, tabela(b"hmtx")?);
+            Some(lugares / 4 == (desenhos + 1) * cada / 4 && (1..=desenhos).contains(&larguras) && medidas >= 2 * (desenhos + larguras))
+        };
+        tabelas > 0 && contas() == Some(true) && (0..tabelas).all(|i| onde(i).is_some_and(|(de, t)| b.get(12 + 16 * i..16 + 16 * i) != Some(b"cmap") || letras(de, t)))
     }
 }

@@ -8,41 +8,51 @@ use crate::cobrir::pagina::folha;
 use crate::falha::Falha;
 use crate::inteiro::{apertar, Inteiro};
 use crate::pdfium::{LetraLida, Pdf};
-use crate::reconhecido::{escrever, letra, LinhaLida};
+use crate::reconhecido::{escrever, letra, LinhaLida, LARGURA};
 use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
+
+/// O nome da letra invisível na página.
+const LETRA: &str = "Lido";
 
 /// A página já desenhada, com as letras dela. Virar imagem é o que demora, e isso se faz com várias ao mesmo tempo.
 pub struct Tirada {
     i: usize,
     chapa: Chapa,
-    letras: Vec<LetraLida>,
+    texto: String,
     com_anotacoes: bool,
+    /// Há nela um texto que ninguém consegue desenhar.
+    pub em_branco: bool,
 }
 
 /// `com_anotacoes`: o defeito está no desenho de uma anotação. Elas entram na imagem, e as da página ficam sem desenho.
-pub fn tirar(original: &Pdf, pdf: &Inteiro, i: usize, com_anotacoes: bool) -> Result<Tirada, Falha> {
+/// `letra_a_letra`: as letras caem umas em cima das outras, e em palavras elas trocavam de ordem.
+pub fn tirar(original: &Pdf, pdf: &Inteiro, i: usize, com_anotacoes: bool, letra_a_letra: bool) -> Result<Tirada, Falha> {
     let giro = pdf.pagina(i).and_then(|p| pdf.herdado(p, "Rotate")).and_then(|g| g.as_i64().ok()).unwrap_or(0);
     let chapa = Chapa::da_pagina(original, i, folha(pdf, i), giro, com_anotacoes)?;
     let letras = original.pagina(i).and_then(|p| p.letras_lidas()).unwrap_or_default();
-    Ok(Tirada { i, chapa, letras, com_anotacoes })
+    // Sem a letra no PDF nem uma parecida no computador, não há o que desenhar.
+    let sem_tinta = |l: &LetraLida| l.tinta.is_none_or(|t| (t.x2 - t.x1).min(t.y2 - t.y1) < 0.01 * (l.quadro.x2 - l.quadro.x1).max(l.quadro.y2 - l.quadro.y1));
+    let em_branco = letras.iter().any(|l| l.emprestada && !l.invisivel && !l.suposta && l.sinal.is_alphanumeric() && sem_tinta(l));
+    let texto = if letra_a_letra { uma_a_uma(&letras) } else { escrever(&linhas(&letras), LETRA) };
+    Ok(Tirada { i, chapa, texto, com_anotacoes, em_branco })
 }
 
 impl Tirada {
     pub fn revelar(self) -> Result<Revelada, Falha> {
-        Ok(Revelada { i: self.i, foto: self.chapa.revelar()?, letras: self.letras, com_anotacoes: self.com_anotacoes })
+        Ok(Revelada { i: self.i, foto: self.chapa.revelar()?, texto: self.texto, com_anotacoes: self.com_anotacoes })
     }
 }
 
 pub struct Revelada {
     i: usize,
     foto: Foto,
-    letras: Vec<LetraLida>,
+    texto: String,
     com_anotacoes: bool,
 }
 
-pub fn por(pdf: &mut Inteiro, Revelada { i, foto, letras, com_anotacoes }: Revelada, fonte: &mut Option<ObjectId>) {
+pub fn por(pdf: &mut Inteiro, Revelada { i, foto, texto, com_anotacoes }: Revelada, fonte: &mut Option<ObjectId>) {
     let Some(mut nova) = pdf.pagina(i).cloned() else { return };
-    let mut desenho = escrever(&linhas(&letras), "Lido").into_bytes();
+    let mut desenho = texto.into_bytes();
     desenho.extend_from_slice(b"q\n");
     for n in foto.lugar.0 {
         escrever_numero(n, &mut desenho);
@@ -57,7 +67,7 @@ pub fn por(pdf: &mut Inteiro, Revelada { i, foto, letras, com_anotacoes }: Revel
     let figura = pdf.por(foto.figura);
     let desenho = pdf.por(Stream::new(dictionary! { "Filter" => "FlateDecode" }, apertar(&desenho)));
     nova.set("Contents", desenho);
-    nova.set("Resources", dictionary! { "XObject" => dictionary! { "X1" => figura }, "Font" => dictionary! { "Lido" => fonte } });
+    nova.set("Resources", dictionary! { "XObject" => dictionary! { "X1" => figura }, "Font" => dictionary! { LETRA => fonte } });
     nova.remove(b"Group");
     if com_anotacoes {
         calar(pdf, &nova);
@@ -88,6 +98,54 @@ fn calar(pdf: &mut Inteiro, p: &Dictionary) {
     }
 }
 
+/// Para onde uma letra corre, e para onde é o alto dela.
+fn rumo(l: &LetraLida) -> ([f64; 2], [f64; 2]) {
+    let s = if l.ao_contrario { -1.0 } else { 1.0 };
+    let vai = [s * l.angulo.cos(), -s * l.angulo.sin()];
+    (vai, [-vai[1], vai[0]])
+}
+
+/// Mais perto que isso, em pedaços do tamanho da letra, uma está em cima da outra. E quantas o PDFium olha para trás.
+const PERTO: f64 = 0.1;
+const SETE: usize = 7;
+
+/// Cada letra no lugar exato dela, na ordem em que o PDF as escreve, mesmo que ele ande para trás ou não ande.
+fn uma_a_uma(letras: &[LetraLida]) -> String {
+    use std::fmt::Write;
+    let mut s = String::new();
+    // De que pedaço são as que se escrevem agora, para onde vão, onde ele começa, de que tamanho é e até onde já se escreveu.
+    let mut atual: Option<(usize, [f64; 2], [f64; 2], f64, f64)> = None;
+    let mut ultimas: Vec<(char, f64)> = Vec::new();
+    for l in letras.iter().filter(|l| !l.suposta && !l.sinal.is_whitespace() && !l.sinal.is_control() && u32::from(l.sinal) <= 0xffff) {
+        let (vai, sobe) = rumo(l);
+        let lado = |v: [f64; 2]| [[l.quadro.x1, l.quadro.y1], [l.quadro.x2, l.quadro.y1], [l.quadro.x1, l.quadro.y2], [l.quadro.x2, l.quadro.y2]].map(|p| p[0] * v[0] + p[1] * v[1]);
+        let alto = lado(sobe).iter().fold((f64::MAX, f64::MIN), |(a, b), n| (a.min(*n), b.max(*n)));
+        let tamanho = (alto.1 - alto.0).clamp(0.5, 5000.0);
+        let onde = |de: [f64; 2]| [(l.origem[0] - de[0]) * vai[0] + (l.origem[1] - de[1]) * vai[1], (l.origem[0] - de[0]) * sobe[0] + (l.origem[1] - de[1]) * sobe[1]];
+        let mesmo = atual.filter(|a| a.0 == l.pedaco && a.1 == vai && onde(a.2)[1].abs() < 0.01 * a.3 && onde(a.2)[0].abs() < 1e5);
+        let (pedaco, vai, de, tamanho, ate) = mesmo.unwrap_or_else(|| {
+            if atual.is_some() {
+                s.push_str("]TJ\n");
+            }
+            let _ = write!(s, "/{LETRA} {tamanho:.2} Tf {:.5} {:.5} {:.5} {:.5} {:.2} {:.2} Tm [", vai[0], vai[1], sobe[0], sobe[1], l.origem[0], l.origem[1]);
+            (l.pedaco, vai, l.origem, tamanho, 0.0)
+        });
+        // Duas letras iguais no mesmo lugar o PDFium lê como uma só: a segunda anda um pouco.
+        let mut aqui = onde(de)[0];
+        if mesmo.is_none() {
+            ultimas.clear();
+        }
+        while let Some((_, a)) = ultimas.iter().find(|(c, a)| *c == l.sinal && (aqui - a).abs() < PERTO * tamanho) {
+            aqui = a + (PERTO + 0.01) * tamanho;
+        }
+        ultimas.truncate(SETE);
+        ultimas.insert(0, (l.sinal, aqui));
+        let _ = write!(s, "{:.0}<{:04X}>", (ate - aqui) * 1000.0 / tamanho, u32::from(l.sinal));
+        atual = Some((pedaco, vai, de, tamanho, aqui + LARGURA * tamanho));
+    }
+    if s.is_empty() { s } else { format!("q BT 3 Tr\n{s}]TJ\nET Q\n") }
+}
+
 /// As letras de uma página, em linhas e palavras, na ordem em que se leem.
 fn linhas(letras: &[LetraLida]) -> Vec<LinhaLida> {
     let mut linhas: Vec<LinhaLida> = Vec::new();
@@ -103,8 +161,7 @@ fn linhas(letras: &[LetraLida]) -> Vec<LinhaLida> {
             }
             continue;
         }
-        let vai = [l.angulo.cos(), -l.angulo.sin()];
-        let sobe = [-vai[1], vai[0]];
+        let (vai, sobe) = rumo(l);
         let em = |p: [f64; 2], de: [f64; 2]| [(p[0] - de[0]) * vai[0] + (p[1] - de[1]) * vai[1], (p[0] - de[0]) * sobe[0] + (p[1] - de[1]) * sobe[1]];
         let q = l.quadro;
         let cantos = [[q.x1, q.y1], [q.x2, q.y1], [q.x1, q.y2], [q.x2, q.y2]].map(|p| em(p, l.origem));
@@ -118,7 +175,7 @@ fn linhas(letras: &[LetraLida]) -> Vec<LinhaLida> {
         let comeco = match mesma {
             Some((comeco, ..)) => comeco,
             None => {
-                linhas.push(LinhaLida { x: l.origem[0], y: l.origem[1], angulo: -l.angulo.to_degrees(), tamanho, palavras: Vec::new() });
+                linhas.push(LinhaLida { x: l.origem[0], y: l.origem[1], angulo: vai[1].atan2(vai[0]).to_degrees(), tamanho, palavras: Vec::new() });
                 solta = true;
                 l.origem
             }

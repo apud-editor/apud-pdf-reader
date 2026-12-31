@@ -5,6 +5,7 @@ pub mod contorno;
 pub mod do_computador;
 pub mod escrever;
 pub mod larguras;
+pub mod postscript;
 pub mod programa;
 pub mod reserva;
 

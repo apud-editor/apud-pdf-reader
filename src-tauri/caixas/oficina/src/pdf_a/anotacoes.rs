@@ -20,6 +20,9 @@ const ACEITAS: [&[u8]; 22] = [
     b"Popup", b"FileAttachment", b"Widget", b"PrinterMark", b"TrapNet", b"Watermark", b"Redact",
 ];
 
+/// As que tocam ou se mexem.
+const DE_TOCAR: [&[u8]; 5] = [b"Sound", b"Movie", b"Screen", b"3D", b"RichMedia"];
+
 /// Os carimbos que a norma conhece pelo nome.
 const CARIMBOS: [&str; 14] = [
     "Approved", "Experimental", "Not Approved", "As Is", "Expired", "Not For Public Release", "Confidential", "Final", "Sold", "Departmental", "For Comment", "Top Secret", "Draft",
@@ -51,6 +54,11 @@ pub fn arrumar(pdf: &mut Inteiro, ficou: &mut Ficou, mexidos: &mut Mexidos) {
             }
             let botao = e_botao(pdf, d);
             ficou.papel |= so_no_papel(pdf, d);
+            match o_que_se_perde(pdf, d) {
+                Some(Escondido::Anotacao) => drop(ficou.escondidas.insert(i + 1)),
+                Some(Escondido::Campo) => drop(ficou.campos_escondidos.insert(i + 1)),
+                None => {}
+            }
             match uma(pdf, d) {
                 Feita::Fica { mut nova, desenho, calou, mexeu } => {
                     if mexeu {
@@ -60,7 +68,7 @@ pub fn arrumar(pdf: &mut Inteiro, ficou: &mut Ficou, mexidos: &mut Mexidos) {
                         ficou.midia.insert(i + 1);
                     }
                     if let Some(desenho) = desenho {
-                        if let Some(q) = quadro(pdf, &nova) {
+                        if let Some(q) = quadro(pdf, &nova).filter(|_| !e_andamento(pdf, &nova)) {
                             mexidos.entry(i).or_default().push(q);
                         }
                         let s = match desenho {
@@ -147,13 +155,55 @@ fn so_no_papel(pdf: &Inteiro, d: &Dictionary) -> bool {
     marcas & (2 | 4 | 32) == 4 | 32 && nome(pdf, d, "Subtype") != b"Popup" && d.has(b"AP")
 }
 
+fn escondida(pdf: &Inteiro, d: &Dictionary) -> bool {
+    let marcas = pdf.campo(d, "F").and_then(|f| f.as_i64().ok()).unwrap_or(0);
+    marcas & (2 | 32) != 0 || marcas & 1 != 0 && !ACEITAS.contains(&nome(pdf, d, "Subtype"))
+}
+
+/// O "Aceita" ou "Concluída" que o Acrobat junta a um comentário. Vem escondido: quem mostra é a lista de comentários.
+fn e_andamento(pdf: &Inteiro, d: &Dictionary) -> bool {
+    d.has(b"StateModel") && nome(pdf, d, "Subtype") == b"Text"
+}
+
+enum Escondido {
+    Anotacao,
+    Campo,
+}
+
+/// O que não se via e sai da página com algo que alguém escreveu ou desenhou.
+fn o_que_se_perde(pdf: &Inteiro, d: &Dictionary) -> Option<Escondido> {
+    if e_andamento(pdf, d) {
+        return None;
+    }
+    let tipo = nome(pdf, d, "Subtype");
+    let cheio = |o: Option<&Object>| match o {
+        Some(Object::String(t, _)) => !texto(t).trim().is_empty(),
+        Some(Object::Name(n)) => !matches!(&n[..], b"" | b"Off"),
+        Some(Object::Array(v)) => !v.is_empty(),
+        Some(Object::Stream(_)) => true,
+        _ => false,
+    };
+    let escrita = cheio(pdf.campo(d, "Contents"));
+    if !escondida(pdf, d) {
+        // De um tipo que ninguém conhece, e sem desenho: o que ela diz não aparece em lugar nenhum.
+        return (escrita && !ACEITAS.contains(&tipo) && !DE_TOCAR.contains(&tipo) && desenho_de(pdf, d).is_none()).then_some(Escondido::Anotacao);
+    }
+    match tipo {
+        b"Popup" => None,
+        b"Widget" => cheio(pdf.herdado(d, "V")).then_some(Escondido::Campo),
+        _ => {
+            let desenhada = || desenho_de(pdf, d).and_then(|id| pdf.objetos().get(&id)?.as_stream().ok()).is_some_and(|s| !s.content.is_empty());
+            (escrita || !so_no_papel(pdf, d) && desenhada()).then_some(Escondido::Anotacao)
+        }
+    }
+}
+
 fn uma(pdf: &Inteiro, d: &Dictionary) -> Feita {
     let tipo = nome(pdf, d, "Subtype");
     let marcas = pdf.campo(d, "F").and_then(|f| f.as_i64().ok()).unwrap_or(0);
     let campo = tipo == b"Widget";
     let familia = pdf.herdado(d, "FT").and_then(|f| f.as_name().ok()).unwrap_or_default();
     let conhecida = ACEITAS.contains(&tipo);
-    let escondida = marcas & (2 | 32) != 0 || marcas & 1 != 0 && !conhecida;
     if tipo == b"Popup" {
         let mut nova = d.clone();
         // A janelinha de um comentário só abre quando se pede, e o desenho dela é de quem mostra.
@@ -161,12 +211,20 @@ fn uma(pdf: &Inteiro, d: &Dictionary) -> Feita {
         nova.remove(b"AP");
         return Feita::Fica { nova, desenho: None, calou: false, mexeu: false };
     }
+    if e_andamento(pdf, d) {
+        // Escondido não pode ser: fica com um desenho vazio, que dá no mesmo.
+        let mut nova = d.clone();
+        nova.set("F", marcas & !(1 | 2 | 32 | 256) | 4);
+        nova.remove(b"AP");
+        nova.remove(b"AS");
+        return Feita::Fica { nova, desenho: Some(Desenho::Pronto(Box::new(com_desenho(&quadro(pdf, d).unwrap_or(UM), String::new())))), calou: false, mexeu: false };
+    }
     // O que não se via continua sem se ver. O campo escondido continua a valer, fora da página.
-    if escondida {
+    if escondida(pdf, d) {
         return Feita::Sai;
     }
     let assinado = campo && familia == b"Sig" && pdf.herdado(d, "V").is_some_and(|v| v.as_dict().is_ok());
-    let midia = matches!(tipo, b"Sound" | b"Movie" | b"Screen" | b"3D" | b"RichMedia");
+    let midia = DE_TOCAR.contains(&tipo);
     if tipo == b"Sound" && matches!(pdf.campo(d, "Contents"), Some(Object::String(t, _)) if !t.is_empty()) {
         // O comentário falado que também tem algo escrito continua, só com o escrito.
         let mut nota: Dictionary = d.iter().filter(|(k, _)| *k != b"Sound").map(|(k, o)| (k.clone(), o.clone())).collect();
@@ -182,6 +240,18 @@ fn uma(pdf: &Inteiro, d: &Dictionary) -> Feita {
     }
     if assinado || midia || !conhecida {
         let desenho = desenho_de(pdf, d);
+        // De um tipo novo, ou inventado: o que ela diz continua num carimbo com o desenho dela.
+        if let (true, Some(n), Some(Object::String(t, _))) = (!midia && !assinado, desenho, pdf.campo(d, "Contents")) {
+            if !t.is_empty() {
+                let mut nova: Dictionary = [&b"Rect"[..], b"Contents", b"T", b"Subj", b"M", b"CreationDate", b"NM", b"P", b"Popup", b"C", b"CA", b"IRT", b"RT"]
+                    .iter().filter_map(|k| Some((k.to_vec(), d.get(k).ok()?.clone()))).collect();
+                nova.set("Type", "Annot");
+                nova.set("Subtype", "Stamp");
+                nova.set("F", 4);
+                com_ap(&mut nova, n.into(), false);
+                return Feita::Fica { nova, desenho: None, calou: false, mexeu: false };
+            }
+        }
         let conta = desenho.and_then(|id| {
             let s = pdf.objetos().get(&id)?.as_stream().ok()?;
             let (r, b) = (numeros(pdf, d.get(b"Rect").ok()), numeros(pdf, s.dict.get(b"BBox").ok()));

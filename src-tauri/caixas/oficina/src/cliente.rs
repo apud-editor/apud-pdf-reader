@@ -368,6 +368,8 @@ impl Viva {
         }
         let nao_subiu = |o_que: String| Falha::nova(Motivo::Caiu, format!("a oficina não subiu: {o_que}"));
         let mut filho = comando.spawn().map_err(|e| nao_subiu(e.to_string()))?;
+        #[cfg(windows)]
+        crate::teto::por(&filho);
         let (Some(entrada), Some(saida)) = (filho.stdin.take(), filho.stdout.take()) else {
             return Err(nao_subiu("sem entrada ou saída".into()));
         };

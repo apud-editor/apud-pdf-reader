@@ -9,7 +9,9 @@ pub mod desenhos;
 pub mod ficha;
 pub mod letras;
 pub mod objetos;
+pub mod ordens;
 pub mod resto;
+pub mod tipos;
 pub mod xml;
 
 use crate::cobrir::limpo::nome;
@@ -136,7 +138,10 @@ mod testes {
     use std::path::Path;
 
     /// Aqui a nossa é mais dura que ele, de propósito: na dúvida, não é.
-    const MAIS_DURA: [&str; 5] = [
+    const MAIS_DURA: [&str; 7] = [
+        // Um número escrito como texto, e uma ordem com um número a mais: cada leitor entende de um jeito.
+        "um-defeito/acaso-bits-como-texto.pdf",
+        "um-defeito/acaso-ordem-com-numero-a-mais.pdf",
         // Um mapa que manda usar outro mapa, escrito ali mesmo.
         "um-defeito/composta-mapa-dentro-usa.pdf",
         // Uma ficha com letras que não são do alfabeto que ela diz usar.

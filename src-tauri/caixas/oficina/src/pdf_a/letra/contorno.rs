@@ -70,9 +70,16 @@ const FUNDO: usize = 12;
 
 /// Quanto o sinal anda e o desenho dele, na régua da letra.
 pub fn do_tipo1(letra: &Tipo1, nome: &[u8]) -> Option<(f64, Contorno)> {
-    let mut m = Maquina { letra, pilha: Vec::new(), de_fora: Vec::new(), x: 0.0, y: 0.0, largura: 0.0, lado: 0.0, dobra: None, c: Contorno::default(), passos: 0 };
+    let mut m = Maquina::nova(letra);
     m.sinal(nome, 0)?;
     Some((m.largura, m.c))
+}
+
+/// Cada ordem do desenho tem os números que pede, nem mais nem menos, e ele acaba onde diz. Com um número a mais, uns leitores
+/// usam os primeiros e outros os últimos.
+pub fn tipo1_bem_feito(letra: &Tipo1, nome: &[u8]) -> bool {
+    let mut m = Maquina::nova(letra);
+    m.sinal(nome, 0).is_some() && !m.torto
 }
 
 struct Maquina<'a> {
@@ -87,13 +94,25 @@ struct Maquina<'a> {
     dobra: Option<Vec<(f64, f64)>>,
     c: Contorno,
     passos: usize,
+    /// Alguma ordem veio com números a mais ou a menos, ou não existe.
+    torto: bool,
 }
 
-impl Maquina<'_> {
+impl<'a> Maquina<'a> {
+    fn nova(letra: &'a Tipo1) -> Self {
+        Self { letra, pilha: Vec::new(), de_fora: Vec::new(), x: 0.0, y: 0.0, largura: 0.0, lado: 0.0, dobra: None, c: Contorno::default(), passos: 0, torto: false }
+    }
+
+    fn pede(&mut self, quantos: usize) {
+        self.torto |= self.pilha.len() != quantos;
+    }
+
     fn sinal(&mut self, nome: &[u8], fundo: usize) -> Option<()> {
         let desenho = self.letra.desenhos.get(nome)?;
         self.pilha.clear();
-        self.andar(desenho, fundo).map(drop)
+        let acabou = self.andar(desenho, fundo)?;
+        self.torto |= !acabou;
+        Some(())
     }
 
     fn mover(&mut self, dx: f64, dy: f64) {
@@ -143,17 +162,30 @@ impl Maquina<'_> {
                     i += 4;
                 }
                 10 => {
-                    let qual = self.pilha.pop()? as usize;
+                    let qual = self.pilha.pop()?;
+                    self.torto |= qual < 0.0 || qual.fract() != 0.0;
+                    let qual = qual as usize;
                     let letra = self.letra;
                     if self.andar(letra.pedacos.get(qual)?, fundo + 1)? {
                         return Some(true);
                     }
                 }
                 11 => return Some(false),
-                14 => return Some(true),
+                14 => {
+                    self.pede(0);
+                    return Some(true);
+                }
                 12 => {
                     let c = *b.get(i)?;
                     i += 1;
+                    match c {
+                        0 => self.pede(0),
+                        1 | 2 => self.pede(6),
+                        7 => self.pede(4),
+                        33 => self.pede(2),
+                        6 | 12 | 16 | 17 => {}
+                        _ => self.torto = true,
+                    }
                     match c {
                         6 => {
                             // Um sinal feito de dois: a letra e, por cima, o acento.
@@ -201,6 +233,14 @@ impl Maquina<'_> {
                     }
                 }
                 _ => {
+                    self.pede(match c {
+                        9 => 0,
+                        4 | 6 | 7 | 22 => 1,
+                        1 | 3 | 5 | 13 | 21 => 2,
+                        30 | 31 => 4,
+                        8 => 6,
+                        _ => usize::MAX,
+                    });
                     match c {
                         13 => {
                             (self.x, self.y, self.lado, self.largura) = (p(self, 0)?, 0.0, p(self, 0)?, p(self, 1)?);

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import zipfile
 import zlib
+from decimal import Decimal
 from importlib import util
 from pathlib import Path
 
@@ -869,7 +870,7 @@ def na_letra(de, para):
     return g
 
 
-# Achados estragando PDFs ao acaso (scripts/estragar-ao-acaso.py), e que a nossa conferência deixava passar.
+# Achados estragando PDF/A ao acaso (scripts/estragar-ao-acaso.py), e que a nossa conferência deixava passar.
 simples_casos({
     "acaso-indice-moderno": moderno,
     "acaso-indice-sem-tipo": tudo(moderno, troca(b"/Type /XRef", b"/Type /1Ref")),
@@ -908,6 +909,155 @@ simples_casos({
     "acaso-letra-com-tabela-de-fora": lambda b: (lambda x: x.write(conferida(x.read_bytes(), b"\0\x03\0\0\0\x14\0\x03", b"\0\x03\0\x5f\0\x14\0\x03", 1)))(b.f1.FontDescriptor.FontFile2),
     "acaso-letra-ordem-sem-numero": na_letra(b"\xd6\x0f", b"\x04\x0f"),
     "acaso-letra-desenho-sem-nome": na_letra(b"\0\0\0\0\"\0B", b"\0\0\0\xe1\"\0B"),
+})
+
+
+def invisivel(dito, nome="Helvetica", **mais):
+    """Texto que não se vê, numa letra que não vem no arquivo: pode. Mas ela tem de ter cada sinal dele."""
+    def g(b):
+        b.r.Font.F3 = m.de_sempre(b.pdf, nome)
+        for k, v in mais.items():
+            b.r.Font.F3[N("/" + k)] = v
+        b.desenho += f"BT 3 Tr /F3 12 Tf 10 180 Td ({dito}) Tj ET\n"
+    return g
+
+
+def camada_de_fora(b, desenho="/OC /M1 BDC 0 0 20 20 re f EMC"):
+    """O nome da camada só se acha nos recursos da página, e não nos do desenho."""
+    b.camadas()
+    b.forma(desenho)
+
+
+def degrade_no_estampado(b, com_reserva=True):
+    b.r.ColorSpace = D(DefaultCMYK=A([N.ICCBased, b.tinta])) if com_reserva else D()
+    cinza = D(FunctionType=2, Domain=A([0, 1]), C0=A([0, 0, 0, 0]), C1=A([0, 0, 0, 1]), N=1)
+    b.r.Pattern = D(P1=D(Type=N.Pattern, PatternType=2, Shading=D(ShadingType=2, ColorSpace=N.DeviceCMYK, Coords=A([200, 0, 240, 0]), Function=cinza)))
+    b.desenho += "/Pattern cs /P1 scn 200 20 40 40 re f\n"
+
+
+def cff_com_numero_estragado(b):
+    """O primeiro número com vírgula do dicionário da letra (1e…) fica com duas vírgulas seguidas."""
+    x = cff(b).FontDescriptor.FontFile3
+    dados = x.read_bytes()
+    i = dados.index(b"\x1e") + 1
+    x.write(dados[:i] + b"\xaa" + dados[i + 1 :])
+
+
+def cff_mexida(antes, depois):
+    """Troca uns poucos bytes do arquivo da letra moderna (CFF), sem mudar o tamanho."""
+    def g(b):
+        x = cff(b).FontDescriptor.FontFile3
+        dados = x.read_bytes()
+        assert antes in dados and len(antes) == len(depois)
+        x.write(dados.replace(antes, depois, 1))
+    return g
+
+
+def mapa_mexido(antes, depois):
+    def g(b):
+        cmap_de_dentro(b)
+        x = b.f2.Encoding
+        assert antes in x.read_bytes()
+        x.write(x.read_bytes().replace(antes, depois))
+    return g
+
+
+def tipo1(b, dita, conta=(4380, 7), estragar=False, claro=None, a_mais=()):
+    """Uma letra antiga (Type1) com um "A" só, de largura escrita como conta de dividir: 4380 / 7 = 625,71."""
+    from fontTools.misc import eexec
+    n = lambda v: bytes([v + 139]) if -107 <= v <= 107 else b"\xff" + v.to_bytes(4, "big", signed=True)
+    ordens = lambda *v: b"".join(n(x) if isinstance(x, int) else x for x in v)
+    divide, comeca, fim = b"\x0c\x0c", b"\x0d", b"\x0e"
+    letras = {".notdef": ordens(0, 250, comeca, fim), "A": ordens(0, *conta, divide, *a_mais, comeca, 100, 100, b"\x15", 400, b"\x06", 500, b"\x07", -400, b"\x06", b"\x09", fim)}
+    dentro = b"dup /Private 8 dict dup begin\n/RD {string currentfile exch readstring pop} executeonly def\n/ND {noaccess def} executeonly def\n/NP {noaccess put} executeonly def\n/BlueValues [] def\n/MinFeature {16 16} def\n/password 5839 def\n/lenIV 4 def\n2 index /CharStrings 2 dict dup begin\n"
+    for nome, d in letras.items():
+        c = eexec.encrypt(b"\0\0\0\0" + d, 4330)[0]
+        dentro += b"/%s %d RD %s ND\n" % (nome.encode(), len(c), c)
+    dentro += b"end\nend\nreadonly put\nnoaccess put\ndup /FontName get exch definefont pop\nmark currentfile closefile\n"
+    antes = b"%!PS-AdobeFont-1.0: HortaUm\n11 dict begin\n/FontInfo 1 dict dup begin\nend readonly def\n/FontName /HortaUm def\n/PaintType 0 def\n/FontType 1 def\n/FontMatrix [0.001 0 0 0.001 0 0] readonly def\n/Encoding StandardEncoding def\n/FontBBox {0 0 700 700} readonly def\ncurrentdict end\ncurrentfile eexec\n"
+    if claro:
+        assert claro[0] in antes and len(claro[0]) == len(claro[1])
+        antes = antes.replace(*claro)
+    fechado = eexec.encrypt(b"hort" + dentro, 55665)[0]
+    if estragar:
+        # Perto do fim do desenho do "A": daí para a frente nada mais se lê.
+        i = 4 + dentro.rindex(b" ND")
+        fechado = fechado[: i - 5] + bytes([fechado[i - 5] ^ 0x40]) + fechado[i - 4 :]
+    dentro = fechado
+    depois = b"\n" + (b"0" * 64 + b"\n") * 8 + b"cleartomark\n"
+    d = D(Type=N.FontDescriptor, FontName=N("/AAAAAD+HortaUm"), Flags=32, FontBBox=A([0, 0, 700, 700]), ItalicAngle=0, Ascent=700, Descent=0, CapHeight=700, StemV=80)
+    d.FontFile = b.pdf.make_stream(antes + dentro + depois, Length1=len(antes), Length2=len(dentro), Length3=len(depois))
+    b.r.Font.F6 = b.pdf.make_indirect(D(Type=N.Font, Subtype=N.Type1, BaseFont=N("/AAAAAD+HortaUm"), Encoding=N.WinAnsiEncoding, FirstChar=65, LastChar=65, Widths=A([Decimal(dita)]), FontDescriptor=b.pdf.make_indirect(d)))
+    b.desenho += "BT 0 Tr /F6 12 Tf 10 180 Td (A) Tj ET\n"
+
+
+def contagem_errada(b):
+    """O arquivo da F2 passa a dizer que tem menos desenhos do que tem."""
+    b.composta()
+    x = b.filha.FontDescriptor.FontFile2
+    d = bytearray(x.read_bytes())
+    n32 = lambda i: int.from_bytes(d[i : i + 4], "big")
+    onde = next(n32(20 + 16 * i) for i in range(int.from_bytes(d[4:6], "big")) if d[12 + 16 * i : 16 + 16 * i] == b"maxp") + 4
+    d[onde : onde + 2] = b"\0\2"
+    x.write(bytes(d))
+
+
+def lista_de_desenhos(b, trecho, pulo):
+    """Na tabela de letras do arquivo da F2, faz um trecho apontar para uma lista que não existe."""
+    b.composta()
+    x = b.filha.FontDescriptor.FontFile2
+    d = bytearray(x.read_bytes())
+    n16 = lambda i: int.from_bytes(d[i : i + 2], "big")
+    n32 = lambda i: int.from_bytes(d[i : i + 4], "big")
+    cmap = next(n32(20 + 16 * i) for i in range(n16(4)) if d[12 + 16 * i : 16 + 16 * i] == b"cmap")
+    for i in range(n16(cmap + 2)):
+        t = cmap + n32(cmap + 8 + 8 * i)
+        assert n16(t) == 4
+        onde = t + 16 + 3 * n16(t + 6) + 2 * (trecho % (n16(t + 6) // 2))
+        d[onde : onde + 2] = pulo.to_bytes(2, "big")
+    x.write(bytes(d))
+
+
+# A segunda leva: PDFs comuns estragados ao acaso, e inventados do nada (scripts/inventar-ao-acaso.py).
+simples_casos({
+    "acaso-invisivel-de-sempre": invisivel("oi"),
+    "acaso-invisivel-com-tabulacao": invisivel("o\ti"),
+    "acaso-invisivel-com-linha": invisivel("o\\ni", "Times-Roman"),
+    "acaso-invisivel-com-zero": invisivel("o\\000i", "Courier"),
+    "acaso-invisivel-com-um": invisivel("o\\001i"),
+    "acaso-invisivel-arial": invisivel("oi", "Arial"),
+    "acaso-invisivel-arial-com-tabulacao": invisivel("o\ti", "Arial"),
+    "acaso-invisivel-de-perito": invisivel("A", Encoding=N.MacExpertEncoding),
+    "acaso-ordem-com-numero-a-mais": desenha("BT /F1 14 14 Tf 10 180 Td (A) Tj ET\n"),
+    "acaso-letra-desenhada-com-numero-a-mais": marcas_do_desenho(b"500.5\r5 0 d0 0 0 400 400 re f"),
+    "acaso-letra-desenhada-sem-largura": marcas_do_desenho(b"d0 0 0 400 400 re f"),
+    "acaso-bits-como-texto": lambda b: b.imagem(BitsPerComponent=String("8")),
+    "acaso-comentario-colado": desenha("BT /F1 12 Tf 10 180 Td (A) Tj%horta\nET\n"),
+    "acaso-cor-vazia-sem-uso": lambda b: b.cor(A([]), usa=False),
+    "acaso-recorte-que-nao-e-recorte": lambda b: b.imagem(Mask=b.pdf.make_stream(bytes(16), Type=N.XObject, Subtype=N.Image, Width=4, Height=4, ColorSpace=N.DeviceGray, BitsPerComponent=8)),
+    "acaso-recorte-certo": lambda b: b.imagem(Mask=b.pdf.make_stream(bytes(4), Type=N.XObject, Subtype=N.Image, Width=4, Height=4, ImageMask=True, BitsPerComponent=1)),
+    "acaso-camada-da-pagina-no-desenho": camada_de_fora,
+    "acaso-camada-que-nao-existe": lambda b: camada_de_fora(b, "/OC /M9 BDC 0 0 20 20 re f EMC"),
+    "acaso-degrade-estampado-com-reserva": degrade_no_estampado,
+    "acaso-degrade-estampado-sem-reserva": lambda b: degrade_no_estampado(b, False),
+    "acaso-anexo-que-e-um-numero": lambda b: b.nota("FileAttachment", FS=D(Type=N.Filespec, EF=0)),
+    "acaso-anexo-que-e-um-numero-com-nome": lambda b: b.nota("FileAttachment", FS=D(Type=N.Filespec, F="horta.pdf", UF="horta.pdf", EF=0)),
+    "acaso-letra-numero-estragado": cff_com_numero_estragado,
+    "acaso-letra-antiga-largura-certa": lambda b: tipo1(b, "625.7"),
+    "acaso-letra-antiga-largura-so-perto": lambda b: tipo1(b, "626.2"),
+    "acaso-letra-antiga-estragada": lambda b: tipo1(b, "625.7", estragar=True),
+    "acaso-letra-antiga-texto-sem-fim": lambda b: tipo1(b, "625.7", claro=(b"/PaintType 0 def", b"/PaintType(0 def")),
+    "acaso-letra-antiga-numero-a-mais": lambda b: tipo1(b, "625.7", a_mais=(92,)),
+    "acaso-letra-contagem-errada": contagem_errada,
+    "acaso-letra-moderna-nome-que-nao-existe": cff_mexida(b"\xf8\x1b\x02", b"\xf8\xff\x04"),
+    "acaso-letra-moderna-nome-negativo": cff_mexida(b"\xf8\x1b\x02", b"\x8b\x72\x04"),
+    "acaso-letra-moderna-desenho-sem-nome": cff_mexida(b"\0\0\x22\0\x42\0\x49", b"\0\0\x22\xea\x42\0\x49"),
+    "acaso-mapa-com-palavra-errada": mapa_mexido(b"begincidrange", b"becincidrange"),
+    "acaso-mapa-que-nao-aceita-os-codigos": mapa_mexido(b"<0000> <FFFF>", b"<0000> <0001>"),
+    "acaso-jpx-assinatura-errada": jpx_mexida(b"\r\n\x87\n", b"\r\n\x87\x0b"),
+    "acaso-figura-com-sobra": desenha("q 20 0 0 20 200 20 cm (x) BI /W 1 /H 1 /IM true /BPC 1 ID \0 EI Q\n"),
+    "acaso-letra-lista-de-fora": lambda b: lista_de_desenhos(b, 0, 0xFF00),
+    "acaso-letra-lista-de-fora-no-fim": lambda b: lista_de_desenhos(b, -1, 0xFFFF),
 })
 
 

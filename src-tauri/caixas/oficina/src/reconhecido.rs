@@ -87,7 +87,7 @@ fn conteudos(inteiro: &Inteiro, pagina: &Dictionary) -> Vec<Object> {
 }
 
 /// Todas as letras têm a mesma largura, meio tamanho, e cada palavra se estica até a medida que tem na imagem.
-const LARGURA: f64 = 0.5;
+pub const LARGURA: f64 = 0.5;
 
 /// A que altura do risco fica o meio de uma palavra, em pedaços do tamanho da letra.
 const MEIO: f64 = 0.25;

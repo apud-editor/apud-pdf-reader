@@ -5,11 +5,17 @@ use crate::cobrir::letra::{nomes_dos_sinais, sinal_de_sempre};
 use crate::cobrir::limpo::{aberto, nome, numeros, texto};
 use crate::cobrir::mapa::Mapa;
 use crate::inteiro::Inteiro;
+use crate::pdf_a::letra::postscript::mapa_bem_escrito;
 use crate::pdf_a::letra::programa::{bytes, Bytes, Programa, Qual, TrueType};
 use lopdf::{Dictionary, Object};
 use std::collections::{BTreeSet, HashMap};
 
 type Regras = BTreeSet<&'static str>;
+
+const DE_SEMPRE: [&str; 14] = [
+    "Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique", "Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique", "Times-Roman", "Times-Bold",
+    "Times-Italic", "Times-BoldItalic", "Symbol", "ZapfDingbats",
+];
 
 /// Quantos bytes tem cada código.
 pub fn largo(pdf: &Inteiro, f: &Dictionary) -> usize {
@@ -39,7 +45,9 @@ pub fn conferir(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
     let medidas = pdf.dicionario(f, "FontDescriptor");
     let dentro = medidas.and_then(|m| bytes(pdf, m)).filter(|b| b.inteiro);
     let larguras = numeros(pdf, f.get(b"Widths").ok());
-    let sozinha = dentro.is_none() && !f.has(b"Widths") && !f.has(b"FirstChar") && !f.has(b"LastChar");
+    // Só destas o leitor sabe as larguras sem o PDF as dizer.
+    let de_sempre = tipo != b"TrueType" && std::str::from_utf8(nome(pdf, f, "BaseFont")).is_ok_and(|n| DE_SEMPRE.contains(&n));
+    let sozinha = dentro.is_none() && de_sempre && !f.has(b"Widths") && !f.has(b"FirstChar") && !f.has(b"LastChar");
     if !sozinha {
         se(n("FirstChar").is_none(), "6.2.11.2-4");
         se(n("LastChar").is_none(), "6.2.11.2-5");
@@ -51,7 +59,24 @@ pub fn conferir(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
         return se(!desenhos.is_some_and(|d| d.iter().all(|(_, o)| matches!(pdf.seguir(o), Some(Object::Stream(_))))), "letra");
     }
     let Some(Bytes { b, chave, tipo: qual, .. }) = dentro else {
-        return se(uso.visivel || medidas.is_some_and(|m| ["FontFile", "FontFile2", "FontFile3"].iter().any(|k| m.has(k.as_bytes()))), "6.2.11.4.1-1");
+        se(uso.visivel || medidas.is_some_and(|m| ["FontFile", "FontFile2", "FontFile3"].iter().any(|k| m.has(k.as_bytes()))), "6.2.11.4.1-1");
+        // O texto sem tinta de um escaneado não precisa da letra, mas também não pode ter um sinal que não existe.
+        let tabela = match pdf.campo(f, "Encoding") {
+            Some(Object::Name(n)) => n,
+            Some(Object::Dictionary(e)) => nome(pdf, e, "BaseEncoding"),
+            _ => b"",
+        };
+        let base = matches!(tabela, b"" | b"StandardEncoding" | b"WinAnsiEncoding" | b"MacRomanEncoding").then_some("StandardEncoding");
+        let nomes = nomes_dos_sinais(pdf, f, base);
+        se(uso.escondidos.iter().any(|c| matches!(&nomes[*c as usize & 255][..], b"" | b".notdef")), "6.2.11.8-1");
+        let de_sinais = medidas.and_then(|m| pdf.campo(m, "Flags")).and_then(|n| n.as_i64().ok()).unwrap_or(0) & 4 != 0;
+        let boa = |n: &[u8]| matches!(n, b"MacRomanEncoding" | b"WinAnsiEncoding");
+        let tabela = match pdf.campo(f, "Encoding") {
+            Some(Object::Name(n)) => boa(n),
+            Some(Object::Dictionary(e)) => boa(nome(pdf, e, "BaseEncoding")) && !e.has(b"Differences"),
+            _ => false,
+        };
+        return se(tipo == b"TrueType" && if de_sinais { f.has(b"Encoding") } else { !tabela }, "6.2.11.6-2");
     };
     let serve = bem_guardada(&b, chave, &qual) && match (tipo, chave) {
         (b"TrueType", "FontFile2") | (b"Type1" | b"MMType1", "FontFile") => true,
@@ -60,6 +85,7 @@ pub fn conferir(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
         _ => false,
     };
     let Some(p) = Programa::ler(&b).filter(|_| serve) else { return se(true, "6.2.11.4.1-1") };
+    se(!p.inteiro(&b), "6.2.11.4.1-1");
     let primeira = n("FirstChar").unwrap_or(0);
     let largura = |c: u32| usize::try_from(i64::from(c) - primeira).ok().and_then(|i| larguras.get(i).copied()).unwrap_or_else(|| {
         medidas.and_then(|m| pdf.campo(m, "MissingWidth")).and_then(|n| n.as_float_f64().ok()).unwrap_or(0.0)
@@ -67,7 +93,6 @@ pub fn conferir(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
     let todos = uso.codigos.iter().map(|c| (*c, true)).chain(uso.escondidos.iter().map(|c| (*c, false)));
     match &p {
         Programa::TrueType(t) if tipo == b"TrueType" => {
-            se(!TrueType::inteira(&b), "6.2.11.4.1-1");
             let de_sinais = medidas.and_then(|m| pdf.campo(m, "Flags")).and_then(|n| n.as_i64().ok()).unwrap_or(0) & 4 != 0;
             let (quantas, simbolos) = t.quantas_tabelas();
             if de_sinais {
@@ -282,7 +307,9 @@ fn composta(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
         Some(Object::Name(n)) if matches!(&n[..], b"Identity-H" | b"Identity-V") => {}
         Some(Object::Stream(s)) => {
             se(!sistema(pdf, &s.dict).is_some_and(|m| m.0 == da_letra.0 && m.1 == da_letra.1 && da_letra.2 <= m.2), "6.2.11.3.1-1");
-            let m = aberto(pdf, s).map(|b| Mapa::ler(&b)).unwrap_or_default();
+            let escrito = aberto(pdf, s).unwrap_or_default();
+            se(!mapa_bem_escrito(&escrito), "6.2.11.3.3-1");
+            let m = Mapa::ler(&escrito);
             se(m.usa_outra || s.dict.has(b"UseCMap"), "6.2.11.3.3-3");
             se(m.em_pe != (pdf.campo(&s.dict, "WMode").and_then(|w| w.as_i64().ok()) == Some(1)), "6.2.11.3.3-2");
             se(m.desenhos.values().any(|n| *n > 65535), "6.1.13-10");
@@ -305,6 +332,7 @@ fn composta(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
         _ => false,
     };
     let Some(p) = Programa::ler(&b).filter(|_| serve) else { return se(true, "6.2.11.4.1-1") };
+    se(!p.inteiro(&b), "6.2.11.4.1-1");
     se(!larguras_certas(pdf, filha), "6.2.11.5-1");
     let Some((larguras, comum)) = larguras_compostas(pdf, filha) else { return se(true, "6.2.11.5-1") };
     let troca = match pdf.campo(filha, "CIDToGIDMap") {
@@ -318,9 +346,6 @@ fn composta(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
             None
         }
     };
-    if matches!(p, Programa::TrueType(_)) {
-        se(!TrueType::inteira(&b), "6.2.11.4.1-1");
-    }
     se(uso.quebrado, "6.2.11.4.1-2");
     for (c, a_vista) in uso.codigos.iter().map(|c| (*c, true)).chain(uso.escondidos.iter().map(|c| (*c, false))) {
         let cid = numeros.de(c);

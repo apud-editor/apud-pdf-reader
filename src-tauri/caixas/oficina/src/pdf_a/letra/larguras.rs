@@ -1,6 +1,7 @@
 //! Quanto anda cada sinal de um arquivo CFF. A ttf-parser só diz o número inteiro, e nada nas letras de dois bytes.
 
 use crate::cobrir::fontes::{dicionario_cff, lista_cff, numero_cff, Onde};
+use super::escrever::PROPRIOS;
 use std::collections::BTreeMap;
 
 const PEDACOS: u16 = 19;
@@ -9,6 +10,7 @@ const NOMINAL: u16 = 21;
 const DESENHOS: u16 = 17;
 const PARTICULAR: u16 = 18;
 const REGUA: u16 = 0x0c07;
+const DE_NUMEROS: u16 = 0x0c1e;
 const FAMILIAS: u16 = 0x0c24;
 const DE_QUEM: u16 = 0x0c25;
 
@@ -87,14 +89,100 @@ pub fn ler(b: &[u8]) -> Option<Larguras> {
     Some(Larguras { de, escala: escala? })
 }
 
+/// Quantos números cada ordem do dicionário da letra pede; `None`, quantos vierem. As que a norma não tem não estão aqui.
+fn pede(qual: u16, particular: bool) -> Option<Option<usize>> {
+    Some(match (particular, qual) {
+        (false, 0..=4 | 13 | 15..=17 | 0x0c00..=0x0c06 | 0x0c08 | 0x0c14..=0x0c16 | 0x0c1f..=0x0c26) => Some(1),
+        (false, 5) => Some(4),
+        (false, 14 | 0x0c17) => None,
+        (false, PARTICULAR) => Some(2),
+        (false, REGUA) => Some(6),
+        (false, DE_NUMEROS) => Some(3),
+        (true, 6..=9 | 0x0c0c | 0x0c0d) => None,
+        (true, 10 | 11 | PEDACOS..=NOMINAL | 0x0c09..=0x0c0b | 0x0c0e | 0x0c11..=0x0c13) => Some(1),
+        _ => return None,
+    })
+}
+
+/// O arquivo só diz o que a norma tem, com tudo o que ela pede, e nenhum nome falta. Quem lê com rigor larga a letra inteira
+/// por um byte errado aqui, mesmo que ele não mude nenhum desenho.
+pub fn bem_feito(b: &[u8]) -> bool {
+    tudo_certo(b).is_some()
+}
+
+fn tudo_certo(b: &[u8]) -> Option<()> {
+    let certo = |sim: bool| sim.then_some(());
+    let dicionario = |onde: Onde, particular: bool| {
+        let fim = onde.end;
+        let ordens = dicionario_cff(b, onde.clone())?;
+        certo(ordens.last().map_or(onde.start, |o| o.2.end) == fim)?;
+        certo(ordens.iter().all(|(qual, n, _)| pede(*qual, particular).is_some_and(|p| p.is_none_or(|p| p == n.len()))))?;
+        numeros(b, onde)
+    };
+    let (nomes, i) = lista_cff(b, usize::from(*b.get(2)?))?;
+    let (medidas, i) = lista_cff(b, i)?;
+    let (palavras, _) = lista_cff(b, i)?;
+    certo(b[0] == 1 && b[2] >= 4 && nomes.len() == 1 && medidas.len() == 1)?;
+    let topo = dicionario(medidas[0].clone(), false)?;
+    let existe = |sid: f64| sid.fract() == 0.0 && (0.0..(PROPRIOS + palavras.len()) as f64).contains(&sid);
+    let com_nome = |d: &BTreeMap<u16, Vec<f64>>| [0, 1, 2, 3, 4, 0x0c00, 0x0c15, 0x0c16, 0x0c26].iter().filter_map(|q| d.get(q)).all(|n| existe(n[0]));
+    certo(com_nome(&topo) && topo.get(&0x0c06).is_none_or(|n| n[0] == 2.0))?;
+    let de_numeros = topo.get(&DE_NUMEROS);
+    certo(de_numeros.is_none_or(|n| existe(n[0]) && existe(n[1])) && de_numeros.is_some() == topo.contains_key(&FAMILIAS))?;
+    let lugar = |chave: u16| topo.get(&chave).and_then(|n| usize::try_from(n[0] as i64).ok());
+    let mut familias = vec![topo.clone()];
+    if let Some(i) = lugar(FAMILIAS) {
+        for f in lista_cff(b, i)?.0 {
+            let f = dicionario(f, false)?;
+            certo(com_nome(&f))?;
+            familias.push(f);
+        }
+    }
+    for p in familias.iter().filter_map(|f| f.get(&PARTICULAR)) {
+        let (tamanho, de) = (p[0] as usize, p[1] as usize);
+        dicionario(de..de.checked_add(tamanho).filter(|f| *f <= b.len())?, true)?;
+    }
+    let quantos = lista_cff(b, lugar(DESENHOS)?)?.0.len();
+    let dois = |i: usize| b.get(i..i + 2).map(|n| usize::from(u16::from_be_bytes([n[0], n[1]])));
+    // O nome (ou o número) de cada desenho, menos o primeiro.
+    if let Some(i) = lugar(15).filter(|i| *i > 2) {
+        let (formato, mut i, mut faltam) = (*b.get(i)?, i + 1, quantos.checked_sub(1)?);
+        certo(formato <= 2)?;
+        while faltam > 0 {
+            let mais = match formato {
+                0 => 0,
+                1 => usize::from(*b.get(i + 2)?),
+                _ => dois(i + 2)?,
+            };
+            certo(mais < faltam && (de_numeros.is_some() || existe((dois(i)? + mais) as f64)))?;
+            faltam -= mais + 1;
+            i += 2 + usize::from(formato);
+        }
+    }
+    // O desenho de cada código.
+    if let Some(i) = lugar(16).filter(|i| *i > 1) {
+        let (formato, n) = (*b.get(i)?, usize::from(*b.get(i + 1)?));
+        let largo = usize::from(formato & 0x7f) + 1;
+        certo(largo <= 2)?;
+        let fim = i + 2 + n * largo;
+        let ditos = if largo == 1 { n } else { (0..n).map(|k| b.get(i + 3 + 2 * k).map(|m| usize::from(*m) + 1)).sum::<Option<usize>>()? };
+        certo(fim <= b.len() && ditos < quantos.max(1))?;
+        if formato & 0x80 != 0 {
+            let n = usize::from(*b.get(fim)?);
+            certo((0..n).all(|k| dois(fim + 2 + 3 * k).is_some_and(|sid| existe(sid as f64))))?;
+        }
+    }
+    Some(())
+}
+
 fn numeros(b: &[u8], onde: Onde) -> Option<BTreeMap<u16, Vec<f64>>> {
-    // Um número que não se entende só faz falta se for um dos que se usam: os lugares e as larguras são inteiros.
+    // Um número que não se entende estraga a letra inteira para quem a lê com rigor, mesmo que não se use para nada.
     let ordens = dicionario_cff(b, onde)?;
     // Só estas podem vir sem número nenhum: as listas de alturas e de grossuras.
     if ordens.iter().any(|(qual, n, _)| n.is_empty() && !matches!(qual, 6..=9 | 14 | 0x0c0c | 0x0c0d)) {
         return None;
     }
-    Some(ordens.into_iter().map(|(qual, n, _)| (qual, n.into_iter().map(|n| numero_cff(&b[n]).unwrap_or(f64::NAN)).collect())).collect())
+    ordens.into_iter().map(|(qual, n, _)| Some((qual, n.into_iter().map(|n| numero_cff(&b[n])).collect::<Option<_>>()?))).collect()
 }
 
 fn familia_de_cada(b: &[u8], i: usize, quantos: usize) -> Option<Vec<usize>> {

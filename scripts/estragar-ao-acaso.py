@@ -1,6 +1,10 @@
-"""Estraga PDF/A bons ao acaso, uma ou duas coisas em cada um, para comparar a nossa conferência com o veraPDF.
+"""Estraga PDFs ao acaso, uma ou duas coisas em cada um, para comparar a nossa conferência com o veraPDF.
 
-  python3 scripts/estragar-ao-acaso.py <pasta com cópias já em PDF/A> <saída> [quantos] [semente]     (precisa de pikepdf)
+  python3 scripts/estragar-ao-acaso.py <pasta de PDFs> <saída> [quantos] [semente] [dentro]     (precisa de pikepdf e fonttools)
+
+Rode com duas pastas: uma de cópias já em PDF/A, para provar a conferência, e outra de PDFs comuns, para provar a conversão.
+Cada uma acha defeitos que a outra não acha. Com `dentro`, o defeito é um só, e sempre no arquivo de uma letra, de uma foto, de
+um perfil de cor ou de um mapa de letras. Para PDFs feitos do nada, há scripts/inventar-ao-acaso.py.
 
 Depois, com a lista deles na variável CONVERTER, o teste `converter_estes` (caixas/oficina/src/pdf_a/testes.rs) diz quais "já
 eram" PDF/A e converte os outros. Os que "já eram" e as cópias vão a scripts/o-que-o-verapdf-diz.py: ele não pode recusar nenhum.
@@ -15,10 +19,14 @@ from multiprocessing import Pool
 from pathlib import Path
 
 import pikepdf
+from fontTools.misc import eexec
 from pikepdf import Array, Dictionary, Name, Object, ObjectStreamMode, ObjectType, String
 
-BASES, SAIDA = sorted(Path(sys.argv[1]).rglob("*.pdf")), Path(sys.argv[2])
-QUANTOS, SEMENTE = (int(n) for n in (sys.argv[3:] + ["3000", "1"][len(sys.argv) - 3:]))
+# Os grandes só demoram.
+BASES, SAIDA = sorted(p for p in Path(sys.argv[1]).rglob("*.pdf") if p.stat().st_size < 150_000), Path(sys.argv[2])
+QUANTOS, SEMENTE = (int(n) for n in (sys.argv[3:5] + ["3000", "1"][len(sys.argv[:5]) - 3:]))
+DENTRO_DELES = sys.argv[5:] == ["dentro"]
+FOTOS = ("/DCTDecode", "/JPXDecode", "/JBIG2Decode", "/CCITTFaxDecode")
 
 ACOES = "JavaScript Launch Sound Movie ResetForm ImportData Hide SetOCGState Rendition Trans GoTo3DView GoTo GoToR URI Named SubmitForm".split()
 NOMES = ACOES + """Horta DeviceRGB DeviceCMYK DeviceGray LZWDecode Crypt FlateDecode Multiply Normal Default Identity Identity-H
@@ -84,6 +92,86 @@ def no_fluxo(r, o):
     return "um byte dentro de um fluxo"
 
 
+PEDACO = re.compile(rb"\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]*>|<<|>>|[\[\]]|/[^\s/\[\]()<>%{}]*|[^\s/\[\]()<>%{}]+")
+SOLTOS = [b"0", b"1", b"-3", b"700", b"0.5", b".", b"-", b"/F1", b"/Horta", b"(x)", b"(a\\tb)", b"<00>", b"[]", b"[(a) 5]", b"<<>>", b"true", b"null", b"3 Tr", b"7 Tr", b"0 Tr", b"q", b"Q", b"BT", b"ET"]
+VAOS = [b" ", b"\n", b"\r", b"\r\n", b"\0", b"\f", b"\t", b"", b"%x\n", b"  "]
+SINAIS = [b"\0", b"\1", b"\t", b"\n", b"\\r", b"\\000", b"\\237", b"\x7f", b"\xa0", b"\xad", b"\xff", b"\\", b"()", b" ", b"A"]
+
+
+def nos_pedacos(r, s):
+    """Uma ordem do desenho que perde, ganha ou troca um pedaço."""
+    todos = list(PEDACO.finditer(s))
+    if not todos:
+        return s, "nada"
+    i, j = r.choice(todos), r.choice(todos)
+    textos = [t for t in todos if t.group()[:1] == b"("]
+    t = r.random()
+    if t < .2 and textos:
+        i = r.choice(textos)
+        onde, novo = r.randrange(i.start() + 1, i.end()), r.choice(SINAIS)
+        return s[:onde] + novo + s[onde:], f"no texto: {novo}"
+    if t < .35:
+        return s[:i.start()] + s[i.end():], f"sem {i.group()[:20]}"
+    if t < .5:
+        novo = r.choice(SOLTOS)
+        return s[:i.start()] + novo + b" " + s[i.start():], f"{novo} antes de {i.group()[:20]}"
+    if t < .65:
+        novo = r.choice(SOLTOS)
+        return s[:i.start()] + novo + s[i.end():], f"{novo} no lugar de {i.group()[:20]}"
+    if t < .8:
+        return s[:i.start()] + j.group() + s[i.end():], f"{j.group()[:20]} no lugar de {i.group()[:20]}"
+    if t < .9:
+        return s[:i.end()] + b" " + i.group() + s[i.end():], f"dois {i.group()[:20]}"
+    vao, onde = r.choice(VAOS), r.choice([i.start(), i.end(), r.randrange(i.start(), i.end())])
+    return s[:onde] + vao + s[onde:], f"{vao} em {i.group()[:20]}"
+
+
+def torcido(r, v):
+    """O mesmo valor, de outro tipo ou de outro jeito."""
+    if isinstance(v, bool) or v is None:
+        return r.choice([1, 0, Name("/true"), String("true"), Array([v])])
+    if isinstance(v, Object) and v._type_code == ObjectType.name_:
+        n = str(v)
+        return r.choice([String(n[1:]), Array([v]), Array([v, v]), Name(n + "x"), Name(n.swapcase()) if len(n) > 1 else 0, 0, None, Dictionary()])
+    if isinstance(v, Object) and v._type_code == ObjectType.string:
+        return r.choice([Name("/Horta"), Array([v]), 5, String(""), String(bytes(v) + b"\0"), String(bytes(v)[:-1])])
+    if isinstance(v, Object) and v._type_code == ObjectType.array:
+        w = list(v)
+        return r.choice([Array(w[1:]), Array(w[:-1]), Array(w + w), Array(w + [0]), Array([None] + w), Array([v]), w[0] if w else 0, Dictionary(), Array([String("x")] + w[1:]), Array(w[::-1])])
+    if isinstance(v, Object):
+        return r.choice([None, 0, Array([]), Dictionary(), Name("/Horta"), String("x")])
+    return r.choice([String(str(v)), Name("/" + str(v)), v + 1, -v, v * 1000, float(v) + .5, Array([v]), 0, None, v + 32, 2 * v])
+
+
+def num_valor(r, p, todos):
+    """Um valor que já estava lá, torcido."""
+    o = r.choice([r.choice(todos)] * 3 + [r.choice(list(p.pages)).obj])
+    if o._type_code == ObjectType.array:
+        if not len(o):
+            return "nada"
+        i = r.randrange(len(o))
+        o[i] = v = torcido(r, o[i])
+        return f"[{i}] torcido: {str(v)[:40]}"
+    chaves = [k for k in o.keys() if k != "/Length"]
+    if not chaves:
+        return "nada"
+    c = r.choice(chaves)
+    o[c] = v = torcido(r, o[c])
+    return f"{c} torcido: {str(v)[:40]}"
+
+
+def num_desenho(r, p, todos):
+    paginas = [f for q in p.pages if "/Contents" in q for f in (q.Contents if q.Contents._type_code == ObjectType.array else [q.Contents])]
+    outros = [o for o in todos if o._type_code == ObjectType.stream and (o.get("/Subtype") == "/Form" or o.get("/PatternType") == 1)]
+    letras = [o[k] for o in todos if o._type_code in COM_CHAVES and o.get("/Subtype") is None and o.get("/Type") is None for k in o.keys() if isinstance(o[k], Object) and o[k]._type_code == ObjectType.stream and o[k].get("/Subtype") is None and "/Length1" not in o[k]]
+    o = r.choice(paginas * 3 + outros + letras or todos)
+    if o._type_code != ObjectType.stream:
+        return "nada"
+    novo, que = nos_pedacos(r, o.read_bytes())
+    o.write(novo)
+    return que
+
+
 def num_objeto(r, p, todos):
     o = r.choice([r.choice(todos)] * 8 + [p.Root, r.choice(list(p.pages)).obj])
     for _ in range(r.randint(0, 4)):
@@ -109,20 +197,86 @@ def num_objeto(r, p, todos):
     return f"{c} = {str(v)[:40] if t < .85 else 'outro objeto'}"
 
 
+def uns_bytes(r, b, de=0):
+    """Um estrago pequeno, quase sempre perto do começo, onde ficam os números que mandam no resto."""
+    b, perto = bytearray(b), r.random() < .5
+    i, t = r.randrange(de, min(len(b), de + 400) if perto else len(b)), r.random()
+    if t < .55:
+        antes, b[i] = b[i], r.randrange(256) if t < .4 else b[i] ^ 1 << r.randrange(8)
+        return bytes(b), f"[{i}] {antes:02x} vira {b[i]:02x}"
+    if t < .65:
+        del b[i]
+        return bytes(b), f"sem [{i}]"
+    if t < .75:
+        b.insert(i, r.randrange(256))
+        return bytes(b), f"mais um em [{i}]"
+    if t < .85:
+        fim = min(len(b), i + r.choice([2, 4, 8]))
+        b[i:fim] = bytes([r.choice([0, 255, 127])]) * (fim - i)
+        return bytes(b), f"[{i}:{fim}] vira {b[i]:02x}"
+    if t < .93:
+        return bytes(b[:max(i, 1)]), f"cortado em {i}"
+    j = r.randrange(de, len(b))
+    b[i:i + 4], b[j:j + 4] = b[j:j + 4], b[i:i + 4]
+    return bytes(b), f"[{i}] e [{j}] trocados"
+
+
+def na_letra_antiga(r, o):
+    """A letra Type1 vai embaralhada: abre, estraga e fecha de novo, ora no texto, ora no desenho de uma letra."""
+    d = o.read_bytes()
+    i = d.index(b"eexec") + 6
+    n = int(o.get("/Length2", len(d) - i))
+    c = eexec.decrypt(d[i:i + n], 55665)[0]
+    desenhos = list(re.finditer(rb"/(\S+) (\d+) (RD|-\|) ", c))
+    if desenhos and r.random() < .6:
+        m = r.choice(desenhos)
+        fim = m.end() + int(m[2])
+        novo, que = uns_bytes(r, eexec.decrypt(c[m.end():fim], 4330)[0], 4)
+        novo = eexec.encrypt(novo, 4330)[0]
+        c, que = c[:m.start(2)] + b"%d " % len(novo) + m[3] + b" " + novo + c[fim:], f"desenho {m[1][:12]} {que}"
+    else:
+        c, que = uns_bytes(r, c, 4)
+    c = eexec.encrypt(c, 55665)[0]
+    o.write(d[:i] + c + d[i + n:])
+    o.Length2 = len(c)
+    return que
+
+
+def num_arquivo_de_dentro(r, p, todos):
+    alvos = []
+    for o in todos:
+        if o._type_code == ObjectType.stream:
+            alvos += [("perfil", o)] * ("/N" in o and o.get("/Type") != "/ObjStm") + [("mapa", o)] * ("/CMapName" in o)
+            alvos += [("foto", o)] * (o.get("/Subtype") == "/Image" and str(o.get("/Filter")) in FOTOS)
+        elif o._type_code == ObjectType.dictionary:
+            alvos += [(k, o[k]) for k in ("/FontFile", "/FontFile2", "/FontFile3", "/FontFile", "/FontFile2", "/FontFile3", "/ToUnicode") if k in o]
+    tipo, o = r.choice(alvos)
+    if tipo == "/FontFile" and r.random() < .8:
+        return "letra antiga: " + na_letra_antiga(r, o)
+    if tipo == "foto":
+        novo, que = uns_bytes(r, o.read_raw_bytes())
+        o.write(novo, filter=o.Filter, decode_parms=o.get("/DecodeParms"))
+    else:
+        novo, que = uns_bytes(r, o.read_bytes())
+        o.write(novo)
+    return f"{tipo}: {que}"
+
+
 def estragar(k):
     r = random.Random(SEMENTE * 1000003 + k)
     base, nome = r.choice(BASES), f"{SEMENTE}-{k:05d}.pdf"
     warnings.filterwarnings("ignore")
     try:
-        if r.random() < .15:
+        if not DENTRO_DELES and r.random() < .15:
             b, que = nos_bytes(r, base.read_bytes())
             (SAIDA / nome).write_bytes(b)
         else:
             with pikepdf.open(base) as p:
-                todos = [o for o in p.objects if o._type_code in DENTRO]
-                que = "; ".join(num_objeto(r, p, todos) for _ in range(r.choice([1, 1, 1, 2])))
+                todos = [o for o in p.objects if isinstance(o, Object) and o._type_code in DENTRO]
+                jeitos, vezes = ([num_arquivo_de_dentro], 1) if DENTRO_DELES else ([num_objeto, num_valor, num_desenho], r.choice([1, 1, 1, 2]))
+                que = "; ".join(r.choice(jeitos)(r, p, todos) for _ in range(vezes))
                 p.save(SAIDA / nome, object_stream_mode=r.choice([ObjectStreamMode.disable, ObjectStreamMode.generate]), fix_metadata_version=False)
-    except (ValueError, TypeError, KeyError, RuntimeError, IndexError, pikepdf.PdfError):
+    except (ValueError, TypeError, KeyError, RuntimeError, IndexError, NotImplementedError, AttributeError, pikepdf.PdfError, pikepdf.PasswordError):
         # Há estragos que nem a biblioteca grava.
         (SAIDA / nome).unlink(missing_ok=True)
         return None

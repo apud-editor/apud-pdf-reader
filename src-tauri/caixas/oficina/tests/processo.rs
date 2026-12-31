@@ -249,3 +249,12 @@ fn cancelar_para_logo_e_a_oficina_serve_de_novo() {
     assert_eq!(erro.motivo, Motivo::Cancelou);
     assert_eq!(oficina.ler(&arquivo, "").unwrap().lido.paginas, 6);
 }
+
+/// Um arquivo malfeito não toma a memória do computador inteiro.
+#[cfg(windows)]
+#[test]
+fn a_memoria_da_oficina_tem_teto() {
+    let blocos: u64 = oficina().ler(&horta("teto", "enche.pdf"), "").unwrap_err().detalhe.parse().unwrap();
+    let teto = leitor_oficina::teto::quanto();
+    assert!(blocos * (256 << 20) <= teto && blocos >= 8, "{blocos} blocos, com um teto de {teto}");
+}

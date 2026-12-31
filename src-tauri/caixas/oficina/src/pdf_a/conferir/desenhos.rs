@@ -4,10 +4,11 @@
 
 use super::bruto::{defeito, Bruto};
 use super::objetos::em_utf8;
+use super::ordens::{jeito, Jeito};
 use super::resto::acao;
-use super::{letras, Olhar};
-use crate::cobrir::desenho::{comandos, Comando, Valor};
-use crate::cobrir::limpo::{aberto, nome, numeros};
+use super::{letras, tipos, Olhar};
+use crate::cobrir::desenho::{comandos, separa, Comando, Valor};
+use crate::cobrir::limpo::{aberto, nome, numeros, MAIOR_ABERTO};
 use crate::inteiro::Inteiro;
 use lopdf::{Dictionary, Object, Stream};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -26,6 +27,11 @@ pub fn e_mistura(n: &[u8]) -> bool {
 
 pub fn e_intencao(n: &[u8]) -> bool {
     INTENCOES.contains(&n)
+}
+
+/// Uma figura escrita no meio do desenho em que há um "EI" antes do fim: há leitor que para nele.
+pub fn parece_acabar(figura: &[u8]) -> bool {
+    figura.windows(4).any(|j| separa(j[0]) && &j[1..3] == b"EI" && separa(j[3])) || figura.starts_with(b"EI")
 }
 
 pub fn e_comando(n: &[u8]) -> bool {
@@ -70,6 +76,8 @@ struct Lugar<'a> {
     recursos: Option<&'a Dictionary>,
     /// Os de quem chamou: usar daqui o que falta ali é defeito.
     de_fora: Option<&'a Dictionary>,
+    /// Os da página, onde os leitores ainda procuram no fim.
+    da_pagina: Option<&'a Dictionary>,
     /// De quem é este desenho: onde está o dicionário da página, da forma ou da letra.
     quem: usize,
     fundo: usize,
@@ -83,7 +91,7 @@ pub struct Desenhos<'a, 'o> {
     pub letras: BTreeMap<usize, (&'a Dictionary, Uso)>,
     /// O que cada desenho usa e só existe em quem o chamou: de quem, o grupo, o nome e o que é.
     pub emprestados: Vec<(usize, String, Vec<u8>, &'a Object)>,
-    vistos: HashSet<(usize, usize, usize, i64, [bool; 2])>,
+    vistos: HashSet<(usize, usize, usize, usize, i64, [bool; 2])>,
     especiais: HashMap<Vec<u8>, &'a [Object]>,
     cores_vistas: HashSet<(usize, Option<usize>, Option<usize>)>,
     transparente: bool,
@@ -168,7 +176,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
         let grupo_com_cor = pdf.dicionario(p, "Group").and_then(|g| g.get(b"CS").ok()).inspect(|cs| self.cor(cs, proprios)).is_some();
         match conteudo(pdf, p) {
             Some(b) => {
-                let lugar = Lugar { recursos: proprios, de_fora: herdados, quem: onde(p), fundo: 0 };
+                let lugar = Lugar { recursos: proprios, de_fora: herdados, da_pagina: proprios.or(herdados), quem: onde(p), fundo: 0 };
                 self.andar(&b, lugar, &mut Estado { letra: None, modo: 0, sobre: [false; 2], opm: 0, cores: [Cor::Inicial; 2] }, None);
             }
             None => self.o.falta("desenho"),
@@ -233,7 +241,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
             match n {
                 Object::Stream(s) => {
                     let mut e = Estado { letra: None, modo: 0, sobre: [false; 2], opm: 0, cores: [Cor::Inicial; 2] };
-                    self.forma(s, Lugar { recursos: None, de_fora: da_pagina, quem: 0, fundo: 1 }, &mut e);
+                    self.forma(s, Lugar { recursos: None, de_fora: da_pagina, da_pagina, quem: 0, fundo: 1 }, &mut e);
                 }
                 _ => self.o.falta("6.3.3-4"),
             }
@@ -253,7 +261,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
         };
         let em = |r: Option<&'a Dictionary>| pdf.dicionario(r?, grupo)?.get(n).ok().filter(|o| pdf.seguir(o).is_some_and(serve));
         em(l.recursos).or_else(|| {
-            let achado = em(l.de_fora)?;
+            let achado = em(l.de_fora).or_else(|| em(l.da_pagina))?;
             self.o.falta("6.2.2-2");
             self.emprestados.push((l.quem, grupo.into(), n.to_vec(), achado));
             Some(achado)
@@ -282,6 +290,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
     }
 
     fn comando(&mut self, c: &Comando, l: Lugar<'a>, e: &mut Estado<'a>, guardados: &mut Vec<Estado<'a>>, glifo: Option<(f64, f64)>) {
+        self.o.se(c.comentado || c.figura.is_some_and(parece_acabar) || !matches!(jeito(c), Jeito::Bom), "ordem");
         let n0 = || c.valores.last().and_then(Valor::nome).unwrap_or_default();
         match c.nome {
             b"q" => {
@@ -296,6 +305,12 @@ impl<'a, 'o> Desenhos<'a, 'o> {
             b"gs" => {
                 if let Some(Object::Dictionary(d)) = self.recurso(l, "ExtGState", n0()).and_then(|o| self.pdf.seguir(o)) {
                     self.estado(d, l, e);
+                }
+            }
+            // O que se marca pode ser uma camada, que se procura pelo nome.
+            b"BDC" | b"DP" => {
+                if let [_, Valor::Nome(n)] = &c.valores[..] {
+                    self.recurso(l, "Properties", n);
                 }
             }
             b"g" | b"G" => self.pura(b"DeviceGray", c.nome == b"g", l, e),
@@ -322,7 +337,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
             }
             b"sh" => {
                 if let Some(s) = self.recurso(l, "Shading", n0()) {
-                    self.degrade(s, l);
+                    self.degrade(s, l, l.recursos);
                 }
             }
             b"Do" => {
@@ -373,6 +388,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
 
     fn estado(&mut self, d: &'a Dictionary, l: Lugar<'a>, e: &mut Estado<'a>) {
         let pdf = self.pdf;
+        self.o.se(tipos::trocados(pdf, d, true).next().is_some(), "tipo");
         self.o.se(d.has(b"TR"), "6.2.5-1");
         self.o.se(d.has(b"TR2") && nome(pdf, d, "TR2") != b"Default", "6.2.5-2");
         self.o.se(d.has(b"HTP"), "6.2.5-3");
@@ -490,7 +506,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
             _ => return self.o.falta("cor"),
         };
         let familia = v.first().and_then(|n| pdf.seguir(n)).and_then(|n| n.as_name().ok()).unwrap_or_default();
-        match (familia, &v[1..]) {
+        match (familia, v.get(1..).unwrap_or_default()) {
             (n @ (b"DeviceGray" | b"DeviceRGB" | b"DeviceCMYK"), []) => self.device(n, recursos),
             (b"CalGray" | b"CalRGB" | b"Lab", [d]) => self.o.se(!matches!(pdf.seguir(d), Some(Object::Dictionary(_))), "cor"),
             (b"Pattern", []) => {}
@@ -544,7 +560,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
                 if self.ja_viu(onde(s), l, 0, [false; 2], None) {
                     return;
                 }
-                let dentro = Lugar { recursos: pdf.dicionario(&s.dict, "Resources"), de_fora: l.recursos, quem: onde(&s.dict), fundo: l.fundo + 1 };
+                let dentro = Lugar { recursos: pdf.dicionario(&s.dict, "Resources"), de_fora: l.recursos.or(l.de_fora), da_pagina: l.da_pagina, quem: onde(&s.dict), fundo: l.fundo + 1 };
                 match aberto(pdf, s) {
                     Some(b) => self.andar(&b, dentro, &mut Estado { letra: None, modo: 0, sobre: [false; 2], opm: 0, cores: [Cor::Inicial; 2] }, None),
                     None => self.o.falta("desenho"),
@@ -552,7 +568,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
             }
             Some(Object::Dictionary(d)) => {
                 if let Ok(s) = d.get(b"Shading") {
-                    self.degrade(s, l);
+                    self.degrade(s, l, None);
                 }
                 if let Some(g) = pdf.dicionario(d, "ExtGState") {
                     self.estado(g, l, &mut Estado { letra: None, modo: 0, sobre: [false; 2], opm: 0, cores: [Cor::Outra; 2] });
@@ -562,32 +578,33 @@ impl<'a, 'o> Desenhos<'a, 'o> {
         }
     }
 
-    fn degrade(&mut self, s: &'a Object, l: Lugar<'a>) {
+    /// `recursos`: onde estão as cores que valem no lugar das sem perfil. Num padrão, elas não valem.
+    fn degrade(&mut self, s: &'a Object, l: Lugar<'a>, recursos: Option<&'a Dictionary>) {
         let d = match self.pdf.seguir(s) {
             Some(Object::Dictionary(d)) => d,
             Some(Object::Stream(s)) => &s.dict,
             _ => return,
         };
         match d.get(b"ColorSpace") {
-            Ok(cs) => self.cor_com_nome(cs, l),
+            Ok(cs) => self.cor_com_nome(cs, l, recursos),
             Err(_) => self.o.falta("cor"),
         }
     }
 
     /// Numa figura e num degradê a cor pode ser o nome de um recurso.
-    fn cor_com_nome(&mut self, cs: &'a Object, l: Lugar<'a>) {
+    fn cor_com_nome(&mut self, cs: &'a Object, l: Lugar<'a>, recursos: Option<&'a Dictionary>) {
         match self.pdf.seguir(cs) {
             Some(Object::Name(n)) if !matches!(&n[..], b"DeviceGray" | b"DeviceRGB" | b"DeviceCMYK" | b"Pattern") => {
                 if let Some(cs) = self.recurso(l, "ColorSpace", n) {
-                    self.cor(cs, l.recursos);
+                    self.cor(cs, recursos);
                 }
             }
-            _ => self.cor(cs, l.recursos),
+            _ => self.cor(cs, recursos),
         }
     }
 
     fn ja_viu(&mut self, quem: usize, l: Lugar, modo: i64, sobre: [bool; 2], letra: Option<usize>) -> bool {
-        !self.vistos.insert((quem, l.recursos.map_or(0, onde), letra.unwrap_or(0), modo, sobre))
+        !self.vistos.insert((quem, l.recursos.map_or(0, onde), l.da_pagina.map_or(0, onde), letra.unwrap_or(0), modo, sobre))
     }
 
     fn forma(&mut self, s: &'a Stream, l: Lugar<'a>, e: &mut Estado<'a>) {
@@ -608,7 +625,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
             }
         }
         match aberto(pdf, s) {
-            Some(b) => self.andar(&b, Lugar { recursos, de_fora: l.recursos.or(l.de_fora), quem: onde(d), fundo: l.fundo + 1 }, e, None),
+            Some(b) => self.andar(&b, Lugar { recursos, de_fora: l.recursos.or(l.de_fora), da_pagina: l.da_pagina, quem: onde(d), fundo: l.fundo + 1 }, e, None),
             None => self.o.falta("desenho"),
         }
     }
@@ -632,7 +649,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
             f => f.as_name().ok() == Some(b"JPXDecode"),
         });
         match d.get(b"ColorSpace") {
-            Ok(cs) => self.cor_com_nome(cs, l),
+            Ok(cs) => self.cor_com_nome(cs, l, l.recursos),
             Err(_) => self.o.se(!jpx, "cor"),
         }
         if jpx {
@@ -642,6 +659,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
         for k in ["SMask", "Mask"] {
             if let Some(Object::Stream(m)) = pdf.campo(d, k) {
                 self.transparente |= k == "SMask";
+                self.o.se(k == "Mask" && !ligado(&m.dict, "ImageMask"), "6.2.8-5");
                 if !std::ptr::eq(m, s) && l.fundo < FUNDO {
                     let e = Estado { cores: [Cor::Outra; 2], ..e.clone() };
                     self.figura(m, Lugar { fundo: l.fundo + 1, ..l }, &e);
@@ -745,7 +763,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
         let primeira = pdf.campo(f, "FirstChar").and_then(|n| n.as_i64().ok()).unwrap_or(0);
         let largura = usize::try_from(i64::from(codigo) - primeira).ok().and_then(|i| numeros(pdf, f.get(b"Widths").ok()).get(i).copied()).unwrap_or(0.0);
         let escala = numeros(pdf, f.get(b"FontMatrix").ok()).first().copied().unwrap_or(0.001).abs() * 1000.0;
-        let dentro = Lugar { recursos, de_fora: l.recursos, quem: onde(f), fundo: l.fundo + 1 };
+        let dentro = Lugar { recursos, de_fora: l.recursos, da_pagina: l.da_pagina, quem: onde(f), fundo: l.fundo + 1 };
         // Um texto dentro do desenho, sem dizer com que letra, é com esta mesma.
         let mut novo = Estado { letra: Some(f), modo: 0, sobre: [false; 2], opm: 0, cores: [Cor::Outra; 2] };
         match aberto(pdf, s) {
@@ -781,6 +799,9 @@ pub fn conteudo(pdf: &Inteiro, p: &Dictionary) -> Option<Vec<u8>> {
     for p in pedacos {
         b.extend(aberto(pdf, p.as_stream().ok()?)?);
         b.push(b'\n');
+        if b.len() > MAIOR_ABERTO {
+            return None;
+        }
     }
     Some(b)
 }
@@ -856,6 +877,10 @@ impl Jpx {
     }
 
     pub fn ler(b: &[u8]) -> Option<Self> {
+        // A marca do formato, e a ficha antes da foto. Sem isso, há leitor que não acha nada.
+        if !b.starts_with(b"\0\0\0\x0cjP  \r\n\x87\n") {
+            return None;
+        }
         let n = |i: usize, b: &[u8]| Some(u32::from_be_bytes(b.get(i..i + 4)?.try_into().ok()?));
         fn caixas(b: &[u8]) -> Vec<(&[u8], &[u8])> {
             let (mut v, mut i) = (Vec::new(), 0);
@@ -875,7 +900,13 @@ impl Jpx {
             }
             v
         }
-        let cabeca = caixas(b).into_iter().find(|c| c.0 == b"jp2h")?.1;
+        let todas = caixas(b);
+        let [_, (b"ftyp", _), ..] = todas[..] else { return None };
+        let foto = todas.iter().position(|c| c.0 == b"jp2c").filter(|i| todas[*i].1.starts_with(b"\xff\x4f\xff\x51"))?;
+        let cabeca = todas[..foto].iter().find(|c| c.0 == b"jp2h")?.1;
+        if caixas(cabeca).first()?.0 != b"ihdr" {
+            return None;
+        }
         let mut j = Self { canais: 0, bits: 0, por_canal: false, cores: Vec::new() };
         for (nome, c) in caixas(cabeca) {
             match nome {

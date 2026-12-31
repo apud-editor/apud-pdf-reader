@@ -20,17 +20,22 @@ pub fn arrumar(pdf: &mut Inteiro, no_desenho: bool) {
         None => pdf.por(Stream::new(dictionary! { "N" => 4, "Filter" => "FlateDecode" }, apertar(TINTAS))),
     };
     let tinta = pdf.por(vec![Object::Name(b"ICCBased".to_vec()), icc.into()]);
-    let ids: Vec<ObjectId> = pdf.objetos().keys().copied().collect();
-    for id in ids {
-        if id == icc || id == tinta {
-            continue;
-        }
-        let Some(mut o) = pdf.objetos_mut().get_mut(&id).map(|o| std::mem::replace(o, Object::Null)) else { continue };
-        sem_tinta_solta(pdf, &mut o, tinta, no_desenho);
-        pdf.objetos_mut().insert(id, o);
+    em_cada(pdf, |pdf, id, o| if id != icc && id != tinta { sem_tinta_solta(pdf, o, tinta) });
+    if no_desenho {
+        // Só depois de todas trocadas: os recursos que se copiam podem morar noutro objeto.
+        em_cada(pdf, |pdf, _, o| com_a_de_reserva(pdf, o, tinta));
     }
     especiais(pdf);
     por_saida(pdf);
+}
+
+fn em_cada(pdf: &mut Inteiro, faz: impl Fn(&Inteiro, ObjectId, &mut Object)) {
+    let ids: Vec<ObjectId> = pdf.objetos().keys().copied().collect();
+    for id in ids {
+        let Some(mut o) = pdf.objetos_mut().get_mut(&id).map(|o| std::mem::replace(o, Object::Null)) else { continue };
+        faz(pdf, id, &mut o);
+        pdf.objetos_mut().insert(id, o);
+    }
 }
 
 /// O perfil de tintas que o próprio arquivo diz ser o dele, quando é de gráfica.
@@ -44,7 +49,7 @@ fn tinta_do_arquivo(pdf: &Inteiro) -> Option<ObjectId> {
     })
 }
 
-fn sem_tinta_solta(pdf: &Inteiro, o: &mut Object, tinta: ObjectId, no_desenho: bool) {
+fn sem_tinta_solta(pdf: &Inteiro, o: &mut Object, tinta: ObjectId) {
     if let Some(n) = perfil_ruim(pdf, o) {
         *o = Object::Name(n.to_vec());
     }
@@ -55,13 +60,13 @@ fn sem_tinta_solta(pdf: &Inteiro, o: &mut Object, tinta: ObjectId, no_desenho: b
                 *o = tinta.into();
                 return;
             }
-            v.iter_mut().for_each(|o| sem_tinta_solta(pdf, o, tinta, no_desenho));
+            v.iter_mut().for_each(|o| sem_tinta_solta(pdf, o, tinta));
         }
-        Object::Dictionary(d) => no_dicionario(pdf, d, tinta, no_desenho),
+        Object::Dictionary(d) => d.iter_mut().for_each(|(_, o)| sem_tinta_solta(pdf, o, tinta)),
         Object::Stream(s) => {
             // O que um perfil diz de reserva não é uma cor usada.
             let reserva = s.dict.has(b"N").then(|| s.dict.remove(b"Alternate")).flatten();
-            no_dicionario(pdf, &mut s.dict, tinta, no_desenho);
+            s.dict.iter_mut().for_each(|(_, o)| sem_tinta_solta(pdf, o, tinta));
             if let Some(r) = reserva.filter(|_| nome(pdf, &s.dict, "Subtype").is_empty()) {
                 s.dict.set("Alternate", r);
             }
@@ -74,16 +79,21 @@ fn sem_tinta_solta(pdf: &Inteiro, o: &mut Object, tinta: ObjectId, no_desenho: b
     }
 }
 
-fn no_dicionario(pdf: &Inteiro, d: &mut Dictionary, tinta: ObjectId, no_desenho: bool) {
-    d.iter_mut().for_each(|(_, o)| sem_tinta_solta(pdf, o, tinta, no_desenho));
-    if no_desenho && d.has(b"Resources") {
-        let Some(mut r) = pdf.dicionario(d, "Resources").cloned() else { return };
-        let mut cores = pdf.dicionario(&r, "ColorSpace").cloned().unwrap_or_default();
-        if !cores.has(b"DefaultCMYK") {
-            cores.set("DefaultCMYK", tinta);
-            r.set("ColorSpace", cores);
-            d.set("Resources", r);
-        }
+/// Quem pinta com as tintas da impressora acha nos recursos o perfil delas.
+fn com_a_de_reserva(pdf: &Inteiro, o: &mut Object, tinta: ObjectId) {
+    let d = match o {
+        Object::Array(v) => return v.iter_mut().for_each(|o| com_a_de_reserva(pdf, o, tinta)),
+        Object::Dictionary(d) => d,
+        Object::Stream(s) => &mut s.dict,
+        _ => return,
+    };
+    d.iter_mut().for_each(|(_, o)| com_a_de_reserva(pdf, o, tinta));
+    let Some(mut r) = pdf.dicionario(d, "Resources").cloned() else { return };
+    let mut cores = pdf.dicionario(&r, "ColorSpace").cloned().unwrap_or_default();
+    if !cores.has(b"DefaultCMYK") {
+        cores.set("DefaultCMYK", tinta);
+        r.set("ColorSpace", cores);
+        d.set("Resources", r);
     }
 }
 

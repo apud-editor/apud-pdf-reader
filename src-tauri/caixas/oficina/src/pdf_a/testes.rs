@@ -2,7 +2,7 @@ use super::trabalho::Porque;
 use super::*;
 use crate::falha::Motivo;
 use crate::pedidos::ler;
-use lopdf::{dictionary, Document, Object};
+use lopdf::{dictionary, Dictionary, Document, Object};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -54,10 +54,10 @@ fn esperado(nome: &str) -> Convertido {
         "letras-que-faltam.pdf" => Convertido { parecidas: vec![1], ..nada },
         "cifrado.pdf" => Convertido { ficou: Ficou { senha: true, ..Ficou::default() }, ..nada },
         // Um link que abria um programa. No de baixo, um que mandava imprimir; o que apitava antes de ir a um site só vai ao site.
-        "anotacoes-de-fora.pdf" => Convertido { ficou: Ficou { links: vec![1], ..Ficou::default() }, ..nada },
+        "anotacoes-de-fora.pdf" => Convertido { ficou: Ficou { links: vec![1], escondidas: [1].into(), ..Ficou::default() }, ..nada },
         // Uma camada que só se imprimia.
         "camadas.pdf" => Convertido { ficou: Ficou { papel: true, ..Ficou::default() }, ..nada },
-        "som-video-e-anexos.pdf" => Convertido { ficou: Ficou { midia: [1].into(), links: vec![1], anexos: vec!["regas.csv".into(), "regas.txt".into()], ..Ficou::default() }, ..nada },
+        "som-video-e-anexos.pdf" => Convertido { ficou: Ficou { midia: [1].into(), links: vec![1], anexos: vec!["regas.csv".into(), "regas.txt".into()], comandos: true, ..Ficou::default() }, ..nada },
         _ => nada,
     }
 }
@@ -81,7 +81,7 @@ fn os_pdfs_dificeis_viram_pdf_a() {
         let antes = prova(&format!("pdf-a/{nome}"));
         let feito = converter(antes.clone(), "");
         if nome == "folha-enorme.pdf" {
-            assert_eq!(feito.err().unwrap().motivo, Motivo::NaoViraPdfA, "{nome}");
+            assert_eq!(feito.err().unwrap().motivo, Motivo::FolhaEnorme, "{nome}");
             continue;
         }
         let Feito { dito, copia, porques } = feito.unwrap_or_else(|e| panic!("{nome}: {e:?}"));
@@ -170,21 +170,167 @@ fn o_titulo_do_sumario_que_para_fica_dito() {
     assert!(converter(prova("horta.pdf"), "").unwrap().dito.ficou.links.is_empty());
 }
 
-/// Um PDF/A não tem nada que só apareça no papel: o que era assim sai, e a tela fica sabendo.
-#[test]
-fn o_que_so_se_imprimia_fica_dito() {
+/// O "horta.pdf" com uma anotação a mais na primeira página, e o que se quiser mudar nele.
+fn com_anotacao(anotacao: Dictionary, mudar: impl FnOnce(&mut Document)) -> Convertido {
     let mut doc = Document::load_mem(&prova("horta.pdf")).unwrap();
     let id = doc.page_iter().next().unwrap();
-    let desenho = doc.add_object(lopdf::Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 9.into(), 9.into()] }, b"0 0 9 9 re f".to_vec()));
-    let mut com_marcas = |f: i64| {
-        let nota = dictionary! { "Type" => "Annot", "Subtype" => "Square", "Rect" => vec![9.into(), 9.into(), 18.into(), 18.into()], "F" => f, "AP" => dictionary! { "N" => desenho } };
-        doc.get_object_mut(id).unwrap().as_dict_mut().unwrap().set("Annots", vec![Object::Dictionary(nota)]);
-        let mut b = Vec::new();
-        doc.save_to(&mut b).unwrap();
-        converter(b, "").unwrap().dito
+    doc.get_object_mut(id).unwrap().as_dict_mut().unwrap().set("Annots", vec![Object::Dictionary(anotacao)]);
+    mudar(&mut doc);
+    converter(salvo(&mut doc), "").unwrap().dito
+}
+
+fn salvo(doc: &mut Document) -> Vec<u8> {
+    let mut b = Vec::new();
+    doc.save_to(&mut b).unwrap();
+    b
+}
+
+/// Um PDF/A não tem nada que só apareça no papel, nem nada que se esconda: o que era assim sai, e a tela fica sabendo.
+#[test]
+fn o_que_nao_se_via_sai_e_fica_dito() {
+    let quadrado = |f: i64| dictionary! { "Type" => "Annot", "Subtype" => "Square", "Rect" => vec![9.into(), 9.into(), 18.into(), 18.into()], "F" => f };
+    let com = |mut d: Dictionary, desenho: &str| com_anotacao(Dictionary::new(), |doc| {
+        let desenho = doc.add_object(lopdf::Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 9.into(), 9.into()] }, desenho.into()));
+        d.set("AP", dictionary! { "N" => desenho });
+        let id = doc.page_iter().next().unwrap();
+        doc.get_object_mut(id).unwrap().as_dict_mut().unwrap().set("Annots", vec![Object::Dictionary(d)]);
+    }).ficou;
+    let (nada, tinta) = (Ficou::default(), "0 0 9 9 re f");
+    let escondida = Ficou { escondidas: [1].into(), ..nada.clone() };
+    assert_eq!(com(quadrado(4), tinta), nada);
+    assert_eq!(com(quadrado(4 | 32), tinta), Ficou { papel: true, ..nada.clone() });
+    // Escondida sem nada nela, não é perda.
+    assert_eq!(com(quadrado(2), ""), nada);
+    for f in [2, 32, 2 | 4] {
+        assert_eq!(com(quadrado(f), tinta), escondida, "{f}");
+        let mut nota = quadrado(f);
+        nota.set("Contents", Object::string_literal("Regar cedo"));
+        assert_eq!(com_anotacao(nota, |_| ()).ficou, escondida, "{f}");
+    }
+    let campo = |f: i64, valor: &str| dictionary! {
+        "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "T" => Object::string_literal("total"), "V" => Object::string_literal(valor), "Rect" => vec![9.into(), 9.into(), 99.into(), 18.into()], "F" => f,
     };
-    assert_eq!(com_marcas(4), Convertido::default());
-    assert_eq!(com_marcas(4 | 32), Convertido { ficou: Ficou { papel: true, ..Ficou::default() }, ..Convertido::default() });
+    assert_eq!(com_anotacao(campo(2, "cenoura"), |_| ()).ficou, Ficou { campos_escondidos: [1].into(), ..nada.clone() });
+    assert_eq!(com_anotacao(campo(2, ""), |_| ()).ficou, nada);
+    assert_eq!(com_anotacao(campo(4, "cenoura"), |_| ()).ficou, nada);
+    // De um tipo que não existe: com desenho, vira um carimbo e o comentário fica. Sem desenho, não aparece em lugar nenhum.
+    let mut nova = quadrado(4);
+    nova.set("Subtype", "Horta");
+    nova.set("Contents", Object::string_literal("Regar cedo"));
+    assert_eq!(com(nova.clone(), tinta), nada);
+    assert_eq!(com_anotacao(nova, |_| ()).ficou, escondida);
+}
+
+/// O "Aceita" que o Acrobat junta a um comentário vem escondido. Fica, sem aparecer na página, e ninguém precisa saber.
+#[test]
+fn o_andamento_de_um_comentario_fica() {
+    let feito = converter(prova("respostas.pdf"), "").unwrap();
+    assert!(feito.dito.imagens.is_empty() && !feito.dito.ficou.escondidas.contains(&3), "{:?}", feito.dito);
+    let doc = Document::load_mem(feito.copia.as_ref().unwrap()).unwrap();
+    let andamento: Vec<&Dictionary> = doc.objects.values().filter_map(|o| o.as_dict().ok()).filter(|d| d.has(b"StateModel")).collect();
+    let [d] = andamento[..] else { panic!("{andamento:?}") };
+    assert_eq!(d.get(b"State").unwrap().as_str().unwrap(), b"Accepted");
+    assert_eq!(d.get(b"F").unwrap().as_i64().unwrap(), 28);
+    let resposta = doc.get_dictionary(d.get(b"IRT").unwrap().as_reference().unwrap()).unwrap();
+    assert!(resposta.has(b"Contents"));
+    let desenho = d.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap().as_reference().unwrap();
+    assert!(doc.get_object(desenho).unwrap().as_stream().unwrap().get_plain_content().unwrap().is_empty());
+}
+
+#[test]
+fn o_que_o_pdf_fazia_sozinho_fica_dito() {
+    let script = || dictionary! { "S" => "JavaScript", "JS" => Object::string_literal("app.beep(0)") };
+    let raiz = |doc: &mut Document| doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+    let com = |mudar: &dyn Fn(&mut Document)| com_anotacao(Dictionary::new(), mudar).ficou;
+    let (nada, comandos) = (Ficou::default(), Ficou { comandos: true, ..Ficou::default() });
+    let em_por = |chave: &'static str, o: Object| move |doc: &mut Document| {
+        let id = raiz(doc);
+        doc.get_object_mut(id).unwrap().as_dict_mut().unwrap().set(chave, o.clone());
+    };
+    assert_eq!(com(&em_por("OpenAction", script().into())), comandos);
+    assert_eq!(com(&em_por("AA", dictionary! { "WC" => script() }.into())), comandos);
+    assert_eq!(com(&em_por("Names", dictionary! { "JavaScript" => dictionary! { "Names" => vec![Object::string_literal("a"), script().into()] } }.into())), comandos);
+    assert_eq!(com(&|doc| {
+        let id = doc.page_iter().next().unwrap();
+        doc.get_object_mut(id).unwrap().as_dict_mut().unwrap().set("AA", dictionary! { "O" => script() });
+    }), comandos);
+    // Abrir numa página não é nada que se perca.
+    assert_eq!(com(&|doc| {
+        let (id, p) = (raiz(doc), doc.page_iter().next().unwrap());
+        doc.get_object_mut(id).unwrap().as_dict_mut().unwrap().set("OpenAction", dictionary! { "S" => "GoTo", "D" => vec![p.into(), "Fit".into()] });
+    }), nada);
+}
+
+/// Um PDF de uma página, com este desenho e estes recursos.
+fn uma_pagina(desenho: &str, recursos: Dictionary) -> Vec<u8> {
+    let mut doc = Document::with_version("1.7");
+    let paginas = doc.new_object_id();
+    let conteudo = doc.add_object(lopdf::Stream::new(Dictionary::new(), desenho.as_bytes().to_vec()));
+    let pagina = doc.add_object(dictionary! { "Type" => "Page", "Parent" => paginas, "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()], "Contents" => conteudo, "Resources" => recursos });
+    doc.objects.insert(paginas, dictionary! { "Type" => "Pages", "Kids" => vec![pagina.into()], "Count" => 1 }.into());
+    let raiz = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => paginas });
+    doc.trailer.set("Root", raiz);
+    salvo(&mut doc)
+}
+
+/// O texto sem tinta não precisa da letra dentro, mas um sinal que ela não tem não pode ficar.
+#[test]
+fn o_texto_invisivel_com_um_sinal_que_nao_existe() {
+    for base in ["Helvetica", "Times-Roman", "Courier", "Arial"] {
+        for sinal in ["\\t", "\\n", "\\000", "\\001", "\t", " "] {
+            let letra = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => base, "Encoding" => "WinAnsiEncoding" };
+            let antes = uma_pagina(&format!("BT /F 14 Tf 3 Tr 50 700 Td (antes{sinal}depois) Tj ET"), dictionary! { "Font" => dictionary! { "F" => letra } });
+            let copia = converter(antes.clone(), "").unwrap_or_else(|e| panic!("{base} {sinal:?}: {e:?}")).copia.expect("já era?");
+            // A cópia não tem a letra, e então não tem o sinal; ou tem a letra.
+            let doc = Document::load_mem(&copia).unwrap();
+            let com_letra = doc.objects.values().any(|o| o.as_dict().is_ok_and(|d| ["FontFile", "FontFile2", "FontFile3"].iter().any(|k| d.has(k.as_bytes()))));
+            assert!(com_letra || sinal == " " && base != "Arial", "{base} {sinal:?}");
+            let lido = |b: &[u8]| texto(b, 0).split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(lido(&copia).starts_with("antes") && lido(&copia).ends_with("depois"), "{:?}", lido(&copia));
+        }
+    }
+}
+
+/// Uma língua de que nem o PDF nem o computador têm a letra: a imagem sai com um vazio ali, e isso se diz.
+#[test]
+fn o_texto_sem_letra_nenhuma_fica_dito() {
+    let com = |texto: &str, modo: i64| {
+        let filha = dictionary! {
+            "Type" => "Font", "Subtype" => "CIDFontType2", "BaseFont" => "Horta", "CIDSystemInfo" => dictionary! { "Registry" => Object::string_literal("Adobe"), "Ordering" => Object::string_literal("Identity"), "Supplement" => 0 },
+            "FontDescriptor" => dictionary! { "Type" => "FontDescriptor", "FontName" => "Horta", "Flags" => 4, "FontBBox" => vec![0.into(), 0.into(), 9.into(), 9.into()], "ItalicAngle" => 0, "Ascent" => 9, "Descent" => 0, "CapHeight" => 9, "StemV" => 9 },
+        };
+        let letra = dictionary! { "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "Horta", "Encoding" => "Identity-H", "DescendantFonts" => vec![filha.into()] };
+        let sinais: String = texto.encode_utf16().map(|c| format!("{c:04X}")).collect();
+        converter(uma_pagina(&format!("BT /F 20 Tf {modo} Tr 40 150 Td <{sinais}> Tj ET"), dictionary! { "Font" => dictionary! { "F" => letra } }), "").unwrap().dito
+    };
+    // Letras da Etiópia.
+    let d = com("\u{1230}\u{120b}\u{121d}", 0);
+    assert_eq!((&d.imagens[..], &d.sem_letra[..]), (&[1][..], &[1][..]));
+    assert!(com("\u{1230}\u{120b}\u{121d}", 3).sem_letra.is_empty(), "sem tinta, não falta nada");
+}
+
+/// Uma cor sem nada dentro derrubava a oficina.
+#[test]
+fn a_cor_vazia_nao_derruba() {
+    let antes = uma_pagina("/C cs 0.5 sc 50 50 99 99 re f BT ET", dictionary! { "ColorSpace" => dictionary! { "C" => Vec::<Object>::new() } });
+    assert!(converter(antes, "").unwrap().copia.is_some());
+}
+
+/// Na página que vira imagem, o texto que corre para trás ou se amontoa continua a se ler na ordem.
+#[test]
+fn o_texto_de_uma_imagem_nao_se_embaralha() {
+    let fontes = || {
+        let quase_sem_largura = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding", "FirstChar" => 0, "LastChar" => 255, "Widths" => vec![Object::Integer(75); 256] };
+        dictionary! { "Font" => dictionary! { "F" => dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" }, "Z" => quase_sem_largura } }
+    };
+    // Tantos "q" um dentro do outro nenhum PDF/A aceita.
+    let (abre, fecha) = ("q ".repeat(30), "Q ".repeat(30));
+    for (desenho, certo) in [("/F -14 Tf 300 700 Td (da feira) Tj", "da feira"), ("/F -14 Tf -1 0 0 -1 50 700 Tm (da feira) Tj", "da feira"), ("/Z 14 Tf 300 700 Td (cedo) Tj", "cedo"), ("/Z 14 Tf 300 700 Td (aabba) Tj", "aabba")] {
+        let Feito { copia, dito, .. } = converter(uma_pagina(&format!("{abre} BT {desenho} ET {fecha}"), fontes()), "").unwrap_or_else(|e| panic!("{desenho}: {e:?}"));
+        assert_eq!(dito.imagens, [1], "{desenho}");
+        let so_letras: String = texto(&copia.unwrap(), 0).split_whitespace().collect();
+        assert_eq!(so_letras, certo.replace(' ', ""), "{desenho}");
+    }
 }
 
 #[test]
@@ -242,7 +388,7 @@ fn depois_de_falhar_nao_ha_copia() {
             Err(f) => break f,
         }
     };
-    assert_eq!(falha.motivo, Motivo::NaoViraPdfA);
+    assert_eq!(falha.motivo, Motivo::FolhaEnorme);
     assert!(c.andar().is_err());
     assert!(c.acabar().is_err());
     let mut c = Convertendo::nova(prova("horta.pdf"), "");
@@ -324,5 +470,33 @@ fn converter_estes() {
             Err(_) => "CAIU".into(),
         };
         println!("{n:03}-{nome}\t{}ms\t{dito}", comeco.elapsed().as_millis());
+    }
+}
+
+/// Desenhos dentro de desenhos: 2 KB no disco e bilhões de peças na memória. Recusa-se antes de desenhar.
+#[test]
+fn o_que_nao_cabe_na_memoria_se_recusa_antes() {
+    let aninhado = |niveis: usize, estraga: &str| {
+        let mut doc = Document::load_mem(&uma_pagina(&format!("{estraga} /X Do"), Dictionary::new())).unwrap();
+        let mut x = None;
+        for i in 0..=niveis {
+            let desenho = if i == 0 { "0 0 9 9 re f".into() } else { format!("{estraga}\n") + &"/X Do\n".repeat(10) };
+            let mut d = dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 99.into(), 99.into()] };
+            if let Some(x) = x {
+                d.set("Resources", dictionary! { "XObject" => dictionary! { "X" => Object::Reference(x) } });
+            }
+            x = Some(doc.add_object(lopdf::Stream::new(d, desenho.into_bytes())));
+        }
+        let id = doc.page_iter().next().unwrap();
+        doc.get_object_mut(id).unwrap().as_dict_mut().unwrap().set("Resources", dictionary! { "XObject" => dictionary! { "X" => x.unwrap() } });
+        salvo(&mut doc)
+    };
+    assert!(converter(aninhado(3, ""), "").is_ok());
+    for estraga in ["", ">> ) 1..2"] {
+        for niveis in [6, 9, 30] {
+            let comeco = std::time::Instant::now();
+            assert_eq!(converter(aninhado(niveis, estraga), "").err().unwrap().motivo, Motivo::NaoViraPdfA, "{niveis} {estraga}");
+            assert!(comeco.elapsed().as_secs() < 5);
+        }
     }
 }

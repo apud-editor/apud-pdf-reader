@@ -1,7 +1,8 @@
 //! O desenho de uma página escrito de novo quando tem algo que o PDF/A não aceita: uma ordem que não existe, um número que
 //! não cabe, uma figura com a compressão antiga. O que se vê não muda.
 
-use super::conferir::desenhos::{e_comando, e_intencao};
+use super::conferir::desenhos::{e_comando, e_intencao, parece_acabar};
+use super::conferir::ordens::{jeito, Jeito};
 use crate::cobrir::desenho::{comandos, escrever_nome, escrever_numero, escrever_valor, por_extenso, Comando, NaoSeLe, Valor};
 use crate::cobrir::limpo::abrir_com;
 use crate::inteiro::apertar;
@@ -20,7 +21,18 @@ pub fn arrumar(b: &[u8]) -> Result<Arrumado, NaoSeLe> {
     let mut saida = Vec::with_capacity(b.len());
     let (mut mudou, mut tinta) = (false, false);
     for c in comandos(b) {
-        let c = c?;
+        let mut c = c?;
+        let torta = match jeito(&c) {
+            Jeito::Bom => false,
+            Jeito::Assim(v) => {
+                c.valores = v;
+                true
+            }
+            Jeito::Nada => {
+                mudou = true;
+                continue;
+            }
+        };
         let nome0 = c.valores.first().and_then(Valor::nome);
         tinta |= matches!(c.nome, b"k" | b"K") || matches!(c.nome, b"cs" | b"CS") && nome0 == Some(b"DeviceCMYK");
         match c.nome {
@@ -38,7 +50,7 @@ pub fn arrumar(b: &[u8]) -> Result<Arrumado, NaoSeLe> {
             // O jeito de acertar as cores que não existe não vale, e uma ordem que não existe não desenha.
             b"ri" if !nome0.is_some_and(e_intencao) => mudou = true,
             n if !e_comando(n) => mudou = true,
-            _ if mal_escrito(&c) => {
+            _ if torta || c.comentado || mal_escrito(&c) => {
                 mudou = true;
                 for v in &c.valores {
                     escrever_valor(v, &mut saida);
@@ -85,9 +97,9 @@ fn figura(c: &Comando, d: &[(Vec<u8>, Valor)]) -> Result<Option<Vec<u8>>, NaoSeL
         Some(Valor::Lista(v)) => v.iter().filter_map(Valor::nome).map(inteiro).collect(),
         _ => Vec::new(),
     };
-    let antiga = filtros.contains(&&b"LZWDecode"[..]);
+    let antiga = filtros.contains(&&b"LZWDecode"[..]) || c.figura.is_some_and(parece_acabar);
     let ruim = |k: &[u8], v: &Valor| (k == b"Interpolate" && *v != Valor::Logico(false)) || (k == b"Intent" && !v.nome().is_some_and(e_intencao));
-    if !antiga && !d.iter().any(|(k, v)| ruim(k, v)) && !mal_escrito(c) {
+    if !antiga && !d.iter().any(|(k, v)| ruim(k, v)) && !c.comentado && !mal_escrito(c) {
         return Ok(None);
     }
     let bytes = c.figura.ok_or(NaoSeLe)?;
@@ -179,6 +191,8 @@ mod testes {
         assert_eq!(arrumado("q 1 0 0 1 0 0 cm /Im0 Do Q BT (a) Tj ET /Perceptual ri"), None);
         assert_eq!(arrumado("q /Horta ri 1 w xis Q").unwrap(), "q\n1 w\nQ\n");
         assert_eq!(arrumado("BT <616> Tj ET").unwrap(), "BT\n<6160> Tj\nET\n");
+        // Um valor a mais, e um comentário colado: cada leitor entende uma coisa.
+        assert_eq!(arrumado("/F1 14 12 Tf 1245.1\r5 0 d0 q%horta\nQ").unwrap(), "5 0 d0\nq\nQ\n");
         assert!(arrumar(b"0 0 0 1 k").unwrap().tinta && arrumar(b"/DeviceCMYK cs").unwrap().tinta && !arrumar(b"0 g").unwrap().tinta);
         assert!(arrumar(b"q (sem fim").is_err());
     }

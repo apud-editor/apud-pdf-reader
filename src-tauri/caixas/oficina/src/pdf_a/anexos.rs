@@ -59,13 +59,13 @@ fn em(pdf: &Inteiro, o: &mut Object, julgados: &mut HashMap<ObjectId, bool>, nom
         Object::Array(v) => return v.iter_mut().for_each(|o| em(pdf, o, julgados, nomes)),
         _ => return,
     };
-    if let Some(e) = pdf.dicionario(d, "EF") {
-        let bom = !e.is_empty() && e.iter().all(|(_, f)| {
+    if d.has(b"EF") {
+        let bom = pdf.dicionario(d, "EF").is_some_and(|e| !e.is_empty() && e.iter().all(|(_, f)| {
             let Ok(id) = f.as_reference() else { return false };
             *julgados.entry(id).or_insert_with(|| {
                 matches!(pdf.seguir(f), Some(Object::Stream(s)) if aberto(pdf, s).is_some_and(|b| b.starts_with(b"%PDF") && conferir(&b).is_empty()))
             })
-        });
+        }));
         let nome = ["UF", "F", "Unix", "DOS", "Mac"].iter().find_map(|k| match pdf.campo(d, k) {
             Some(Object::String(t, _)) => Some(texto(t)),
             _ => None,

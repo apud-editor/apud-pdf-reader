@@ -15,6 +15,8 @@ export interface Convertido {
   parecidas: readonly number[];
   /** As que já não se liam no original. */
   emBranco: readonly number[];
+  /** Das que viraram imagem, as em que um texto não se desenhou: nem o PDF nem o computador têm a letra dele. */
+  semLetra: readonly number[];
   /** Tinha assinatura digital, que não vale para um arquivo diferente. */
   assinatura: boolean;
   /** Pedia senha, ou proibia alguma coisa. */
@@ -27,6 +29,12 @@ export interface Convertido {
   links: readonly number[];
   /** Alguma coisa só aparecia no papel, ou só na tela. */
   papel: boolean;
+  /** As páginas em que havia uma anotação escondida, com algo escrito ou desenhado. */
+  escondidas: readonly number[];
+  /** As páginas em que havia um campo escondido e preenchido. */
+  camposEscondidos: readonly number[];
+  /** O PDF mandava fazer alguma coisa sozinho, ao abrir ou ao virar a página. */
+  comandos: boolean;
   /** Os anexos que não são PDF/A, e por isso não foram. */
   anexos: readonly string[];
 }
@@ -39,7 +47,7 @@ export interface EmPdfA {
   comAnotacoes: boolean;
 }
 
-/** `aoAndar`: de 0 a 1. Rejeita com ErroDaOficina; "nao-vira-pdf-a" quando não teve jeito. */
+/** `aoAndar`: de 0 a 1. Rejeita com ErroDaOficina; "nao-vira-pdf-a" ou "folha-enorme" quando não teve jeito. */
 export type ConverterEmPdfA = (caminho: string, senha: string, aoAndar: (foi: number) => void, parar: AbortSignal) => Promise<EmPdfA>;
 
 /** O tamanho do que se diz dele (4 bytes), isso em JSON e, daí em diante, o PDF. */
@@ -65,14 +73,14 @@ const doPrograma: ConverterEmPdfA = async (caminho, senha, aoAndar, parar) => {
   }
 };
 
-export const SEM_NADA_A_DIZER: Convertido = { jaEra: false, imagens: [], parecidas: [], emBranco: [], assinatura: false, senha: false, contas: false, midia: [], links: [], papel: false, anexos: [] };
+export const SEM_NADA_A_DIZER: Convertido = { jaEra: false, imagens: [], parecidas: [], emBranco: [], semLetra: [], assinatura: false, senha: false, contas: false, midia: [], links: [], papel: false, escondidas: [], camposEscondidos: [], comandos: false, anexos: [] };
 
 /** No navegador não há oficina: aqui está o que a de verdade responde para estes PDFs de prova. O PDF "novo" é o mesmo. */
-const RESPOSTAS: Record<string, Partial<Convertido> | "nao-vira-pdf-a"> = {
-  "folha-enorme.pdf": "nao-vira-pdf-a",
+const RESPOSTAS: Record<string, Partial<Convertido> | "folha-enorme"> = {
+  "folha-enorme.pdf": "folha-enorme",
   "do-libreoffice-a2.pdf": { jaEra: true },
   "letra-do-japao.pdf": { imagens: [1] },
-  "som-video-e-anexos.pdf": { midia: [1], links: [1], anexos: ["regas.csv", "regas.txt"] },
+  "som-video-e-anexos.pdf": { midia: [1], links: [1], comandos: true, anexos: ["regas.csv", "regas.txt"] },
 };
 
 const deMentira: ConverterEmPdfA = async (caminho, _senha, aoAndar, parar) => {
@@ -86,7 +94,7 @@ const deMentira: ConverterEmPdfA = async (caminho, _senha, aoAndar, parar) => {
   let convertido = SEM_NADA_A_DIZER;
   for (const [nome, dito] of Object.entries(RESPOSTAS)) {
     if ((await ponte.lerArquivo(`/testes/pdfs/pdf-a/${nome}`)).byteLength !== pdf.length) continue;
-    if (dito === "nao-vira-pdf-a") throw new ErroDaOficina(dito);
+    if (dito === "folha-enorme") throw new ErroDaOficina(dito);
     convertido = { ...SEM_NADA_A_DIZER, ...dito };
   }
   return { convertido, pdf: convertido.jaEra ? new Uint8Array() : pdf, comAnotacoes: true };
