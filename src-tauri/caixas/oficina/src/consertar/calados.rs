@@ -321,14 +321,18 @@ fn a_letra_sem_apertar_que_se_estragou_se_nota() {
     let sao = com(&ttf);
     em_ordem(&sao, 2);
     let onde = memchr::memmem::find(&sao, &ttf).unwrap();
-    let estragados = (0..ttf.len() - 64).step_by(ttf.len() / 60).map(|de| (de, super::estragador::com_zeros(&sao, onde + de, 64)));
-    let em_ordem: Vec<_> = estragados.filter(|(_, b)| matches!(deu(b), Conserto::EmOrdem { .. })).collect();
+    let lixo: Vec<u8> = (0..4096u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 23) as u8).collect();
+    // Um pedaço grande estraga várias tabelas juntas.
+    let em_ordem: Vec<_> = [64, 512, 4096].into_iter().flat_map(|n| (0..ttf.len() - n).step_by(ttf.len() / 60).map(move |de| (de, n))).flat_map(|(de, n)| {
+        let com = |novo: &[u8]| (de, n, [&sao[..onde + de], novo, &sao[onde + de + n..]].concat());
+        [com(&vec![0; n]), com(&lixo[..n])]
+    }).filter(|(.., b)| matches!(deu(b), Conserto::EmOrdem { .. })).collect();
     {
         // O que se diz em ordem se desenha igual.
         let motor = crate::pdfium::motor().unwrap();
         let certo = motor.abrir(&sao, None).unwrap();
         let mudou = |b: &[u8]| crate::conferir::diferenca(&certo, &motor.abrir(b, None).unwrap(), 0, true).unwrap().is_none_or(|d| d.media > 0.02);
-        let calados: Vec<_> = em_ordem.iter().filter(|(_, b)| mudou(b)).map(|e| e.0).collect();
+        let calados: Vec<_> = em_ordem.iter().filter(|(.., b)| mudou(b)).map(|e| (e.0, e.1)).collect();
         assert!(calados.is_empty(), "{calados:?} de {}", ttf.len());
     }
     // Bytes a mais no meio empurram as tabelas: a letra não serve mais, e entra outra no lugar.
@@ -532,4 +536,16 @@ fn o_nome_de_uma_letra_que_mudou_na_lista_ou_no_desenho() {
     }
     o[pagina] = trocado(&o[pagina], b"/F1 3 0 R", b"/Fx 3 0 R/Fy 3 0 R");
     assert_eq!(feito(&a_mao(&o), "").0.faltas.len(), 1);
+}
+
+/// Um número da lista de larguras que se partiu em dois empurra todos os outros: o texto sai do lugar.
+#[test]
+fn a_largura_que_se_partiu_se_nota() {
+    let mut o = livro(2);
+    o[2] = format!("<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding/FirstChar 32/LastChar 255/Widths[{}]>>", "556 ".repeat(224)).into_bytes();
+    let sao = a_mao(&o);
+    em_ordem(&sao, 2);
+    let de = memchr::memmem::find(&sao, b"Widths[").unwrap() + 7 + 40;
+    let (c, _) = feito(&[&sao[..de + 1], b" ", &sao[de + 2..]].concat(), "");
+    assert_eq!((c.faltas.len(), c.faltas.iter().all(|f| f.letra)), (2, true), "{c:?}");
 }

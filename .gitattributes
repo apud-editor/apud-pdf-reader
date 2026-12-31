@@ -1,2 +1,3 @@
-# Um PDF pode parecer texto, e o Git do Windows trocaria as quebras de linha dele: chegaria estragado.
+# Um PDF (ou uma figura) pode parecer texto, e o Git do Windows trocaria as quebras de linha dele: chegaria estragado.
 *.pdf binary
+*.jp2 binary

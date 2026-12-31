@@ -195,7 +195,7 @@ fn um_byte_no_que_guarda_a_senha() {
         let ate = filtro + memchr::memmem::find(&sao[filtro..], b"endobj").unwrap();
         let mut conta: BTreeMap<String, usize> = BTreeMap::new();
         for i in (de..ate).filter(|i| !sao[*i].is_ascii_whitespace()) {
-            for novo in [b'q', b'7', b' '].into_iter().filter(|c| *c != sao[i]) {
+            for novo in b"q7 ".iter().copied().filter(|c| *c != sao[i]) {
                 let mut b = sao.clone();
                 b[i] = novo;
                 let deu = match consertar(&b, senha, None) {
@@ -237,6 +237,157 @@ fn o_nome_com_uma_letra_trocada_volta() {
             assert!(mudou.is_empty() || ditas.contains(&true), "/{nome}: {mudou:?} {contexto}");
             assert!(c.faltas.is_empty() || nome == "FT", "/{nome}: {contexto} {:?}", c.faltas);
             assert_eq!(super::testes::textos(&novo, ""), paginas, "/{nome}");
+        }
+    }
+}
+
+/// Onde há um algarismo que é o último do número de um objeto apontado.
+fn apontados(b: &[u8]) -> Vec<usize> {
+    memchr::memmem::find_iter(b, b" 0 R").filter(|i| *i > 0 && b[i - 1].is_ascii_digit()).map(|i| i - 1).collect()
+}
+
+fn com_outro_algarismo(b: &[u8], onde: usize, mais: u8) -> Vec<u8> {
+    let mut b = b.to_vec();
+    b[onde] = b'0' + (b[onde] - b'0' + mais) % 10;
+    b
+}
+
+/// Um algarismo trocado em cada número que aponta para um objeto: o campo passa a apontar para outra coisa.
+/// `PARTE=0/4` faz um quarto, para correrem quatro ao mesmo tempo.
+#[test]
+#[ignore]
+fn um_algarismo_em_cada_numero() {
+    let parte = std::env::var("PARTE").unwrap_or("0/1".into());
+    let (parte, de) = parte.split_once('/').map(|(a, b)| (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap())).unwrap();
+    let (mut vezes, mut na_pagina, mut de_fora, mut certas) = (0, 0, 0, 0);
+    for (nome, sao, senha) in provas().into_iter().filter(|(n, b, _)| !JA_ESTRAGADOS.iter().any(|r| n.contains(r)) && b.len() <= 400_000) {
+        let textos: Vec<String> = {
+            let motor = motor().unwrap();
+            let pdf = motor.abrir(&sao, Some(senha)).unwrap();
+            (0..pdf.paginas()).map(|i| escritas(&pdf, i)).collect()
+        };
+        let retrato = if senha.is_empty() { Retrato::de(&sao) } else { None };
+        for (onde, mais) in apontados(&sao).into_iter().flat_map(|i| [1, 3, 5, 7].map(|m| (i, m))).skip(parte).step_by(de) {
+            let b = com_outro_algarismo(&sao, onde, mais);
+            let p = provar((&sao, &textos), &b, senha);
+            let contexto = || format!("{nome} em {onde}: {:?} {}", String::from_utf8_lossy(&b[onde.saturating_sub(24)..onde + 5]), p.motivo.chars().take(120).collect::<String>());
+            vezes += 1;
+            certas += usize::from(p.certas == textos.len());
+            if !p.caladas.is_empty() {
+                na_pagina += 1;
+                println!("página: {:?} {}", p.caladas, contexto());
+            } else if let (Some(sao), true) = (&retrato, p.motivo.contains("em-ordem")) {
+                let mudou = Retrato::de(&p.pdf).map_or(vec!["tudo"], |r| sao.mudou(&r));
+                if !mudou.is_empty() {
+                    de_fora += 1;
+                    println!("fora: {mudou:?} {}", contexto());
+                }
+            }
+        }
+    }
+    println!("TUDO {vezes} números; em {certas} todas as páginas saem iguais; calados: {na_pagina} na página, {de_fora} fora dela");
+}
+
+/// O que a página perdeu, porque um número aponta para outra coisa, volta para ela, e a tela avisa.
+#[test]
+fn o_numero_com_um_algarismo_trocado_volta() {
+    for nome in ["inteiro", "listas"] {
+        let sao = super::testes::prova(nome);
+        let antes = super::testes::textos(&sao, "");
+        let textos: Vec<String> = {
+            let motor = motor().unwrap();
+            let pdf = motor.abrir(&sao, None).unwrap();
+            (0..pdf.paginas()).map(|i| escritas(&pdf, i)).collect()
+        };
+        for campo in ["/Contents ", "/Font ", "/F1 ", "/Kids [ ", "/FontDescriptor ", "/FontFile2 ", "/ToUnicode ", "/Resources ", "/DescendantFonts [ "] {
+            for onde in memchr::memmem::find_iter(&sao, campo.as_bytes()).filter_map(|i| {
+                let fim = i + campo.len() + sao[i + campo.len()..].iter().take_while(|c| c.is_ascii_digit()).count();
+                sao[fim..].starts_with(b" 0 R").then_some(fim - 1)
+            }) {
+                for mais in [1, 5] {
+                    let b = com_outro_algarismo(&sao, onde, mais);
+                    let p = provar((&sao, &textos), &b, "");
+                    assert!(p.caladas.is_empty(), "{nome}, {campo}em {onde}, +{mais}: {:?} {}", p.caladas, p.motivo);
+                    // Duas páginas com o mesmo desenho, e outro que não é de ninguém: não se sabe de qual delas ele é.
+                    assert!(campo == "/Contents " || super::testes::textos(&p.pdf, "") == antes, "{nome}, {campo}em {onde}, +{mais}");
+                }
+            }
+        }
+    }
+}
+
+/// O nome da letra numa página aponta para um jeito de desenhar que a outra usa. A letra volta, porque na outra página ela tem o
+/// mesmo nome, e o que a outra usa não muda.
+#[test]
+fn a_outra_pagina_nao_muda() {
+    let sao = super::testes::prova("dia-a-dia/folheto");
+    let antes = super::testes::textos(&sao, "");
+    let textos: Vec<String> = {
+        let motor = motor().unwrap();
+        let pdf = motor.abrir(&sao, None).unwrap();
+        (0..pdf.paginas()).map(|i| escritas(&pdf, i)).collect()
+    };
+    let onde = memchr::memmem::rfind(&sao, b"/F6 6 0 R").unwrap() + 4;
+    let p = provar((&sao, &textos), &com_outro_algarismo(&sao, onde, 1), "");
+    assert!(p.caladas.is_empty() && p.motivo.contains("\"pagina\":2"), "{:?} {}", p.caladas, p.motivo);
+    assert_eq!(super::testes::textos(&p.pdf, ""), antes);
+    // Na mesma página, dois nomes para uma letra só, e na outra cada nome tem a sua.
+    let onde = memchr::memmem::rfind(&sao, b"/F5 5 0 R").unwrap() + 4;
+    let p = provar((&sao, &textos), &com_outro_algarismo(&sao, onde, 1), "");
+    assert_eq!((p.caladas.len(), p.certas), (0, 2), "{}", p.motivo);
+}
+
+/// Se não se sabe o que era, o campo sai: há leitores que não abrem a página por causa dele.
+#[test]
+fn o_que_nao_serve_sai() {
+    let sao = super::testes::prova("ficha-com-contas");
+    let onde = memchr::memmem::find(&sao, b"/Annots ").unwrap() + 8;
+    let fim = onde + sao[onde..].iter().take_while(|c| c.is_ascii_digit()).count();
+    assert!(sao[fim..].starts_with(b" 0 R"));
+    for mais in 1..10 {
+        let Ok((Conserto::Consertado(_), novo)) = consertar(&com_outro_algarismo(&sao, fim - 1, mais), "", None) else { panic!("+{mais}: em ordem") };
+        let doc = lopdf::Document::load_mem(&novo).unwrap();
+        for (_, id) in doc.get_pages() {
+            let pagina = doc.get_dictionary(id).unwrap();
+            assert!(pagina.get(b"Annots").is_err() || doc.get_dict_in_dict(pagina, b"Annots").is_err() && pagina.get(b"Annots").and_then(|o| doc.dereference(o)).is_ok_and(|(_, o)| o.as_array().is_ok()), "+{mais}");
+        }
+    }
+}
+
+/// Uma página que a lista tem duas vezes: o que falta nela falta nas duas.
+#[test]
+fn a_pagina_que_aparece_duas_vezes() {
+    let sao = super::testes::prova("pagina-repetida");
+    let textos: Vec<String> = {
+        let motor = motor().unwrap();
+        let pdf = motor.abrir(&sao, None).unwrap();
+        (0..pdf.paginas()).map(|i| escritas(&pdf, i)).collect()
+    };
+    for (campo, onde) in [&b"/Contents "[..], b"/Font "].into_iter().map(|c| (c, memchr::memmem::find(&sao, c).unwrap() + c.len())) {
+        for mais in 1..10 {
+            let p = provar((&sao, &textos), &com_outro_algarismo(&sao, onde, mais), "");
+            assert!(p.caladas.is_empty(), "{} +{mais}: {:?} {}", String::from_utf8_lossy(campo), p.caladas, p.motivo);
+        }
+    }
+}
+
+/// O mesmo com o que não está em página nenhuma: volta, ou a tela diz que pode faltar.
+#[test]
+fn o_numero_do_sumario_do_formulario_e_dos_links_tambem() {
+    let sao = super::testes::prova("inteiro");
+    let antes = Retrato::de(&sao).unwrap();
+    for (campo, onde_diz) in [("/Outlines ", 0), ("/First ", 0), ("/Last ", 0), ("/Next ", 0), ("/Fields [ ", 1), ("/Info ", 4), ("/Pages ", 5)] {
+        let achados: Vec<usize> = memchr::memmem::find_iter(&sao, campo.as_bytes()).filter_map(|i| {
+            let fim = i + campo.len() + sao[i + campo.len()..].iter().take_while(|c| c.is_ascii_digit()).count();
+            sao[fim..].starts_with(b" 0 R").then_some(fim - 1)
+        }).collect();
+        assert!(!achados.is_empty(), "{campo}");
+        for (onde, mais) in achados.into_iter().flat_map(|i| [1, 3, 5].map(|m| (i, m))) {
+            let b = com_outro_algarismo(&sao, onde, mais);
+            let Ok((Conserto::Consertado(c), novo)) = consertar(&b, "", None) else { panic!("{campo}em {onde}, +{mais}: em ordem") };
+            let ditas = [c.sumario, c.formulario, c.anexos, c.links, c.escondido, false];
+            let mudou = Retrato::de(&novo).map_or(vec!["tudo"], |r| antes.mudou(&r));
+            assert!(ditas[onde_diz] || mudou.is_empty(), "{campo}em {onde}, +{mais}: {mudou:?} {c:?}");
         }
     }
 }

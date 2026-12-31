@@ -647,6 +647,14 @@ mod testes {
         }
     }
 
+    /// Um recorte de uma página inventada, comprimido com perda pelo Pillow: um dos blocos acaba antes do que devia.
+    #[test]
+    fn o_que_se_cortou_um_pouco_antes_do_fim_esta_inteiro() {
+        for b in [&include_bytes!("../../tests/figuras/com-perda-1.jp2")[..], include_bytes!("../../tests/figuras/com-perda-2.jp2")] {
+            assert!(inteiro(b) && !inteiro(&b[..b.len() - 40]) && !inteiro(&[&b[..900], &[0; 80], &b[980..]].concat()));
+        }
+    }
+
     #[test]
     fn o_estrago_no_meio_se_nota() {
         let mut n = 1u32;
@@ -655,7 +663,7 @@ mod testes {
             *c = (n >> 24) as u8;
         });
         let vezes = [("64 zeros", passam(64, |b| b.fill(0))), ("200 de lixo", passam(200, &mut lixo)), ("um byte", passam(1, |b| b[0] ^= 0x24))];
-        for ((nome, (passam, total)), cento) in vezes.into_iter().zip([3, 1, 40]) {
+        for ((nome, (passam, total)), cento) in vezes.into_iter().zip([3, 2, 40]) {
             assert!(total > 900 && passam * 100 <= total * cento, "{nome}: {passam} de {total}");
         }
     }

@@ -27,11 +27,18 @@ pub const FECHA_TODAS: u8 = 4;
 const SEM_VER_EMBAIXO: u8 = 8;
 const COM_MARCA: u8 = 32;
 
-/// Quanto a leitura de um bloco são pode passar do fim dele, e quanto pode deixar sem ler.
-const PASSA: usize = 4;
-const SOBRA: usize = 4;
-/// Uma figura lisa pode ter alguns zeros seguidos; mais que isso, é um buraco.
-const ZEROS: usize = 64;
+/// Quanto a leitura de um bloco são pode passar do fim dele, e quanto pode deixar sem ler: o que tem todas as passagens, e o
+/// que se cortou para a figura ocupar menos.
+const INTEIRO: [usize; 2] = [3, 1];
+const CORTADO: [usize; 2] = [2, 3];
+const SOLTO_DEMAIS: usize = 4;
+/// De um trecho muito curto não se tira nada.
+const CURTO: usize = 8;
+/// Há quem corte o bloco alguns bytes antes do que devia, e no fim a leitura se perde. Mas falta pouco: o resto, se viesse só o
+/// que se espera, caberia nestes bits.
+const RESTO: u32 = 20;
+/// Apertado, um bloco são não tem muitos zeros seguidos. Sem apertar, um pedaço liso da figura tem.
+const ZEROS: [usize; 2] = [64, 256];
 
 #[derive(Debug, Clone, Copy)]
 pub enum Faixa {
@@ -66,18 +73,26 @@ pub fn inteiro(e: &Bloco, dados: &[u8], trechos: &[(u32, usize)]) -> bool {
     if e.planos == 0 || passagens > 3 * e.planos - 2 {
         return passagens == 0;
     }
+    let cortado = passagens < 3 * e.planos - 2;
+    le(e, dados, trechos, usize::MAX) || cortado && (1..=2 + CORTADO[0]).any(|acaba| le(e, dados, trechos, acaba))
+}
+
+/// `acaba`: quantos bytes depois do fim o último trecho deixa de se ler, e passa a dizer só o que se espera.
+fn le(e: &Bloco, dados: &[u8], trechos: &[(u32, usize)], acaba: usize) -> bool {
     let mut p = Pontos { e, passo: e.largura + 2, v: vec![0; (e.largura + 2) * (e.altura + 2)], pesos: &PESOS[e.faixa as usize] };
     let mut contextos = NO_COMECO;
     let (mut de, mut vez) = (0, 0);
-    for &(quantas, tamanho) in trechos {
+    for (i, &(quantas, tamanho)) in trechos.iter().enumerate() {
+        let acaba = if i + 1 == trechos.len() { acaba } else { usize::MAX };
         let trecho = &dados[de..de + tamanho];
         de += tamanho;
+        let solto = sem_apertar(e.estilo, vez);
         // Nunca se escreve um FF antes de um byte acima de 8F.
         let marca = |p: usize| p + 2 < tamanho && trecho[p + 1] > 0x8f;
-        if memchr::memchr_iter(0xff, trecho).any(marca) || memchr::memmem::find(trecho, &[0; ZEROS]).is_some() {
+        if memchr::memchr_iter(0xff, trecho).any(marca) || memchr::memmem::find(trecho, &[0; ZEROS[1]][..ZEROS[usize::from(solto)]]).is_some() {
             return false;
         }
-        let certo = if sem_apertar(e.estilo, vez) { p.trecho(Solta::nova(trecho), &mut contextos, &mut vez, quantas) } else { p.trecho(Contada::nova(trecho), &mut contextos, &mut vez, quantas) };
+        let certo = if solto { p.trecho(Solta::nova(trecho), &mut contextos, &mut vez, quantas) } else { p.trecho(Contada::nova(trecho, acaba), &mut contextos, &mut vez, quantas) };
         if !certo {
             return false;
         }
@@ -138,7 +153,7 @@ struct Pontos<'e> {
 impl Pontos<'_> {
     fn trecho<F: Fonte>(&mut self, mut f: F, c: &mut Contextos, vez: &mut u32, quantas: u32) -> bool {
         for falta in (0..quantas).rev() {
-            if !f.cabe() {
+            if !f.cabe(INTEIRO) {
                 return false;
             }
             match tipo(*vez) {
@@ -154,8 +169,8 @@ impl Pontos<'_> {
             }
             *vez += 1;
         }
-        // Um bloco com só um plano pode vir sem o fim: há quem corte assim, de muito em muito, para a figura ocupar menos.
-        f.leu_tudo() && (f.cabe() || *vez <= 3)
+        let limites = if *vez == 3 * self.e.planos - 2 { INTEIRO } else { CORTADO };
+        f.leu_tudo(limites) && f.cabe(limites)
     }
 
     /// Cada ponto, em faixas de quatro linhas, coluna por coluna.
@@ -251,8 +266,8 @@ trait Fonte {
     fn bit(&mut self, contexto: &mut u8) -> u8;
     fn sinal(&mut self, contexto: &mut u8, troca: u8) -> u8;
     /// Não se leu muito mais do que há.
-    fn cabe(&self) -> bool;
-    fn leu_tudo(&self) -> bool;
+    fn cabe(&self, limites: [usize; 2]) -> bool;
+    fn leu_tudo(&self, limites: [usize; 2]) -> bool;
 }
 
 /// Os bits escritos com conta: os que se esperam gastam menos que um bit cada um.
@@ -263,11 +278,14 @@ struct Contada<'a> {
     a: u32,
     faltam: u32,
     alem: usize,
+    acaba: usize,
+    /// Quantos bits gastou o que só se esperou.
+    resto: u32,
 }
 
 impl<'a> Contada<'a> {
-    fn nova(b: &'a [u8]) -> Self {
-        let mut n = Self { b, i: 0, c: u32::from(b.first().copied().unwrap_or(0xff)) << 16, a: 0x8000, faltam: 0, alem: 0 };
+    fn nova(b: &'a [u8], acaba: usize) -> Self {
+        let mut n = Self { b, i: 0, c: u32::from(b.first().copied().unwrap_or(0xff)) << 16, a: 0x8000, faltam: 0, alem: 0, acaba, resto: 0 };
         n.byte();
         n.c <<= 7;
         n.faltam -= 7;
@@ -314,6 +332,15 @@ impl Fonte for Contada<'_> {
         let (qe, mais, menos, troca) = PASSOS[usize::from(*contexto >> 1)];
         let (esperado, qe) = (*contexto & 1, u32::from(qe));
         self.a -= qe;
+        if self.alem >= self.acaba {
+            if self.a & 0x8000 == 0 {
+                let bits = self.a.leading_zeros() - 16;
+                self.resto += bits;
+                self.a <<= bits;
+                *contexto = mais << 1 | esperado;
+            }
+            return esperado;
+        }
         let mudou = if self.c >> 16 < qe {
             let raro = self.a >= qe;
             self.a = qe;
@@ -334,12 +361,12 @@ impl Fonte for Contada<'_> {
         self.bit(contexto) ^ troca
     }
 
-    fn cabe(&self) -> bool {
-        self.alem <= PASSA
+    fn cabe(&self, [passa, _]: [usize; 2]) -> bool {
+        self.b.len() <= CURTO || if self.alem >= self.acaba { self.resto <= RESTO } else { self.alem <= passa }
     }
 
-    fn leu_tudo(&self) -> bool {
-        self.i + SOBRA >= self.b.len()
+    fn leu_tudo(&self, [_, sobra]: [usize; 2]) -> bool {
+        self.i + sobra >= self.b.len()
     }
 }
 
@@ -372,12 +399,12 @@ impl Fonte for Solta<'_> {
         self.bit(contexto)
     }
 
-    fn cabe(&self) -> bool {
-        self.i <= self.b.len() + PASSA
+    fn cabe(&self, _: [usize; 2]) -> bool {
+        self.i <= self.b.len() + SOLTO_DEMAIS
     }
 
-    fn leu_tudo(&self) -> bool {
-        self.i + SOBRA >= self.b.len()
+    fn leu_tudo(&self, _: [usize; 2]) -> bool {
+        self.i + SOLTO_DEMAIS >= self.b.len()
     }
 }
 

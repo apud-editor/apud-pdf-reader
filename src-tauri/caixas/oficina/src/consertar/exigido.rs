@@ -64,11 +64,11 @@ pub fn falta(m: &Mapa, d: &Dictionary, papel: Papel, pagina: bool, duvida: bool)
                 let conhecida = COMUNS.contains(&n) || [&b"Arial"[..], b"Times", b"Courier"].iter().any(|c| n.starts_with(c));
                 !conhecida && (duvida || n.iter().any(|b| *b >= 0x80) || COMUNS.iter().any(|c| quase(n, c, false) || n.len() > 2 && c.starts_with(n)))
             });
-            !codigo || !comum() || duvida && !larguras(m, d) || tipo != Some(b"Type3") && !tem(b"BaseFont") || tipo == Some(b"Type0") && !tem(b"DescendantFonts")
+            !codigo || !comum() || !larguras(m, d, duvida) || tipo != Some(b"Type3") && !tem(b"BaseFont") || tipo == Some(b"Type0") && !tem(b"DescendantFonts")
         }
         // A janelinha de um comentário nem sempre diz onde fica.
         (Papel::Anotacao, tipo) => !tem(b"Rect") && tipo != Some(b"Popup") || !tipo.is_some_and(|t| ANOTACOES.contains(&t)) || !medida(b"Rect") || !medida(b"QuadPoints") || !desenho(b"AP"),
-        (Papel::DaLetra, _) if duvida && d.has(b"W") => !m.campo(d, b"W").is_some_and(|w| da_composta(m, w)),
+        (Papel::DaLetra, _) if d.has(b"W") => !m.campo(d, b"W").is_some_and(|w| da_composta(m, w, duvida)),
         (Papel::Figura | Papel::Mascara, Some(b"Image")) => !tem(b"Width") || !tem(b"Height"),
         _ => pagina && (!tem(b"MediaBox") || !medida(b"MediaBox") || !medida(b"CropBox")),
     };
@@ -82,30 +82,37 @@ pub fn falta(m: &Mapa, d: &Dictionary, papel: Papel, pagina: bool, duvida: bool)
     errado || tem_campos && trocado(d, duvida) || recursos()
 }
 
-/// Uma largura para cada letra, da primeira à última.
-fn larguras(m: &Mapa, d: &Dictionary) -> bool {
+/// Uma largura para cada letra, da primeira à última. Um número que se partiu em dois empurra os outros. Só quem faz a letra às
+/// pressas deixa a lista bem mais curta.
+fn larguras(m: &Mapa, d: &Dictionary, duvida: bool) -> bool {
     let numero = |chave: &[u8]| m.campo(d, chave).and_then(|o| o.as_i64().ok());
     match (m.campo(d, b"Widths"), numero(b"FirstChar"), numero(b"LastChar")) {
-        (Some(Object::Array(v)), Some(de), Some(ate)) => v.len() as i64 == ate - de + 1,
+        (Some(Object::Array(v)), Some(de), Some(ate)) => {
+            let faltam = ate.saturating_sub(de).saturating_add(1) - v.len() as i64;
+            faltam == 0 || faltam > 2 && !duvida
+        }
         _ => true,
     }
 }
 
-/// As larguras de uma letra composta: "de [uma, outra…]", ou "de, até, quanto".
-fn da_composta(m: &Mapa, w: &Object) -> bool {
+/// As larguras de uma letra composta: "de [uma, outra…]", ou "de, até, quanto". Com `duvida`, a mesma letra não aparece duas
+/// vezes.
+fn da_composta(m: &Mapa, w: &Object, duvida: bool) -> bool {
     let Object::Array(v) = w else { return false };
     let mut v = v.iter().filter_map(|o| m.seguir(o));
+    let mut trechos = Vec::new();
     while let Some(de) = v.next() {
-        let certo = de.as_i64().is_ok() && match v.next() {
-            Some(Object::Array(v)) => v.iter().all(|o| m.seguir(o).is_some_and(|o| o.as_float().is_ok())),
-            Some(ate) => ate.as_i64().is_ok() && v.next().is_some_and(|o| o.as_float().is_ok()),
-            None => false,
+        let Ok(de) = de.as_i64() else { return false };
+        let ate = match v.next() {
+            Some(Object::Array(v)) if v.iter().all(|o| m.seguir(o).is_some_and(|o| o.as_float().is_ok())) => Some(de.saturating_add(v.len() as i64) - 1),
+            Some(ate) if v.next().is_some_and(|o| o.as_float().is_ok()) => ate.as_i64().ok(),
+            _ => None,
         };
-        if !certo {
-            return false;
-        }
+        let Some(ate) = ate else { return false };
+        trechos.push((de, ate));
     }
-    true
+    trechos.sort_unstable();
+    !duvida || trechos.windows(2).all(|t| t[0].1 < t[1].0)
 }
 
 /// O começo de um nome e o fim de outro: o que havia entre eles se perdeu.

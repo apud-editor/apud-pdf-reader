@@ -11,6 +11,7 @@ mod calados;
 mod ccitt;
 mod colados;
 mod desenho;
+mod elos;
 #[cfg(test)]
 mod estragador;
 mod exigido;
@@ -20,10 +21,12 @@ mod jpeg;
 mod jpx;
 #[cfg(test)]
 mod letra_trocada;
+mod letra_crua;
 mod mapa;
 #[cfg(test)]
 mod medida;
 mod nomes;
+mod numeros;
 mod oque;
 mod quebras;
 mod salvar;
@@ -242,8 +245,12 @@ fn uma(motor: &Motor, bytes: &[u8], lido: &mut Varrido, parte: Parte, senha: &st
     let mexido = mexido.filter(|q| *q != quebras::Quebras::EraCr || !mapa.quebras_certas());
     let mut nomes = nomes::arrumar(&mut mapa);
     nomes::ligar(&mut mapa, &mut nomes);
-    let arvore = arvore::arvore(&mapa);
-    let salvo = salvar::salvar(&mut mapa, &arvore, &nomes, indice_certo && !arvore.mudou, mexido, mexido.is_some() || memchr::memchr(b'\r', bytes).is_none());
+    let numeros = numeros::arrumar(&mut mapa);
+    nomes.mudou |= numeros.mudou;
+    nomes.fora.juntar(numeros.fora);
+    let mut arvore = arvore::arvore(&mapa);
+    arvore.sem_ordem |= numeros.sem_ordem;
+    let salvo = salvar::salvar(&mut mapa, &arvore, &nomes, &numeros.faltam, indice_certo && !arvore.mudou, mexido, mexido.is_some() || memchr::memchr(b'\r', bytes).is_none());
     let paginas = salvo.paginas.len();
     if salvo.faltas.iter().all(|f| f & salvar::EM_BRANCO != 0) {
         return Ok((Recomposto::Nada, Feito::default()));

@@ -242,6 +242,13 @@ impl Que {
         })
     }
 
+    /// Um número trocado faz uma letra apontar para outra coisa, e os nomes dessa outra coisa não são os de uma letra.
+    fn e_outra(self, d: &Dictionary) -> bool {
+        let conhecidos = |que: Que| que.campos().iter().filter(|(certo, _)| *certo != "Type" && d.has(certo.as_bytes())).count();
+        let meus = conhecidos(self);
+        !self.campos().is_empty() && !matches!(self, Que::Figura | Que::Aparencia) && [Que::Letra, Que::Descritor, Que::Jeito, Que::Pagina, Que::Anotacao, Que::Figura, Que::Aparencia, Que::Catalogo].into_iter().any(|que| conhecidos(que) > meus)
+    }
+
     /// O que a tela diz quando não se sabe que campo era. O que é da página se marca nela.
     fn duvida(self, fora: &mut Fora) {
         match self {
@@ -334,7 +341,7 @@ pub fn arrumar(m: &mut Mapa) -> Achados {
     }));
     let mut vistos = BTreeSet::new();
     while let Some((n, que)) = fila.pop() {
-        if !vistos.insert(n) {
+        if m.dicionario(n).is_some_and(|d| que.e_outra(d)) || !vistos.insert(n) {
             continue;
         }
         let Some(mut o) = m.coisas.get_mut(&n).map(|c| std::mem::replace(&mut c.objeto, Object::Null)) else { continue };

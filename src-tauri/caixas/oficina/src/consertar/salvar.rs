@@ -12,6 +12,7 @@ use super::ccitt::{self, Fax};
 use super::jbig2;
 use super::jpeg;
 use super::jpx;
+use super::letra_crua;
 use super::mapa::{e_do_tipo, Coisa, Mapa};
 use super::nomes::Achados;
 use super::quebras::Quebras;
@@ -160,11 +161,11 @@ struct Quebrado {
     sem_filtro: bool,
 }
 
-/// `mexido`: as quebras de linha do arquivo parecem trocadas. `duvida`: podem estar.
-pub fn salvar(m: &mut Mapa, arvore: &Arvore, nomes: &Achados, indice_inteiro: bool, mexido: Option<Quebras>, duvida: bool) -> Salvo {
+/// `apontam`: o que falta onde um campo apontava para outra coisa. `mexido`: as quebras de linha do arquivo parecem trocadas. `duvida`: podem estar.
+pub fn salvar(m: &mut Mapa, arvore: &Arvore, nomes: &Achados, apontam: &BTreeMap<u32, u8>, indice_inteiro: bool, mexido: Option<Quebras>, duvida: bool) -> Salvo {
     let suspeito = !indice_inteiro || m.sumiram || m.coisas.values().any(|c| c.estrago);
     let mut o = Oficio { indice_inteiro, suspeito, livre: m.numero_livre(), marcas: BTreeMap::new(), pedacos: BTreeMap::new(), perfis: BTreeMap::new(), conta_vale: duvida || !indice_inteiro, jpx: BTreeMap::new(), mexido, m };
-    o.salvar(arvore, nomes)
+    o.salvar(arvore, nomes, apontam)
 }
 
 struct Oficio<'m, 'a> {
@@ -197,8 +198,9 @@ impl Oficio<'_, '_> {
         }
     }
 
-    fn salvar(&mut self, arvore: &Arvore, nomes: &Achados) -> Salvo {
+    fn salvar(&mut self, arvore: &Arvore, nomes: &Achados, apontam: &BTreeMap<u32, u8>) -> Salvo {
         let mut ja = BTreeSet::new();
+        let mut repetidas = Vec::new();
         let mut paginas = Vec::with_capacity(arvore.folhas.len());
         for folha in &arvore.folhas {
             let n = match folha {
@@ -210,6 +212,7 @@ impl Oficio<'_, '_> {
                         let (objeto, estrago) = (c.objeto.clone(), c.estrago);
                         self.m.por_nova(numero, objeto, None);
                         self.m.coisas.get_mut(&numero).expect("acabou de entrar").estrago = estrago;
+                        repetidas.extend(outra.map(|n| (n, numero)));
                     }
                     numero
                 }
@@ -270,6 +273,13 @@ impl Oficio<'_, '_> {
         }
         for n in nomes.faltam.iter().filter(|n| papeis.contains_key(n)) {
             self.marcar(*n, falta(papeis[n]));
+        }
+        for (n, falta) in apontam.iter().filter(|(n, _)| papeis.contains_key(n)) {
+            self.marcar(*n, *falta);
+        }
+        // O que falta numa página falta também onde ela aparece de novo.
+        for (n, outra) in repetidas {
+            self.marcar(outra, apontam.get(&n).copied().unwrap_or(0) | if nomes.faltam.contains(&n) { OUTRA } else { 0 });
         }
         self.examinar_todos(&papeis);
         self.suspeito |= !self.marcas.is_empty();
@@ -560,7 +570,7 @@ impl Oficio<'_, '_> {
     /// Um JPEG 2000 demora a se ler: vários vão ao mesmo tempo.
     fn ler_as_demoradas(&mut self, numeros: &[(u32, Papel)]) {
         let e_jpx = |c: &Coisa| c.objeto.as_dict().is_ok_and(|d| matches!(filtros(d, |o| self.m.seguir(o))[..], [(b"JPXDecode", _)]));
-        let quais: Vec<(u32, &[u8])> = numeros.iter().filter_map(|(n, _)| Some((*n, &self.m.coisas[n]))).filter(|(_, c)| e_jpx(c)).filter_map(|(n, c)| Some((n, c.dados.as_deref()?))).collect();
+        let quais: Vec<(u32, &[u8])> = numeros.iter().map(|(n, _)| (*n, &self.m.coisas[n])).filter(|(_, c)| e_jpx(c)).filter_map(|(n, c)| c.dados.as_deref().map(|b| (n, b))).collect();
         let lidas = crate::diminuir::em_paralelo(&quais, |(_, b)| Some(jpx::inteiro(b)));
         self.jpx = quais.iter().zip(lidas).map(|((n, _), lida)| (*n, lida.unwrap_or(false))).collect();
     }
@@ -599,7 +609,7 @@ impl Oficio<'_, '_> {
             [] if matches!(papel, Conteudo | Desenho | Aparencia) && (!legivel(dados) || self.suspeito && !so_comandos(dados)) => Estado::ContaErrada,
             // Aqui não há conta que diga se um byte mudou com as quebras.
             [] if !e_texto && self.mexido.is_some_and(|q| q == Quebras::EraCr || !c.exato) => Estado::ContaErrada,
-            [] if papel == ArquivoDeLetra => da_letra(dados, c.exato),
+            [] if papel == ArquivoDeLetra => if letra_crua::inteira(dados, c.exato) { Estado::Inteiro } else { Estado::ContaErrada },
             [] => Estado::Inteiro,
             [(foto, dito)] if e_de_foto(foto) => da_foto(foto, self.jpx.get(&n).copied(), fax(*dito), dados, c.comprido, c.curto || !c.exato && maior_buraco(dados).is_some_and(|(_, n)| n >= 16), self.mexido.is_some_and(|q| q == Quebras::EraCr || !c.exato)),
             _ => {
@@ -610,9 +620,11 @@ impl Oficio<'_, '_> {
                     Estado::SemFim => Estado::Cortado,
                     outro => outro,
                 };
+                let sem_conta = !filtros.iter().any(|f| matches!(f.0, b"FlateDecode" | b"Fl"));
                 let nomeia = || a.bytes.is_empty() || memchr::memmem::find(&a.bytes, b"begin").is_some();
                 match &a.foto {
                     None if papel == Nomes && estado == Estado::Inteiro && !nomeia() => Estado::ContaErrada,
+                    None if papel == ArquivoDeLetra && estado == Estado::Inteiro && sem_conta && !letra_crua::inteira(&a.bytes, true) => Estado::ContaErrada,
                     Some((foto, dito)) if estado == Estado::Inteiro => da_foto(foto, None, fax(Some(dito)), &a.bytes, false, false, false),
                     _ => estado,
                 }
@@ -911,54 +923,6 @@ fn e_de_foto(filtro: &[u8]) -> bool {
     matches!(filtro, b"DCTDecode" | b"DCT" | b"JPXDecode" | b"JBIG2Decode" | b"CCITTFaxDecode" | b"CCF")
 }
 
-/// Uma letra guardada sem apertar. As do tipo TrueType são feitas de tabelas, e trazem uma conta para cada uma. `exato`: tem o
-/// tamanho que diz ter.
-fn da_letra(b: &[u8], exato: bool) -> Estado {
-    let quatro = |i: usize| b.get(i..i + 4).map(|v| u32::from_be_bytes([v[0], v[1], v[2], v[3]]));
-    if !matches!(quatro(0), Some(0x0001_0000 | 0x7472_7565 | 0x4f54_544f)) {
-        return if maior_buraco(b).is_some_and(|(_, n)| n >= 16) { Estado::ContaErrada } else { Estado::Inteiro };
-    }
-    let quantas = b.get(4..6).map_or(0, |v| usize::from(v[0]) << 8 | usize::from(v[1]));
-    // O nome de cada tabela, onde ela está, e se a conta dela bate.
-    let mut tabelas: Vec<([u8; 4], usize, bool)> = Vec::new();
-    let (mut furada, mut curtas) = (false, false);
-    for i in (0..quantas).map(|i| 12 + i * 16) {
-        let (Some(nome), Some(conta), Some(de), Some(tamanho)) = (quatro(i).map(u32::to_be_bytes), quatro(i + 4), quatro(i + 8), quatro(i + 12)) else { return Estado::Cortado };
-        furada |= b[i..i + 16] == [0; 16];
-        let Some(tabela) = (de as usize).checked_add(tamanho as usize).and_then(|ate| b.get(de as usize..ate)) else {
-            // Há letras que dizem ter mais do que têm.
-            if exato { continue }
-            return Estado::Cortado;
-        };
-        let mut soma = tabela.chunks(4).fold(0u32, |s, c| s.wrapping_add((0..4).fold(0, |n, i| n << 8 | u32::from(*c.get(i).unwrap_or(&0)))));
-        if &nome == b"head" {
-            soma = soma.wrapping_sub(quatro(de as usize + 8).unwrap_or(0));
-            curtas = tabela.get(51) == Some(&0);
-        }
-        tabelas.push((nome, de as usize, soma == conta));
-        if soma != conta {
-            // Só no desenho das letras, e nas contas que o ajeitam, os zeros seguidos não são comuns.
-            let zeros = if matches!(&nome, b"glyf" | b"CFF " | b"fpgm" | b"prep") { 16 } else { usize::MAX };
-            furada |= maior_buraco(tabela).is_some_and(|(p, n)| n >= zeros && p > 0 && p + n < tabela.len());
-            // Onde começa o desenho de cada letra: um não vem antes do outro.
-            let lugares: Vec<u32> = if &nome == b"loca" { tabela.chunks_exact(if curtas { 2 } else { 4 }).map(|c| c.iter().fold(0, |n, b| n << 8 | u32::from(*b))).collect() } else { Vec::new() };
-            furada |= !lugares.is_sorted();
-        }
-    }
-    // Há programas que não refazem as contas quando tiram as letras que não se usam: sozinha, a conta errada não prova nada.
-    // Mas eles mexem em várias tabelas, e um estrago, em uma só, ou em duas que estão juntas.
-    tabelas.sort_by_key(|t| t.1);
-    let erradas: Vec<usize> = (0..tabelas.len()).filter(|i| !tabelas[*i].2).collect();
-    let do_desenho = |i: &usize| matches!(&tabelas[*i].0, b"glyf" | b"loca" | b"hmtx" | b"hhea" | b"maxp" | b"CFF ");
-    let estragou = match erradas[..] {
-        [] => false,
-        [i] => tabelas.len() > 4 && (do_desenho(&i) || &tabelas[i].0 == b"cmap"),
-        [i, j] => tabelas.len() > 5 && j == i + 1 && (do_desenho(&i) || do_desenho(&j)) && !(matches!(&tabelas[i].0, b"glyf" | b"loca") && matches!(&tabelas[j].0, b"glyf" | b"loca")),
-        _ => false,
-    };
-    if furada || estragou || !exato && !erradas.is_empty() { Estado::ContaErrada } else { Estado::Inteiro }
-}
-
 /// `lida`: se já se sabe a resposta. `fax`: a altura de um escaneado se diz em dois lugares, e um deles pode errar. `mexida`: algum byte pode ter mudado com as quebras de linha.
 fn da_foto(formato: &[u8], lida: Option<bool>, fax: [Option<Fax>; 2], b: &[u8], comprida: bool, curto: bool, mexida: bool) -> Estado {
     let furada = |zeros| maior_buraco(b).is_some_and(|(_, n)| n >= zeros);
@@ -1030,7 +994,7 @@ struct Faxina<'f, 'm, 'a> {
 }
 
 /// Sem o tipo e o nome, nenhum leitor sabe que letra é.
-fn e_letra(d: &Dictionary) -> bool {
+pub fn e_letra(d: &Dictionary) -> bool {
     let tipo = d.get(b"Subtype").and_then(Object::as_name).unwrap_or_default();
     let conhecido = matches!(tipo, b"Type0" | b"Type1" | b"MMType1" | b"TrueType" | b"CIDFontType0" | b"CIDFontType2");
     tipo == b"Type3" || conhecido && (d.has(b"BaseFont") || d.has(b"FontDescriptor"))
