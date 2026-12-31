@@ -9,11 +9,13 @@ pub const ABERTO_DEMAIS: usize = 512 << 20;
 
 const NO_MEIO: usize = 256 << 20;
 
+const BLOCO_FINAL: [u8; 5] = [1, 0, 0, 0xff, 0xff];
+
 /// Do melhor para o pior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Estado {
     Inteiro,
-    /// Leu-se tudo o que há, sem defeito, e falta a marca do fim. Há programas que não a escrevem.
+    /// Leu-se tudo o que há, sem defeito, e só falta a marca do fim. Há programas que não a escrevem.
     SemFim,
     /// Abriu até o fim, mas a conta que confere não bate: algum byte mudou.
     ContaErrada,
@@ -155,7 +157,12 @@ pub fn desapertar(b: &[u8], guarda: usize) -> Desapertado {
                 break if anda.is_none() { Estado::Cortado } else if bate { Estado::Inteiro } else { Estado::ContaErrada };
             }
             Ok(_) if !lixo && (z.total_in() as usize, z.total_out() as usize) != (entrou, saiu) => {}
-            Ok(_) if !lixo && anda.is_some() && de + z.total_in() as usize == b.len() => break if tem_buraco(b) { Estado::Cortado } else { Estado::SemFim },
+            Ok(_) if !lixo && anda.is_some() && de + z.total_in() as usize == b.len() => {
+                // Só acaba ali se um bloco final vazio couber na emenda: no meio de outro bloco, ele se lê como mais conteúdo.
+                let ate = z.total_out();
+                let coube = matches!(z.decompress(&BLOCO_FINAL, &mut caixa, FlushDecompress::None), Ok(Status::StreamEnd)) && z.total_out() == ate;
+                return Desapertado { bytes: saida, estado: if coube && !tem_buraco(b) { Estado::SemFim } else { Estado::Cortado }, lido: b.len() };
+            }
             _ => break Estado::Cortado,
         }
     };
@@ -401,7 +408,7 @@ mod testes {
         let apertado = apertar(&texto);
         for corte in [10, apertado.len() / 2, apertado.len() - 9] {
             let (b, estado) = com(&apertado[..corte], "<</Filter/FlateDecode>>");
-            assert!(matches!(estado, Estado::Cortado | Estado::SemFim));
+            assert_eq!(estado, Estado::Cortado);
             assert!(texto.starts_with(&b) && b.len() + 40_000 / 5 > texto.len() * corte / apertado.len() / 2, "{} de {corte}", b.len());
         }
         let mut mudado = apertado.clone();
@@ -410,6 +417,16 @@ mod testes {
         assert_eq!(com(&mudado, "<</Filter/FlateDecode>>"), (texto, Estado::ContaErrada));
         // Sem os últimos bytes, que são só a conta, o conteúdo está todo ali.
         assert_eq!(com(&apertado[..fim - 1], "<</Filter/FlateDecode>>").1, Estado::Inteiro);
+    }
+
+    #[test]
+    fn quem_nao_escreve_a_marca_do_fim_nao_passa_por_cortado() {
+        let texto = b"0 0 9 9 re f ".repeat(40);
+        let mut z = flate2::Compress::new(flate2::Compression::default(), true);
+        let mut b = Vec::with_capacity(4096);
+        z.compress_vec(&texto, &mut b, flate2::FlushCompress::Sync).unwrap();
+        assert_eq!(com(&b, "<</Filter/FlateDecode>>"), (texto, Estado::SemFim));
+        assert_eq!(com(&b[..b.len() - 6], "<</Filter/FlateDecode>>").1, Estado::Cortado);
     }
 
     #[test]
