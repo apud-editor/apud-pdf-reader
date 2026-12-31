@@ -9,6 +9,7 @@ mod arvore;
 #[cfg(test)]
 mod calados;
 mod ccitt;
+mod colados;
 mod desenho;
 #[cfg(test)]
 mod estragador;
@@ -17,9 +18,12 @@ mod fora;
 mod jbig2;
 mod jpeg;
 mod jpx;
+#[cfg(test)]
+mod letra_trocada;
 mod mapa;
 #[cfg(test)]
 mod medida;
+mod nomes;
 mod oque;
 mod quebras;
 mod salvar;
@@ -31,12 +35,12 @@ use crate::inteiro::Inteiro;
 use crate::montar::{self, Escolhida, Origem, Passo};
 use crate::pdfium::{motor, Motor};
 use achar::{varrer, Varrido};
+use colados::{aponta_um_indice, partes, Parte};
 use lopdf::{EncryptionState, Object, Stream};
 use mapa::Mapa;
 pub use oque::OQue;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::ops::Range;
 use std::path::PathBuf;
 
 /// O que se diz de um conserto. O PDF novo vai no anexo.
@@ -127,7 +131,7 @@ pub fn consertar(bytes: &[u8], senha: &str, vistas: Option<u32>) -> Result<(Cons
 /// consertar aqui, ou quando não é um PDF só.
 pub(crate) fn na_memoria(motor: &Motor, bytes: &[u8], senha: &str) -> Option<(Consertado, Vec<u8>)> {
     let mut lido = varrer(bytes);
-    let parte = partes(bytes, &lido).try_into().map(|[parte]: [Range<usize>; 1]| parte).ok()?;
+    let parte = partes(bytes, &lido).try_into().map(|[parte]: [Parte; 1]| parte).ok()?;
     let comeca_bem = comeca_bem(bytes, &lido);
     match uma(motor, bytes, &mut lido, parte, senha, comeca_bem, None) {
         Ok((Recomposto::Pronto(c), feito)) => Some((c, feito.pdf)),
@@ -205,21 +209,19 @@ fn recompor(bytes: &[u8], lido: &mut Varrido, senha: &str, vistas: Option<u32>, 
 }
 
 /// Um dos PDFs do arquivo.
-fn uma(motor: &Motor, bytes: &[u8], lido: &mut Varrido, parte: Range<usize>, senha: &str, pode_estar_bom: bool, vistas: Option<u32>) -> Result<(Recomposto, Feito), Falha> {
+fn uma(motor: &Motor, bytes: &[u8], lido: &mut Varrido, parte: Parte, senha: &str, pode_estar_bom: bool, vistas: Option<u32>) -> Result<(Recomposto, Feito), Falha> {
     // Sem índice, o PDFium faz um a seu modo, que aqui não serve para nada e pode não acabar nunca.
     let original = if pode_estar_bom && aponta_um_indice(bytes, lido) && mapa::indices_cabem(bytes, lido) { motor.abrir(bytes, Some(senha)) } else { Err(Falha::nova(Motivo::Estragado, "tem mais que um PDF aqui")) };
-    if let Err(f) = &original {
-        // Com o índice certo, a senha errada é só uma senha errada.
-        if f.motivo == Motivo::PedeSenha {
-            return Err(f.clone());
-        }
-    }
+    // Com o índice certo, a senha errada é só uma senha errada, a não ser que o estrago seja no que guarda a senha.
+    let pede = original.as_ref().err().filter(|f| f.motivo == Motivo::PedeSenha).cloned();
     let original = original.ok();
     let indice_certo = original.as_ref().is_some_and(|p| p.indice_certo());
     let (quebras, desfeito) = quebras::olhar(bytes);
     // Um byte a mais ou a menos por linha tiraria o índice do lugar.
     let mexido = quebras.or(desfeito.as_ref().map(|_| quebras::Quebras::FaltaCr)).filter(|q| *q == quebras::Quebras::EraCr || !indice_certo);
     let mut mapa = match (Mapa::novo(bytes, lido, parte.clone(), senha, quebras.filter(|_| !indice_certo)), &original) {
+        (Err(f), _) if pede.is_some() && f.detalhe != mapa::TRAVA_TORTA => return Err(pede.unwrap_or(f)),
+        (Ok(m), _) if pede.is_some() && !m.trava_mudou => return Err(pede.expect("acabou de se ver")),
         // Uma cifra que só o PDFium entende: se para ele está tudo certo, está em ordem.
         (Err(f), Some(p)) if f.motivo != Motivo::Estragado && indice_certo && p.cifrado() && p.paginas() > 0 && (0..p.paginas()).all(|i| p.tem_pagina(i)) => return Ok((Recomposto::EmOrdem(p.paginas() as u32), Feito::default())),
         // Sem a trava da senha, nada do que está cifrado se lê.
@@ -229,17 +231,19 @@ fn uma(motor: &Motor, bytes: &[u8], lido: &mut Varrido, parte: Range<usize>, sen
     let mut relido;
     if let Some(desfeito) = desfeito.as_ref().filter(|_| !indice_certo && partes_iguais(&parte, bytes)) {
         relido = varrer(desfeito);
-        let outro = Mapa::novo(desfeito, &mut relido, 0..desfeito.len(), senha, Some(quebras::Quebras::FaltaCr))?;
+        let tudo = Parte { onde: 0..desfeito.len(), comeco: relido.comecos.first().copied().unwrap_or(0) };
+        let outro = Mapa::novo(desfeito, &mut relido, tudo, senha, Some(quebras::Quebras::FaltaCr))?;
         if outro.inteiros() > mapa.inteiros() {
             mapa = outro;
         }
     }
     // Um índice que continua num lugar que não existe não conta tudo.
-    let indice_certo = indice_certo && mapa.finais.iter().all(|d| d.get(b"Prev").and_then(Object::as_i64).map_or(true, |i| usize::try_from(i).is_ok_and(|i| i < bytes.len()))) && !mapa.desmentido && !lido.tortos.iter().any(|i| parte.contains(i));
+    let indice_certo = indice_certo && mapa.finais.iter().all(|d| d.get(b"Prev").and_then(Object::as_i64).map_or(true, |i| usize::try_from(i).is_ok_and(|i| i < bytes.len()))) && !mapa.desmentido && !lido.tortos.iter().any(|i| parte.onde.contains(i));
     let mexido = mexido.filter(|q| *q != quebras::Quebras::EraCr || !mapa.quebras_certas());
-    let renomeado = fora::arrumar_nomes(&mut mapa);
+    let mut nomes = nomes::arrumar(&mut mapa);
+    nomes::ligar(&mut mapa, &mut nomes);
     let arvore = arvore::arvore(&mapa);
-    let salvo = salvar::salvar(&mut mapa, &arvore, indice_certo && !arvore.mudou, mexido, mexido.is_some() || memchr::memchr(b'\r', bytes).is_none());
+    let salvo = salvar::salvar(&mut mapa, &arvore, &nomes, indice_certo && !arvore.mudou, mexido, mexido.is_some() || memchr::memchr(b'\r', bytes).is_none());
     let paginas = salvo.paginas.len();
     if salvo.faltas.iter().all(|f| f & salvar::EM_BRANCO != 0) {
         return Ok((Recomposto::Nada, Feito::default()));
@@ -247,7 +251,7 @@ fn uma(motor: &Motor, bytes: &[u8], lido: &mut Varrido, parte: Range<usize>, sen
     let em_ordem = !arvore.torta && !arvore.incerta && !arvore.mudou;
     // Uma lista de páginas esquisita, mas que não perdeu nada, não é um estrago.
     let esquisita = || indice_certo && !arvore.muda && !mapa.sem_final && arvore.folhas.iter().all(|f| f.is_some_and(|n| mapa.coisas.contains_key(&n))) && !mapa.coisas.values().any(|c| c.estrago && c.objeto.as_dict().is_ok_and(|d| d.has(b"Kids")));
-    let inteiro = !salvo.estrago && !renomeado && original.as_ref().is_some_and(|p| p.cifrado() == mapa.cifra.is_some()) && arvore.sem_lugar == 0 && !mapa.parou && (em_ordem || esquisita());
+    let inteiro = !salvo.estrago && !nomes.mudou && !mapa.trava_mudou && !arvore.outra_conta && original.as_ref().is_some_and(|p| p.cifrado() == mapa.cifra.is_some()) && arvore.sem_lugar == 0 && !mapa.parou && (em_ordem || esquisita());
     if let Some(p) = original.as_ref().filter(|p| inteiro && indice_certo && p.paginas() == paginas && vistas.is_none_or(|v| v as usize == paginas)) {
         if (0..paginas).all(|i| p.tem_pagina(i)) {
             return Ok((Recomposto::EmOrdem(paginas as u32), Feito::default()));
@@ -261,8 +265,8 @@ fn uma(motor: &Motor, bytes: &[u8], lido: &mut Varrido, parte: Range<usize>, sen
     Ok((Recomposto::Pronto(consertado), feito))
 }
 
-fn partes_iguais(parte: &Range<usize>, bytes: &[u8]) -> bool {
-    parte.end == bytes.len()
+fn partes_iguais(parte: &Parte, bytes: &[u8]) -> bool {
+    parte.onde.end == bytes.len()
 }
 
 /// Um PDF são, e a trava dele, se o de antes tinha uma.
@@ -296,64 +300,6 @@ fn conferir(motor: &Motor, pdf: &[u8], senha: &str, paginas: usize) -> Result<()
         return Err(Falha::nova(Motivo::Estrutura, "o PDF consertado não abriu inteiro"));
     }
     Ok(())
-}
-
-/// Onde começa e acaba cada PDF. Quase sempre é um só.
-fn partes(b: &[u8], lido: &Varrido) -> Vec<Range<usize>> {
-    let dali = |onde: &Range<usize>| &lido.achados[lido.achados.partition_point(|a| a.lugar < onde.start)..lido.achados.partition_point(|a| a.lugar < onde.end)];
-    let tem = |onde: &Range<usize>, tipo: &[u8]| dali(onde).iter().any(|a| mapa::e_do_tipo(&a.objeto, tipo));
-    let mut cortes = vec![0];
-    for (i, &c) in lido.comecos.iter().enumerate().skip(1) {
-        let de = *cortes.last().unwrap_or(&0);
-        // Uma versão nova do mesmo PDF também pode trazer um começo; ela não se sustenta sozinha.
-        let sozinho = |r: Range<usize>| tem(&r, b"Page") || tem(&r, b"ObjStm");
-        // O de antes pode ter sido cortado antes da primeira página. Então quem diz que este é outro é o índice dele.
-        let ate = lido.comecos.get(i + 1).copied().unwrap_or(b.len());
-        let e_outro = || !dali(&(de..c)).is_empty() && onde_diz_o_fim(&b[c..ate]).is_some_and(|i| e_indice(b, c.saturating_add(i)));
-        if (sozinho(de..c) || e_outro()) && sozinho(c..b.len()) && !continua(b, c) {
-            cortes.push(c);
-        }
-    }
-    let mut v: Vec<Range<usize>> = cortes.iter().enumerate().map(|(i, de)| *de..cortes.get(i + 1).copied().unwrap_or(b.len())).collect();
-    // Um download que recomeçou deixa um pedaço do mesmo PDF antes dele, ou depois.
-    let comeco = |r: &Range<usize>| lido.comecos.iter().find(|c| r.contains(c)).map_or(r.start, |c| *c);
-    let mut i = 0;
-    while v.len() > 1 && i < v.len() {
-        let este = &b[comeco(&v[i])..v[i].end];
-        let e_pedaco = |outro: &Range<usize>| {
-            let outro = &b[comeco(outro)..outro.end];
-            este.len() <= outro.len() && outro.starts_with(&este[..este.len() - este.len().min(16)])
-        };
-        if v.iter().enumerate().any(|(j, outro)| j != i && e_pedaco(outro)) {
-            v.remove(i);
-        } else {
-            i += 1;
-        }
-    }
-    v
-}
-
-/// O fim do arquivo diz onde está o índice, e lá há um.
-fn aponta_um_indice(b: &[u8], lido: &Varrido) -> bool {
-    let comeco = lido.comecos.first().copied().unwrap_or(0);
-    onde_diz_o_fim(b).is_some_and(|i| e_indice(b, i) || e_indice(b, i.saturating_add(comeco)))
-}
-
-fn onde_diz_o_fim(b: &[u8]) -> Option<usize> {
-    let p = memchr::memmem::rfind(b, b"startxref")?;
-    Some(b[p + 9..].iter().skip_while(|c| achar::separa(**c)).take_while(|c| c.is_ascii_digit()).fold(0usize, |n, c| n.saturating_mul(10).saturating_add(usize::from(c - b'0'))))
-}
-
-fn e_indice(b: &[u8], i: usize) -> bool {
-    let resto = b.get(i..).unwrap_or(&[]);
-    let resto = &resto[resto.iter().take(40).take_while(|c| achar::separa(**c)).count()..];
-    resto.starts_with(b"xref") || resto.iter().take(20).position(|c| *c == b'o').is_some_and(|p| resto[p..].starts_with(b"obj"))
-}
-
-/// O que começa em `c` é a continuação do que vem antes: o fim dele aponta um índice contando desde o começo do arquivo.
-fn continua(b: &[u8], c: usize) -> bool {
-    let Some(numero) = onde_diz_o_fim(&b[c..]) else { return false };
-    numero >= c && e_indice(b, numero) && !e_indice(b, c.saturating_add(numero))
 }
 
 /// Refaz o PDF pela montagem das ferramentas.

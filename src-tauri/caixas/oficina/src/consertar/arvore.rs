@@ -24,6 +24,8 @@ pub struct Arvore {
     pub torta: bool,
     /// Um pedaço dela não diz que páginas tem.
     pub muda: bool,
+    /// Ela diz ter outro tanto de páginas, e há leitores que acreditam.
+    pub outra_conta: bool,
     /// A ordem das páginas é a do arquivo, porque a lista que a dizia se perdeu.
     pub sem_ordem: bool,
     /// Uma página que a pessoa apagou pode ter voltado: a lista que não a tem se perdeu, e a de antes tomou o lugar dela.
@@ -90,7 +92,8 @@ pub fn arvore(m: &Mapa) -> Arvore {
         a.torta = true;
         (folhas, incerta) = a.sem_topo();
     }
-    let mut pronta = Arvore { catalogo, folhas, sem_lugar: a.sem_lugar, incerta, mudou: m.sem_final, torta: a.torta, muda: a.muda, sem_ordem: a.sem_ordem, antiga: a.antiga };
+    let outra_conta = topo.and_then(|n| m.campo(m.dicionario(n)?, b"Count")?.as_i64().ok()).is_none_or(|n| usize::try_from(n) != Ok(folhas.len()));
+    let mut pronta = Arvore { outra_conta, catalogo, folhas, sem_lugar: a.sem_lugar, incerta, mudou: m.sem_final, torta: a.torta, muda: a.muda, sem_ordem: a.sem_ordem, antiga: a.antiga };
     if pronta.incerta || pronta.mudou || pronta.sem_lugar > 0 {
         pronta.contar(m);
     }

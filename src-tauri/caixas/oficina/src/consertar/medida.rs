@@ -228,6 +228,58 @@ fn quanto_se_recupera_do_que_se_sorteia() {
     }
 }
 
+/// Dois PDFs colados, com a emenda estragada de vários jeitos: ou as páginas dos dois vêm, ou se diz que faltou.
+#[test]
+#[ignore]
+fn quanto_se_recupera_dos_colados() {
+    let provas: Vec<_> = provas().into_iter().filter(|(n, _, senha)| senha.is_empty() && !JA_ESTRAGADOS.iter().any(|r| n.contains(r))).filter_map(|(n, b, _)| Some((n, textos_de(&b, "")?, b))).collect();
+    let mut contas: BTreeMap<&str, [usize; 3]> = BTreeMap::new();
+    for (i, passo) in (0..provas.len()).flat_map(|i| [(i, 1), (i, 5), (i, 17), (i, 30)]) {
+        let ((na, ta, a), (nb, tb, b)) = (&provas[i], &provas[(i + passo) % provas.len()]);
+        let colado = [&a[..], b].concat();
+        let trocado = |onde: usize, com: &[u8]| [&colado[..onde], com, &colado[onde + com.len()..]].concat();
+        let sem = |de: usize, ate: usize| [&colado[..de], &colado[ate..]].concat();
+        let linha = b.iter().position(|c| *c == b'\n' || *c == b'\r').unwrap() + 1;
+        let zeros = |de: usize, quantos: usize| super::estragador::com_zeros(&colado, de, quantos);
+        for (jeito, estragado) in [
+            ("inteiros", colado.clone()),
+            ("um byte do segundo", trocado(a.len() + 3, b"Q")),
+            ("um byte do primeiro", trocado(3, b"Q")),
+            ("sem a linha do segundo", sem(a.len(), a.len() + linha)),
+            ("sem a linha do primeiro", sem(0, linha)),
+            ("menos 60 bytes na emenda", sem(a.len() - 30, a.len() + 30)),
+            ("64 zeros na emenda", zeros(a.len() - 32, 64)),
+            ("600 zeros na emenda", zeros(a.len() - 300, 600)),
+            ("3000 zeros na emenda", zeros(a.len().saturating_sub(1500), 3000)),
+            ("sem a linha e cortado", [&a[..], &b[linha..b.len() * 3 / 4]].concat()),
+        ] {
+            let conta = contas.entry(jeito).or_default();
+            conta[0] += 1;
+            let deu = consertar(&estragado, "", None);
+            let (certo, dito) = match &deu {
+                Ok((Conserto::Consertado(c), pdf)) => {
+                    let ha = textos_de(pdf, "").unwrap();
+                    let falta = |quais: &[&Vec<String>]| {
+                        let esperadas: Vec<&String> = quais.iter().flat_map(|q| q.iter()).collect();
+                        let caladas = ha.iter().enumerate().filter(|(i, t)| esperadas.get(*i) != Some(t) && !(c.assinado && esperadas.get(*i).is_some_and(|e| t.starts_with(&e[..]))) && !c.faltas.iter().any(|f| f.pagina as usize == i + 1)).count();
+                        caladas > 0 && !c.sem_ordem && !c.ultima_mudanca && !c.incerta || ha.len() + (c.sem_lugar as usize) < esperadas.len() && !c.incerta && !c.ultima_mudanca
+                    };
+                    let um_so = c.colados == 1 && (c.perdidos + c.trancados > 0 || c.ultima_mudanca || c.incerta);
+                    (c.colados == 2 && !falta(&[ta, tb]), !falta(&[ta, tb]) || um_so && (!falta(&[ta]) || !falta(&[tb])))
+                }
+                Ok((Conserto::EmOrdem { .. }, _)) => (false, false),
+                _ => (false, true),
+            };
+            conta[1] += usize::from(certo);
+            if !dito {
+                conta[2] += 1;
+                println!("calado: {na} + {nb}, {jeito}: {}", deu.map(|d| serde_json::to_string(&d.0).unwrap()).unwrap_or_default());
+            }
+        }
+    }
+    contas.iter().for_each(|(jeito, [vezes, certos, calados])| println!("{jeito:28} {vezes:4} vezes  os dois {certos:4}  calados {calados:4}"));
+}
+
 /// Numa pasta de PDFs de fora do repositório (`PASTA`), quais o PDFium abre com o índice certo e mesmo assim não são dados
 /// como em ordem.
 #[test]

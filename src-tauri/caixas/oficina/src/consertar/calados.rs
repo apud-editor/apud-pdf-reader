@@ -2,7 +2,7 @@
 //! verdade. E os que enchiam a memória.
 
 use super::testes::{a_mao, apertado, deu, feito, fluxo, prova, textos, trocado};
-use super::Conserto;
+use super::{consertar, Conserto};
 use crate::falha::Motivo;
 use std::io::Write;
 
@@ -79,6 +79,19 @@ fn com_mudanca(sao: &[u8], objetos: &[(u32, &str)], apagados: &[u32]) -> Vec<u8>
     b
 }
 
+/// Se algum objeto traz este texto.
+fn tem_escrito(pdf: &[u8], que: &str) -> bool {
+    fn tem(o: &lopdf::Object, que: &[u8]) -> bool {
+        match o {
+            lopdf::Object::String(s, _) => s == que,
+            lopdf::Object::Array(v) => v.iter().any(|o| tem(o, que)),
+            lopdf::Object::Dictionary(d) => d.iter().any(|(_, o)| tem(o, que)),
+            _ => false,
+        }
+    }
+    lopdf::Document::load_mem(pdf).unwrap().objects.values().any(|o| tem(o, que.as_bytes()))
+}
+
 fn em_ordem(b: &[u8], paginas: u32) {
     assert_eq!(deu(b), Conserto::EmOrdem { paginas });
 }
@@ -108,6 +121,42 @@ fn o_cortado_seguido_de_um_inteiro_nao_some() {
             assert!(textos(&novo, "").ends_with(&textos(&inteiro, "")), "{nome}, {vinte_avos}");
         }
     }
+}
+
+/// A primeira linha do segundo é o que diz que ele começa ali. Sem ela, os objetos dele ficavam por cima dos do primeiro.
+#[test]
+fn o_colado_que_perdeu_a_primeira_linha_nao_leva_o_outro() {
+    let (a, b) = (livro(8), livro(6));
+    let pares = [("a mão", a_mao(&a), a_mao(&b)), ("modernos", moderno(&a), moderno(&b)), ("os dois jeitos", moderno(&a), a_mao(&b)), ("mudado", com_mudanca(&a_mao(&a), &[(7, "<</FT/Tx/T(dono)/V(Ana)/Kids[8 0 R]>>")], &[]), prova("moderno")), ("iguais por fora", a_mao(&livro(4)), trocado(&a_mao(&livro(4)), b"A horta", b"O pomar"))];
+    for (nome, primeiro, segundo) in pares {
+        let (deste, daquele) = (textos(&primeiro, ""), textos(&segundo, ""));
+        let emenda = primeiro.len();
+        let colado = [&primeiro[..], &segundo].concat();
+        let sem_linha = segundo.iter().position(|c| *c == b'\n').unwrap() + 1;
+        for (jeito, estragado) in [
+            ("um byte", trocado(&colado, b"\n%PDF-", b"\n%PDQ-")),
+            ("sem a linha", [&primeiro[..], &segundo[sem_linha..]].concat()),
+            ("emenda em zeros", super::estragador::com_zeros(&colado, emenda - 300, 600)),
+            ("o primeiro sem a linha", colado[sem_linha..].to_vec()),
+        ] {
+            let (c, novo) = feito(&estragado, "");
+            // A emenda em zeros pode levar tudo o que havia do segundo, e aí se diz.
+            assert_eq!((c.colados + c.perdidos, c.paginas as usize), (2, deste.len() + if c.perdidos == 0 { daquele.len() } else { 0 }), "{nome}, {jeito}: {c:?}");
+            assert!(c.perdidos == 0 || jeito == "emenda em zeros", "{nome}, {jeito}: {c:?}");
+            let ha = textos(&novo, "");
+            let faltam = [&deste[..], &daquele].concat().iter().zip(&ha).enumerate().filter(|(i, (a, b))| a != b && !c.faltas.iter().any(|f| f.pagina as usize == i + 1)).count();
+            assert_eq!(faltam, 0, "{nome}, {jeito}: {c:?}");
+        }
+    }
+}
+
+/// O índice conta os lugares de antes do pedaço, e os de depois ficam mais adiante, como se fossem de outro PDF.
+#[test]
+fn o_pedaco_que_veio_duas_vezes_nao_e_outro_pdf() {
+    let sao = prova("direitos-do-adobe");
+    let (de, ate) = (sao.len() * 3 / 10, sao.len() * 3 / 10 + 1024);
+    let (c, _) = feito(&[&sao[..ate], &sao[de..]].concat(), "");
+    assert_eq!((c.paginas, c.colados), (1, 1));
 }
 
 #[test]
@@ -191,6 +240,50 @@ fn o_formulario_o_anexo_e_os_links_que_se_perdem_se_dizem() {
     assert!(feito(&super::estragador::com_zeros(&sao, onde, 9), "").0.anexos);
 }
 
+/// O começo de um objeto ("1 0 obj") com um byte trocado: o objeto continua lá, e volta. O do começo do documento levava junto
+/// os anexos, os campos e os destinos dos links.
+#[test]
+fn o_objeto_com_o_comeco_estragado_volta() {
+    let mut o = livro(2);
+    o[0] = b"<</Type/Catalog/Pages 2 0 R/Outlines 4 0 R/AcroForm 6 0 R/Names<</EmbeddedFiles 9 0 R/Dests 13 0 R>>>>".to_vec();
+    o[12] = b"<</Names[(alface)[22 0 R/Fit]]>>".to_vec();
+    o[4] = b"<</Title(A horta)/Parent 4 0 R/Dest(alface)>>".to_vec();
+    for sao in [a_mao(&o), moderno(&o)] {
+        em_ordem(&sao, 2);
+        let mut vistos = 0;
+        for n in 1..=o.len() {
+            let Some(onde) = memchr::memmem::find(&sao, format!("\n{n} 0 obj\n<<").as_bytes()).map(|p| p + 1) else { continue };
+            vistos += 1;
+            let algarismos = n.to_string().len();
+            for (de, por) in [(algarismos + 4, b'x'), (algarismos + 3, b'q'), (algarismos + 1, b'x'), (algarismos - 1, b'q'), (algarismos - 1, b'\0'), (0, b'7')] {
+                let mut b = sao.clone();
+                b[onde + de] = por;
+                if b == sao {
+                    continue;
+                }
+                let (c, novo) = feito(&b, "");
+                let perdeu = c.sumario || c.formulario || c.anexos || c.links || c.escondido || c.ultima_mudanca || c.incerta || !c.faltas.is_empty();
+                assert!(!perdeu && textos(&novo, "") == textos(&sao, ""), "{n}, {}: {c:?}", por as char);
+                for nome in ["lista.txt", "Rosa Pereira", "A horta", "alface"] {
+                    assert!(tem_escrito(&novo, nome), "{n}, {}: sem {nome}", por as char);
+                }
+            }
+        }
+        assert!(vistos > 3, "{vistos}");
+    }
+}
+
+/// Se o começo do documento se perdeu de vez, não se sabe o que mais ele dizia.
+#[test]
+fn sem_o_comeco_do_documento_pode_faltar_alguma_coisa() {
+    let sao = a_mao(&livro(4));
+    let onde = memchr::memmem::find(&sao, b"<</Type/Catalog").unwrap();
+    for b in [super::estragador::com_zeros(&sao, onde, 90), trocado(&sao, b"1 0 obj\n<</Type/Catalog/", b"]]]]]]]]]]]]]]]]]]]]]]]]")] {
+        let (c, _) = feito(&b, "");
+        assert!(c.anexos && c.escondido, "{c:?}");
+    }
+}
+
 /// Uma letra trocada no nome de um campo: o arquivo continua bem escrito, e sem o campo.
 #[test]
 fn o_nome_trocado_fora_da_pagina_tambem_se_nota() {
@@ -211,6 +304,37 @@ fn o_nome_trocado_fora_da_pagina_tambem_se_nota() {
     ] {
         assert!(matches!(deu(&trocado(sao, de.as_bytes(), por.as_bytes())), Conserto::Consertado(_)), "{por}");
     }
+}
+
+/// Uma letra do tipo TrueType, guardada sem apertar: as tabelas dela trazem contas, e o que não bate se nota.
+#[test]
+fn a_letra_sem_apertar_que_se_estragou_se_nota() {
+    let ttf = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/letra/archivo.ttf")).unwrap();
+    let com = |letra: &[u8]| {
+        let mut o = livro(2);
+        let (dela, larguras) = (o.len() + 1, "500 ".repeat(224));
+        o[2] = format!("<</Type/Font/Subtype/TrueType/BaseFont/Archivo/Encoding/WinAnsiEncoding/FirstChar 32/LastChar 255/Widths[{larguras}]/FontDescriptor {dela} 0 R>>").into_bytes();
+        o.push(format!("<</Type/FontDescriptor/FontName/Archivo/Flags 32/FontBBox[-200 -250 1200 900]/ItalicAngle 0/Ascent 900/Descent -250/CapHeight 700/StemV 80/FontFile2 {} 0 R>>", dela + 1).into_bytes());
+        o.push(fluxo(&format!("/Length1 {}", ttf.len()), letra));
+        a_mao(&o)
+    };
+    let sao = com(&ttf);
+    em_ordem(&sao, 2);
+    let onde = memchr::memmem::find(&sao, &ttf).unwrap();
+    let estragados = (0..ttf.len() - 64).step_by(ttf.len() / 60).map(|de| (de, super::estragador::com_zeros(&sao, onde + de, 64)));
+    let em_ordem: Vec<_> = estragados.filter(|(_, b)| matches!(deu(b), Conserto::EmOrdem { .. })).collect();
+    {
+        // O que se diz em ordem se desenha igual.
+        let motor = crate::pdfium::motor().unwrap();
+        let certo = motor.abrir(&sao, None).unwrap();
+        let mudou = |b: &[u8]| crate::conferir::diferenca(&certo, &motor.abrir(b, None).unwrap(), 0, true).unwrap().is_none_or(|d| d.media > 0.02);
+        let calados: Vec<_> = em_ordem.iter().filter(|(_, b)| mudou(b)).map(|e| e.0).collect();
+        assert!(calados.is_empty(), "{calados:?} de {}", ttf.len());
+    }
+    // Bytes a mais no meio empurram as tabelas: a letra não serve mais, e entra outra no lugar.
+    let (c, novo) = feito(&[&sao[..onde + 3000], b"12345", &sao[onde + 3000..]].concat(), "");
+    assert_eq!((c.faltas.len(), c.faltas.iter().all(|f| f.letra)), (2, true), "{c:?}");
+    assert_eq!(textos(&novo, ""), textos(&sao, ""));
 }
 
 /// Uma quebra de linha que entrou no meio de um nome.
@@ -362,4 +486,50 @@ fn o_malfeito_nao_enche_a_memoria() {
         }
     }
     std::fs::remove_dir_all(&pasta).unwrap();
+}
+
+/// Há leitores que só mostram as páginas que a lista diz ter.
+#[test]
+fn a_lista_que_diz_outro_tanto_de_paginas_nao_esta_em_ordem() {
+    let sao = a_mao(&livro(2));
+    em_ordem(&sao, 2);
+    for (de, por) in [("/Count 2", "/Coumt 2"), ("/Count 2", "/Count 0"), ("/Count 2", "        "), ("/Kids", "/Kiqs")] {
+        let (c, pdf) = feito(&trocado(&sao, de.as_bytes(), por.as_bytes()), "");
+        assert_eq!((c.paginas, c.faltas.len()), (2, 0), "{por}");
+        em_ordem(&pdf, 2);
+    }
+}
+
+#[test]
+fn o_conteudo_que_nao_diz_o_tamanho_nao_esta_em_ordem() {
+    let sao = a_mao(&livro(2));
+    let (c, pdf) = feito(&trocado(&sao, b"/Length", b"/Lengtq"), "");
+    assert_eq!((c.paginas, c.faltas.len(), textos(&pdf, "")), (2, 0, textos(&sao, "")));
+}
+
+/// A senha certa não pode sair como errada porque se estragou o que a guarda.
+#[test]
+fn o_que_guarda_a_senha_volta_ou_se_diz_estragado() {
+    let sao = prova("cifra-aes-128");
+    for (de, por) in [("/Length 128", "/Lengtq 128"), ("/CFM", "/CFq"), ("/AESV2", "/AESq2"), ("/StmF", "/StmX"), ("/StdCF /StrF", "/StdCq /StrF"), ("/Standard", "/Stqndard"), ("/P -1028", "/q -1028"), ("/U <cb", "/q <cb")] {
+        let (c, pdf) = feito(&trocado(&sao, de.as_bytes(), por.as_bytes()), "vaso");
+        assert_eq!((c.faltas.len(), textos(&pdf, "vaso")), (0, textos(&sao, "vaso")), "{por}");
+    }
+    for (de, por) in [("/V 4", "/V 9"), ("/R 4", "/R 7"), ("/O <2237e767", "/O <2237> %")] {
+        assert_eq!(consertar(&trocado(&sao, de.as_bytes(), por.as_bytes()), "vaso", None).unwrap().0, Conserto::Nada, "{por}");
+    }
+}
+
+/// O nome de uma figura é de quem fez o PDF. Se há dois parecidos sem dono, não se adivinha.
+#[test]
+fn o_nome_de_uma_letra_que_mudou_na_lista_ou_no_desenho() {
+    let mut o = livro(1);
+    let pagina = o.iter().position(|o| o.starts_with(b"<</Type/Page/")).unwrap();
+    let sao = a_mao(&o);
+    for por in ["/Fx 3 0 R>>>>/Contents", "/x1 3 0 R>>>>/Contents"] {
+        let (c, pdf) = feito(&trocado(&sao, b"/F1 3 0 R>>>>/Contents", por.as_bytes()), "");
+        assert_eq!((c.faltas.len(), textos(&pdf, "")), (0, textos(&sao, "")), "{por}");
+    }
+    o[pagina] = trocado(&o[pagina], b"/F1 3 0 R", b"/Fx 3 0 R/Fy 3 0 R");
+    assert_eq!(feito(&a_mao(&o), "").0.faltas.len(), 1);
 }

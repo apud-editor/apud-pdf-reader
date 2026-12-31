@@ -27,6 +27,8 @@ pub struct Achado {
     pub fluxo: Option<Fluxo>,
     /// Faltou um pedaço dele.
     pub estrago: bool,
+    /// O começo dele ("12 0 obj") tem um defeito. Se nem o número se lê, ele é zero.
+    pub emendado: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -81,16 +83,21 @@ pub fn varrer(b: &[u8]) -> Varrido {
     let (mut i, mut gasto) = (0, 0);
     let mut fim_marcado = 0;
     let mut no_ultimo = false;
+    // Onde acabou o último objeto.
+    let mut vao = 0;
     while let Some(p) = b.get(i..).and_then(|b| obj.find(b)).map(|p| p + i) {
-        let Some(cabeca) = cabeca(b, p) else {
-            if p >= i + 3 && b[..p].ends_with(b"end") {
-                let sobra = b[i..p - 3].iter().find(|c| !separa(**c)).is_some_and(|c| *c != b'%');
+        let fecha = p >= i + 3 && b[..p].ends_with(b"end");
+        let sobra = || b[i..p - 3].iter().find(|c| !separa(**c)).is_some_and(|c| *c != b'%');
+        let certa = cabeca(b, p).map(|c| (c, p + 3));
+        let emendado = certa.is_none();
+        let Some((cabeca, corpo)) = certa.or_else(|| if fecha && !no_ultimo { cabeca_ruim(b, vao..p - 3) } else { None }) else {
+            if fecha {
                 match v.achados.last_mut().filter(|_| no_ultimo) {
-                    Some(a) => a.estrago |= sobra,
-                    None if sobra => v.sem_cabeca.push(p),
+                    Some(a) => a.estrago |= sobra(),
+                    None if sobra() => v.sem_cabeca.push(p),
                     None => {}
                 }
-                no_ultimo = false;
+                (no_ultimo, vao) = (false, p + 3);
             }
             gasto += entre_objetos(b, i..p + 3, &mut v);
             i = p + 3;
@@ -105,20 +112,20 @@ pub fn varrer(b: &[u8]) -> Varrido {
         // Um objeto que é só um número pode ter lido como dele o número do seguinte.
         gasto += entre_objetos(b, i.min(cabeca.lugar)..cabeca.lugar, &mut v);
         let ate_a_capa = &b[..capas.get(capas.partition_point(|c| *c <= p)).copied().unwrap_or(b.len())];
-        let mut l = Leitor::novo(ate_a_capa, p + 3, PEDACOS_DEMAIS.saturating_sub(gasto));
+        let mut l = Leitor::novo(ate_a_capa, corpo, PEDACOS_DEMAIS.saturating_sub(gasto));
         let objeto = l.inteiro();
         gasto += l.gasto;
         if gasto >= PEDACOS_DEMAIS || v.achados.len() > MAIOR_NUMERO as usize {
             v.parou = true;
             return v;
         }
-        i = l.i.max(p + 3);
-        no_ultimo = false;
+        i = l.i.max(corpo);
+        (no_ultimo, vao) = (false, i);
         let Some(objeto) = objeto else {
-            v.sumidos.push((cabeca.numero, cabeca.lugar));
+            if cabeca.numero > 0 { v.sumidos.push((cabeca.numero, cabeca.lugar)) } else { v.sem_cabeca.push(cabeca.lugar) }
             continue;
         };
-        let mut achado = Achado { numero: cabeca.numero, geracao: cabeca.geracao, lugar: cabeca.lugar, objeto, fluxo: None, estrago: l.estrago };
+        let mut achado = Achado { numero: cabeca.numero, geracao: cabeca.geracao, lugar: cabeca.lugar, objeto, fluxo: None, estrago: l.estrago, emendado };
         if let Object::Dictionary(d) = &achado.objeto {
             if let Some(onde) = comeco_do_fluxo(ate_a_capa, i) {
                 let dito = match d.get(b"Length") {
@@ -127,7 +134,7 @@ pub fn varrer(b: &[u8]) -> Varrido {
                     _ => None,
                 };
                 let (fluxo, depois) = fluxo(b, ate_a_capa.len(), onde, dito, &mut fim_marcado);
-                (achado.fluxo, i) = (Some(fluxo), depois);
+                (achado.fluxo, i, vao) = (Some(fluxo), depois, depois);
             } else {
                 // Tinha conteúdo, e o começo dele se perdeu.
                 achado.estrago |= d.has(b"Length") && !segue(b, i, b"endobj");
@@ -164,9 +171,32 @@ fn cabeca(b: &[u8], p: usize) -> Option<Cabeca> {
     };
     let (geracao, de, _) = numero_antes(p, 5)?;
     let (numero, lugar, separado) = numero_antes(de, 10)?;
-    let certo = separado && numero > 0 && numero <= MAIOR_NUMERO;
+    // Sem o número, o que está antes pode ser o fim de "%PDF-1.7".
+    let certo = separado && numero > 0 && numero <= MAIOR_NUMERO && !b[..lugar].ends_with(b".");
     let furada = b[lugar..p].windows(BURACO).any(|z| z.iter().all(|c| *c == 0));
     certo.then(|| Cabeca { furada, numero, geracao: geracao.min(65_535) as u16, lugar, encosta_no_buraco: lugar >= BURACO && b[lugar - BURACO..lugar].iter().all(|c| *c == 0) })
+}
+
+/// Quase "12 0 obj": uma letra se trocou, ou se perdeu, no começo de um objeto que tem o fim. E onde está o que vem depois.
+fn cabeca_ruim(b: &[u8], onde: Range<usize>) -> Option<(Cabeca, usize)> {
+    let corpo = onde.start + b.get(onde.clone())?.windows(2).position(|c| c == b"<<" || c[0] == b'[')?;
+    let de = onde.start.max(corpo.saturating_sub(32));
+    let palavras: Vec<&[u8]> = b[de..corpo].split(|c| separa(*c)).filter(|p| !p.is_empty()).collect();
+    let (ultima, antes) = palavras.split_last()?;
+    let numeros = &antes[antes.len().saturating_sub(2)..];
+    let lugar = numeros.first().unwrap_or(ultima).as_ptr() as usize - b.as_ptr() as usize;
+    let letras = ultima.iter().filter(|c| b"obj".contains(c)).count();
+    if letras < 2 || ultima.len() > 4 {
+        return None;
+    }
+    let numero = |p: &[u8]| std::str::from_utf8(p).ok()?.parse::<u32>().ok();
+    let (n, g) = match numeros[..] {
+        [n, g] => (numero(n).filter(|n| *n <= MAIOR_NUMERO).unwrap_or(0), numero(g).unwrap_or(0)),
+        _ => (0, 0),
+    };
+    // Sem o número, também não se sabe onde ele começava.
+    let lugar = if n == 0 { de } else { lugar };
+    Some((Cabeca { numero: n, geracao: g.min(65_535) as u16, lugar, encosta_no_buraco: false, furada: false }, corpo))
 }
 
 /// Os objetos que são só um número: há fluxos que dizem ali o tamanho deles.

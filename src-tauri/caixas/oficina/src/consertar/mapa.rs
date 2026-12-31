@@ -3,6 +3,8 @@
 
 use super::abrir::{a_pular, abrir, abrir_ate_o_buraco, filtros, Estado, DESENHO_DEMAIS};
 use super::achar::{separa, Achado, Leitor, Lugar, Varrido, MAIOR_NUMERO};
+use super::colados::Parte;
+use super::nomes;
 use super::quebras::{self, Quebras};
 use crate::falha::{Falha, Motivo};
 use lopdf::encryption::{decrypt_object, encrypt_object};
@@ -44,6 +46,8 @@ pub struct Mapa<'a> {
     pub parou: bool,
     /// De algum objeto sobrou só o começo, ou só o fim.
     pub sumiram: bool,
+    /// Um nome do que guarda a senha estava trocado, e voltou.
+    pub trava_mudou: bool,
     /// O índice, ou o tamanho de um conteúdo, não diz o que há no arquivo. Aqui não falta nada, mas há leitores que confiam neles.
     pub desmentido: bool,
     /// Os objetos que o último índice diz que não existem mais.
@@ -65,10 +69,10 @@ const PEDACOS_DEMAIS: usize = 8_000_000;
 const NUMEROS_DEMAIS: usize = 1_000_000;
 
 impl<'a> Mapa<'a> {
-    /// `parte`: de onde até onde vai este PDF, num arquivo que tem dois colados. Os objetos dela passam para cá: guardados duas
-    /// vezes, os de um arquivo grande não cabem na memória.
-    pub fn novo(b: &'a [u8], varrido: &mut Varrido, parte: Range<usize>, senha: &str, quebras: Option<Quebras>) -> Result<Self, Falha> {
+    /// Os objetos da parte passam para cá: guardados duas vezes, os de um arquivo grande não cabem na memória.
+    pub fn novo(b: &'a [u8], varrido: &mut Varrido, Parte { onde: parte, comeco }: Parte, senha: &str, quebras: Option<Quebras>) -> Result<Self, Falha> {
         let mut m = Self { parou: varrido.parou, tamanho: parte.len(), folga: PACOTES_DEMAIS, folga_de_pedacos: PEDACOS_DEMAIS, ..Self::default() };
+        let emendado = dar_numeros(b, varrido, &parte, comeco);
         let mut indices: Vec<(usize, Indice)> = varrido.indices.iter().filter(|(l, _)| parte.contains(l)).map(|(l, v)| (*l, Indice::Antigo(v))).collect();
         let achados: Vec<&Achado> = varrido.achados.iter().filter(|a| parte.contains(&a.lugar)).collect();
         let mut finais: Vec<(usize, Dictionary)> = varrido.finais.iter().filter(|(i, _)| parte.contains(i)).cloned().collect();
@@ -90,6 +94,7 @@ impl<'a> Mapa<'a> {
                 Indice::Moderno(d, dados) => m.desmentido |= !indice_moderno(d, dados, &mut ditos, &mut folga),
             }
         }
+        m.desmentido |= emendado;
         m.tem_indice = !ditos.is_empty();
         m.existiam = ditos.iter().filter(|(_, l)| **l != Lugar::Apagado).map(|(n, _)| *n).collect();
         // O primeiro de todos não continua outro. Se ele se perdeu, os que há são de mudanças, menos num PDF feito para a internet.
@@ -156,7 +161,7 @@ impl<'a> Mapa<'a> {
         m.sumiram = varrido.sumidos.iter().any(|(_, l)| parte.contains(l)) || sem_cabeca().next().is_some();
         // O que vem depois do primeiro índice de todos é uma mudança.
         m.sem_final |= primeiro_indice.is_some_and(|i| sem_cabeca().any(|l| *l > i));
-        m.versoes_velhas(b, &ditos, &lugares, &achados, parte.start + varrido.comecos.iter().find(|c| parte.contains(c)).map_or(0, |c| c - parte.start));
+        m.versoes_velhas(b, &ditos, &lugares, &achados, comeco);
         Ok(m)
     }
 
@@ -219,15 +224,17 @@ impl<'a> Mapa<'a> {
             // O final se perdeu: a trava se reconhece pelo jeito.
             _ => achados.iter().rev().find(|a| parece(&a.objeto)),
         };
-        let trava = match (com_trava, achado) {
+        let mut trava = match (com_trava, achado) {
             (Some(o @ Object::Dictionary(_)), _) => o.clone(),
             (_, Some(a)) => a.objeto.clone(),
             (Some(_), None) => return Err(Falha::nova(Motivo::Estragado, "a trava da senha se perdeu")),
             (None, None) => return Ok(None),
         };
+        self.trava_mudou = trava.as_dict_mut().is_ok_and(|d| nomes::trava(self, d));
         // Até a cifra de 128 bits, a chave sai também do número do documento, que está no final do arquivo.
         let sem_numero = self.identidade.is_none() && trava.as_dict().is_ok_and(|d| d.get(b"R").and_then(Object::as_i64).is_ok_and(|r| r < 5));
-        let furada = achado.is_some_and(|a| a.estrago) || !completa(&trava) || sem_numero;
+        let torta = !completa(&trava) || trava.as_dict().is_ok_and(trava_torta);
+        let furada = achado.is_some_and(|a| a.estrago) || torta || sem_numero;
         let mut doc = Document::new();
         doc.objects.insert((1, 0), trava);
         doc.trailer.set("Encrypt", (1, 0));
@@ -235,7 +242,7 @@ impl<'a> Mapa<'a> {
         let abre = |senha: &str| EncryptionState::decode(&doc, senha);
         self.cifra = Some(abre(senha).or_else(|e| if senha.is_empty() { Err(e) } else { abre("") }).map_err(|_| {
             let motivo = if furada { Motivo::Estragado } else if senha.is_empty() { Motivo::PedeSenha } else { Motivo::SenhaErrada };
-            Falha::nova(motivo, "a senha não abre")
+            Falha::nova(motivo, if torta { TRAVA_TORTA } else { "a senha não abre" })
         })?);
         Ok(achado.map(|a| a.numero))
     }
@@ -327,8 +334,12 @@ impl<'a> Mapa<'a> {
 
     /// O conteúdo de um fluxo, até onde ele se lê.
     pub fn aberto(&self, numero: u32) -> Option<Vec<u8>> {
+        self.comeco(numero, DESENHO_DEMAIS)
+    }
+
+    pub fn comeco(&self, numero: u32, ate: usize) -> Option<Vec<u8>> {
         let c = self.coisas.get(&numero)?;
-        Some(abrir(c.dados.as_deref()?, &filtros(c.objeto.as_dict().ok()?, |o| self.seguir(o)), DESENHO_DEMAIS).bytes)
+        Some(abrir(c.dados.as_deref()?, &filtros(c.objeto.as_dict().ok()?, |o| self.seguir(o)), ate).bytes)
     }
 
     /// Quantos conteúdos têm o tamanho que dizem, ou se abrem até o fim com a conta certa.
@@ -395,8 +406,55 @@ enum Indice<'o> {
     Moderno(&'o Dictionary, &'o [u8]),
 }
 
+/// Um objeto que perdeu o número, ou que está com o de outro: o índice diz de quem é aquele lugar. Devolve se havia algum com
+/// o começo estragado.
+fn dar_numeros(b: &[u8], varrido: &mut Varrido, parte: &Range<usize>, comeco: usize) -> bool {
+    let mut donos: BTreeSet<(usize, u32)> = BTreeSet::new();
+    let mut folga = INDICES_DEMAIS;
+    let mut raiz = varrido.finais.iter().rev().filter(|(i, _)| parte.contains(i)).find_map(|(_, d)| d.get(b"Root").ok()?.as_reference().ok()).map(|r| r.0);
+    let mut guarda = |ditos: &mut dyn Iterator<Item = (u32, Lugar)>| ditos.for_each(|(n, l)| if let Lugar::Em(i) = l { donos.insert((i.saturating_add(comeco), n)); });
+    varrido.indices.iter().filter(|(l, _)| parte.contains(l)).for_each(|(_, v)| guarda(&mut v.iter().copied()));
+    let daqui = |a: &Achado| parte.contains(&a.lugar);
+    for a in varrido.achados.iter().filter(|a| daqui(a) && e_do_tipo(&a.objeto, b"XRef")) {
+        if let (Object::Dictionary(d), Some(f)) = (&a.objeto, &a.fluxo) {
+            let mut ditos = BTreeMap::new();
+            raiz = d.get(b"Root").and_then(Object::as_reference).map_or(raiz, |r| Some(r.0));
+            indice_moderno(d, &b[f.onde.clone()], &mut ditos, &mut folga);
+            guarda(&mut ditos.into_iter());
+        }
+    }
+    let achados = || varrido.achados.iter().filter(|a| daqui(a));
+    let do_lugar = |de: usize, ate: usize| donos.range((de, 0)..=(ate, u32::MAX)).next().copied();
+    let certos = achados().filter(|a| donos.contains(&(a.lugar, a.numero))).count();
+    let errados = achados().filter(|a| !donos.contains(&(a.lugar, a.numero)) && do_lugar(a.lugar, a.lugar).is_some()).count();
+    let mut ha: BTreeSet<u32> = achados().map(|a| a.numero).collect();
+    let mut emendado = false;
+    for i in 0..varrido.achados.len() {
+        let a = &varrido.achados[i];
+        if !daqui(a) {
+            continue;
+        }
+        let perto = if a.numero > 0 { 0 } else { 32 };
+        let certo = donos.contains(&(a.lugar, a.numero));
+        let dono = do_lugar(a.lugar, a.lugar + perto).filter(|_| !certo && certos > errados.max(1));
+        let (lugar, numero) = match dono {
+            Some((onde, n)) if a.numero == 0 || !ha.contains(&n) => (onde, n),
+            None if a.numero == 0 && e_do_tipo(&a.objeto, b"Catalog") => (a.lugar, raiz.filter(|n| !ha.contains(n)).unwrap_or(0)),
+            _ => (a.lugar, a.numero),
+        };
+        emendado |= a.emendado || numero != a.numero;
+        ha.insert(numero);
+        (varrido.achados[i].lugar, varrido.achados[i].numero) = (lugar, numero);
+        if numero == 0 {
+            varrido.sem_cabeca.push(varrido.achados[i].lugar);
+        }
+    }
+    varrido.achados.retain(|a| a.numero > 0 || !parte.contains(&a.lugar));
+    emendado
+}
+
 /// O índice dos PDFs novos é ele mesmo um conteúdo apertado. Devolve se ele está certo. `folga`: quanto ainda se pode abrir.
-fn indice_moderno(d: &Dictionary, dados: &[u8], ditos: &mut BTreeMap<u32, Lugar>, folga: &mut usize) -> bool {
+pub fn indice_moderno(d: &Dictionary, dados: &[u8], ditos: &mut BTreeMap<u32, Lugar>, folga: &mut usize) -> bool {
     let inteiros = |c: &[u8]| -> Option<Vec<usize>> { d.get(c).ok()?.as_array().ok()?.iter().map(|o| o.as_i64().ok()?.try_into().ok()).collect() };
     let Some([a, b, c]) = inteiros(b"W").and_then(|w| <[usize; 3]>::try_from(w).ok()).filter(|w| w.iter().all(|n| *n <= 8) && *folga > 0) else { return false };
     let aberto = abrir(dados, &filtros(d, Some), *folga);
@@ -418,6 +476,18 @@ fn indice_moderno(d: &Dictionary, dados: &[u8], ditos: &mut BTreeMap<u32, Lugar>
         }
     }
     certo
+}
+
+/// O que diz de um arquivo cuja senha não se pode conferir.
+pub const TRAVA_TORTA: &str = "o que guarda a senha se estragou";
+
+/// Cada versão da trava tem um jeito, e nenhuma cabe em menos que isto.
+fn trava_torta(d: &Dictionary) -> bool {
+    let numero = |chave: &[u8]| d.get(chave).and_then(Object::as_i64).unwrap_or(0);
+    let tamanho = |chave: &[u8]| d.get(chave).and_then(Object::as_str).map_or(0, <[u8]>::len);
+    let (v, r) = (numero(b"V"), numero(b"R"));
+    let menor = if r >= 5 { 48 } else { 32 };
+    !(1..=5).contains(&v) || !(2..=6).contains(&r) || (v == 5) != (r >= 5) || (v == 4) != (r == 4) || tamanho(b"O") < menor || tamanho(b"U") < menor
 }
 
 pub fn e_do_tipo(o: &Object, tipo: &[u8]) -> bool {

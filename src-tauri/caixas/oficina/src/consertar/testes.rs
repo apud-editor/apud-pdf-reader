@@ -380,23 +380,27 @@ fn um_nome_que_mudou_se_nota() {
     o.push(b"<</Type/Font/Subtype/CIDFontType2/BaseFont/A/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/W[3[500] 10 20 600]>>".to_vec());
     let composta = a_mao(&o);
     let simples = a_mao(&uma_pagina(fluxo("", com_texto(3).as_bytes())));
-    for (sao, de, por) in [
-        (&simples, &b"/Helvetica"[..], &b"/Helvetic!"[..]),
-        (&simples, b"/Helvetica", b"/He\xff\xff\xff\xffica"),
-        (&simples, b"/BaseFont", b"/BaseFonu"),
-        (&simples, b"/MediaBox", b"/MediaBo|"),
-        (&simples, b"/Contents", b"/Cont\xff\xff\xff\xff"),
-        (&simples, b"/F1 5 0 R", b"/F9 5 0 R"),
-        (&simples, b"/Helvetica", b"/Helvet)ca"),
-        (&simples, b"[0 0 612 792]", b"[0 0 6126127 ]"),
-        (&simples, b"/Type/Font/Subtype", b"/Type/F>>t/Subtype"),
-        (&simples, b"/Resources", b"/Resourcfs"),
-        (&composta, b"/DescendantFonts", b"/DescendantFontt"),
-        (&composta, b"/Subtype/CIDF", b"/Subtyqe/CIDF"),
+    // Com uma letra trocada, só cabe um nome ali, e ele volta. Com mais, a página é das que faltam conferir.
+    for (sao, de, por, faltas) in [
+        (&simples, &b"/Helvetica"[..], &b"/Helvetic!"[..], 0),
+        (&simples, b"/Helvetica", b"/He\xff\xff\xff\xffica", 1),
+        (&simples, b"/BaseFont", b"/BaseFonu", 0),
+        (&simples, b"/MediaBox", b"/MediaBo|", 0),
+        (&simples, b"/Contents", b"/Cont\xff\xff\xff\xff", 1),
+        (&simples, b"/F1 5 0 R", b"/F9 5 0 R", 0),
+        (&simples, b"/Helvetica", b"/Helvet)ca", 1),
+        (&simples, b"[0 0 612 792]", b"[0 0 6126127 ]", 1),
+        (&simples, b"/Type/Font/Subtype", b"/Type/F>>t/Subtype", 1),
+        (&simples, b"/Resources", b"/Resourcfs", 0),
+        (&composta, b"/DescendantFonts", b"/DescendantFontt", 0),
+        (&composta, b"/Subtype/CIDF", b"/Subtyqe/CIDF", 0),
     ] {
         assert!(matches!(deu(sao), Conserto::EmOrdem { paginas: 1 }));
-        let (c, _) = feito(&trocado(sao, de, por), "");
-        assert_eq!((c.paginas, c.faltas.len()), (1, 1), "{}", String::from_utf8_lossy(por));
+        let (c, pdf) = feito(&trocado(sao, de, por), "");
+        assert_eq!((c.paginas, c.faltas.len()), (1, faltas), "{}", String::from_utf8_lossy(por));
+        let motor = motor().unwrap();
+        let (sao, novo) = (motor.abrir(sao, None).unwrap(), motor.abrir(&pdf, None).unwrap());
+        assert!(faltas > 0 || crate::conferir::diferenca(&sao, &novo, 0, true).unwrap().is_some_and(|d| d.media == 0.0), "{}", String::from_utf8_lossy(por));
     }
     // Sozinho, um número a menos nas larguras não prova nada; num arquivo que já mostrou um defeito, sim.
     let sem_indice = |b: &[u8]| trocado(b, b"startxref\n", b"startxref\n9");

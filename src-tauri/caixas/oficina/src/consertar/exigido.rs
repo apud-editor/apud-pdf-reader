@@ -13,10 +13,10 @@ const CAMPOS: [&[u8]; 57] = [
 ];
 
 /// Outros nomes certos, que se parecem com um daqueles.
-const PARECIDOS: [&[u8]; 8] = [b"XHeight", b"Leading", b"SubType", b"Length1", b"Length2", b"Length3", b"Functions", b"Fonts"];
+pub const PARECIDOS: [&[u8]; 8] = [b"XHeight", b"Leading", b"SubType", b"Length1", b"Length2", b"Length3", b"Functions", b"Fonts"];
 
 /// As letras que todo leitor tem.
-const COMUNS: [&[u8]; 14] = [
+pub const COMUNS: [&[u8]; 14] = [
     b"Helvetica", b"Helvetica-Bold", b"Helvetica-Oblique", b"Helvetica-BoldOblique", b"Times-Roman", b"Times-Bold", b"Times-Italic", b"Times-BoldItalic", b"Courier", b"Courier-Bold", b"Courier-Oblique", b"Courier-BoldOblique", b"Symbol", b"ZapfDingbats",
 ];
 
