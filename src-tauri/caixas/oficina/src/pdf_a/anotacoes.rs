@@ -290,6 +290,11 @@ fn falta(pdf: &Inteiro, d: &Dictionary, tipo: &[u8]) -> Option<Desenho> {
     }
 }
 
+/// O balãozinho de um comentário, num PDF que não pode deixar o desenho por conta de cada leitor.
+pub fn balao(q: &Quadro, [r, g, b]: [f64; 3]) -> Stream {
+    com_desenho(q, bilhete(q, &format!("{r} {g} {b} rg\n")))
+}
+
 /// O bilhete de um comentário: uma folha com três linhas.
 fn bilhete(q: &Quadro, cor: &str) -> String {
     let (l, a) = (q.x2 - q.x1, q.y2 - q.y1);

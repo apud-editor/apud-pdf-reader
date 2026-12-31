@@ -3,6 +3,7 @@
 use crate::conferir::mesmo_desenho;
 use crate::falha::{Falha, Motivo};
 use crate::inteiro::{ao_acaso, Inteiro};
+use crate::pdf_a::marca;
 use crate::pdfium::{motor, Motor};
 use lopdf::encryption::{crypt_filters::{Aes256CryptFilter, CryptFilter}, EncryptionState, EncryptionVersion, Permissions};
 use std::collections::BTreeMap;
@@ -16,7 +17,8 @@ pub fn colocar(bytes: &[u8], senha: &str, nova: &str) -> Result<Vec<u8>, Falha> 
     serve(nova)?;
     let motor = motor()?;
     let pdf = motor.abrir(bytes, Some(senha))?;
-    let inteiro = Inteiro::abrir(bytes, senha, &pdf)?;
+    let mut inteiro = Inteiro::abrir(bytes, senha, &pdf)?;
+    marca::tirar(&mut inteiro);
     // Quem escolhe a senha manda na cópia. Mas o que o autor proibiu continua proibido, e a senha de dono, que
     // desfaz a proibição, ninguém fica sabendo.
     let (deixa, do_dono) = match inteiro.cifra() {

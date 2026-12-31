@@ -111,6 +111,8 @@ pub enum Aviso {
     SemAssinatura { fonte: usize },
     /// A página já não se lia, e está em branco. `pagina`: o lugar dela no PDF novo, a partir de 1.
     PaginaEmBranco { fonte: usize, pagina: u32 },
+    /// Dizia ser um PDF/A, e o novo não é.
+    SemPdfA { fonte: usize },
 }
 
 /// Uma página de uma fonte, como vai no pedido de um passo.

@@ -9,6 +9,8 @@ use crate::falha::{Falha, Motivo};
 use crate::folha::{self, Folha};
 use crate::formulario::{self, Formulario};
 use crate::ler::{self, arredondar, arrumar, Achada, NOSSA};
+use crate::pdf_a::anotacoes::balao as balao_desenhado;
+use crate::pdf_a::marca;
 use crate::pdfium::{CampoVisto, Motor, Pdf};
 use crate::{aparencia, cores, datas, letra, Anotacao, Quadro};
 use lopdf::{dictionary, text_string, Dictionary, Object, ObjectId, Stream};
@@ -77,8 +79,14 @@ pub fn anotar(motor: &Motor, pdf: &Pdf, doc: &Documento, senha: &str, mudancas: 
         return Ok(Vec::new());
     }
     mesa.fechar_as_listas();
-    let final_novo = doc.final_novo(&mesa.mudados)?;
-    let novo = [pdf.bytes, &final_novo].concat();
+    let mut final_novo = doc.final_novo(&mesa.mudados)?;
+    let mut novo = [pdf.bytes, &final_novo].concat();
+    // Um PDF/A que deixa de ser não continua a dizer que é.
+    if let Some((id, ficha)) = marca::depois_de_anotar(doc, pdf.bytes, &novo) {
+        mesa.mudados.insert(id, ficha);
+        final_novo = doc.final_novo(&mesa.mudados)?;
+        novo = [pdf.bytes, &final_novo].concat();
+    }
     mesa.conferir(motor, &novo, senha)?;
     Ok(final_novo)
 }
@@ -100,12 +108,14 @@ pub(crate) struct Mesa<'d, 'b> {
     formulario: Option<Formulario>,
     /// A posição de cada campo preenchido em `formulario`.
     preenchidos: BTreeSet<usize>,
+    /// O PDF diz que é um PDF/A.
+    em_pdf_a: bool,
 }
 
 impl<'d, 'b> Mesa<'d, 'b> {
     fn nova(doc: &'d Documento<'b>, pdf: &'d Pdf<'b>) -> Result<Self, Falha> {
         let (listas, mudados) = (BTreeMap::new(), BTreeMap::new());
-        Ok(Self { achadas: ler::ler(doc), listas, mudados, apagadas: BTreeSet::new(), letra: None, proximo: doc.proximo_numero()?, doc, pdf, formulario: None, preenchidos: BTreeSet::new() })
+        Ok(Self { achadas: ler::ler(doc), listas, mudados, apagadas: BTreeSet::new(), letra: None, proximo: doc.proximo_numero()?, doc, pdf, formulario: None, preenchidos: BTreeSet::new(), em_pdf_a: marca::no_documento(doc) })
     }
 
     fn lista(&mut self, indice: usize) -> &mut Vec<Option<Object>> {
@@ -358,13 +368,16 @@ impl<'d, 'b> Mesa<'d, 'b> {
         if c.de_fora {
             nossa.set("DeFora", true);
         }
-        let mut desenho = None;
+        let desenho;
         let balao = |mesa: &Self, d: &mut Dictionary, nome: &str, x: f64, y: f64| {
             d.set("Subtype", "Text");
             d.set("Name", nome);
             d.set("F", IMPRIME + NAO_CRESCE_NEM_GIRA);
             d.set("C", COR_DO_BALAO.map(Object::Real).to_vec());
-            d.set("Rect", aparencia::quatro(&lugar_antigo.unwrap_or_else(|| mesa.lugar_livre(indice, &folha, x, y))));
+            let lugar = lugar_antigo.unwrap_or_else(|| mesa.lugar_livre(indice, &folha, x, y));
+            d.set("Rect", aparencia::quatro(&lugar));
+            // Vai sem desenho, e cada leitor põe o dele. No PDF/A, toda anotação tem de levar o seu.
+            mesa.em_pdf_a.then(|| balao_desenhado(&lugar, COR_DO_BALAO))
         };
         match a {
             Anotacao::Grifo { cor, quadros, trecho, comentario, .. } => {
@@ -382,7 +395,7 @@ impl<'d, 'b> Mesa<'d, 'b> {
                     }
                     None => {
                         nossa.set("Quadros", quadros.iter().flat_map(|q| [q.x1, q.y1, q.x2, q.y2]).map(Object::Real).collect::<Vec<_>>());
-                        balao(self, &mut d, "Comment", MARGEM, folha.topo(&quadros[0]));
+                        desenho = balao(self, &mut d, "Comment", MARGEM, folha.topo(&quadros[0]));
                     }
                 }
             }
@@ -413,7 +426,7 @@ impl<'d, 'b> Mesa<'d, 'b> {
                     }
                     None => {
                         nossa.set("Quadro", aparencia::quatro(quadro));
-                        balao(self, &mut d, "Comment", MARGEM, folha.topo(quadro));
+                        desenho = balao(self, &mut d, "Comment", MARGEM, folha.topo(quadro));
                     }
                 }
             }
@@ -442,7 +455,7 @@ impl<'d, 'b> Mesa<'d, 'b> {
                     nossa.set("PdfTodo", true);
                 }
                 d.set("Contents", texto_do_pdf(texto));
-                balao(self, &mut d, "Note", MARGEM, MARGEM);
+                desenho = balao(self, &mut d, "Note", MARGEM, MARGEM);
             }
         }
         d.set(NOSSA, nossa);

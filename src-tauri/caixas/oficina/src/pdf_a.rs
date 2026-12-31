@@ -2,7 +2,7 @@
 //! PDF/A-2b, e só depois de conferido: pelas regras (`conferir`), e página por página, com o original ao lado.
 
 mod anexos;
-mod anotacoes;
+pub mod anotacoes;
 mod arrumar;
 pub mod conferir;
 mod cores;
@@ -10,6 +10,7 @@ mod desenho;
 mod ficha;
 mod imagem;
 mod letra;
+pub mod marca;
 mod trabalho;
 
 use crate::falha::{Falha, Motivo};

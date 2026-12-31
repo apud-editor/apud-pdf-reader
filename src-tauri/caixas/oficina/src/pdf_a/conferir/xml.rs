@@ -188,6 +188,36 @@ impl<'a> Leitor<'a> {
     }
 }
 
+/// O nó escrito de volta. Cada família se diz onde aparece pela primeira vez.
+pub fn escrever(n: &No) -> String {
+    fn limpo(t: &str) -> String {
+        t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    }
+    fn um(n: &No, ditas: &[(String, String)], saida: &mut String) {
+        let mut ditas = ditas.to_vec();
+        let nome = |p: &str, n: &str| if p.is_empty() { n.to_string() } else { format!("{p}:{n}") };
+        let este = nome(&n.prefixo, &n.nome);
+        saida.push_str(&format!("<{este}"));
+        let familias = std::iter::once((&n.prefixo, &n.familia)).chain(n.atributos.iter().filter(|a| !a.prefixo.is_empty()).map(|a| (&a.prefixo, &a.familia)));
+        for (p, f) in familias.filter(|(p, _)| *p != "xml") {
+            if ditas.iter().rev().find(|d| d.0 == *p).map_or("", |d| &d.1) != f {
+                saida.push_str(&format!(" {}=\"{}\"", if p.is_empty() { "xmlns".into() } else { format!("xmlns:{p}") }, limpo(f)));
+                ditas.push((p.clone(), f.clone()));
+            }
+        }
+        for a in &n.atributos {
+            saida.push_str(&format!(" {}=\"{}\"", nome(&a.prefixo, &a.nome), limpo(&a.valor)));
+        }
+        saida.push('>');
+        saida.push_str(&limpo(&n.texto));
+        n.filhos.iter().for_each(|f| um(f, &ditas, saida));
+        saida.push_str(&format!("</{este}>"));
+    }
+    let mut saida = String::new();
+    um(n, &[], &mut saida);
+    saida
+}
+
 impl No {
     pub fn e(&self, familia: &str, nome: &str) -> bool {
         self.familia == familia && self.nome == nome

@@ -155,7 +155,11 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         }
         Pedido::Montar { passo } => sem_anexo(montar::passo(passo, abrir)?),
         Pedido::AcabarMontagem { numeros, imagens, desenhos, marca } => {
-            let (avisos, pdf) = montar::acabar(&numeros, &imagens, &desenhos, marca.as_ref())?;
+            let (mut avisos, pdf) = montar::acabar(&numeros, &imagens, &desenhos, marca.as_ref())?;
+            let (pdf, ainda_e) = pdf_a::marca::ainda_e(pdf);
+            if !ainda_e {
+                avisos.push(montar::Aviso::SemPdfA { fonte: 0 });
+            }
             Ok((json!(avisos), pdf))
         }
         Pedido::LargarMontagem => {
@@ -179,14 +183,14 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
             Ok((Value::Null, Vec::new()))
         }
         Pedido::ColocarSenha { caminho, senha, nova } => so_o_anexo(senha::colocar(&abrir(&caminho)?, &senha, &nova)?),
-        Pedido::TirarSenha { caminho, senha } => so_o_anexo(senha::tirar(&abrir(&caminho)?, &senha)?),
-        Pedido::PorTexto { senha, paginas } => so_o_anexo(reconhecido::por_texto(&anexo, &senha, &paginas)?),
+        Pedido::TirarSenha { caminho, senha } => so_o_anexo(pdf_a::marca::certa(senha::tirar(&abrir(&caminho)?, &senha)?, false)),
+        Pedido::PorTexto { senha, paginas } => so_o_anexo(pdf_a::marca::certa(reconhecido::por_texto(&anexo, &senha, &paginas)?, true)),
         Pedido::ComecarDiminuir { caminho, senha } => sem_anexo(diminuir::comecar(abrir(&caminho)?, &senha)?),
         Pedido::AndarDiminuir => sem_anexo(diminuir::com_o_aberto(|d| d.andar())?),
         Pedido::EscolherTamanho { limite } => sem_anexo(diminuir::com_o_aberto(|d| d.escolher(limite))?),
         Pedido::AcabarDiminuir { limite } => {
             let (resumo, pdf) = diminuir::com_o_aberto(|d| d.acabar(limite))?.unzip();
-            Ok((json!(resumo), pdf.unwrap_or_default()))
+            Ok((json!(resumo), pdf_a::marca::certa(pdf.unwrap_or_default(), false)))
         }
         Pedido::ComecarPdfA { caminho, senha } => {
             pdf_a::comecar(abrir(&caminho)?, &senha);
@@ -206,7 +210,7 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         Pedido::AndarCobrir => sem_anexo(cobrir::andar()?),
         Pedido::AcabarCobrir => {
             let (resumo, pdf) = cobrir::acabar()?;
-            Ok((json!(resumo), pdf))
+            Ok((json!(resumo), pdf_a::marca::certa(pdf, true)))
         }
     }
 }
