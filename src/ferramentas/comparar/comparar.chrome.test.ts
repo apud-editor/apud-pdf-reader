@@ -137,7 +137,10 @@ it("escaneado contra digital: o texto se reconhece antes, e só a palavra trocad
 it("igual só se diz quando tudo se leu", PRAZO, async () => {
   const igual = await comparar("comparar/contrato", "comparar/letra-e-margens", {}, 0);
   await expect.poll(() => painel(igual).getByText("O texto dos dois é igual.").count()).toBe(1);
-  const faltou = await comparar("horta", "pagina-estragada", {}, 1);
+  const faltou = await comparar("horta", "pagina-estragada", { largura: 1000, altura: 700 }, 1);
+  // A caixa aparece inteira logo ao abrir, mesmo com um item comprido embaixo dela.
+  const caixa = painel(faltou).getByRole("region", { name: "Ficou fora da comparação" });
+  expect(await caixa.evaluate((c) => c.getBoundingClientRect().top - c.parentElement!.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
   await painel(faltou).getByText("O novo, p. 4: não abriu").waitFor();
   expect((await itens(faltou)).slice(1).map((t) => t.replace(/(Saiu: .{6}).*(?=Pode)/, "$1… "))).toEqual(["p. 5 do antigo e p. 4 do novo Saiu: A rega… Pode estar na página que não se leu.", "p. 6 do antigo e p. 4 do novo Saiu: Quando… Pode estar na página que não se leu."]);
   expect(await painel(faltou).getByText(/igual/).count()).toBe(0);

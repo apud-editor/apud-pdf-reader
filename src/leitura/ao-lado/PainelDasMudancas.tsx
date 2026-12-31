@@ -22,7 +22,7 @@ export function PainelDasMudancas({ mudancas }: { mudancas: Mudancas }) {
   const itens = (de: number, ate: number) => (
     <ol className={css.lista}>
       {lista.slice(de, ate).map((m, k) => (
-        <Item key={de + k} mudanca={m} atual={de + k === atual} aoIr={() => void mudancas.ir(de + k)} />
+        <Item key={de + k} mudanca={m} atual={de + k === atual} primeira={de + k === 0} aoIr={() => void mudancas.ir(de + k)} />
       ))}
     </ol>
   );
@@ -73,11 +73,14 @@ function semMudancas({ resultado }: Mudancas): string {
   return resultado.conferir.length ? "Nenhuma mudança certa." : "Nenhuma mudança no que foi comparado.";
 }
 
-function Item({ mudanca: m, atual, aoIr }: { mudanca: Mudanca; atual: boolean; aoIr: () => void }) {
+function Item({ mudanca: m, atual, primeira, aoIr }: { mudanca: Mudanca; atual: boolean; primeira: boolean; aoIr: () => void }) {
   const peca = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    if (atual) peca.current!.scrollIntoView?.({ block: "nearest" });
-  }, [atual]);
+    if (!atual) return;
+    // A primeira mostra o painel do começo: o que ficou fora está em cima dela, e não pode abrir escondido.
+    if (primeira) peca.current!.closest(`.${css.rola}`)!.scrollTop = 0;
+    else peca.current!.scrollIntoView?.({ block: "nearest" });
+  }, [atual, primeira]);
   const escrito = (texto: string) => encurtar(texto, atual ? INTEIRO : undefined);
   const [saiu, entrou] = [escrito(m.antigo.texto), escrito(m.novo.texto)];
   // "Entrou" e "Saiu" já dizem. Os traços da página servem para separar os dois pedaços de "isto virou aquilo".
