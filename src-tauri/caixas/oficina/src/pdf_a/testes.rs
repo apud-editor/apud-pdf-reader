@@ -218,6 +218,12 @@ fn o_que_nao_se_via_sai_e_fica_dito() {
         nota.set("Contents", Object::string_literal("Regar cedo"));
         assert_eq!(com_anotacao(nota, |_| ()).ficou, escondida, "{f}");
     }
+    // O texto que só veio formatado também é texto; a marca sem nada dentro, não.
+    for (formatado, certo) in [("<body><p>Regar cedo</p></body>", &escondida), ("<body><p> </p></body>", &nada)] {
+        let mut nota = quadrado(2);
+        nota.set("RC", Object::string_literal(formatado));
+        assert_eq!(com_anotacao(nota, |_| ()).ficou, *certo, "{formatado}");
+    }
     let campo = |f: i64, valor: &str| dictionary! {
         "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "T" => Object::string_literal("total"), "V" => Object::string_literal(valor), "Rect" => vec![9.into(), 9.into(), 99.into(), 18.into()], "F" => f,
     };
@@ -230,6 +236,34 @@ fn o_que_nao_se_via_sai_e_fica_dito() {
     nova.set("Contents", Object::string_literal("Regar cedo"));
     assert_eq!(com(nova.clone(), tinta), nada);
     assert_eq!(com_anotacao(nova, |_| ()).ficou, escondida);
+}
+
+/// O filme não toca mais, mas o que alguém escreveu sobre ele continua no comentário, com o mesmo desenho.
+#[test]
+fn a_descricao_de_um_filme_fica() {
+    for tipo in ["Movie", "Screen", "3D", "RichMedia"] {
+        for chave in ["Contents", "RC"] {
+            let mut doc = Document::load_mem(&uma_pagina("0 0 9 9 re f", Dictionary::new())).unwrap();
+            let desenho = doc.add_object(lopdf::Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 90.into(), 90.into()] }, b"0 0 90 90 re f".to_vec()));
+            let mut filme = dictionary! { "Type" => "Annot", "Subtype" => tipo, "Rect" => vec![90.into(), 90.into(), 180.into(), 180.into()], "F" => 4 };
+            filme.set(chave, Object::string_literal("Como regar"));
+            let com = |filme: &Dictionary| {
+                let mut doc = doc.clone();
+                let id = doc.page_iter().next().unwrap();
+                doc.get_object_mut(id).unwrap().as_dict_mut().unwrap().set("Annots", vec![Object::Dictionary(filme.clone())]);
+                converter(salvo(&mut doc), "").unwrap()
+            };
+            assert_eq!(com(&filme).dito.ficou.escondidas, [1].into(), "{tipo}: sem desenho, o que se escreveu não aparece em lugar nenhum");
+            filme.set("AP", dictionary! { "N" => desenho });
+            let feito = com(&filme);
+            assert_eq!(feito.dito, Convertido { ficou: Ficou { midia: [1].into(), ..Ficou::default() }, ..Convertido::default() }, "{tipo}");
+            let copia = Document::load_mem(&feito.copia.unwrap()).unwrap();
+            let pagina = copia.get_dictionary(copia.page_iter().next().unwrap()).unwrap();
+            let carimbo = copia.dereference(&copia.dereference(pagina.get(b"Annots").unwrap()).unwrap().1.as_array().unwrap()[0]).unwrap().1.as_dict().unwrap();
+            assert_eq!(carimbo.get(b"Subtype").unwrap().as_name().unwrap(), b"Stamp");
+            assert_eq!(carimbo.get(chave.as_bytes()).unwrap().as_str().unwrap(), b"Como regar", "{tipo}");
+        }
+    }
 }
 
 /// O "Aceita" que o Acrobat junta a um comentário vem escondido. Fica, sem aparecer na página, e ninguém precisa saber.

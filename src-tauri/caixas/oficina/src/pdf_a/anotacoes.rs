@@ -4,7 +4,7 @@
 use super::Ficou;
 use crate::aparencia::{escrito, quatro};
 use crate::cobrir::letra::Letra;
-use crate::cobrir::limpo::{nome, numeros, texto};
+use crate::cobrir::limpo::{aberto, nome, numeros, texto};
 use crate::inteiro::Inteiro;
 use crate::letra;
 use crate::montar::campos::no_quadro;
@@ -183,10 +183,10 @@ fn o_que_se_perde(pdf: &Inteiro, d: &Dictionary) -> Option<Escondido> {
         Some(Object::Stream(_)) => true,
         _ => false,
     };
-    let escrita = cheio(pdf.campo(d, "Contents"));
+    let escrita = cheio(pdf.campo(d, "Contents")) || tem_formatado(pdf, d);
     if !escondida(pdf, d) {
-        // De um tipo que ninguém conhece, e sem desenho: o que ela diz não aparece em lugar nenhum.
-        return (escrita && !ACEITAS.contains(&tipo) && !DE_TOCAR.contains(&tipo) && desenho_de(pdf, d).is_none()).then_some(Escondido::Anotacao);
+        // De um tipo que não fica, e sem desenho: o que ela diz não aparece em lugar nenhum. O som vira uma nota.
+        return (escrita && !ACEITAS.contains(&tipo) && tipo != b"Sound" && desenho_de(pdf, d).is_none()).then_some(Escondido::Anotacao);
     }
     match tipo {
         b"Popup" => None,
@@ -196,6 +196,20 @@ fn o_que_se_perde(pdf: &Inteiro, d: &Dictionary) -> Option<Escondido> {
             (escrita || !so_no_papel(pdf, d) && desenhada()).then_some(Escondido::Anotacao)
         }
     }
+}
+
+/// O texto com negrito e cores que uns programas escrevem ao lado do simples, e outros no lugar dele.
+fn tem_formatado(pdf: &Inteiro, d: &Dictionary) -> bool {
+    let escrito = match pdf.campo(d, "RC") {
+        Some(Object::String(t, _)) => texto(t),
+        Some(Object::Stream(s)) => aberto(pdf, s).map(|b| texto(&b)).unwrap_or_default(),
+        _ => return false,
+    };
+    let mut numa_marca = false;
+    escrito.chars().any(|c| {
+        numa_marca = c == '<' || numa_marca && c != '>';
+        !numa_marca && c != '>' && !c.is_whitespace()
+    })
 }
 
 fn uma(pdf: &Inteiro, d: &Dictionary) -> Feita {
@@ -240,16 +254,17 @@ fn uma(pdf: &Inteiro, d: &Dictionary) -> Feita {
     }
     if assinado || midia || !conhecida {
         let desenho = desenho_de(pdf, d);
-        // De um tipo novo, ou inventado: o que ela diz continua num carimbo com o desenho dela.
-        if let (true, Some(n), Some(Object::String(t, _))) = (!midia && !assinado, desenho, pdf.campo(d, "Contents")) {
-            if !t.is_empty() {
-                let mut nova: Dictionary = [&b"Rect"[..], b"Contents", b"T", b"Subj", b"M", b"CreationDate", b"NM", b"P", b"Popup", b"C", b"CA", b"IRT", b"RT"]
+        // Um filme, ou um tipo novo: o que ela diz continua num carimbo com o desenho dela.
+        if let (false, Some(n)) = (assinado, desenho) {
+            let simples = matches!(pdf.campo(d, "Contents"), Some(Object::String(t, _)) if !texto(t).trim().is_empty());
+            if simples || tem_formatado(pdf, d) {
+                let mut nova: Dictionary = [&b"Rect"[..], b"Contents", b"RC", b"T", b"Subj", b"M", b"CreationDate", b"NM", b"P", b"Popup", b"C", b"CA", b"IRT", b"RT"]
                     .iter().filter_map(|k| Some((k.to_vec(), d.get(k).ok()?.clone()))).collect();
                 nova.set("Type", "Annot");
                 nova.set("Subtype", "Stamp");
                 nova.set("F", 4);
                 com_ap(&mut nova, n.into(), false);
-                return Feita::Fica { nova, desenho: None, calou: false, mexeu: false };
+                return Feita::Fica { nova, desenho: None, calou: midia, mexeu: false };
             }
         }
         let conta = desenho.and_then(|id| {
