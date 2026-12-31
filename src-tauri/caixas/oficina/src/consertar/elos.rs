@@ -57,6 +57,14 @@ struct Elos<'m, 'a> {
     listas: BTreeMap<(u32, &'static [u8]), BTreeSet<u32>>,
     feito: &'m mut Arrumado,
     trocas: &'m mut Vec<Troca>,
+    /// Quantas páginas há no arquivo que não estão em lista nenhuma.
+    orfas: usize,
+}
+
+/// Onde `v` deixa de ter só coisas de `todas`, na ordem em que elas estão lá.
+fn sai_da_ordem(v: &[u32], todas: &[u32]) -> Option<usize> {
+    let mut todas = todas.iter();
+    v.iter().position(|n| !todas.any(|t| t == n))
 }
 
 impl Elos<'_, '_> {
@@ -100,6 +108,39 @@ impl Elos<'_, '_> {
         achou
     }
 
+    /// A lista das páginas. Uma página que se apagou fica no arquivo, igual a uma que se perdeu: só se põe no lugar a que falta
+    /// quando ela é a única sem lista. No mais, ou `arvore` acha o que falta e avisa, ou aqui se diz que há dúvida.
+    fn paginas(&mut self, n: u32, d: &Dictionary) {
+        let m = self.m;
+        let numeros = filhos(m, d, b"Kids");
+        let na_lista: BTreeSet<u32> = numeros.iter().copied().collect();
+        let que_cabem = |k: u32| quase(k).into_iter().filter(|q| !na_lista.contains(q) && m.dicionario(*q).is_some_and(|d| aponta(d, b"Parent") == Some(n))).collect::<Vec<u32>>();
+        let (mut ja, mut sem_pagina) = (BTreeSet::new(), Vec::new());
+        for &k in &numeros {
+            if !ja.insert(k) || self.de_outro(k, n, b"Kids", b"Parent") {
+                self.feito.duvida |= !que_cabem(k).is_empty();
+            } else if !m.dicionario(k).is_some_and(|d| e_pagina(d) || tem_tipo(d, b"Pages") || d.is_empty()) {
+                sem_pagina.push(k);
+            }
+        }
+        if let ([k], 1) = (&sem_pagina[..], self.orfas) {
+            let (onde, no_campo) = aponta(d, b"Kids").map_or((n, &b"Kids"[..]), |n| (n, b""));
+            if let ([unica], false) = (&que_cabem(*k)[..], m.coisas.get(k).is_some_and(|c| c.estrago)) {
+                self.trocas.push((onde, no_campo.to_vec(), *k, Some(*unica)));
+                self.feito.mudou = true;
+            }
+        }
+        // Uma página fora da ordem de antes, no lugar exato de outra que saiu, de número quase igual: quem saiu foi ela.
+        let antes = m.listas_de_antes.get(&n).map_or(&[][..], |v| v);
+        if let Some(onde) = sai_da_ordem(&numeros, antes).filter(|_| !antes.is_empty()) {
+            self.feito.voltou |= [onde, onde.saturating_sub(1)].into_iter().any(|i| antes.contains(&numeros[i]) && quase(numeros[i]).into_iter().filter(|q| !na_lista.contains(q) && antes.contains(q)).any(|q| {
+                let mut com_ela = numeros.clone();
+                com_ela[i] = q;
+                sai_da_ordem(&com_ela, antes).is_none()
+            }));
+        }
+    }
+
     fn formulario(&mut self, n: u32, d: &Dictionary) {
         // Os campos de cima não têm mãe.
         let de_cima = |d: &Dictionary| d.has(b"T") && !d.has(b"Parent");
@@ -131,9 +172,7 @@ impl Elos<'_, '_> {
                 *self.feito.faltam.entry(n).or_default() |= OUTRA;
             }
         } else if tem_tipo(d, b"Pages") {
-            if self.lista(n, d, b"Kids", Some(b"Parent"), &|d| e_pagina(d) || tem_tipo(d, b"Pages"), &|d| aponta(d, b"Parent") == Some(n)) {
-                self.feito.mudou = true;
-            }
+            self.paginas(n, d);
             for filha in filhos(self.m, d, b"Kids") {
                 // A página diz de que lista é, e ali não há lista nenhuma.
                 let mae = self.m.dicionario(filha).and_then(|d| aponta(d, b"Parent"));
@@ -144,8 +183,17 @@ impl Elos<'_, '_> {
             }
         } else if tem_tipo(d, b"Catalog") {
             if let Some(para) = aponta(d, b"Pages") {
+                let trocas = self.trocas.len();
                 let achou = self.ver(n, b"Pages", para, &|d| tem_tipo(d, b"Pages") && !d.has(b"Parent"));
                 self.feito.mudou |= achou;
+                // Entre duas listas não se escolhe.
+                self.trocas.retain({
+                    let mut i = 0;
+                    move |t| {
+                        i += 1;
+                        i <= trocas || t.3.is_some()
+                    }
+                });
             }
             if let Ok(d) = d.get(b"AcroForm").and_then(Object::as_dict) {
                 self.formulario(n, d);
@@ -191,8 +239,8 @@ impl Elos<'_, '_> {
     }
 }
 
-pub fn ver(m: &Mapa, feito: &mut Arrumado, trocas: &mut Vec<Troca>) {
-    let mut elos = Elos { m, listas: BTreeMap::new(), feito, trocas };
+pub fn ver(m: &Mapa, feito: &mut Arrumado, trocas: &mut Vec<Troca>, orfas: usize) {
+    let mut elos = Elos { m, listas: BTreeMap::new(), feito, trocas, orfas };
     for (&n, c) in &m.coisas {
         if let Ok(d) = c.objeto.as_dict() {
             elos.de(n, d);

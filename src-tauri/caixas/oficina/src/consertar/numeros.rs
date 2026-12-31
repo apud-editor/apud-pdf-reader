@@ -202,8 +202,12 @@ pub struct Arrumado {
     pub mudou: bool,
     /// O que falta fora das páginas.
     pub fora: Fora,
-    /// Voltou, mas há dois lugares que podiam ser o dela.
+    /// Voltou, e o lugar dela é o que parece mais certo.
     pub sem_ordem: bool,
+    /// Uma página aparece duas vezes, e outra ficou de fora: pode ter sido apagada, ou ter-se perdido.
+    pub duvida: bool,
+    /// No lugar de uma página está outra, que se tinha apagado.
+    pub voltou: bool,
 }
 
 /// Quantas vezes se aponta para cada coisa. Um filho que aponta para a mãe não conta.
@@ -389,23 +393,27 @@ pub fn arrumar(m: &mut Mapa) -> Arrumado {
     let paginas = rede.dobradas(m, &mut feito);
     rede.nomes(Letra, &mut feito, &mut trocas);
     rede.nomes(Jeito, &mut feito, &mut trocas);
-    elos::ver(m, &mut feito, &mut trocas);
+    let orfas = m.coisas.iter().filter(|(n, c)| c.objeto.as_dict().is_ok_and(|d| tem_tipo(d, b"Page")) && !rede.quem.contains_key(&(Pagina, **n))).count();
+    elos::ver(m, &mut feito, &mut trocas, orfas);
     feito.herdar(m);
     for (dono, chave, de, para) in trocas {
         trocar(&mut m.coisas.get_mut(&dono).expect("ele aponta").objeto, de, para, &chave, chave.is_empty());
     }
-    for (dono, de, para) in paginas {
-        voltar(m, dono, de, para, &mut feito);
+    if let ([(dono, de, para)], 1) = (&paginas[..], orfas) {
+        feito.duvida = !voltar(m, *dono, *de, *para);
+        feito.sem_ordem |= !feito.duvida;
     }
+    feito.duvida |= paginas.len() > 1 || !paginas.is_empty() && orfas > 1;
+    feito.mudou |= feito.duvida || feito.sem_ordem || feito.voltou;
     feito.fora.resto |= elos::sobre(m);
     feito
 }
 
 /// A lista tem duas vezes a mesma página, e falta uma. As páginas costumam estar no arquivo na ordem em que se leem.
-fn voltar(m: &mut Mapa, dono: u32, de: u32, para: u32, feito: &mut Arrumado) {
+fn voltar(m: &mut Mapa, dono: u32, de: u32, para: u32) -> bool {
     let onde = |n: u32| m.coisas.get(&n).map_or(0, |c| c.primeiro);
     let filha = m.dicionario(para).and_then(|d| d.get(b"Parent").ok()?.as_reference().ok()).is_some_and(|r| r.0 == dono);
-    let Some(filhos) = m.dicionario(dono).and_then(|d| m.campo(d, b"Kids")?.as_array().ok()).filter(|_| filha) else { return };
+    let Some(filhos) = m.dicionario(dono).and_then(|d| m.campo(d, b"Kids")?.as_array().ok()).filter(|_| filha) else { return false };
     let numeros: Vec<u32> = filhos.iter().map(|o| o.as_reference().map_or(0, |r| r.0)).collect();
     // Quanto a troca neste lugar tira as páginas da ordem.
     let fora = |i: usize| {
@@ -414,15 +422,13 @@ fn voltar(m: &mut Mapa, dono: u32, de: u32, para: u32, feito: &mut Arrumado) {
     };
     let mut lugares: Vec<(i32, usize)> = numeros.iter().enumerate().filter(|(_, n)| **n == de).map(|(i, _)| (fora(i), i)).collect();
     lugares.sort_unstable();
-    let [(melhor, lugar), (segundo, _), ..] = lugares[..] else { return };
-    feito.sem_ordem |= melhor == segundo;
-    feito.mudou = true;
+    let [(_, lugar), _, ..] = lugares[..] else { return false };
     let de_fora = m.dicionario(dono).and_then(|d| d.get(b"Kids").ok()?.as_reference().ok()).map(|r| r.0);
     let lista = match de_fora {
         Some(n) => m.coisas.get_mut(&n).map(|c| &mut c.objeto),
         None => m.coisas.get_mut(&dono).and_then(|c| c.objeto.as_dict_mut().ok()?.get_mut(b"Kids").ok()),
     };
-    if let Some(Object::Array(v)) = lista {
-        v[lugar] = Object::Reference((para, 0));
-    }
+    let Some(Object::Array(v)) = lista else { return false };
+    v[lugar] = Object::Reference((para, 0));
+    true
 }

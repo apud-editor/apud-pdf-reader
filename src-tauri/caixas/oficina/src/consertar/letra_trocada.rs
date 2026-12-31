@@ -391,3 +391,96 @@ fn o_numero_do_sumario_do_formulario_e_dos_links_tambem() {
         }
     }
 }
+
+/// O PDF sem uma página, apagada como manda o formato: a lista de antes fica no arquivo, e a página também. `solta`: o índice não
+/// diz que ela saiu, como fazem muitos programas. Devolve também onde começa a lista nova, e o que havia na de antes.
+fn sem_a_pagina(sao: &[u8], qual: usize, solta: bool) -> Option<(Vec<u8>, usize, Vec<u32>)> {
+    let doc = Document::load_mem(sao).ok()?;
+    let numero = doc.catalog().ok()?.get(b"Pages").ok()?.as_reference().ok()?.0;
+    let lista = doc.get_dictionary((numero, 0)).ok()?;
+    let filhos: Vec<u32> = lista.get(b"Kids").ok()?.as_array().ok()?.iter().map(|o| o.as_reference().map(|r| r.0)).collect::<Result<_, _>>().ok()?;
+    if qual >= filhos.len() || filhos.len() < 3 || lista.get(b"Count").ok()?.as_i64().ok()? != filhos.len() as i64 {
+        return None;
+    }
+    let ficam: String = filhos.iter().enumerate().filter(|(i, _)| *i != qual).map(|(_, n)| format!("{n} 0 R ")).collect();
+    let onde = memchr::memmem::rfind(sao, b"startxref")? + 9;
+    let antes: String = sao[onde..].iter().skip_while(|c| c.is_ascii_whitespace()).take_while(|c| c.is_ascii_digit()).map(|c| *c as char).collect();
+    let mut b = sao.to_vec();
+    b.extend(b"\n");
+    let lugar = b.len();
+    b.extend(format!("{numero} 0 obj\n<< /Type /Pages /Count {} /Kids [ {ficam}] >>\nendobj\n", filhos.len() - 1).bytes());
+    let indice = b.len();
+    let livre = if solta { String::new() } else { format!("{} 1\n0000000000 00001 f \n", filhos[qual]) };
+    let raiz = doc.trailer.get(b"Root").ok()?.as_reference().ok()?.0;
+    b.extend(format!("xref\n{numero} 1\n{lugar:010} 00000 n \n{livre}trailer\n<< /Size {} /Root {raiz} 0 R /Prev {antes} >>\nstartxref\n{indice}\n%%EOF\n", doc.max_id + 1).bytes());
+    Some((b, lugar, filhos))
+}
+
+/// Troca cada algarismo da lista de um PDF que já teve uma página apagada, e diz no que deu cada troca, com o motivo.
+fn na_lista(inteiro: &[u8], senha: &str, qual: usize, solta: bool) -> Option<Vec<(&'static str, String)>> {
+    let (sao, lista, havia) = sem_a_pagina(inteiro, qual, solta)?;
+    let r = consertar(&sao, senha, None).unwrap().0;
+    if !matches!(r, Conserto::EmOrdem { .. }) {
+        return Some(vec![("SÃO, E NÃO EM ORDEM", format!("{r:?}"))]);
+    }
+    let textos: Vec<String> = {
+        let motor = motor().unwrap();
+        let pdf = motor.abrir(&sao, Some(senha)).unwrap();
+        (0..pdf.paginas()).map(|i| escritas(&pdf, i)).collect()
+    };
+    let comeco = lista + memchr::memchr(b'[', &sao[lista..])? + 1;
+    let fim = comeco + memchr::memchr(b']', &sao[comeco..])?;
+    let trocas = apontados(&sao).into_iter().filter(|i| (comeco..fim).contains(i)).flat_map(|i| (1..10).map(move |m| (i, m)));
+    Some(trocas.map(|(onde, mais)| {
+        let b = com_outro_algarismo(&sao, onde, mais);
+        let p = provar((&sao, &textos), &b, senha);
+        let avisou = ["incerta", "ultimaMudanca", "semOrdem", "listaAntiga"].iter().any(|a| p.motivo.contains(&format!("\"{a}\":true"))) || !p.motivo.contains("\"faltas\":[]") || !p.motivo.contains("\"semLugar\":0");
+        // A lista ficou igual à de quem apagou a página vizinha: não há o que notar.
+        let ficou = String::from_utf8_lossy(&b[comeco..fim]).into_owned();
+        let mut antes = havia.iter();
+        let de_outra = ficou.split(" 0 R").filter_map(|n| n.trim().parse::<u32>().ok()).all(|n| antes.any(|a| *a == n));
+        let deu = match () {
+            () if p.certas == textos.len() => "tudo certo",
+            () if p.motivo.contains("em-ordem") && de_outra => "em ordem, como se fosse outra a apagada",
+            () if p.motivo.contains("em-ordem") => "EM ORDEM, E NÃO",
+            () if !avisou => "SEM AVISO",
+            () => "avisou",
+        };
+        (deu, format!("{ficou} {}", p.motivo.chars().take(200).collect::<String>()))
+    }).collect())
+}
+
+/// Num PDF que já teve uma página apagada, a que falta e a que saiu parecem a mesma coisa.
+#[test]
+fn depois_de_apagar_uma_pagina_a_lista_com_um_numero_trocado_avisa() {
+    for (nome, inteiro, senha) in provas().into_iter().filter(|(n, _, _)| ["misturado", "giradas", "moderno"].contains(&n.as_str())) {
+        for (qual, solta) in (0..3).flat_map(|i| [(i, true), (i, false)]) {
+            let v = na_lista(&inteiro, senha, qual, solta).unwrap();
+            assert!(v.iter().any(|(deu, _)| *deu == "avisou"), "{nome}");
+            for (deu, motivo) in v {
+                assert!(deu.starts_with(char::is_lowercase), "{nome}, sem a {}, {solta}: {deu} {motivo}", qual + 1);
+            }
+        }
+    }
+}
+
+/// O mesmo em todos os PDFs de prova. `PARTE=0/4`, como acima.
+#[test]
+#[ignore]
+fn um_algarismo_na_lista_depois_de_apagar() {
+    let parte = std::env::var("PARTE").unwrap_or("0/1".into());
+    let (parte, de) = parte.split_once('/').map(|(a, b)| (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap())).unwrap();
+    let mut contas: BTreeMap<&str, usize> = BTreeMap::new();
+    for (nome, inteiro, senha) in provas().into_iter().filter(|(n, b, s)| s.is_empty() && !JA_ESTRAGADOS.iter().any(|r| n.contains(r)) && b.len() <= 400_000) {
+        for (qual, solta) in (0..12).flat_map(|i| [(i, true), (i, false)]).skip(parte).step_by(de) {
+            for (deu, motivo) in na_lista(&inteiro, senha, qual, solta).unwrap_or_default() {
+                *contas.entry("tudo").or_default() += 1;
+                *contas.entry(deu).or_default() += 1;
+                if deu.starts_with(char::is_uppercase) {
+                    println!("{deu}: {nome}, sem a {}, {}: {motivo}", qual + 1, if solta { "solta" } else { "livre" });
+                }
+            }
+        }
+    }
+    println!("TUDO {contas:?}");
+}

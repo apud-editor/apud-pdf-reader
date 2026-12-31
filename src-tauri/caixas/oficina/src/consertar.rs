@@ -252,6 +252,8 @@ fn uma(motor: &Motor, bytes: &[u8], lido: &mut Varrido, parte: Parte, senha: &st
     nomes.fora.juntar(numeros.fora);
     let mut arvore = arvore::arvore(&mapa);
     arvore.sem_ordem |= numeros.sem_ordem;
+    arvore.incerta |= numeros.duvida;
+    arvore.antiga |= numeros.voltou;
     let salvo = salvar::salvar(&mut mapa, &arvore, &nomes, &numeros.faltam, indice_certo && !arvore.mudou, mexido, mexido.is_some() || memchr::memchr(b'\r', bytes).is_none());
     let paginas = salvo.paginas.len();
     if salvo.faltas.iter().all(|f| f & salvar::EM_BRANCO != 0) {

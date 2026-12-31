@@ -93,6 +93,11 @@ pub fn arvore(m: &Mapa) -> Arvore {
         (folhas, incerta) = a.sem_topo();
     }
     let outra_conta = topo.and_then(|n| m.campo(m.dicionario(n)?, b"Count")?.as_i64().ok()).is_none_or(|n| usize::try_from(n) != Ok(folhas.len()));
+    // Sem outro aviso, uma conta que não bate é o que há para dizer que falta uma página, ou que uma voltou.
+    if let Some(dito) = topo.and_then(|n| m.campo(m.dicionario(n)?, b"Count")?.as_i64().ok()).and_then(|n| usize::try_from(n).ok()) {
+        incerta |= dito > folhas.len() + a.sem_lugar;
+        a.antiga |= dito < folhas.len();
+    }
     let mut pronta = Arvore { outra_conta, catalogo, folhas, sem_lugar: a.sem_lugar, incerta, mudou: m.sem_final, torta: a.torta, muda: a.muda, sem_ordem: a.sem_ordem, antiga: a.antiga };
     if pronta.incerta || pronta.mudou || pronta.sem_lugar > 0 {
         pronta.contar(m);
@@ -133,10 +138,14 @@ impl Andar<'_, '_> {
                 self.torta = true;
                 continue;
             };
-            if antiga && self.m.apagados.contains(f) {
-                continue;
-            }
             let d = self.m.dicionario(*f);
+            if self.m.apagados.contains(f) {
+                if antiga {
+                    continue;
+                }
+                // Está na lista, e o índice diz que ela saiu do arquivo.
+                (self.torta, self.antiga) = (true, self.antiga || d.is_some());
+            }
             if self.vistos.contains(f) {
                 // A mesma página pode aparecer duas vezes; um nó, nunca.
                 if d.is_some_and(|d| !d.has(b"Kids")) && self.repetidas < EM_BRANCO_DEMAIS {

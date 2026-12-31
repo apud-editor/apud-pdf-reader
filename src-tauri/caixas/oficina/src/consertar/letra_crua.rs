@@ -59,16 +59,13 @@ fn de_tabelas(b: &[u8], comeco: usize, exata: bool) -> Option<bool> {
     }
     tabelas.sort_by_key(|t| t.de);
     // Há programas que não refazem as contas quando tiram as letras que não se usam: sozinha, a conta errada não prova nada.
-    // Mas eles mexem em várias tabelas, e um estrago, em uma só, ou em duas que estão juntas.
+    // Mas eles mexem em várias tabelas, e um estrago, em uma só, ou nas que estão juntas.
     let erradas: Vec<usize> = (0..tabelas.len()).filter(|i| !tabelas[*i].bate).collect();
     let nome = |i: usize| &tabelas[i].nome;
-    let do_desenho = |i: usize| matches!(nome(i), b"glyf" | b"loca" | b"hmtx" | b"hhea" | b"maxp" | b"CFF ");
-    let do_corte = |i: usize| matches!(nome(i), b"glyf" | b"loca");
-    let estragou = match erradas[..] {
-        [i] => tabelas.len() > 4 && (do_desenho(i) || nome(i) == b"cmap"),
-        [i, j] => tabelas.len() > 5 && j == i + 1 && (do_desenho(i) || do_desenho(j)) && !(do_corte(i) && do_corte(j)),
-        _ => false,
-    };
+    let que_se_ve = |i: &usize| matches!(nome(*i), b"glyf" | b"loca" | b"hmtx" | b"hhea" | b"maxp" | b"CFF " | b"cmap");
+    let do_corte = |i: &&usize| matches!(nome(**i), b"glyf" | b"loca");
+    let juntas = erradas.windows(2).all(|v| v[1] == v[0] + 1);
+    let estragou = matches!(erradas.len(), 1..=3) && juntas && tabelas.len() > erradas.len() + 3 && erradas.iter().any(que_se_ve) && erradas.iter().filter(do_corte).count() < 2;
     // Um buraco que começa no fim de uma e acaba no começo da outra. Só a "cvt" pode começar com zeros.
     let zeros = |b: &mut dyn Iterator<Item = &u8>| b.take_while(|c| **c == 0).count() >= 16;
     let emenda = erradas.windows(2).any(|v| v[1] == v[0] + 1 && nome(v[1]) != b"cvt " && zeros(&mut tabelas[v[0]].dados.iter().rev()) && zeros(&mut tabelas[v[1]].dados.iter()));
@@ -420,6 +417,31 @@ mod testes {
                 }
             }
             assert!(total > 100 && passam * 100 <= total * cento, "{tipo}: {passam} de {total}");
+        }
+    }
+
+    /// Um bloco que pega o fim da lista de letras e o começo da tabela seguinte deixa o texto todo ilegível.
+    #[test]
+    fn o_estrago_que_passa_de_uma_tabela_para_a_outra_aparece() {
+        let ttf = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/letra/archivo.ttf")).unwrap();
+        let numero = |i: usize| u32::from_be_bytes(ttf[i..i + 4].try_into().unwrap()) as usize;
+        // A mesma letra, com as tabelas que não desenham nada logo depois da lista.
+        let ordem = [b"head", b"hhea", b"maxp", b"OS/2", b"hmtx", b"cmap", b"post", b"name", b"loca", b"glyf"];
+        let (mut sa, mut fim) = (ttf[..12 + ordem.len() * 16].to_vec(), 0);
+        for nome in ordem {
+            let i = (12..).step_by(16).find(|i| &ttf[*i..*i + 4] == nome).unwrap();
+            let de = (sa.len() as u32).to_be_bytes();
+            sa[i + 8..i + 12].copy_from_slice(&de);
+            sa.extend(&ttf[numero(i + 8)..numero(i + 8) + numero(i + 12)]);
+            fim = if nome == b"cmap" { sa.len() } else { fim };
+            sa.resize(sa.len().next_multiple_of(4), 0);
+        }
+        assert!(inteira(&sa, true));
+        // Até a tabela seguinte, e até a outra: a do meio só tem 32 bytes.
+        for ate in [fim + 20, fim + 60] {
+            let mut b = sa.clone();
+            b[fim - 40..ate].iter_mut().zip(0..).for_each(|(c, i)| *c ^= (i * 37 + 11) as u8 | 1);
+            assert!(!inteira(&b, true), "até {}", ate - fim);
         }
     }
 

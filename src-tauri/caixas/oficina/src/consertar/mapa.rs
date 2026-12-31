@@ -54,6 +54,8 @@ pub struct Mapa<'a> {
     pub apagados: BTreeSet<u32>,
     /// O arquivo mudou depois de pronto.
     pub tem_mudanca: bool,
+    /// De cada lista de páginas que mudou, as que a versão de antes tinha.
+    pub listas_de_antes: BTreeMap<u32, Vec<u32>>,
     /// De quantos bytes é o arquivo.
     pub tamanho: usize,
     /// O que os pacotes de objetos ainda podem abrir, em bytes, e em pedaços.
@@ -178,7 +180,16 @@ impl<'a> Mapa<'a> {
             }
         }
         lugares.insert(numero, lugar);
-        self.coisas.insert(numero, nova);
+        if let Some(velha) = self.coisas.insert(numero, nova) {
+            self.lembrar(numero, &velha.objeto);
+        }
+    }
+
+    /// `velha`: o que já não vale.
+    fn lembrar(&mut self, numero: u32, velha: &Object) {
+        if let Some(lista) = velha.as_dict().ok().filter(|_| e_do_tipo(velha, b"Pages")).and_then(|d| d.get(b"Kids").ok()?.as_array().ok()) {
+            self.listas_de_antes.insert(numero, lista.iter().filter_map(|o| o.as_reference().ok()).map(|r| r.0).collect());
+        }
     }
 
     /// De um objeto que mudou, pode ter ficado só a versão antiga. Um índice em que se confia diz onde estava a nova.
@@ -307,7 +318,9 @@ impl<'a> Mapa<'a> {
         }
         (self.folga_de_pedacos, self.parou) = (folga, self.parou || folga == 0 || !coube);
         for (numero, coisa) in novas {
-            if !lugares.get(&numero).is_some_and(|l| *l > lugar) {
+            if lugares.get(&numero).is_some_and(|l| *l > lugar) {
+                self.lembrar(numero, &coisa.objeto);
+            } else {
                 self.por(numero, lugar, coisa, lugares);
             }
         }
