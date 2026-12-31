@@ -102,8 +102,9 @@ fn o_que_a_tela_nao_mostra_inteiro_se_refaz() {
 /// De cada página que não ficou igual à do original, alguma coisa se diz. E o que se recupera não diminui.
 #[test]
 fn nada_se_perde_calado() {
-    // (o PDF, a senha, quantas páginas se recuperam somando todos os estragos)
-    for (nome, senha, ao_menos) in [("horta", "", 170), ("outro-inteiro", "", 215), ("ficha-com-senha", "vaso", 69), ("assinado-com-campos", "", 41), ("cifra-aes-256-moderno", "vaso", 36)] {
+    // (o PDF, a senha, quantas páginas se recuperam somando todos os estragos). As que saem com outra letra não entram na
+    // conta: a letra que faz as vezes da perdida não é a mesma no Windows, e ali a página pode ficar diferente.
+    for (nome, senha, ao_menos) in [("horta", "", 142), ("outro-inteiro", "", 137), ("ficha-com-senha", "vaso", 55), ("assinado-com-campos", "", 34), ("cifra-aes-256-moderno", "vaso", 36)] {
         let sao = prova(nome);
         let textos = textos(&sao, senha);
         let mut certas = 0;
@@ -112,8 +113,9 @@ fn nada_se_perde_calado() {
             // Zeros no meio de uma figura guardada sem apertar são pontos pretos: não há como saber.
             let sem_como_saber = nome == "outro-inteiro" && e.nome == "64 zeros em 70%";
             assert!(p.caladas.is_empty() || sem_como_saber, "{nome}, {}: {:?} ({})", e.nome, p.caladas, p.motivo);
-            certas += p.certas;
+            certas += p.certas - p.alarmes;
         }
+        println!("{nome}: {certas}");
         assert!(certas >= ao_menos, "{nome}: {certas}, eram {ao_menos}");
     }
 }
