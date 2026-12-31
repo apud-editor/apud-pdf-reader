@@ -5,7 +5,7 @@
 //! Com `ESTRAGADOS=pasta`, deixa nela cada arquivo estragado e o que saiu dele, para abrir em outros programas.
 //! Se o `qpdf` está no computador, mostra ao lado o que ele recupera dos mesmos arquivos.
 
-use super::estragador::estragos;
+use super::estragador::{estragos, sorteado};
 use crate::conferir::diferenca;
 use super::{consertar, Conserto, Consertado};
 use crate::pdfium::{motor, Pdf};
@@ -31,6 +31,15 @@ pub fn provas() -> Vec<(String, Vec<u8>, &'static str)> {
             (nome, std::fs::read(c).unwrap(), senha)
         })
         .collect()
+}
+
+/// Os já estragados, e um que o PDFium não mostra inteiro nem quando são.
+pub const JA_ESTRAGADOS: [&str; 4] = ["estragad", "cortado", "sem-indice", "como-o-word"];
+
+fn textos_de(bytes: &[u8], senha: &str) -> Option<Vec<String>> {
+    let motor = motor().unwrap();
+    let sao = motor.abrir(bytes, Some(senha)).ok()?;
+    Some((0..sao.paginas()).map(|i| escritas(&sao, i)).collect())
 }
 
 pub fn escritas(pdf: &Pdf, i: usize) -> String {
@@ -95,7 +104,8 @@ pub fn provar(sao: (&[u8], &[String]), estragado: &[u8], senha: &str) -> Provado
     let motor = motor().unwrap();
     let (sao_pdf, novo_pdf) = (motor.abrir(sao.0, Some(senha)).unwrap(), motor.abrir(&novo, Some(senha)).unwrap());
     let iguais = if c.sem_lugar == 0 && !c.incerta && !c.sem_ordem { iguais(&sao_pdf, sao.1, &novo_pdf, c.assinado) } else { em_ordem(&sao_pdf, sao.1, &novo_pdf, &c) };
-    let dita = |i: usize| c.faltas.iter().any(|f| f.pagina as usize == i + 1);
+    // Quando a tela diz que a última mudança pode ter se perdido, ela também fala da página que voltou ao que era.
+    let dita = |i: usize| c.ultima_mudanca || c.faltas.iter().any(|f| f.pagina as usize == i + 1);
     let mut caladas: Vec<u32> = (0..novo_pdf.paginas()).filter(|&i| !iguais.contains(&i) && !dita(i)).map(|i| i as u32 + 1).collect();
     let sumidas = sao_pdf.paginas().saturating_sub(novo_pdf.paginas() + c.sem_lugar as usize);
     if !c.incerta && sumidas > 0 {
@@ -141,15 +151,10 @@ fn quanto_se_recupera() {
     let (mut mentiras, mut vez) = (Vec::new(), 0);
     let provas = provas().into_iter().enumerate().filter(|(i, (n, ..))| i % partes == parte && n.contains(&so));
     for (_, (nome, bytes, senha)) in provas {
-        // Os já estragados, e um que o PDFium não mostra inteiro nem quando são.
-        if ["estragad", "cortado", "sem-indice", "como-o-word"].iter().any(|r| nome.contains(r)) {
+        if JA_ESTRAGADOS.iter().any(|r| nome.contains(r)) {
             continue;
         }
-        let textos: Vec<String> = {
-            let motor = motor().unwrap();
-            let Ok(sao) = motor.abrir(&bytes, Some(senha)) else { continue };
-            (0..sao.paginas()).map(|i| escritas(&sao, i)).collect()
-        };
+        let Some(textos) = textos_de(&bytes, senha) else { continue };
         for e in estragos(&bytes).into_iter().filter(|e| e.nome.contains(&jeito)) {
             vez += 1;
             let c = contas.entry(e.nome.clone()).or_default();
@@ -185,6 +190,42 @@ fn quanto_se_recupera() {
     saida += &format!("{:42} {:5} páginas  certas {:5}  qpdf {:5}  caladas {:4}  alarmes {:4}\n", "TUDO", tudo.paginas, tudo.certas, tudo.qpdf, tudo.caladas, tudo.alarmes);
     let _ = std::io::stdout().write_all(saida.as_bytes());
     std::fs::write(std::env::temp_dir().join(format!("medida-{parte}.txt")), saida + &mentiras.join("\n")).unwrap();
+}
+
+/// O mesmo, com estragos sorteados: `VEZES` por PDF, a partir do número `SEMENTE`. Mostra cada página calada.
+#[test]
+#[ignore]
+fn quanto_se_recupera_do_que_se_sorteia() {
+    let numero = |nome: &str, sem: u64| std::env::var(nome).map_or(sem, |v| v.parse().unwrap());
+    let (primeira, vezes, parte, partes) = (numero("SEMENTE", 1), numero("VEZES", 10), numero("PARTE", 0), numero("PARTES", 1));
+    let so = std::env::var("SO").unwrap_or_default();
+    let pasta = std::env::var("ESTRAGADOS").ok().map(std::path::PathBuf::from);
+    let mut contas: BTreeMap<String, Conta> = BTreeMap::new();
+    for (i, (nome, bytes, senha)) in provas().into_iter().enumerate() {
+        if i as u64 % partes != parte || !nome.contains(&so) || JA_ESTRAGADOS.iter().any(|r| nome.contains(r)) {
+            continue;
+        }
+        let Some(textos) = textos_de(&bytes, senha) else { continue };
+        for semente in primeira..primeira + vezes {
+            let e = sorteado(&bytes, semente);
+            let p = provar((&bytes, &textos), &e.bytes, senha);
+            let c = contas.entry(e.nome.split(',').next().unwrap().to_string()).or_default();
+            c.paginas += textos.len();
+            c.certas += p.certas;
+            c.caladas += p.caladas.len();
+            c.alarmes += p.alarmes;
+            if !p.caladas.is_empty() {
+                println!("calada: {nome}, semente {semente}, {}, de {}: {:?}; {}", e.nome, bytes.len(), p.caladas, p.motivo);
+                if let Some(pasta) = &pasta {
+                    std::fs::write(pasta.join(format!("{nome} {semente}.pdf")), &e.bytes).unwrap();
+                    std::fs::write(pasta.join(format!("{nome} {semente} (saiu).pdf")), &p.pdf).unwrap();
+                }
+            }
+        }
+    }
+    for (nome, c) in contas {
+        println!("{nome:20} {:5} páginas  certas {:5}  caladas {:4}  alarmes {:4}", c.paginas, c.certas, c.caladas, c.alarmes);
+    }
 }
 
 /// Numa pasta de PDFs de fora do repositório (`PASTA`), quais o PDFium abre com o índice certo e mesmo assim não são dados

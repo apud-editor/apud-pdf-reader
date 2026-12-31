@@ -191,7 +191,7 @@ impl<'l> Letras<'l> {
 /// dois bytes por sinal.
 pub fn sem_dono(m: &Mapa, pagina: &Dictionary, desenho: &[u8]) -> BTreeMap<(&'static str, Vec<u8>), bool> {
     let usa = m.campo(pagina, b"Resources").and_then(|o| o.as_dict().ok());
-    let falta = |lista: &str, nome: &[u8]| usa.and_then(|d| m.campo(m.campo(d, lista.as_bytes())?.as_dict().ok()?, nome)).is_none();
+    let falta = |lista: &str, nome: &[u8]| usa.and_then(|d| m.campo(m.campo(d, lista.as_bytes())?.as_dict().ok()?, nome)?.as_dict().ok()).is_none();
     let mut faltam = BTreeMap::new();
     let mut letra: Option<Vec<u8>> = None;
     for c in comandos(desenho).map_while(Result::ok) {

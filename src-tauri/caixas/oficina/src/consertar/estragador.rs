@@ -48,6 +48,66 @@ pub fn estragos(sao: &[u8]) -> Vec<Estragado> {
     saem
 }
 
+/// Um estrago sorteado: o mesmo número dá sempre o mesmo.
+pub fn sorteado(sao: &[u8], semente: u64) -> Estragado {
+    let mut s = semente.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+    let mut sorteia = |ate: usize| {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 8) as usize % ate.max(1)
+    };
+    let mut b = sao.to_vec();
+    let (jeito, tamanho, de) = (sorteia(9), 1 << sorteia(14), sorteia(b.len()));
+    let ate = (de + tamanho).min(b.len());
+    let outro = sorteia(b.len() - (ate - de));
+    let nome = match jeito {
+        0 => {
+            b[de..ate].fill(0);
+            "zeros"
+        }
+        1 => {
+            b[de..ate].fill(0xff);
+            "tudo ligado"
+        }
+        2 => {
+            b[de..ate].iter_mut().for_each(|c| *c = sorteia(256) as u8);
+            "lixo"
+        }
+        3 => {
+            let pedaco: Vec<u8> = b.drain(de..ate).collect();
+            b.splice(outro..outro, pedaco);
+            "fora do lugar"
+        }
+        4 => {
+            b.drain(de..ate);
+            "a menos"
+        }
+        5 => {
+            b[de] ^= 1 << sorteia(8);
+            "um ponto"
+        }
+        6 => {
+            for _ in 0..3 {
+                let de = sorteia(b.len());
+                let ate = (de + tamanho).min(b.len());
+                b[de..ate].fill(0);
+            }
+            "três buracos"
+        }
+        7 => {
+            b.copy_within(outro..outro + (ate - de), de);
+            "de outro lugar"
+        }
+        _ => {
+            b.truncate(de);
+            b.extend((0..tamanho).map(|_| sorteia(256) as u8));
+            "cortado, com lixo"
+        }
+    };
+    Estragado { nome: format!("{nome}, {tamanho} em {de}"), bytes: b }
+}
+
 type Jeito = (&'static str, fn(&[u8]) -> Vec<u8>);
 
 const INDICES: [Jeito; 3] = [

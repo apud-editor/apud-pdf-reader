@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 /// Uma conta estragada não pode virar um milhão de folhas em branco.
 const EM_BRANCO_DEMAIS: usize = 20_000;
 const FUNDO: usize = 64;
+const DE_PAGINA: [&[u8]; 4] = [b"Parent", b"Contents", b"MediaBox", b"Resources"];
 
 #[derive(Debug, Default)]
 pub struct Arvore {
@@ -21,6 +22,8 @@ pub struct Arvore {
     pub mudou: bool,
     /// A lista não estava em ordem.
     pub torta: bool,
+    /// Um pedaço dela não diz que páginas tem.
+    pub muda: bool,
     /// A ordem das páginas é a do arquivo, porque a lista que a dizia se perdeu.
     pub sem_ordem: bool,
 }
@@ -28,6 +31,7 @@ pub struct Arvore {
 struct Andar<'m, 'a> {
     m: &'m Mapa<'a>,
     vistos: HashSet<u32>,
+    muda: bool,
     /// De cada nó, as páginas e os nós que dizem estar nele.
     filhas: HashMap<u32, Vec<u32>>,
     torta: bool,
@@ -50,7 +54,7 @@ fn e_pagina(d: &Dictionary) -> bool {
 }
 
 pub fn arvore(m: &Mapa) -> Arvore {
-    let mut a = Andar { m, vistos: HashSet::new(), filhas: HashMap::new(), torta: false, sem_lugar: 0, em_branco: 0, repetidas: 0, sem_ordem: false };
+    let mut a = Andar { m, muda: false, vistos: HashSet::new(), filhas: HashMap::new(), torta: false, sem_lugar: 0, em_branco: 0, repetidas: 0, sem_ordem: false };
     for (&n, c) in &m.coisas {
         let Ok(d) = c.objeto.as_dict() else { continue };
         if e_no(d) || e_pagina(d) {
@@ -73,7 +77,7 @@ pub fn arvore(m: &Mapa) -> Arvore {
     let mut folhas = match topo {
         Some(n) if m.dicionario(n).is_some_and(|d| d.has(b"Kids")) => a.no(n, 0),
         Some(n) => {
-            a.torta = true;
+            (a.torta, a.muda) = (true, m.dicionario(n).is_some());
             incerta = true;
             a.das_filhas(n, 0)
         }
@@ -83,7 +87,7 @@ pub fn arvore(m: &Mapa) -> Arvore {
         a.torta = true;
         (folhas, incerta) = a.sem_topo();
     }
-    let mut pronta = Arvore { catalogo, folhas, sem_lugar: a.sem_lugar, incerta, mudou: m.sem_final, torta: a.torta, sem_ordem: a.sem_ordem };
+    let mut pronta = Arvore { catalogo, folhas, sem_lugar: a.sem_lugar, incerta, mudou: m.sem_final, torta: a.torta, muda: a.muda, sem_ordem: a.sem_ordem };
     if pronta.incerta || pronta.mudou || pronta.sem_lugar > 0 {
         pronta.contar(m);
     }
@@ -112,7 +116,7 @@ impl Andar<'_, '_> {
             Some(Object::Array(v)) => v,
             _ => &[],
         };
-        let estragado = self.m.coisas[&n].estrago || filhos.is_empty();
+        let mut estragado = self.m.coisas[&n].estrago || filhos.is_empty();
         self.torta |= self.m.coisas[&n].estrago;
         // Cada filho com as páginas dele; vazio, é um que se perdeu.
         let mut grupos: Vec<(u32, Vec<Option<u32>>)> = Vec::new();
@@ -141,12 +145,14 @@ impl Andar<'_, '_> {
                     v
                 }
                 // Está na lista das páginas: mesmo sem dizer o que é, só pode ser uma.
-                Some(d) if self.m.coisas[f].dados.is_none() && d.get(b"Type").and_then(Object::as_name).map_or(true, |t| t == b"Page") => {
+                Some(d) if self.m.coisas[f].dados.is_none() && d.get(b"Type").and_then(Object::as_name).map_or_else(|_| DE_PAGINA.iter().any(|c| d.has(c)), |t| t == b"Page") => {
                     self.vistos.insert(*f);
                     vec![Some(*f)]
                 }
                 _ => {
                     self.torta = true;
+                    self.muda |= d.is_some();
+                    estragado |= d.is_some();
                     self.das_filhas(*f, fundo + 1)
                 }
             };
@@ -156,6 +162,11 @@ impl Andar<'_, '_> {
             for f in self.filhas.get(&n).cloned().unwrap_or_default() {
                 if !self.vistos.contains(&f) && !grupos.iter().any(|(g, _)| *g == f) {
                     let paginas = if self.m.dicionario(f).is_some_and(e_no) { self.no(f, fundo + 1) } else { self.vistos.insert(f).then_some(vec![Some(f)]).unwrap_or_default() };
+                    // No lugar dela, a lista aponta para o que não é página.
+                    if let Some((_, vazio)) = grupos.iter_mut().find(|(g, v)| v.is_empty() && self.m.coisas.contains_key(g)) {
+                        *vazio = paginas;
+                        continue;
+                    }
                     let aqui = self.m.coisas[&f].primeiro;
                     // Do que se perdeu só se sabe o número, que costuma seguir a ordem.
                     let antes = grupos.iter().rposition(|(g, _)| self.m.coisas.get(g).map_or(*g < f, |c| c.primeiro < aqui)).map_or(0, |i| i + 1);
@@ -235,7 +246,7 @@ impl Andar<'_, '_> {
         let mut melhor: Option<Self> = None;
         let mut paginas = Vec::new();
         for n in topos.into_iter().take(20) {
-            let mut outra = Self { vistos: HashSet::new(), filhas: self.filhas.clone(), torta: true, sem_lugar: 0, em_branco: 0, repetidas: 0, sem_ordem: false, m };
+            let mut outra = Self { muda: false, vistos: HashSet::new(), filhas: self.filhas.clone(), torta: true, sem_lugar: 0, em_branco: 0, repetidas: 0, sem_ordem: false, m };
             let v = outra.no(n, 0);
             if v.iter().flatten().filter(|n| m.coisas.contains_key(n)).count() > paginas.len() {
                 (paginas, melhor) = (v, Some(outra));

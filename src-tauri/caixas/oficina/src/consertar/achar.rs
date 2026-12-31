@@ -12,7 +12,7 @@ const FUNDO: usize = 48;
 const TEXTO_COMPRIDO: usize = 1 << 20;
 const COMECOS_DEMAIS: usize = 1000;
 /// Zeros seguidos que ninguém escreve de propósito no meio de um objeto: ali o disco falhou.
-const BURACO: usize = 8;
+const BURACO: usize = 2;
 /// O maior número de objeto que o formato permite.
 pub const MAIOR_NUMERO: u32 = 8_388_607;
 
@@ -55,6 +55,10 @@ pub struct Varrido {
     pub comecos: Vec<usize>,
     /// O que dizem os índices antigos ainda legíveis: onde está cada um deles, e o lugar de cada objeto.
     pub indices: Vec<(usize, Vec<(u32, Lugar)>)>,
+    /// Onde acaba um objeto que não se sabe qual é: o começo dele se perdeu.
+    pub sem_cabeca: Vec<usize>,
+    /// Os índices com uma linha que não se lê.
+    pub tortos: Vec<usize>,
     /// O arquivo é grande ou retorcido demais, e não se leu até o fim.
     pub parou: bool,
 }
@@ -73,12 +77,28 @@ pub fn varrer(b: &[u8]) -> Varrido {
     let numeros = numeros_soltos(b, &obj);
     let (mut i, mut gasto) = (0, 0);
     let mut fim_marcado = 0;
-    while let Some(p) = obj.find(&b[i..]).map(|p| p + i) {
+    let mut no_ultimo = false;
+    while let Some(p) = b.get(i..).and_then(|b| obj.find(b)).map(|p| p + i) {
         let Some(cabeca) = cabeca(b, p) else {
+            if p >= i + 3 && b[..p].ends_with(b"end") {
+                let sobra = b[i..p - 3].iter().find(|c| !separa(**c)).is_some_and(|c| *c != b'%');
+                match v.achados.last_mut().filter(|_| no_ultimo) {
+                    Some(a) => a.estrago |= sobra,
+                    None if sobra => v.sem_cabeca.push(p),
+                    None => {}
+                }
+                no_ultimo = false;
+            }
             gasto += entre_objetos(b, i..p + 3, &mut v);
             i = p + 3;
             continue;
         };
+        if cabeca.furada {
+            // O "obj" depois do buraco já é o de outro, que perdeu o número.
+            v.sumidos.push((cabeca.numero, cabeca.lugar));
+            i = p + 3;
+            continue;
+        }
         // Um objeto que é só um número pode ter lido como dele o número do seguinte.
         gasto += entre_objetos(b, i.min(cabeca.lugar)..cabeca.lugar, &mut v);
         let mut l = Leitor::novo(b, p + 3, PEDACOS_DEMAIS.saturating_sub(gasto));
@@ -89,6 +109,7 @@ pub fn varrer(b: &[u8]) -> Varrido {
             return v;
         }
         i = l.i.max(p + 3);
+        no_ultimo = false;
         let Some(objeto) = objeto else {
             v.sumidos.push((cabeca.numero, cabeca.lugar));
             continue;
@@ -112,6 +133,7 @@ pub fn varrer(b: &[u8]) -> Varrido {
         // O número que encosta num buraco pode ter perdido o primeiro algarismo.
         if !cabeca.encosta_no_buraco {
             v.achados.push(achado);
+            no_ultimo = true;
         }
     }
     entre_objetos(b, i.min(b.len())..b.len(), &mut v);
@@ -123,6 +145,8 @@ struct Cabeca {
     geracao: u16,
     lugar: usize,
     encosta_no_buraco: bool,
+    /// Há um buraco no meio dela.
+    furada: bool,
 }
 
 /// "12 0 obj": os dois números antes da palavra que está em `p`.
@@ -137,7 +161,8 @@ fn cabeca(b: &[u8], p: usize) -> Option<Cabeca> {
     let (geracao, de, _) = numero_antes(p, 5)?;
     let (numero, lugar, separado) = numero_antes(de, 10)?;
     let certo = separado && numero > 0 && numero <= MAIOR_NUMERO;
-    certo.then(|| Cabeca { numero, geracao: geracao.min(65_535) as u16, lugar, encosta_no_buraco: lugar >= BURACO && b[lugar - BURACO..lugar].iter().all(|c| *c == 0) })
+    let furada = b[lugar..p].windows(BURACO).any(|z| z.iter().all(|c| *c == 0));
+    certo.then(|| Cabeca { furada, numero, geracao: geracao.min(65_535) as u16, lugar, encosta_no_buraco: lugar >= BURACO && b[lugar - BURACO..lugar].iter().all(|c| *c == 0) })
 }
 
 /// Os objetos que são só um número: há fluxos que dizem ali o tamanho deles.
@@ -164,7 +189,7 @@ fn segue(b: &[u8], i: usize, que: &[u8]) -> bool {
 
 /// Depois de um dicionário, se vem "stream", onde começam os bytes.
 fn comeco_do_fluxo(b: &[u8], mut i: usize) -> Option<usize> {
-    i += b[i..].iter().position(|c| !separa(*c))?;
+    i += b.get(i..)?.iter().position(|c| !separa(*c))?;
     if b[i] == b'%' {
         i = Leitor::novo(b, i, 0).depois_do_vazio();
     }
@@ -253,7 +278,10 @@ fn entre_objetos(b: &[u8], onde: Range<usize>, v: &mut Varrido) -> usize {
     }
     for p in memmem::find_iter(trecho, b"xref") {
         if p < 5 || !trecho[..p].ends_with(b"start") {
-            let ditos = indice_antigo(&trecho[p + 4..]);
+            let (ditos, torto) = indice_antigo(&trecho[p + 4..]);
+            if torto {
+                v.tortos.push(onde.start + p);
+            }
             if !ditos.is_empty() {
                 v.indices.push((onde.start + p, ditos));
             }
@@ -262,25 +290,25 @@ fn entre_objetos(b: &[u8], onde: Range<usize>, v: &mut Varrido) -> usize {
     gasto
 }
 
-/// "0 5" e depois uma linha para cada número: "0000000016 00000 n".
-fn indice_antigo(b: &[u8]) -> Vec<(u32, Lugar)> {
+/// "0 5" e depois uma linha para cada número: "0000000016 00000 n". E se alguma delas não se lê.
+fn indice_antigo(b: &[u8]) -> (Vec<(u32, Lugar)>, bool) {
     let mut v = Vec::new();
     let mut palavras = b.split(|c| separa(*c)).filter(|p| !p.is_empty()).map(|p| std::str::from_utf8(p).unwrap_or("?"));
     let mut proxima = palavras.next();
     while let Some(Ok(primeiro)) = proxima.map(str::parse::<u32>) {
         let Some(Ok(quantos)) = palavras.next().map(str::parse::<u32>) else { break };
         for n in 0..quantos.min(MAIOR_NUMERO) {
-            let (Some(onde), Some(_), Some(tipo)) = (palavras.next(), palavras.next(), palavras.next()) else { return v };
+            let (Some(onde), Some(_), Some(tipo)) = (palavras.next(), palavras.next(), palavras.next()) else { return (v, false) };
             let lugar = match (tipo, onde.parse()) {
                 ("n", Ok(onde)) => Lugar::Em(onde),
                 ("f", Ok(_)) => Lugar::Apagado,
-                _ => return v,
+                _ => return (v, onde != "trailer"),
             };
             v.push((primeiro.saturating_add(n).min(MAIOR_NUMERO), lugar));
         }
         proxima = palavras.next();
     }
-    v
+    (v, false)
 }
 
 /// Lê um objeto do jeito que ele estiver.
@@ -424,8 +452,9 @@ impl<'a> Leitor<'a> {
             }
             if self.b[self.i] != b'/' {
                 let antes = self.estrago;
-                let fecho = matches!(self.b[self.i], b')' | b']' | b'}');
-                let palavra = depois_de_nome && self.b[self.i..self.fim_da_palavra()].iter().all(u8::is_ascii_alphanumeric);
+                let letra = |i: usize| self.b.get(i).is_some_and(u8::is_ascii_alphanumeric);
+                let fecho = matches!(self.b[self.i], b')' | b']' | b'}') && !(self.i > 0 && letra(self.i - 1) && letra(self.i + 1));
+                let palavra = depois_de_nome && !self.b[self.i].is_ascii_digit() && self.b[self.i..self.fim_da_palavra()].iter().all(u8::is_ascii_alphanumeric);
                 self.largar_um();
                 // Um fecho a mais, ou um nome de letra escrito com espaço: há programas que fazem assim.
                 if palavra || fecho && fechos < 2 {
@@ -522,6 +551,8 @@ impl<'a> Leitor<'a> {
         let fim = self.fim_da_palavra();
         let escrito = &self.b[self.i..fim];
         self.i = fim;
+        // Ninguém escreve assim um nome: é lixo por cima dele.
+        self.estrago |= escrito.iter().any(|c| *c < b' ' || *c == 127);
         let (mut saida, mut i) = (Vec::with_capacity(escrito.len()), 0);
         while i < escrito.len() {
             let codigo = (escrito[i] == b'#').then(|| escrito.get(i + 1..i + 3)).flatten();
@@ -559,6 +590,7 @@ impl<'a> Leitor<'a> {
             return Some(Object::Real(n));
         }
         // "--5", "1.2.3", "12abc": o que os leitores fazem é ficar com o começo.
+        self.estrago |= escrito.iter().any(|c| !matches!(c, b'0'..=b'9' | b'.' | b'-' | b'+' | b'e' | b'E')) || escrito.iter().filter(|c| **c == b'.').count() > 1;
         let negativo = escrito[0] == b'-';
         let resto = texto.trim_start_matches(['-', '+']);
         let mut ponto = false;
@@ -717,6 +749,26 @@ mod testes {
     fn os_indices_antigos_dizem_quem_existe() {
         let v = varrer(b"%PDF-1.4\nxref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n0000000000 00001 f \n7 1\n0000000050 00000 n \ntrailer\n<</Size 8>>\nstartxref\n9\n%%EOF");
         assert_eq!(v.indices, [(9, vec![(0, Lugar::Apagado), (1, Lugar::Em(9)), (2, Lugar::Apagado), (7, Lugar::Em(50))])]);
+    }
+
+    #[test]
+    fn a_linha_do_indice_que_nao_se_le_se_nota() {
+        let com = |linha: &str| varrer(format!("%PDF-1.4\nxref\n0 2\n0000000000 65535 f \n{linha}\ntrailer\n<</Size 2>>").as_bytes()).tortos.len();
+        // Há quem conte uma linha a mais do que escreve.
+        assert_eq!(["0000000009 00000 n ", "", "0000*]y009 00000 n ", "0000000009 00000 q "].map(com), [0, 0, 1, 1]);
+    }
+
+    #[test]
+    fn o_numero_antes_de_um_buraco_nao_e_o_do_objeto_depois_dele() {
+        let v = varrer(format!("1 0 {}obj\n6 0 obj\n<</A 1>>\nendobj", "\0".repeat(40)).as_bytes());
+        assert_eq!((v.achados.iter().map(|a| a.numero).collect::<Vec<_>>(), v.sumidos), (vec![6], vec![(1, 0)]));
+    }
+
+    #[test]
+    fn o_arquivo_que_acaba_no_meio_de_um_sinal_nao_derruba() {
+        for fim in ["(a\\", "<</A (\\", "<</A 1>>", "<</A 1>> %", "<</A 1>> stream", "/A#", "<4", "[1 0 R (\\"] {
+            varrer(format!("1 0 obj {fim}").as_bytes());
+        }
     }
 
     #[test]

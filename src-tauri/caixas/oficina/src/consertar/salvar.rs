@@ -6,9 +6,10 @@ use super::achar::separa;
 use super::acabar::{medir_aparencias, sem_dono, Letras};
 use super::arvore::Arvore;
 use super::desenho::{limpar, so_comandos, Pedaco};
+use super::exigido;
 use super::jpeg;
 use super::jpx;
-use super::mapa::{e_do_tipo, Mapa};
+use super::mapa::{e_do_tipo, Coisa, Mapa};
 use super::quebras::Quebras;
 use crate::cobrir::desenho::comandos;
 use crate::cobrir::mapa::Mapa as TabelaDeNomes;
@@ -47,7 +48,7 @@ pub struct Salvo {
 
 /// Para que serve um objeto, por quem o usa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Papel {
+pub enum Papel {
     Nada,
     Conteudo,
     /// Uma lista de nomes para objetos do papel de dentro.
@@ -147,13 +148,16 @@ enum Exame {
 
 /// `mexido`: as quebras de linha do arquivo parecem trocadas. `duvida`: podem estar.
 pub fn salvar(m: &mut Mapa, arvore: &Arvore, indice_inteiro: bool, mexido: Option<Quebras>, duvida: bool) -> Salvo {
-    let mut o = Oficio { indice_inteiro, livre: m.numero_livre(), marcas: HashMap::new(), pedacos: HashMap::new(), perfis: HashMap::new(), conta_vale: duvida, mexido, m };
+    let suspeito = !indice_inteiro || m.sumiram || m.coisas.values().any(|c| c.estrago);
+    let mut o = Oficio { indice_inteiro, suspeito, livre: m.numero_livre(), marcas: HashMap::new(), pedacos: HashMap::new(), perfis: HashMap::new(), conta_vale: duvida || !indice_inteiro, mexido, m };
     o.salvar(arvore)
 }
 
 struct Oficio<'m, 'a> {
     m: &'m mut Mapa<'a>,
     indice_inteiro: bool,
+    /// O arquivo já mostrou que tem um defeito, e o que é só esquisito pode ser outro.
+    suspeito: bool,
     livre: u32,
     marcas: HashMap<u32, u8>,
     /// Os desenhos de página que não vieram inteiros.
@@ -197,6 +201,7 @@ impl Oficio<'_, '_> {
             paginas.push(n);
         }
         self.folhas(&paginas);
+        let sem_catalogo = arvore.catalogo.is_none_or(|n| self.m.coisas.get(&n).is_none_or(|c| c.estrago));
         let catalogo = self.catalogo(arvore.catalogo, &paginas);
         let sobre = self.m.finais.iter().rev().find_map(|d| d.get(b"Info").ok()?.as_reference().ok()).map(|r| r.0).filter(|n| self.m.dicionario(*n).is_some());
 
@@ -213,16 +218,21 @@ impl Oficio<'_, '_> {
                 match self.m.coisas.get(&l.para) {
                     // Uma página que não está na lista foi apagada: não volta. No lugar de uma letra, é um estrago.
                     Some(c) if e_do_tipo(&c.objeto, b"Page") && !daqui.contains(&l.para) => {
-                        if l.conta && falta(l.papel) != OUTRA {
+                        if l.conta && (falta(l.papel) != OUTRA || self.suspeito && daqui.contains(&n)) {
                             trocados.push((n, l.papel));
                         }
                     }
-                    Some(_) => {
+                    Some(c) => {
+                        // Está lá, mas não serve para o que se quer dele: outra coisa vai no lugar.
+                        if l.conta && !existe(self.m, &daqui, l.para, l.papel) && (self.suspeito || matches!(c.objeto, Object::Dictionary(_))) {
+                            trocados.push((n, l.papel));
+                        }
                         if l.conta && !daqui.contains(&l.para) {
                             de_quem.entry(l.para).or_default().push(n);
                         }
-                        if let std::collections::hash_map::Entry::Vacant(v) = papeis.entry(l.para) {
-                            v.insert(l.papel);
+                        // A mesma coisa pode ser usada de dois jeitos. Vale o que diz mais dela.
+                        if papeis.get(&l.para).is_none_or(|p| !daqui.contains(&l.para) && p.peso() < l.papel.peso()) {
+                            papeis.insert(l.para, l.papel);
                             a_ver.push(l.para);
                         }
                     }
@@ -241,8 +251,16 @@ impl Oficio<'_, '_> {
             }
         }
         self.examinar_todos(&papeis);
+        self.suspeito |= !self.marcas.is_empty();
+        self.exigir(&papeis, &de_quem);
+        // Uma página sem desenho, e um desenho que não é de ninguém.
+        let solto = |(n, c): (&u32, &Coisa)| c.dados.is_some() && !papeis.contains_key(n) && c.objeto.as_dict().is_ok_and(|d| !d.has(b"Type") && !d.has(b"Subtype"));
+        if self.suspeito && self.m.coisas.iter().any(solto) {
+            let sem_desenho: Vec<u32> = paginas.iter().copied().filter(|n| self.m.dicionario(*n).is_some_and(|d| !d.has(b"Contents"))).collect();
+            sem_desenho.into_iter().for_each(|n| self.marcar(n, OUTRA));
+        }
         self.trocar_letras(&mut papeis);
-        if arvore.catalogo.is_none() {
+        if sem_catalogo {
             // Era o começo do documento que dizia que camadas ficam escondidas.
             let camadas: Vec<u32> = papeis.keys().copied().filter(|n| self.m.coisas.get(n).is_some_and(|c| e_do_tipo(&c.objeto, b"OCG"))).collect();
             camadas.into_iter().for_each(|n| self.marcar(n, OUTRA));
@@ -281,8 +299,15 @@ impl Oficio<'_, '_> {
         for (n, o, dados) in novos {
             self.m.por_nova(n, o, dados);
         }
-        let faltas = paginas.iter().map(|n| self.marcas.get(n).copied().unwrap_or(0)).collect();
+        let faltas: Vec<u8> = paginas.iter().map(|n| self.marcas.get(n).copied().unwrap_or(0)).collect();
+        estrago |= faltas.iter().any(|f| *f > 0);
         Salvo { paginas, faltas, catalogo, sobre, estrago, sumario }
+    }
+
+    /// O que está numa página e não tem tudo de que precisa.
+    fn exigir(&mut self, papeis: &HashMap<u32, Papel>, de_quem: &HashMap<u32, Vec<u32>>) {
+        let faltam: Vec<u32> = de_quem.keys().copied().filter(|n| papeis[n] != Escondido && self.m.dicionario(*n).is_some_and(|d| exigido::falta(self.m, d, papeis[n], false, self.suspeito))).collect();
+        faltam.into_iter().for_each(|n| self.marcar(n, falta(papeis[&n])));
     }
 
     /// O texto de uma letra que se perdeu passa a outra.
@@ -300,7 +325,7 @@ impl Oficio<'_, '_> {
     /// Cada página passa a dizer sozinha tudo o que herdava da lista.
     fn folhas(&mut self, paginas: &[u32]) {
         const HERDA: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"Rotate"];
-        let mut prontas: Vec<Option<(Dictionary, bool)>> = Vec::with_capacity(paginas.len());
+        let mut prontas: Vec<Option<(Dictionary, bool, bool)>> = Vec::with_capacity(paginas.len());
         for n in paginas {
             let Some(d) = self.m.dicionario(*n) else {
                 prontas.push(None);
@@ -331,10 +356,11 @@ impl Oficio<'_, '_> {
             if !self.e_medida(&pagina) {
                 pagina.remove(b"MediaBox");
             }
-            prontas.push(Some((pagina, quebrada)));
+            let incompleta = exigido::falta(self.m, &pagina, Nada, true, self.suspeito);
+            prontas.push(Some((pagina, quebrada, incompleta)));
         }
         let vizinha = |i: usize, chave: &[u8]| {
-            let tem = |i: usize| prontas[i].as_ref().and_then(|(d, _)| d.get(chave).ok()).cloned();
+            let tem = |i: usize| prontas[i].as_ref().and_then(|(d, ..)| d.get(chave).ok()).cloned();
             (0..i).rev().find_map(tem).or_else(|| (i + 1..prontas.len()).find_map(tem))
         };
         let mut novas = Vec::with_capacity(paginas.len());
@@ -349,10 +375,10 @@ impl Oficio<'_, '_> {
                     }
                     d
                 }
-                Some((d, quebrada)) => {
+                Some((d, quebrada, incompleta)) => {
                     let mut d = d.clone();
                     let perdeu = |c: &[u8]| *quebrada && !d.has(c);
-                    if perdeu(b"MediaBox") || perdeu(b"Resources") || self.m.coisas[n].estrago {
+                    if perdeu(b"MediaBox") || perdeu(b"Resources") || self.m.coisas[n].estrago || *incompleta {
                         falta |= OUTRA;
                     }
                     if self.m.coisas[n].estrago && !d.has(b"Contents") {
@@ -381,7 +407,8 @@ impl Oficio<'_, '_> {
     fn e_medida(&self, d: &Dictionary) -> bool {
         let Some(Object::Array(v)) = self.m.campo(d, b"MediaBox") else { return false };
         let n: Vec<f32> = v.iter().filter_map(|o| self.m.seguir(o)?.as_float().ok()).collect();
-        n.len() == 4 && v.len() == 4 && n[0] != n[2] && n[1] != n[3]
+        let cabe = |lado: f32| lado != 0.0 && lado.abs() < MAIOR_LADO;
+        n.len() == 4 && v.len() == 4 && cabe(n[2] - n[0]) && cabe(n[3] - n[1])
     }
 
     /// O começo do documento, com uma lista de páginas nova.
@@ -435,8 +462,10 @@ impl Oficio<'_, '_> {
         let mut numeros: Vec<(u32, Papel)> = papeis.iter().map(|(n, p)| (*n, *p)).filter(|(n, _)| self.m.coisas.contains_key(n)).collect();
         numeros.sort_unstable_by_key(|(n, _)| *n);
         let mut exames = Vec::new();
-        let mut provas = 0;
-        for (n, papel) in numeros {
+        let (mut provas, mut erradas) = (0, 0);
+        let fluxos = || numeros.iter().map(|(n, _)| &self.m.coisas[n]).filter(|c| c.dados.is_some());
+        let tamanhos_valem = self.suspeito && fluxos().filter(|c| !c.exato).count() <= 1.max(fluxos().count() / 2);
+        for &(n, papel) in &numeros {
             let c = &self.m.coisas[&n];
             if c.dados.is_none() {
                 if c.estrago && !matches!(papel, Escondido) {
@@ -444,14 +473,23 @@ impl Oficio<'_, '_> {
                 }
                 continue;
             }
-            let (papel, estado) = self.estado(n, papel);
+            let (papel, mut estado) = self.estado(n, papel);
             let tem_conta = |d| matches!(filtros(d, |o| self.m.seguir(o)).first(), Some((b"FlateDecode" | b"Fl", _)));
+            // Sem uma conta dentro dele, o que diz se falta um pedaço é o tamanho. Há programas que o erram por um ou dois.
+            let outro_tamanho = |d: &Dictionary| {
+                let filtros = filtros(d, |o| self.m.seguir(o));
+                (c.curto || c.comprido || filtros.is_empty() && !c.exato) && !filtros.iter().any(|(f, _)| matches!(*f, b"FlateDecode" | b"Fl"))
+            };
+            if estado == Estado::Inteiro && tamanhos_valem && matches!(papel, Conteudo | Desenho | Aparencia | Figura | Mascara) && self.m.dicionario(n).is_some_and(outro_tamanho) {
+                estado = Estado::ContaErrada;
+            }
+            erradas += usize::from(estado == Estado::ContaErrada);
             provas += usize::from(estado == Estado::Cortado || estado == Estado::Inteiro && self.m.dicionario(n).is_some_and(tem_conta));
             if estado != Estado::Inteiro || c.estrago {
                 exames.push((n, papel, estado));
             }
         }
-        self.conta_vale |= provas > 0;
+        self.conta_vale |= provas > 0 || erradas == 1;
         for (n, papel, estado) in exames {
             let estragado = self.m.coisas[&n].estrago;
             let furado = || self.m.coisas[&n].dados.as_deref().and_then(maior_buraco).is_some_and(|(_, n)| n >= 16);
@@ -498,10 +536,11 @@ impl Oficio<'_, '_> {
         let estado = match &filtros[..] {
             [] if c.curto => Estado::Cortado,
             // No meio de um texto ninguém escreve zeros.
-            [] if e_texto && maior_buraco(dados).is_some_and(|(p, n)| n >= 16 && !dentro_de_figura(dados, p)) => Estado::ContaErrada,
+            [] if self.suspeito && matches!(papel, Conteudo | Desenho | Aparencia) && (1..8).contains(&memchr::memchr_iter(0, dados).take(8).count()) => Estado::ContaErrada,
+            [] if e_texto && maior_buraco(dados).is_some_and(|(p, n)| n >= if self.suspeito { 4 } else { 16 } && !dentro_de_figura(dados, p)) => Estado::ContaErrada,
             // Aberto e salvo como texto: o que não era letra virou este sinal, de três bytes.
             _ if c.comprido && !tem_conta && memchr::memmem::find(dados, "\u{fffd}".as_bytes()).is_some() => Estado::ContaErrada,
-            [] if matches!(papel, Conteudo | Desenho | Aparencia) && !legivel(dados) => Estado::ContaErrada,
+            [] if matches!(papel, Conteudo | Desenho | Aparencia) && (!legivel(dados) || self.suspeito && !so_comandos(dados)) => Estado::ContaErrada,
             // Aqui não há conta que diga se um byte mudou com as quebras.
             [] if !e_texto && self.mexido.is_some_and(|q| q == Quebras::EraCr || !c.exato) => Estado::ContaErrada,
             [] if papel == ArquivoDeLetra => da_letra(dados, c.exato),
@@ -511,7 +550,9 @@ impl Oficio<'_, '_> {
                 let a = abrir(dados, &filtros, if e_de_foto(filtros[filtros.len() - 1].0) { ABERTO_DEMAIS } else { 0 });
                 // Do tamanho que diz ter, e sem defeito: foi escrito assim.
                 let estado = if a.estado == Estado::SemFim { if c.exato && self.mexido.is_none() { Estado::Inteiro } else { Estado::Cortado } } else { a.estado };
+                let nomeia = || a.bytes.is_empty() || memchr::memmem::find(&a.bytes, b"begin").is_some();
                 match &a.foto {
+                    None if papel == Nomes && estado == Estado::Inteiro && !nomeia() => Estado::ContaErrada,
                     Some((foto, _)) if estado == Estado::Inteiro => da_foto(foto, &a.bytes, false, false, false),
                     _ => estado,
                 }
@@ -533,7 +574,9 @@ impl Oficio<'_, '_> {
                 return (f.bytes, f.estado, None);
             }
             let a = abrir_ate_o_buraco(dados, &filtros, ABERTO_DEMAIS);
-            (a.bytes, a.estado, a.foto)
+            // Só uma foto se guarda como foto.
+            let bytes = if a.foto.is_some() && !matches!(papel, Figura | Mascara) { Vec::new() } else { a.bytes };
+            (bytes, a.estado, a.foto)
         };
         match papel {
             Conteudo => {
@@ -712,8 +755,13 @@ impl Oficio<'_, '_> {
 
     /// O que a página chama pelo nome e se perdeu ganha alguém no lugar.
     fn completar(&mut self, pagina: u32) {
-        let Some(d) = self.m.dicionario(pagina).filter(|_| self.marcas.contains_key(&pagina)) else { return };
+        let Some(d) = self.m.dicionario(pagina) else { return };
         let mut desenho = Vec::new();
+        // O que está apertado traz uma conta, e ela já disse se algo mudou.
+        let sem_conta = |n: &u32| self.m.dicionario(*n).is_some_and(|d| !d.has(b"Filter"));
+        if !self.suspeito && !self.marcas.contains_key(&pagina) && !self.partes(d).iter().any(sem_conta) {
+            return;
+        }
         for n in self.partes(d) {
             desenho.extend(self.m.aberto(n).unwrap_or_default());
             desenho.push(b'\n');
@@ -727,13 +775,17 @@ impl Oficio<'_, '_> {
         let mut calada = None;
         for ((lista, nome), dois) in faltam {
             let mut nomes = dicionario(self.m.campo(&usa, lista.as_bytes()));
+            self.marcar(pagina, match lista {
+                "Font" => LETRA,
+                "XObject" => FIGURA,
+                _ => OUTRA,
+            });
             let quem = if dois {
                 let n = *calada.get_or_insert_with(|| Letras::nova(&mut self.livre).calada(self.m));
                 self.marcar(pagina, PEDACO);
                 Object::Reference((n, 0))
             } else if lista == "Properties" {
                 // Podia ser uma camada escondida, e agora ela aparece.
-                self.marcar(pagina, OUTRA);
                 Object::Dictionary(Dictionary::new())
             } else {
                 NENHUM
@@ -757,10 +809,21 @@ impl Oficio<'_, '_> {
     }
 }
 
+/// Uma folha de 350 metros: maior que isso, é um número que se estragou.
+const MAIOR_LADO: f32 = 1_000_000.0;
+
 /// Um objeto que não existe: no lugar dele entra o que não atrapalha o resto.
 const NENHUM: Object = Object::Reference((u32::MAX, 0));
 
 impl Papel {
+    fn peso(self) -> u8 {
+        match self {
+            Escondido => 0,
+            Nada => 1,
+            _ => 2,
+        }
+    }
+
     fn max_de(self, outro: Papel) -> Papel {
         if outro == Mascara { Mascara } else if self == Mascara { Figura } else { self }
     }
@@ -810,7 +873,10 @@ fn da_foto(formato: &[u8], b: &[u8], comprida: bool, curto: bool, mexida: bool) 
         // Aqui, um pedaço liso da figura pode virar zeros: só um buraco grande prova alguma coisa.
         b"JPXDecode" => jpx::inteiro(b) && !furada(512),
         b"JBIG2Decode" => !furada(128),
-        _ => !furada(32),
+        // O Brotli ainda é novo, e aqui não se abre.
+        b"CCITTFaxDecode" | b"CCF" | b"BrotliDecode" | b"Br" => !furada(32),
+        // Um jeito de guardar que não existe.
+        _ => false,
     };
     if inteira && !curto && !mexida { Estado::Inteiro } else { Estado::Cortado }
 }
@@ -876,23 +942,24 @@ fn e_letra(d: &Dictionary) -> bool {
     tipo == b"Type3" || conhecido && (d.has(b"BaseFont") || d.has(b"FontDescriptor"))
 }
 
-impl Faxina<'_, '_, '_> {
-    fn existe(&self, n: u32, papel: Papel) -> bool {
-        let Some(c) = self.m.coisas.get(&n) else { return false };
-        let diz = |chave| c.objeto.as_dict().is_ok_and(|d| d.has(chave));
-        let serve = match papel {
-            Conteudo => c.dados.is_some() || matches!(c.objeto, Object::Array(_)),
-            Figura => c.dados.is_some() && diz(b"Subtype"),
-            Letra => c.dados.is_none() && c.objeto.as_dict().is_ok_and(e_letra),
-            ArquivoDeLetra | Nomes => c.dados.is_some(),
-            // Sem o tipo e o lugar dela, uma anotação não se mostra.
-            Anotacao => matches!(c.objeto, Object::Array(_)) || diz(b"Rect") && diz(b"Subtype"),
-            Jeito | Sombra | Desenho => matches!(c.objeto, Object::Dictionary(_) | Object::Array(_)),
-            _ => true,
-        };
-        serve && (self.daqui.contains(&n) || !e_do_tipo(&c.objeto, b"Page"))
-    }
+/// Serve para o que se quer dele.
+fn existe(m: &Mapa, daqui: &HashSet<u32>, n: u32, papel: Papel) -> bool {
+    let Some(c) = m.coisas.get(&n) else { return false };
+    let diz = |chave| c.objeto.as_dict().is_ok_and(|d| d.has(chave));
+    let serve = match papel {
+        Conteudo => c.dados.is_some() || matches!(c.objeto, Object::Array(_)),
+        Figura => c.dados.is_some() && diz(b"Subtype"),
+        Letra => c.dados.is_none() && c.objeto.as_dict().is_ok_and(e_letra),
+        ArquivoDeLetra | Nomes => c.dados.is_some(),
+        // Sem o tipo e o lugar dela, uma anotação não se mostra.
+        Anotacao => matches!(c.objeto, Object::Array(_)) || diz(b"Subtype") && (diz(b"Rect") || c.objeto.as_dict().is_ok_and(|d| d.get(b"Subtype").and_then(Object::as_name).is_ok_and(|t| t == b"Popup"))),
+        Jeito | Sombra | Desenho => matches!(c.objeto, Object::Dictionary(_) | Object::Array(_)),
+        _ => true,
+    };
+    serve && (daqui.contains(&n) || !e_do_tipo(&c.objeto, b"Page"))
+}
 
+impl Faxina<'_, '_, '_> {
     fn novo(&mut self, o: Dictionary, dados: Option<Vec<u8>>) -> Object {
         let n = *self.livre;
         *self.livre += 1;
@@ -902,7 +969,7 @@ impl Faxina<'_, '_, '_> {
 
     fn limpar(&mut self, o: Object, pai: Papel, na_pagina: bool) -> Option<Object> {
         match o {
-            Object::Reference((n, _)) if self.existe(n, pai) => Some(Object::Reference((n, 0))),
+            Object::Reference((n, _)) if existe(self.m, self.daqui, n, pai) => Some(Object::Reference((n, 0))),
             Object::Reference(_) => self.no_lugar(pai),
             Object::Dictionary(d) if pai == Letra && !e_letra(&d) => self.no_lugar(pai),
             // Lixo onde só cabe um objeto.

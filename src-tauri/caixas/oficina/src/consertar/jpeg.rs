@@ -24,7 +24,10 @@ struct Cor {
     alto: usize,
     /// Só no jeito progressivo: que valores de cada quadro já não são zero.
     vistos: Vec<u64>,
-    anterior: i32,
+    /// A tabela dos passos desta cor.
+    passos: usize,
+    /// O tom do quadro anterior: cada um só diz a diferença.
+    anterior: i64,
 }
 
 struct Moldura {
@@ -37,6 +40,14 @@ struct Moldura {
 /// Para cada 16 bits, o sinal e quantos bits ele ocupa. Zero bits: não existe.
 type Tabela = Vec<(u8, u8)>;
 
+/// Por quanto se multiplica cada um dos 64 valores de um quadro.
+type Passos = [i64; 64];
+
+/// Nenhum ponto passa do preto ou do branco. Depois de um defeito, os valores são ao acaso, e muitos passam.
+fn cabe(valor: i64, passo: i64) -> bool {
+    valor.abs().saturating_mul(passo) <= 1024 + passo
+}
+
 /// `comprida`: tem mais bytes do que diz ter, e o que sobrar no fim não é enchimento.
 pub fn conferir(b: &[u8], comprida: bool) -> Foto {
     let Some(comeco) = b.windows(3).take(64).position(|j| j == [0xff, 0xd8, 0xff]) else { return Foto::Perdida };
@@ -44,6 +55,7 @@ pub fn conferir(b: &[u8], comprida: bool) -> Foto {
     let mut i = 2;
     let mut moldura: Option<Moldura> = None;
     let mut tabelas: [[Option<Tabela>; 4]; 2] = Default::default();
+    let mut passos = [[0; 64]; 4];
     let mut intervalo = 0;
     let mut varreduras = 0;
     let falhou = |varreduras: usize| if varreduras > 0 { Foto::Defeito } else { Foto::Perdida };
@@ -77,6 +89,11 @@ pub fn conferir(b: &[u8], comprida: bool) -> Foto {
                     return falhou(varreduras);
                 }
             }
+            0xdb => {
+                if por_passos(dados, &mut passos).is_none() {
+                    return falhou(varreduras);
+                }
+            }
             // Os jeitos raros não se conferem: basta terem fim.
             0xc3 | 0xc5..=0xcf => return if b.ends_with(&[0xff, 0xd9]) { Foto::Inteira } else { Foto::Defeito },
             0xdd if dados.len() >= 2 => intervalo = usize::from(dados[0]) << 8 | usize::from(dados[1]),
@@ -86,7 +103,7 @@ pub fn conferir(b: &[u8], comprida: bool) -> Foto {
                 if m.altura == 0 || m.cores.is_empty() {
                     return Foto::Inteira;
                 }
-                let Some(andou) = varrer(&b[i..], dados, m, &tabelas, intervalo, comprida) else { return Foto::Defeito };
+                let Some(andou) = varrer(&b[i..], dados, m, (&tabelas, &passos), intervalo, comprida) else { return Foto::Defeito };
                 i += andou;
                 varreduras += 1;
             }
@@ -106,19 +123,30 @@ impl Moldura {
         if largura == 0 || !matches!(quantas, 1..=4) {
             return None;
         }
-        let ditas: Vec<_> = d.get(6..6 + quantas * 3)?.chunks_exact(3).map(|c| (c[0], usize::from(c[1] >> 4), usize::from(c[1] & 15))).collect();
-        if ditas.iter().any(|(_, h, v)| !(1..=4).contains(h) || !(1..=4).contains(v)) {
+        let ditas: Vec<_> = d.get(6..6 + quantas * 3)?.chunks_exact(3).map(|c| (c[0], usize::from(c[1] >> 4), usize::from(c[1] & 15), usize::from(c[2]))).collect();
+        if ditas.iter().any(|(_, h, v, t)| !(1..=4).contains(h) || !(1..=4).contains(v) || *t > 3) {
             return None;
         }
         let (hm, vm) = (ditas.iter().map(|c| c.1).max()?, ditas.iter().map(|c| c.2).max()?);
         let (grupos_l, grupos_a) = (largura.div_ceil(8 * hm), altura.div_ceil(8 * vm));
         let total: usize = ditas.iter().map(|c| grupos_l * c.1 * grupos_a * c.2).sum();
-        let cores = ditas.into_iter().map(|(id, h, v)| {
+        let cores = ditas.into_iter().map(|(id, h, v, passos)| {
             let (largo, alto) = (grupos_l * h, grupos_a * v);
-            Cor { id, h, v, largo, alto, vistos: if progressivo && total <= QUADROS_DEMAIS { vec![0; largo * alto] } else { Vec::new() }, anterior: 0 }
+            Cor { id, h, v, largo, alto, vistos: if progressivo && total <= QUADROS_DEMAIS { vec![0; largo * alto] } else { Vec::new() }, passos, anterior: 0 }
         });
         Some(Self { progressivo, largura, altura, cores: if total <= QUADROS_DEMAIS { cores.collect() } else { Vec::new() } })
     }
+}
+
+fn por_passos(mut d: &[u8], passos: &mut [Passos; 4]) -> Option<()> {
+    while !d.is_empty() {
+        let (dobro, qual) = (usize::from(d[0] >> 4).min(1) + 1, usize::from(d[0] & 15));
+        let ditos = d.get(1..1 + 64 * dobro)?;
+        let t = passos.get_mut(qual)?;
+        ditos.chunks(dobro).zip(t).for_each(|(c, p)| *p = c.iter().fold(0, |n, c| n << 8 | i64::from(*c)));
+        d = &d[1 + 64 * dobro..];
+    }
+    Some(())
 }
 
 fn por_tabelas(mut d: &[u8], tabelas: &mut [[Option<Tabela>; 4]; 2]) -> Option<()> {
@@ -201,10 +229,10 @@ impl Bits<'_> {
 }
 
 /// Uma passada pela imagem. Devolve quantos bytes ela ocupa, se tudo bateu.
-fn varrer(b: &[u8], cabeca: &[u8], m: &mut Moldura, tabelas: &[[Option<Tabela>; 4]; 2], intervalo: usize, comprida: bool) -> Option<usize> {
+fn varrer(b: &[u8], cabeca: &[u8], m: &mut Moldura, (tabelas, passos): (&[[Option<Tabela>; 4]; 2], &[Passos; 4]), intervalo: usize, comprida: bool) -> Option<usize> {
     let quantas = usize::from(*cabeca.first()?);
     let resto = cabeca.get(1 + quantas * 2..4 + quantas * 2)?;
-    let (de, ate, alto) = (usize::from(resto[0]), usize::from(resto[1]), resto[2] >> 4);
+    let (de, ate, alto, baixo) = (usize::from(resto[0]), usize::from(resto[1]), resto[2] >> 4, resto[2] & 15);
     let mut usa = Vec::new();
     for c in cabeca[1..1 + quantas * 2].chunks_exact(2) {
         let qual = m.cores.iter().position(|cor| cor.id == c[0])?;
@@ -239,6 +267,7 @@ fn varrer(b: &[u8], cabeca: &[u8], m: &mut Moldura, tabelas: &[[Option<Tabela>; 
             }
             bits.i += ff + 1;
             proximo_reinicio = (proximo_reinicio + 1) % 8;
+            m.cores.iter_mut().for_each(|c| c.anterior = 0);
         }
         let (x, y) = (grupo % colunas, grupo / colunas);
         for &(qual, dc, ac) in &usa {
@@ -248,16 +277,19 @@ fn varrer(b: &[u8], cabeca: &[u8], m: &mut Moldura, tabelas: &[[Option<Tabela>; 
                 let onde = (y * v + n / h) * cor.largo + x * h + n % h;
                 debug_assert!(onde < cor.largo * cor.alto);
                 if !m.progressivo {
-                    quadro_simples(&mut bits, dc?, ac?)?;
+                    quadro_simples(&mut bits, dc?, ac?, &passos[cor.passos], &mut cor.anterior)?;
                 } else if de == 0 {
                     if alto == 0 {
-                        let n = bits.sinal(dc?)?;
-                        bits.ler(u32::from(n).min(16))?;
+                        let n = u32::from(bits.sinal(dc?)?).min(16);
+                        cor.anterior += valor(&mut bits, n)?;
+                        if !cabe(cor.anterior << baixo, passos[cor.passos][0]) {
+                            return None;
+                        }
                     } else {
                         bits.ler(1)?;
                     }
                 } else if alto == 0 {
-                    primeira_vez(&mut bits, ac?, de, ate, &mut acabados, &mut cor.vistos[onde])?;
+                    primeira_vez(&mut bits, ac?, (de, ate, baixo), &passos[cor.passos], &mut acabados, &mut cor.vistos[onde])?;
                 } else {
                     outra_vez(&mut bits, ac?, de, ate, &mut acabados, &mut cor.vistos[onde])?;
                 }
@@ -266,7 +298,9 @@ fn varrer(b: &[u8], cabeca: &[u8], m: &mut Moldura, tabelas: &[[Option<Tabela>; 
     }
     // Há programas que completam a última faixa com quadros lisos, além da conta. Um buraco também faz sobrar quadros.
     if !m.progressivo && !comprida && !tem_buraco(&b[..bits.i]) {
+        let mut demais = 0;
         while bits.b.get(bits.i).is_some_and(|c| *c != 0xff) || bits.tem - bits.faltam >= 8 {
+            demais += 1;
             for &(qual, dc, ac) in &usa {
                 for _ in 0..if sozinha { 1 } else { m.cores[qual].h * m.cores[qual].v } {
                     if bits.sinal(dc?)? != 0 || bits.sinal(ac?)? != 0 {
@@ -275,17 +309,30 @@ fn varrer(b: &[u8], cabeca: &[u8], m: &mut Moldura, tabelas: &[[Option<Tabela>; 
                 }
             }
         }
+        // Eles completam uma faixa; um número qualquer deles é o que sobra de um defeito.
+        if demais % colunas > 0 {
+            return None;
+        }
     }
     let certo = bits.acabou() && acabados == 0 && (zeros_valem || !tem_buraco(&b[..bits.i]));
     certo.then_some(bits.i)
 }
 
-fn quadro_simples(bits: &mut Bits, dc: &Tabela, ac: &Tabela) -> Option<()> {
+/// Um valor de `n` bits: os que começam com zero são os negativos.
+fn valor(bits: &mut Bits, n: u32) -> Option<i64> {
+    let v = i64::from(bits.ler(n)?);
+    Some(if n > 0 && v < 1 << (n - 1) { v - (1 << n) + 1 } else { v })
+}
+
+fn quadro_simples(bits: &mut Bits, dc: &Tabela, ac: &Tabela, passos: &Passos, anterior: &mut i64) -> Option<()> {
     let n = u32::from(bits.sinal(dc)?);
     if n > 15 {
         return None;
     }
-    bits.ler(n)?;
+    *anterior += valor(bits, n)?;
+    if !cabe(*anterior, passos[0]) {
+        return None;
+    }
     let mut k = 1;
     while k < 64 {
         let s = bits.sinal(ac)?;
@@ -298,16 +345,15 @@ fn quadro_simples(bits: &mut Bits, dc: &Tabela, ac: &Tabela) -> Option<()> {
             continue;
         }
         k += pula;
-        if k > 63 {
+        if k > 63 || !cabe(valor(bits, n)?, passos[k]) {
             return None;
         }
-        bits.ler(n)?;
         k += 1;
     }
     (k == 64).then_some(())
 }
 
-fn primeira_vez(bits: &mut Bits, ac: &Tabela, de: usize, ate: usize, acabados: &mut u32, vistos: &mut u64) -> Option<()> {
+fn primeira_vez(bits: &mut Bits, ac: &Tabela, (de, ate, baixo): (usize, usize, u8), passos: &Passos, acabados: &mut u32, vistos: &mut u64) -> Option<()> {
     if *acabados > 0 {
         *acabados -= 1;
         return Some(());
@@ -325,10 +371,9 @@ fn primeira_vez(bits: &mut Bits, ac: &Tabela, de: usize, ate: usize, acabados: &
             continue;
         }
         k += pula;
-        if k > ate {
+        if k > ate || !cabe(valor(bits, n)? << baixo, passos[k]) {
             return None;
         }
-        bits.ler(n)?;
         *vistos |= 1 << k;
         k += 1;
     }

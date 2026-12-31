@@ -9,6 +9,7 @@ mod arvore;
 mod desenho;
 #[cfg(test)]
 mod estragador;
+mod exigido;
 mod jpeg;
 mod jpx;
 mod mapa;
@@ -209,7 +210,7 @@ fn uma(motor: &Motor, bytes: &[u8], lido: &Varrido, parte: Range<usize>, senha: 
         }
     }
     // Um índice que continua num lugar que não existe não conta tudo.
-    let indice_certo = indice_certo && mapa.finais.iter().all(|d| d.get(b"Prev").and_then(Object::as_i64).map_or(true, |i| usize::try_from(i).is_ok_and(|i| i < bytes.len())));
+    let indice_certo = indice_certo && mapa.finais.iter().all(|d| d.get(b"Prev").and_then(Object::as_i64).map_or(true, |i| usize::try_from(i).is_ok_and(|i| i < bytes.len()))) && !mapa.indice_erra && !lido.tortos.iter().any(|i| parte.contains(i));
     let mexido = mexido.filter(|q| *q != quebras::Quebras::EraCr || !mapa.quebras_certas());
     let arvore = arvore::arvore(&mapa);
     let salvo = salvar::salvar(&mut mapa, &arvore, indice_certo && !arvore.mudou, mexido, mexido.is_some() || memchr::memchr(b'\r', bytes).is_none());
@@ -219,7 +220,7 @@ fn uma(motor: &Motor, bytes: &[u8], lido: &Varrido, parte: Range<usize>, senha: 
     }
     let em_ordem = !arvore.torta && !arvore.incerta && !arvore.mudou;
     // Uma lista de páginas esquisita, mas que não perdeu nada, não é um estrago.
-    let esquisita = || indice_certo && !mapa.sem_final && arvore.folhas.iter().all(|f| f.is_some_and(|n| mapa.coisas.contains_key(&n))) && !mapa.coisas.values().any(|c| c.estrago && c.objeto.as_dict().is_ok_and(|d| d.has(b"Kids")));
+    let esquisita = || indice_certo && !arvore.muda && !mapa.sem_final && arvore.folhas.iter().all(|f| f.is_some_and(|n| mapa.coisas.contains_key(&n))) && !mapa.coisas.values().any(|c| c.estrago && c.objeto.as_dict().is_ok_and(|d| d.has(b"Kids")));
     let inteiro = !salvo.estrago && original.as_ref().is_some_and(|p| p.cifrado() == mapa.cifra.is_some()) && arvore.sem_lugar == 0 && !mapa.parou && (em_ordem || esquisita());
     if let Some(p) = original.as_ref().filter(|p| inteiro && indice_certo && p.paginas() == paginas && vistas.is_none_or(|v| v as usize == paginas)) {
         if (0..paginas).all(|i| p.pagina(i).is_some()) {

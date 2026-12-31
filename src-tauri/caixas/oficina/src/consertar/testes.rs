@@ -1,7 +1,7 @@
 //! O que o conserto não pode deixar de fazer. A medida inteira, que demora, está em `medida.rs`.
 
-use super::estragador::{com_zeros, estragos, sem_o_objeto};
-use super::medida::{escritas, provar, provas};
+use super::estragador::{com_zeros, estragos, sem_o_objeto, sorteado};
+use super::medida::{escritas, provar, provas, JA_ESTRAGADOS};
 use super::{consertar, Consertado, Conserto, Falta, OQue};
 use crate::falha::Motivo;
 use crate::pdfium::motor;
@@ -120,12 +120,14 @@ fn nada_se_perde_calado() {
 
 #[test]
 fn o_indice_as_quebras_e_o_lixo_nao_custam_pagina_nenhuma() {
-    for (nome, senha) in [("horta", ""), ("giradas", ""), ("senha", "vaso"), ("respostas", "")] {
+    for (nome, senha) in [("horta", ""), ("giradas", ""), ("senha", "vaso"), ("respostas", ""), ("planilhas/fatura", "")] {
         let sao = prova(nome);
         let textos = textos(&sao, senha);
         for e in estragos(&sao).iter().filter(|e| ["índice", "lixo", "sem catálogo", "sem árvore", "quebras de Windows"].iter().any(|j| e.nome.starts_with(j))) {
             let p = provar((&sao, &textos), &e.bytes, senha);
             assert_eq!((p.certas, p.caladas.len()), (textos.len(), 0), "{nome}, {}: {}", e.nome, p.motivo);
+            // O que está fora do PDF não põe em dúvida o que está dentro.
+            assert!(!e.nome.starts_with("lixo") || p.alarmes == 0, "{nome}, {}: {}", e.nome, p.motivo);
         }
     }
 }
@@ -326,6 +328,123 @@ fn os_maldosos_acabam_depressa() {
         if let Ok((Conserto::Consertado(c), _)) = r {
             assert!(c.paginas <= 50_000, "{nome}: {} páginas", c.paginas);
         }
+    }
+}
+
+/// Estragos sorteados: nenhum derruba, e quase nenhum passa sem se dizer. A conta inteira está em `medida.rs`.
+#[test]
+fn o_que_se_sorteia_nao_derruba_nem_se_cala() {
+    let (mut paginas, mut caladas) = (0, Vec::new());
+    for (nome, sao, senha) in provas().into_iter().filter(|(nome, b, _)| b.len() < 12_000 && !JA_ESTRAGADOS.iter().any(|r| nome.contains(r))) {
+        let textos = textos(&sao, senha);
+        for semente in 1..=12 {
+            let e = sorteado(&sao, semente);
+            let p = provar((&sao, &textos), &e.bytes, senha);
+            paginas += textos.len();
+            caladas.extend((!p.caladas.is_empty()).then(|| format!("{nome}, semente {semente}, {}: {:?} {}", e.nome, p.caladas, p.motivo)));
+        }
+    }
+    assert!(caladas.len() * 200 <= paginas, "{paginas} páginas, e {}", caladas.join("\n"));
+}
+
+fn trocado(b: &[u8], de: &[u8], por: &[u8]) -> Vec<u8> {
+    let i = memchr::memmem::find(b, de).unwrap();
+    [&b[..i], por, &b[i + de.len()..]].concat()
+}
+
+/// O arquivo continua bem escrito e o índice, certo: só um nome, ou um número, não é mais o que era.
+#[test]
+fn um_nome_que_mudou_se_nota() {
+    let mut o = uma_pagina(fluxo("", com_texto(3).as_bytes()));
+    o[4] = b"<</Type/Font/Subtype/Type0/BaseFont/A/Encoding/Identity-H/DescendantFonts[6 0 R]>>".to_vec();
+    o.push(b"<</Type/Font/Subtype/CIDFontType2/BaseFont/A/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/W[3[500] 10 20 600]>>".to_vec());
+    let composta = a_mao(&o);
+    let simples = a_mao(&uma_pagina(fluxo("", com_texto(3).as_bytes())));
+    for (sao, de, por) in [
+        (&simples, &b"/Helvetica"[..], &b"/Helvetic!"[..]),
+        (&simples, b"/Helvetica", b"/He\xff\xff\xff\xffica"),
+        (&simples, b"/BaseFont", b"/BaseFonu"),
+        (&simples, b"/MediaBox", b"/MediaBo|"),
+        (&simples, b"/Contents", b"/Cont\xff\xff\xff\xff"),
+        (&simples, b"/F1 5 0 R", b"/F9 5 0 R"),
+        (&simples, b"/Helvetica", b"/Helvet)ca"),
+        (&simples, b"[0 0 612 792]", b"[0 0 6126127 ]"),
+        (&simples, b"/Type/Font/Subtype", b"/Type/F>>t/Subtype"),
+        (&simples, b"/Resources", b"/Resourcfs"),
+        (&composta, b"/DescendantFonts", b"/DescendantFontt"),
+        (&composta, b"/Subtype/CIDF", b"/Subtyqe/CIDF"),
+    ] {
+        assert!(matches!(deu(sao), Conserto::EmOrdem { paginas: 1 }));
+        let (c, _) = feito(&trocado(sao, de, por), "");
+        assert_eq!((c.paginas, c.faltas.len()), (1, 1), "{}", String::from_utf8_lossy(por));
+    }
+    // Sozinho, um número a menos nas larguras não prova nada; num arquivo que já mostrou um defeito, sim.
+    let sem_indice = |b: &[u8]| trocado(b, b"startxref\n", b"startxref\n9");
+    let sem_numero = trocado(&composta, b"10 20 600", b"10    600");
+    assert_eq!([&composta, &sem_numero].map(|b| feito(&sem_indice(b), "").0.faltas.len()), [0, 1]);
+}
+
+/// Nomes que se parecem com os certos, ou que são de quem fez o PDF.
+#[test]
+fn os_nomes_de_quem_fez_o_pdf_nao_sao_defeito() {
+    let mut o = uma_pagina(fluxo("", com_texto(3).as_bytes()));
+    o[0] = b"<</Type/Catalog/Pages 2 0 R/Dests 6 0 R>>".to_vec();
+    o[2] = b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Annots[7 0 R 9 0 R]/Resources<</ProcSets[/PDF]/Font<</F1 5 0 R>>>>>>".to_vec();
+    o[4] = b"<</Type/Font/Subtype/TrueType/BaseFont/Helvetica-Black/FontDescriptor 10 0 R>>".to_vec();
+    o.push(b"<</Hist#F3ria[3 0 R/Fit]/Contentt[3 0 R/Fit]/P\xe1gina[3 0 R/Fit]>>".to_vec());
+    o.push(b"<</Type/Annot/Subtype/Widget/FT/Btn/T(a)/Rect[9 9 20 20]/AS/N#E3o/AP<</N 8 0 R>>>>".to_vec());
+    o.push(b"<</N#E3o null/Sim null>>".to_vec());
+    o.push(b"<</Type/Annot/Subtype/Popup>>".to_vec());
+    o.push(b"<</Type/FontDescriptor/FontName/Helvetica-Black/Flags 32/XHeight 500/Leading 0>>".to_vec());
+    assert!(matches!(deu(&a_mao(&o)), Conserto::EmOrdem { paginas: 1 }));
+}
+
+#[test]
+fn a_lista_das_paginas_que_aponta_para_outra_coisa() {
+    let sao = a_mao(&uma_pagina(fluxo("", com_texto(3).as_bytes())));
+    // A lista perdeu o nome; ou aponta para a letra, que perdeu o tipo.
+    let sem_tipo = trocado(&sao, b"/Type/Font/Subtype", b"          /Subtype");
+    for estragado in [trocado(&sao, b"/Kids[", b"/K\x1cds["), trocado(&sem_tipo, b"/Kids[3", b"/Kids[5")] {
+        let (c, novo) = feito(&estragado, "");
+        assert_eq!((c.paginas, textos(&novo, "")), (1, textos(&sao, "")), "{c:?}");
+    }
+}
+
+/// O começo do objeto se perdeu. Num PDF que mudou depois de pronto, podia ser a versão nova de uma página.
+#[test]
+fn o_objeto_que_perdeu_o_comeco_se_nota() {
+    let sao = a_mao(&uma_pagina(fluxo("", com_texto(3).as_bytes())));
+    let fim = memchr::memmem::rfind(&sao, b"xref\n").unwrap() - 5;
+    let onde = memchr::memmem::rfind(&sao[..fim], b"xref\n").unwrap();
+    let mudanca = |cabeca: &str| [&sao[..], cabeca.as_bytes(), b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]>>\nendobj\n", format!("xref\n3 1\n{:010} 00000 n \ntrailer\n<</Size 6/Root 1 0 R/Prev {onde}>>\nstartxref\n{}\n%%EOF\n", sao.len(), sao.len() + 65).as_bytes()].concat();
+    assert_eq!(deu(&mudanca("3 0 obj\n")), Conserto::EmOrdem { paginas: 1 });
+    assert!(feito(&mudanca("3 0 xyz\n"), "").0.ultima_mudanca);
+}
+
+/// O índice novo é um conteúdo apertado, e a conta dele diz se mudou.
+#[test]
+fn o_indice_apertado_com_defeito_nao_esta_em_ordem() {
+    let sao = prova("moderno");
+    let mut torto = sao.clone();
+    let i = memchr::memmem::rfind(&sao, b"\nendstream").unwrap();
+    torto[i - 1] ^= 1;
+    let (c, novo) = feito(&torto, "");
+    assert_eq!((c.faltas.len(), textos(&novo, "")), (0, textos(&sao, "")));
+}
+
+/// Uma linha do índice que não se lê: ali está uma página, e quem confia nele não a vê.
+#[test]
+fn o_indice_com_uma_linha_torta_nao_esta_em_ordem() {
+    let sao = a_mao(&uma_pagina(fluxo("", com_texto(3).as_bytes())));
+    let i = memchr::memmem::find(&sao, b" 00000 n").unwrap();
+    let mut torto = sao.clone();
+    torto[i + 40 - 2..i + 40 + 2].copy_from_slice(b"*]y\xe1");
+    // Ou que aponta para outro lugar.
+    let mut errado = sao.clone();
+    errado[i + 40 - 2] = if sao[i + 40 - 2] == b'9' { b'1' } else { b'9' };
+    for estragado in [torto, errado] {
+        let (c, novo) = feito(&estragado, "");
+        assert_eq!((c.faltas.len(), textos(&novo, "")), (0, textos(&sao, "")));
     }
 }
 

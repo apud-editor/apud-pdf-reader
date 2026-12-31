@@ -40,6 +40,10 @@ pub struct Mapa<'a> {
     pub cifra: Option<EncryptionState>,
     pub identidade: Option<Object>,
     pub parou: bool,
+    /// De algum objeto sobrou só o começo, ou só o fim.
+    pub sumiram: bool,
+    /// O índice está certo quase todo, e numa linha não.
+    pub indice_erra: bool,
     /// De quantos bytes é o arquivo.
     pub tamanho: usize,
     /// O que os pacotes de objetos ainda podem abrir, em bytes.
@@ -57,7 +61,9 @@ impl<'a> Mapa<'a> {
             let Object::Dictionary(d) = &a.objeto else { continue };
             finais.push((a.lugar, d.clone()));
             if let Some(f) = &a.fluxo {
-                indices.push((a.lugar, indice_moderno(d, &b[f.onde.clone()])));
+                let (ditos, certo) = indice_moderno(d, &b[f.onde.clone()]);
+                m.indice_erra |= !certo;
+                indices.push((a.lugar, ditos));
             }
         }
         finais.sort_by_key(|(i, _)| *i);
@@ -67,6 +73,9 @@ impl<'a> Mapa<'a> {
         indices.into_iter().for_each(|(_, v)| ditos.extend(v));
         m.tem_indice = !ditos.is_empty();
         m.existiam = ditos.iter().filter(|(_, l)| **l != Lugar::Apagado).map(|(n, _)| *n).collect();
+        // O primeiro de todos não continua outro. Se ele se perdeu, os que há são de mudanças, menos num PDF feito para a internet.
+        let para_a_web = || achados.iter().take(3).any(|a| a.objeto.as_dict().is_ok_and(|d| d.has(b"Linearized")));
+        let primeiro_indice = finais.iter().find(|(_, d)| !d.has(b"Prev")).map(|(i, _)| *i).or_else(|| (!finais.is_empty() && !para_a_web()).then_some(parte.start));
         m.finais = finais.into_iter().map(|(_, d)| d).collect();
         m.identidade = m.finais.iter().rev().find_map(|d| d.get(b"ID").ok()).cloned();
         let trava = m.destravar(&achados, senha)?;
@@ -119,6 +128,10 @@ impl<'a> Mapa<'a> {
                 velha.estrago = true;
             }
         }
+        let sem_cabeca = || varrido.sem_cabeca.iter().filter(|l| parte.contains(l));
+        m.sumiram = varrido.sumidos.iter().any(|(_, l)| parte.contains(l)) || sem_cabeca().next().is_some();
+        // O que vem depois do primeiro índice de todos é uma mudança.
+        m.sem_final |= primeiro_indice.is_some_and(|i| sem_cabeca().any(|l| *l > i));
         m.versoes_velhas(&ditos, &lugares, &achados.iter().map(|a| a.lugar).collect::<Vec<_>>(), parte.start + varrido.comecos.iter().find(|c| parte.contains(c)).map_or(0, |c| c - parte.start));
         Ok(m)
     }
@@ -147,10 +160,13 @@ impl<'a> Mapa<'a> {
         let soltos = ditos.iter().filter(|(n, l)| matches!(l, Lugar::Em(_)) && lugares.contains_key(n)).count();
         // Além do objeto que vem depois do que se achou: um índice que erra por pouco não prova nada.
         let alem = |i: usize, a: usize| achados.get(achados.partition_point(|l| *l <= a)).is_none_or(|depois| i >= *depois);
+        self.indice_erra |= certos < soltos && certos >= 4 && certos * 10 >= soltos * 9;
+        let adiante = |i: usize, a: usize| i > a && alem(i, a);
+        let sem_erro = certos >= 2 && ditos.iter().all(|(n, l)| certo(n, l) || !matches!((l, lugares.get(n)), (Lugar::Em(i), Some(a)) if !adiante(i.saturating_add(comeco), *a)));
         for (n, l) in ditos {
             let mais_nova = match l {
                 Lugar::Apagado => false,
-                Lugar::Em(i) => certos * 2 > soltos && lugares.get(n).is_some_and(|a| i.saturating_add(comeco) > *a && alem(i.saturating_add(comeco), *a)),
+                Lugar::Em(i) => (certos * 2 > soltos || sem_erro) && lugares.get(n).is_some_and(|a| adiante(i.saturating_add(comeco), *a)),
                 Lugar::NoPacote(p) => lugares.get(p).is_none_or(|p| lugares.get(n).is_some_and(|a| p > a)),
             };
             if let Some(velha) = self.coisas.get_mut(n).filter(|_| mais_nova) {
@@ -323,17 +339,18 @@ impl<'a> Mapa<'a> {
 }
 
 /// O índice dos PDFs novos é ele mesmo um conteúdo apertado.
-fn indice_moderno(d: &Dictionary, dados: &[u8]) -> Vec<(u32, Lugar)> {
+fn indice_moderno(d: &Dictionary, dados: &[u8]) -> (Vec<(u32, Lugar)>, bool) {
     let mut v = Vec::new();
     let inteiros = |c: &[u8]| -> Option<Vec<usize>> { d.get(c).ok()?.as_array().ok()?.iter().map(|o| o.as_i64().ok()?.try_into().ok()).collect() };
-    let Some([a, b, c]) = inteiros(b"W").and_then(|w| <[usize; 3]>::try_from(w).ok()).filter(|w| w.iter().all(|n| *n <= 8)) else { return v };
+    let Some([a, b, c]) = inteiros(b"W").and_then(|w| <[usize; 3]>::try_from(w).ok()).filter(|w| w.iter().all(|n| *n <= 8)) else { return (v, false) };
     let aberto = abrir(dados, &filtros(d, Some), 64 << 20);
+    let certo = matches!(aberto.estado, Estado::Inteiro | Estado::SemFim);
     let tamanho = d.get(b"Size").and_then(Object::as_i64).ok().and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
     let trechos = inteiros(b"Index").filter(|v| v.len() % 2 == 0).unwrap_or_else(|| vec![0, tamanho]);
     let mut linhas = aberto.bytes.chunks_exact((a + b + c).max(1));
     for t in trechos.chunks_exact(2) {
         for n in 0..t[1].min(MAIOR_NUMERO as usize) {
-            let Some(linha) = linhas.next() else { return v };
+            let Some(linha) = linhas.next() else { return (v, certo) };
             let campo = linha[a..a + b].iter().fold(0usize, |n, c| n << 8 | usize::from(*c));
             let lugar = match if a == 0 { 1 } else { linha[a - 1] } {
                 1 => Lugar::Em(campo),
@@ -343,7 +360,7 @@ fn indice_moderno(d: &Dictionary, dados: &[u8]) -> Vec<(u32, Lugar)> {
             v.push(((t[0].saturating_add(n)).min(MAIOR_NUMERO as usize) as u32, lugar));
         }
     }
-    v
+    (v, certo)
 }
 
 pub fn e_do_tipo(o: &Object, tipo: &[u8]) -> bool {
