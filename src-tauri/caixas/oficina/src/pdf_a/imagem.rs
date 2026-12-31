@@ -2,7 +2,7 @@
 //! achar na busca.
 
 use crate::cobrir::desenho::escrever_numero;
-use crate::cobrir::foto::Chapa;
+use crate::cobrir::foto::{Chapa, Foto};
 use crate::cobrir::limpo::nome;
 use crate::cobrir::pagina::folha;
 use crate::falha::Falha;
@@ -11,13 +11,37 @@ use crate::pdfium::{LetraLida, Pdf};
 use crate::reconhecido::{escrever, letra, LinhaLida};
 use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
 
+/// A página já desenhada, com as letras dela. Virar imagem é o que demora, e isso se faz com várias ao mesmo tempo.
+pub struct Tirada {
+    i: usize,
+    chapa: Chapa,
+    letras: Vec<LetraLida>,
+    com_anotacoes: bool,
+}
+
 /// `com_anotacoes`: o defeito está no desenho de uma anotação. Elas entram na imagem, e as da página ficam sem desenho.
-pub fn por(original: &Pdf, pdf: &mut Inteiro, i: usize, com_anotacoes: bool, fonte: &mut Option<ObjectId>) -> Result<(), Falha> {
-    let Some(p) = pdf.pagina(i) else { return Ok(()) };
-    let giro = pdf.herdado(p, "Rotate").and_then(|g| g.as_i64().ok()).unwrap_or(0);
-    let mut nova = p.clone();
-    let foto = Chapa::da_pagina(original, i, folha(pdf, i), giro, com_anotacoes)?.revelar()?;
+pub fn tirar(original: &Pdf, pdf: &Inteiro, i: usize, com_anotacoes: bool) -> Result<Tirada, Falha> {
+    let giro = pdf.pagina(i).and_then(|p| pdf.herdado(p, "Rotate")).and_then(|g| g.as_i64().ok()).unwrap_or(0);
+    let chapa = Chapa::da_pagina(original, i, folha(pdf, i), giro, com_anotacoes)?;
     let letras = original.pagina(i).and_then(|p| p.letras_lidas()).unwrap_or_default();
+    Ok(Tirada { i, chapa, letras, com_anotacoes })
+}
+
+impl Tirada {
+    pub fn revelar(self) -> Result<Revelada, Falha> {
+        Ok(Revelada { i: self.i, foto: self.chapa.revelar()?, letras: self.letras, com_anotacoes: self.com_anotacoes })
+    }
+}
+
+pub struct Revelada {
+    i: usize,
+    foto: Foto,
+    letras: Vec<LetraLida>,
+    com_anotacoes: bool,
+}
+
+pub fn por(pdf: &mut Inteiro, Revelada { i, foto, letras, com_anotacoes }: Revelada, fonte: &mut Option<ObjectId>) {
+    let Some(mut nova) = pdf.pagina(i).cloned() else { return };
     let mut desenho = escrever(&linhas(&letras), "Lido").into_bytes();
     desenho.extend_from_slice(b"q\n");
     for n in foto.lugar.0 {
@@ -40,7 +64,6 @@ pub fn por(original: &Pdf, pdf: &mut Inteiro, i: usize, com_anotacoes: bool, fon
     }
     let id = pdf.paginas()[i];
     pdf.objetos_mut().insert(id, nova.into());
-    Ok(())
 }
 
 /// O que elas mostravam já está na imagem.

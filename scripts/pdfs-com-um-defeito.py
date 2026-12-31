@@ -1,11 +1,14 @@
-"""Faz os PDFs de testes/pdfs/pdf-a/um-defeito: o mesmo PDF/A-2b, com um defeito só em cada arquivo. Uns são defeito mesmo, outros só
-parecem. Quem decide é o veraPDF, e o que ele disse de cada um fica em veraPDF.json (ver o LEIA-ME).
+"""Faz testes/pdfs/pdf-a/um-defeito.zip: o mesmo PDF/A-2b, com um defeito só em cada arquivo. Uns são defeito mesmo, outros só
+parecem. Quem decide é o veraPDF, e o que ele disse de cada um fica em veraPDF.json (scripts/o-que-o-verapdf-diz.py).
 
-Uso: python3 scripts/pdfs-com-um-defeito.py [nomes]  (precisa de pikepdf, fonttools e Pillow)
+Uso: python3 scripts/pdfs-com-um-defeito.py [pasta [nomes]]  (precisa de pikepdf, fonttools e Pillow)
+Com uma pasta, os PDFs ficam soltos nela, e o .zip não muda.
 """
 import io
 import re
 import sys
+import tempfile
+import zipfile
 import zlib
 from importlib import util
 from pathlib import Path
@@ -17,7 +20,7 @@ AQUI = Path(__file__).resolve().parent
 _ = util.spec_from_file_location("difíceis", AQUI / "pdfs-para-pdf-a.py")
 m = util.module_from_spec(_)
 _.loader.exec_module(m)
-SAIDA = m.SAIDA / "um-defeito"
+SAIDA = None
 FEITOS = {}
 FALA = "A horta"
 D, N, A = Dictionary, Name, Array
@@ -205,6 +208,22 @@ def linha_de(x, i):
     return k.start(), x.index(b"endobj", k.start()) + 6
 
 
+def nome_da_letra(nome):
+    return tudo(lambda b: setattr(b.f1, "BaseFont", N("/AAAAAA+Horta")), troca(b"/AAAAAA+Horta", nome))
+
+
+def marcado(b):
+    """A página com as marcas de quem lê em voz alta: um parágrafo de um tipo inventado."""
+    pdf = b.pdf
+    arvore = pdf.make_indirect(D(Type=N.StructTreeRoot, RoleMap=D(Horta=N.P)))
+    arvore.K = pdf.make_indirect(D(Type=N.StructElem, S=N.Horta, P=arvore, Pg=b.pagina.obj if hasattr(b.pagina, "obj") else b.pagina, K=0))
+    pdf.Root.StructTreeRoot = arvore
+    pdf.Root.MarkInfo = D(Marked=True)
+    b.pagina.StructParents = 0
+    arvore.ParentTree = D(Nums=A([0, A([arvore.K])]))
+    b.desenho = "/P <</MCID 0>> BDC " + b.desenho + " EMC"
+
+
 raiz, pagina, f1 = (lambda b: b.pdf.Root), (lambda b: b.pagina), (lambda b: b.f1)
 
 simples_casos({
@@ -246,6 +265,7 @@ simples_casos({
     "stream-curto": bytes_(lambda x: re.sub(rb"/Length (\d+)", lambda k: b"/Length %d" % (int(k[1]) - 1), x, count=1)),
     "stream-sem-quebra-no-fim": bytes_(lambda x: x.replace(b"\nendstream", b"endstream", 1)),
     "stream-com-crlf-no-fim": bytes_(lambda x: x.replace(b"\nendstream", b"\r\nendstream", 1)),
+    "stream-acaba-em-volta": tudo(desenha("\n\r"), lambda b: b.modo.update(compress_streams=False)),
     "stream-com-cr-no-fim": bytes_(lambda x: x.replace(b"\nendstream", b"\rendstream", 1)),
     "stream-de-fora": por(lambda b: b.pagina.Contents, F="fora.txt"),
     "stream-de-fora-so-filtro": por(lambda b: b.pagina.Contents, FFilter=N.FlateDecode),
@@ -267,8 +287,20 @@ simples_casos({
     "real-grande": tudo(por(raiz, Horta="x"), bytes_(lambda x: x.replace(b"/Horta (x)", b"/Horta 4" + b"0" * 38 + b".5"))),
     "real-pequeno-no-desenho": desenha("0." + "0" * 39 + "1 w\n", True),
     "nome-de-letra-sem-utf8": lambda b: (setattr(b.f1, "BaseFont", N("/AAAAAA+Horta")), setattr(b, "depois", lambda x: x.replace(b"/AAAAAA+Horta", b"/AAAAAA+H#E9rta"))),
+    "nome-de-letra-com-acento": nome_da_letra(b"/AAAAAA+H#C3#A9rta"),
+    "nome-de-letra-em-grego": nome_da_letra(b"/AAAAAA+H#CE#B5rta"),
+    "nome-de-letra-com-euro": nome_da_letra(b"/AAAAAA+H#E2#82#ACrta"),
+    "nome-de-letra-euro-e-acento": nome_da_letra(b"/AAAAAA+H#E2#82#ACrt#C3#A3"),
+    "nome-de-letra-dois-acentos": nome_da_letra(b"/AAAAAA+H#C3#83#C2#A9rta"),
     "nome-de-recurso-sem-utf8": bytes_(lambda x: x.replace(b"/F1 ", b"/F#E9 ")),
     "nome-de-cor-sem-utf8": tudo(lambda b: b.cor(A([N.Separation, N("/Mel"), N.DeviceRGB, D(FunctionType=2, Domain=A([0, 1]), C0=A([1, 1, 1]), C1=A([1, 0, 0]), N=1)])), bytes_(lambda x: x.replace(b"/Mel", b"/M#E9l"))),
+    "nome-de-cor-com-acento": tudo(lambda b: b.cor(A([N.Separation, N("/Mel"), N.DeviceRGB, D(FunctionType=2, Domain=A([0, 1]), C0=A([1, 1, 1]), C1=A([1, 0, 0]), N=1)])), bytes_(lambda x: x.replace(b"/Mel", b"/M#C3#A9l"))),
+    "nome-de-marca-sem-utf8": tudo(marcado, troca(b"/Horta", b"/H#E9rta", -1)),
+    "nome-de-marca-com-acento": tudo(marcado, troca(b"/Horta", b"/H#C3#A9rta", -1)),
+    "nome-de-marca": marcado,
+    "nome-de-marca-sem-papel": tudo(marcado, lambda b: b.pdf.Root.StructTreeRoot.__delitem__("/RoleMap")),
+    "nome-de-papel-sem-utf8": tudo(marcado, lambda b: b.pdf.Root.StructTreeRoot.RoleMap.__setitem__("/Abelha", N.P), troca(b"/Abelha", b"/Ab#E9lha")),
+    "nome-solto-sem-utf8": tudo(lambda b: b.pdf.Root.__setitem__("/Horta", N("/Abelha")), troca(b"/Abelha", b"/Ab#E9lha")),
     "filtro-lzw": lambda b: b.pdf.Root.__setitem__("/Horta", b.pdf.make_stream(m.lzw(b"oi"), Filter=N.LZWDecode)),
     "filtro-inventado": lambda b: b.pdf.Root.__setitem__("/Horta", b.pdf.make_stream(b"oi", Filter=N.Inventado)),
     "filtro-crypt-identidade": lambda b: b.pdf.Root.__setitem__("/Horta", b.pdf.make_stream(b"oi", Filter=A([N.Crypt]), DecodeParms=A([D(Name=N.Identity)]))),
@@ -596,6 +628,8 @@ simples_casos({
     "letra-arquivo-estragado": lambda b: b.f1.FontDescriptor.FontFile2.write(b"nada"),
     "letra-arquivo-cortado": lambda b: b.f1.FontDescriptor.FontFile2.write(b.f1.FontDescriptor.FontFile2.read_bytes()[:900]),
     "letra-escreve-notdef": lambda b: (cff(b), codigo("\\001", 0, "F4")(b)),
+    "letra-escreve-sem-nome": codigo("\\001", 0),
+    "letra-escreve-sem-nome-escondida": codigo("\\001", 3),
     "letra-escreve-notdef-escondida": lambda b: (cff(b), codigo("\\001", 3, "F4")(b)),
     "letra-escreve-sem-desenho-ps": lambda b: (cff(b), codigo("Z", 0, "F4")(b)),
     "letra-ps": lambda b: cff(b),
@@ -808,13 +842,27 @@ simples_casos({
 })
 
 
+def fechar(destino):
+    """São centenas, quase iguais: um .zip sem apertar dentro de outro apertado cabe em 250 KB."""
+    def guardado(z, nome, dados):
+        z.writestr(zipfile.ZipInfo(nome, (2026, 1, 1, 0, 0, 0)), dados, compress_type=z.compression, compresslevel=9)
+    dentro = io.BytesIO()
+    with zipfile.ZipFile(dentro, "w", zipfile.ZIP_STORED) as z:
+        for p in sorted(SAIDA.glob("*.pdf")):
+            guardado(z, p.name, p.read_bytes())
+    with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as z:
+        guardado(z, "um-defeito.zip", dentro.getvalue())
+
+
 if __name__ == "__main__":
-    SAIDA.mkdir(parents=True, exist_ok=True)
-    for nome in sys.argv[1:] or FEITOS:
-        b = Base()
-        try:
+    pasta, *nomes = sys.argv[1:] or [None]
+    with tempfile.TemporaryDirectory() as passageira:
+        SAIDA = Path(pasta or passageira)
+        SAIDA.mkdir(parents=True, exist_ok=True)
+        for nome in nomes or FEITOS:
+            b = Base()
             FEITOS[nome](b)
             b.salvar(nome)
-        except Exception as e:
-            print(nome, type(e).__name__, e)
-    print(len(FEITOS))
+        if not pasta:
+            fechar(m.SAIDA / "um-defeito.zip")
+        print(len(nomes or FEITOS), "PDFs")

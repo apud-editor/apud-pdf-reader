@@ -25,6 +25,10 @@ const PASSO: Duration = Duration::from_millis(250);
 fn ate_quando(comeco: Instant) -> Instant {
     comeco + PASSO.max(comeco.elapsed() * 5)
 }
+/// Quanto do trabalho já foi quando se começa a comparar as páginas.
+const COMPARAR: f64 = 0.45;
+/// Quantas páginas viram imagem ao mesmo tempo: cada uma ocupa uns 40 MB enquanto isso.
+const DE_UMA_VEZ: usize = 4;
 const TAMANHO_DA_FOLHA: &str = "6.1.13-11";
 /// Quantas vezes se escreve de novo, com mais páginas virando imagem.
 const VEZES: usize = 4;
@@ -39,13 +43,15 @@ pub enum Porque {
 
 enum Fase {
     Abrir,
-    Limpar(Inteiro),
+    Limpar(Box<Inteiro>),
     Letras,
     Escrever,
     /// A página que se compara a seguir.
     Comparar(usize),
     Fotografar(Vec<usize>),
     Pronto,
+    /// Um passo deu errado: dali em diante não há cópia que se entregue.
+    Falhou,
 }
 
 pub struct Convertendo {
@@ -66,6 +72,7 @@ pub struct Convertendo {
     imagens: BTreeMap<usize, (bool, Porque)>,
     feitas: BTreeSet<usize>,
     vez: usize,
+    quanto: f64,
     copia: Vec<u8>,
     invisivel: Option<ObjectId>,
 }
@@ -87,6 +94,7 @@ impl Convertendo {
             imagens: BTreeMap::new(),
             feitas: BTreeSet::new(),
             vez: 0,
+            quanto: 0.0,
             copia: Vec::new(),
             invisivel: None,
         }
@@ -99,30 +107,45 @@ impl Convertendo {
         self
     }
 
+    /// Por que cada página virou imagem, para as provas.
+    #[cfg(test)]
     pub fn porques(&self) -> &BTreeMap<usize, (bool, Porque)> {
         &self.imagens
     }
 
+    #[cfg(test)]
+    pub fn vai_comparar(&self) -> bool {
+        matches!(self.fase, Fase::Comparar(_))
+    }
+
+    #[cfg(test)]
+    pub fn copia_mut(&mut self) -> &mut Vec<u8> {
+        &mut self.copia
+    }
+
     /// Anda um pouco. De 0 a 1; em 1, é hora de [`Convertendo::acabar`].
     pub fn andar(&mut self) -> Result<f64, Falha> {
-        let fase = std::mem::replace(&mut self.fase, Fase::Pronto);
+        let fase = std::mem::replace(&mut self.fase, Fase::Falhou);
         let (seguinte, quanto) = match fase {
             Fase::Abrir => self.abrir()?,
             Fase::Limpar(pdf) => {
-                self.limpar(pdf)?;
-                (Fase::Letras, 0.3)
+                self.limpar(*pdf)?;
+                (Fase::Letras, 0.25)
             }
             Fase::Letras => {
                 self.letras();
-                (Fase::Escrever, 0.4)
+                (Fase::Escrever, 0.35)
             }
-            Fase::Escrever => (self.escrever()?, 0.6),
+            Fase::Escrever => (self.escrever()?, COMPARAR),
             Fase::Comparar(i) => self.comparar(i)?,
-            Fase::Fotografar(v) => (self.fotografar(v)?, 0.6),
+            Fase::Fotografar(v) => self.fotografar(v)?,
             Fase::Pronto => (Fase::Pronto, 1.0),
+            Fase::Falhou => return Err(nao_deu("já tinha falhado")),
         };
         self.fase = seguinte;
-        Ok(quanto)
+        // Quando se compara tudo de novo, a espera não anda para trás.
+        self.quanto = self.quanto.max(quanto);
+        Ok(self.quanto)
     }
 
     fn abrir(&mut self) -> Result<(Fase, f64), Falha> {
@@ -145,7 +168,7 @@ impl Convertendo {
                 Inteiro::mesmo_assinado(&com, "", &aberto)?
             }
         };
-        Ok((Fase::Limpar(lido), 0.15))
+        Ok((Fase::Limpar(Box::new(lido)), 0.1))
     }
 
     fn limpar(&mut self, mut pdf: Inteiro) -> Result<(), Falha> {
@@ -198,11 +221,10 @@ impl Convertendo {
     }
 
     fn escrever(&mut self) -> Result<Fase, Falha> {
-        let nao_deu = |detalhe: String| Falha::nova(Motivo::NaoViraPdfA, detalhe);
-        let Some(pdf) = &mut self.base else { return Err(nao_deu("sem PDF".into())) };
+        let Some(pdf) = &mut self.base else { return Err(nao_deu("sem PDF")) };
         self.vez += 1;
         if self.vez > VEZES {
-            return Err(nao_deu("não acaba".into()));
+            return Err(nao_deu("não acaba"));
         }
         if self.vez == 1 {
             ficha::por_ficha(pdf);
@@ -242,17 +264,17 @@ impl Convertendo {
         while i < total && (i == de || Instant::now() < fim) {
             if let Some(p) = self.mudou(&antes, &depois, i)? {
                 if self.feitas.contains(&i) {
-                    return Err(Falha::nova(Motivo::NaoViraPdfA, format!("a página {} mudou mesmo virando imagem: {p:?}", i + 1)));
+                    return Err(nao_deu(format!("a página {} mudou mesmo virando imagem: {p:?}", i + 1)));
                 }
                 self.imagens.insert(i, (false, p));
             }
             i += 1;
         }
         if i < total {
-            return Ok((Fase::Comparar(i), 0.6 + 0.4 * i as f64 / total as f64));
+            return Ok((Fase::Comparar(i), COMPARAR + (0.95 - COMPARAR) * i as f64 / total as f64));
         }
         let por_fazer: Vec<usize> = self.imagens.keys().filter(|i| !self.feitas.contains(i)).copied().collect();
-        Ok(if por_fazer.is_empty() { (Fase::Pronto, 1.0) } else { (Fase::Fotografar(por_fazer), 0.6) })
+        Ok(if por_fazer.is_empty() { (Fase::Pronto, 1.0) } else { (Fase::Fotografar(por_fazer), COMPARAR) })
     }
 
     /// Se a página da cópia tem outra cara ou outro texto.
@@ -262,10 +284,6 @@ impl Convertendo {
         let (la, lb) = (letras(&a), letras(&b));
         // Um desenho que era de uma anotação e virou da página pode trazer texto a mais, no fim.
         if !lb.starts_with(&la) && !subsequencia(&la, &lb) {
-            if std::env::var("DEBUG_TEXTO").is_ok() {
-                std::fs::write("/tmp/copia-ruim.pdf", &self.copia).ok();
-                eprintln!("TEXTO {i}\n<{}>\n<{}>", la.iter().collect::<String>(), lb.iter().collect::<String>());
-            }
             return Ok(Some(Porque::Texto));
         }
         let mexidos = self.mexidos.get(&i).map_or(&[][..], |v| v);
@@ -289,32 +307,35 @@ impl Convertendo {
             }
         };
         let Some(d) = diferenca_fora_de(antes, depois, i, crate::conferir::LADO, tapar)? else { return Ok(None) };
-        if std::env::var("DEBUG_CARA").is_ok() {
-            std::fs::write(format!("/tmp/copia-ruim-{}.pdf", self.vez), &self.copia).ok();
-            println!("CARA {i} {:.2} {} {:.2} troca={} tinta={}", d.media, d.maior, d.pedaco, self.trocadas.contains(&i), self.com_tinta);
-        }
         // De uma letra para outra, e de uma tinta para outra, a cor de cada pedaço quase não muda: o que se procura é o
         // que sumiu, o que apareceu e o que saiu do lugar.
         let (media, pedaco) = if self.trocadas.contains(&i) || self.com_tinta || self.feitas.contains(&i) { (8.0, 24.0) } else { (1.0, 4.0) };
         Ok((d.media > media || d.pedaco > pedaco).then_some(Porque::Desenho(d)))
     }
 
-    fn fotografar(&mut self, mut faltam: Vec<usize>) -> Result<Fase, Falha> {
+    fn fotografar(&mut self, mut faltam: Vec<usize>) -> Result<(Fase, f64), Falha> {
         let comeco = Instant::now();
         let motor = motor()?;
         let original = motor.abrir(&self.original, Some(&self.senha))?;
         let fim = ate_quando(comeco);
-        let Some(pdf) = &mut self.base else { return Ok(Fase::Pronto) };
-        while let Some(i) = faltam.pop() {
-            let com = self.imagens.get(&i).is_some_and(|p| p.0);
-            imagem::por(&original, pdf, i, com, &mut self.invisivel).map_err(|f| Falha::nova(Motivo::NaoViraPdfA, f.detalhe))?;
-            self.feitas.insert(i);
-            self.parecidas.remove(&i);
-            if Instant::now() > fim {
-                break;
+        let Some(pdf) = &mut self.base else { return Ok((Fase::Pronto, 1.0)) };
+        while !faltam.is_empty() && Instant::now() < fim {
+            let mut tiradas = Vec::new();
+            for i in faltam.split_off(faltam.len().saturating_sub(DE_UMA_VEZ)) {
+                tiradas.push(imagem::tirar(&original, pdf, i, self.imagens.get(&i).is_some_and(|p| p.0)).map_err(|f| nao_deu(f.detalhe))?);
+                self.feitas.insert(i);
+                self.parecidas.remove(&i);
+            }
+            let reveladas: Vec<_> = std::thread::scope(|s| {
+                let todas: Vec<_> = tiradas.into_iter().map(|t| s.spawn(|| t.revelar())).collect();
+                todas.into_iter().map(|t| t.join().unwrap_or_else(|_| Err(nao_deu("a imagem não saiu")))).collect()
+            });
+            for r in reveladas {
+                imagem::por(pdf, r.map_err(|f| nao_deu(f.detalhe))?, &mut self.invisivel);
             }
         }
-        Ok(if faltam.is_empty() { Fase::Escrever } else { Fase::Fotografar(faltam) })
+        let quanto = COMPARAR + (0.95 - COMPARAR) * self.feitas.len() as f64 / (self.feitas.len() + faltam.len()) as f64;
+        Ok((if faltam.is_empty() { Fase::Escrever } else { Fase::Fotografar(faltam) }, quanto))
     }
 
     /// `None`: ele já era um PDF/A, e não há o que gravar.
@@ -331,6 +352,10 @@ impl Convertendo {
         };
         Ok((c, (!self.ja_era).then(|| std::mem::take(&mut self.copia))))
     }
+}
+
+fn nao_deu(detalhe: impl Into<String>) -> Falha {
+    Falha::nova(Motivo::NaoViraPdfA, detalhe)
 }
 
 /// Uma página aponta para um desenho que não se leu.

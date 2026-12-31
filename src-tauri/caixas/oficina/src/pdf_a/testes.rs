@@ -1,0 +1,233 @@
+use super::trabalho::Porque;
+use super::*;
+use crate::falha::Motivo;
+use crate::pedidos::ler;
+use lopdf::{Document, Object};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+fn pasta() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../testes/pdfs")
+}
+
+fn prova(nome: &str) -> Vec<u8> {
+    std::fs::read(pasta().join(nome)).unwrap_or_else(|e| panic!("{nome}: {e}"))
+}
+
+struct Feito {
+    dito: Convertido,
+    copia: Option<Vec<u8>>,
+    porques: BTreeMap<usize, (bool, Porque)>,
+}
+
+fn ate_o_fim(mut c: Convertendo) -> Result<Feito, Falha> {
+    let mut antes = 0.0;
+    loop {
+        let foi = c.andar()?;
+        assert!(foi >= antes, "a espera andou para trás: {antes} e {foi}");
+        antes = foi;
+        if foi == 1.0 {
+            break;
+        }
+    }
+    let porques = c.porques().clone();
+    let (dito, copia) = c.acabar()?;
+    Ok(Feito { dito, copia, porques })
+}
+
+/// Só com as letras que vão no programa, para dar o mesmo em qualquer computador.
+fn converter(bytes: Vec<u8>, senha: &str) -> Result<Feito, Falha> {
+    ate_o_fim(Convertendo::nova(bytes, senha).sem_as_do_computador())
+}
+
+/// O que cada um dos PDFs difíceis tem de diferente na cópia. Os outros viram PDF/A sem perder nada.
+fn esperado(nome: &str) -> Convertido {
+    let nada = Convertido::default();
+    match nome {
+        "do-ghostscript.pdf" | "do-libreoffice-a2.pdf" => Convertido { ja_era: true, ..nada },
+        // Quadros dentro de quadros, mais fundo do que a norma deixa.
+        "folhas-estranhas.pdf" => Convertido { imagens: vec![2], ..nada },
+        // A letra japonesa não veio no PDF, e não há de onde a tirar.
+        "letra-do-japao.pdf" => Convertido { imagens: vec![1], ..nada },
+        // A Garamond não veio, e no lugar dela entra uma parecida.
+        "letras-que-faltam.pdf" => Convertido { parecidas: vec![1], ..nada },
+        "cifrado.pdf" => Convertido { ficou: Ficou { senha: true, ..Ficou::default() }, ..nada },
+        "som-video-e-anexos.pdf" => Convertido { ficou: Ficou { midia: [1].into(), anexos: vec!["regas.csv".into(), "regas.txt".into()], ..Ficou::default() }, ..nada },
+        _ => nada,
+    }
+}
+
+/// O quadro de quem ganhou desenho passa a contar também a grossura do traço.
+fn iguais(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => (a.as_f64().unwrap() - b.as_f64().unwrap()).abs() <= 1.0,
+        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| iguais(a, b)),
+        (Value::Object(a), Value::Object(b)) => a.len() == b.len() && a.iter().all(|(k, a)| b.get(k).is_some_and(|b| iguais(a, b))),
+        _ => a == b,
+    }
+}
+
+#[test]
+fn os_pdfs_dificeis_viram_pdf_a() {
+    let mut nomes: Vec<String> = std::fs::read_dir(pasta().join("pdf-a")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n.ends_with(".pdf")).collect();
+    nomes.sort();
+    assert!(nomes.len() > 25);
+    for nome in nomes {
+        let antes = prova(&format!("pdf-a/{nome}"));
+        let feito = converter(antes.clone(), "");
+        if nome == "folha-enorme.pdf" {
+            assert_eq!(feito.err().unwrap().motivo, Motivo::NaoViraPdfA, "{nome}");
+            continue;
+        }
+        let Feito { dito, copia, porques } = feito.unwrap_or_else(|e| panic!("{nome}: {e:?}"));
+        assert_eq!(dito, esperado(&nome), "{nome}: {porques:?}");
+        assert_eq!(copia.is_none(), dito.ja_era, "{nome}");
+        let Some(copia) = copia else { continue };
+        assert_eq!(conferir::conferir(&copia), [], "{nome}");
+        let (a, mut b) = (ler(&antes, "").unwrap(), ler(&copia, "").unwrap());
+        if nome == "som-video-e-anexos.pdf" {
+            // Sem o som, o comentário dele fica numa nota.
+            let do_som = b.anotacoes.remove(0);
+            assert!(json!(do_som).to_string().contains("Canto do sabiá"), "{do_som:?}");
+        }
+        assert_eq!(a.paginas, b.paginas, "{nome}");
+        assert!(iguais(&json!(a.anotacoes), &json!(b.anotacoes)), "{nome}: os comentários mudaram\n{:?}\n{:?}", a.anotacoes, b.anotacoes);
+        // Quem já era pequeno ganha as letras e o perfil de cores; ninguém ganha mais que isto.
+        assert!(copia.len() < antes.len() + 60_000, "{nome}: {} e {}", antes.len(), copia.len());
+    }
+}
+
+/// O texto da página, como quem o copia.
+fn texto(bytes: &[u8], pagina: usize) -> String {
+    let motor = crate::pdfium::motor().unwrap();
+    let pdf = motor.abrir(bytes, None).unwrap();
+    let p = pdf.pagina(pagina).unwrap();
+    p.letras_lidas().unwrap().iter().map(|l| l.sinal).collect()
+}
+
+#[test]
+fn a_pagina_que_vira_imagem_continua_com_o_texto() {
+    let antes = prova("pdf-a/folhas-estranhas.pdf");
+    let Feito { copia, porques, .. } = converter(antes.clone(), "").unwrap();
+    let copia = copia.unwrap();
+    assert_eq!(porques[&1], (false, Porque::Regra("6.1.13-8")));
+    let so_letras = |t: String| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (a, b) = (so_letras(texto(&antes, 1)), so_letras(texto(&copia, 1)));
+    assert!(!a.is_empty());
+    assert_eq!(a, b);
+    // A primeira página não tinha culpa, e continua a ser desenho.
+    let doc = Document::load_mem(&copia).unwrap();
+    let paginas: Vec<_> = doc.page_iter().map(|p| String::from_utf8_lossy(&doc.get_page_content(p)).contains("/Lido")).collect();
+    assert_eq!(paginas[..2], [false, true]);
+}
+
+/// A conferência pelas regras não basta: uma cópia bem-feita, mas sem uma linha do original, é outra coisa.
+#[test]
+fn se_algo_da_pagina_sumisse_ela_virava_imagem() {
+    let antes = prova("pdf-a/do-libreoffice.pdf");
+    let sem = |de_quem: &dyn Fn(&str) -> bool| {
+        let mut c = Convertendo::nova(antes.clone(), "").sem_as_do_computador();
+        while !c.vai_comparar() {
+            c.andar().unwrap();
+        }
+        let mut doc = Document::load_mem(c.copia_mut()).unwrap();
+        let id = doc.page_iter().next().unwrap();
+        let conteudo = String::from_utf8_lossy(&doc.get_page_content(id)).into_owned();
+        let mut achou = false;
+        let resto: Vec<&str> = conteudo.lines().filter(|l| {
+            let e_este = !achou && de_quem(l);
+            achou |= e_este;
+            !e_este
+        }).collect();
+        let novo = doc.add_object(lopdf::Stream::new(Default::default(), resto.join("\n").into_bytes()));
+        doc.get_object_mut(id).unwrap().as_dict_mut().unwrap().set("Contents", Object::Reference(novo));
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        *c.copia_mut() = bytes;
+        c.andar().unwrap();
+        c.porques().clone()
+    };
+    assert_eq!(sem(&|_| false).get(&0), None);
+    assert_eq!(sem(&|l| l.contains("Tj") || l.contains("TJ"))[&0], (false, Porque::Texto));
+}
+
+#[test]
+fn depois_de_falhar_nao_ha_copia() {
+    let mut c = Convertendo::nova(prova("pdf-a/folha-enorme.pdf"), "").sem_as_do_computador();
+    let falha = loop {
+        match c.andar() {
+            Ok(foi) => assert!(foi < 1.0),
+            Err(f) => break f,
+        }
+    };
+    assert_eq!(falha.motivo, Motivo::NaoViraPdfA);
+    assert!(c.andar().is_err());
+    assert!(c.acabar().is_err());
+    let mut c = Convertendo::nova(prova("horta.pdf"), "");
+    c.andar().unwrap();
+    assert!(c.acabar().is_err(), "entregou antes do fim");
+}
+
+#[test]
+fn a_senha_a_assinatura_e_as_contas_ficam_para_tras() {
+    let com_senha = prova("ficha-com-senha.pdf");
+    assert_eq!(converter(com_senha.clone(), "").err().unwrap().motivo, Motivo::PedeSenha);
+    assert_eq!(converter(com_senha.clone(), "errada").err().unwrap().motivo, Motivo::SenhaErrada);
+    let Feito { dito, copia, .. } = converter(com_senha.clone(), "vaso").unwrap();
+    assert!(dito.ficou.senha && dito.ficou.contas && !dito.ficou.assinatura, "{dito:?}");
+    // O que estava escrito nos campos continua neles.
+    let valores = |b: &[u8], senha: &str| -> Vec<String> { ler(b, senha).unwrap().formulario.campos.iter().map(|c| format!("{:?} {:?}", c.nome, c.valor)).collect() };
+    let copia = copia.unwrap();
+    assert_eq!(valores(&copia, ""), valores(&com_senha, "vaso"));
+
+    let assinado = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pdfs/assinado.pdf")).unwrap();
+    let Feito { dito, copia, .. } = converter(assinado, "").unwrap();
+    assert_eq!(dito.ficou, Ficou { assinatura: true, ..Ficou::default() });
+    assert!(!ler(&copia.unwrap(), "").unwrap().assinado);
+}
+
+/// A segunda conversão não tem o que fazer: a primeira já é um PDF/A.
+#[test]
+fn a_copia_convertida_ja_e() {
+    let Feito { copia, .. } = converter(prova("horta.pdf"), "").unwrap();
+    let copia = copia.unwrap();
+    assert!(converter(copia.clone(), "").unwrap().dito.ja_era);
+    // E a que só diz que é não passa.
+    let mut estragada = copia;
+    estragada.extend_from_slice(b"\n% mais uma linha\n");
+    assert!(!ja_e(&estragada));
+}
+
+#[test]
+fn o_que_se_diz_dela_e_o_que_a_tela_espera() {
+    let exemplo = include_str!("../../../../../testes/contratos/pdf-a.json");
+    let exemplos: Vec<Convertido> = serde_json::from_str(exemplo).expect("o contrato mudou só de um lado?");
+    let de_volta = serde_json::to_value(&exemplos).unwrap();
+    assert_eq!(de_volta, serde_json::from_str::<Value>(exemplo).unwrap());
+}
+
+/// Converte os arquivos da variável CONVERTER, um por linha, para a pasta SAIDA: para levar ao veraPDF
+/// (scripts/o-que-o-verapdf-diz.py) e medir. Com `--config profile.dev.opt-level=2` anda umas dez vezes mais depressa.
+#[test]
+#[ignore = "à mão"]
+fn converter_estes() {
+    let lista = std::fs::read_to_string(std::env::var("CONVERTER").unwrap()).unwrap();
+    let saida = PathBuf::from(std::env::var("SAIDA").unwrap());
+    let senha = std::env::var("SENHA").unwrap_or_default();
+    for (n, caminho) in lista.lines().enumerate() {
+        let bytes = std::fs::read(caminho).unwrap();
+        let (antes, comeco) = (bytes.len(), std::time::Instant::now());
+        let nome = Path::new(caminho).file_name().unwrap().to_string_lossy().into_owned();
+        let dito = match std::panic::catch_unwind(|| converter(bytes, &senha)) {
+            Ok(Ok(Feito { dito, copia: Some(b), porques })) => {
+                std::fs::write(saida.join(format!("{n:03}-{nome}")), &b).unwrap();
+                format!("ok\t{antes}\t{}\t{porques:?}\t{:?}\t{:?}", b.len(), dito.parecidas, dito.ficou)
+            }
+            Ok(Ok(_)) => "ja era".into(),
+            Ok(Err(f)) => format!("FALHA\t{:?}\t{}", f.motivo, f.detalhe),
+            Err(_) => "CAIU".into(),
+        };
+        println!("{n:03}-{nome}\t{}ms\t{dito}", comeco.elapsed().as_millis());
+    }
+}

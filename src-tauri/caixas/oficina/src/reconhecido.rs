@@ -167,7 +167,9 @@ pub fn letra(fonte: ObjectId, [medida, descricao, arquivo, desenhos, para_copiar
     // motor do Chrome e do Edge) só lê o começo, e o "€" e as aspas curvas não se copiavam nem se achavam.
     let faixas = (0..=255u8).collect::<Vec<_>>().chunks(100).fold(String::new(), |mut s, v| {
         let _ = writeln!(s, "{} beginbfrange", v.len());
-        v.iter().for_each(|a| drop(writeln!(s, "<{a:02X}00> <{a:02X}FF> <{a:02X}00>")));
+        for a in v {
+            let _ = writeln!(s, "<{a:02X}00> <{a:02X}FF> <{a:02X}00>");
+        }
         s + "endbfrange\n"
     });
     let mapa = format!(

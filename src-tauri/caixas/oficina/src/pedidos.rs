@@ -16,6 +16,7 @@ use crate::imagens_em_pdf::{self, FolhaDeImagem};
 use crate::impressora;
 use crate::imprimir::{self, Lado, Trabalho};
 use crate::montar;
+use crate::pdf_a;
 use crate::pdfium::{motor, Pdf};
 pub use crate::pdfium::Jeito;
 use crate::reconhecido::{self, PaginaLida};
@@ -80,6 +81,10 @@ pub enum Pedido {
     AndarDiminuir,
     EscolherTamanho { limite: usize },
     AcabarDiminuir { limite: usize },
+    /// Converter em PDF/A também: começar, andar até 1, acabar. O PDF vem no anexo, vazio se ele já era um PDF/A.
+    ComecarPdfA { caminho: PathBuf, senha: String },
+    AndarPdfA,
+    AcabarPdfA,
     /// Cobrir também, com o PDF do anexo: começar, ler as letras das páginas, e depois, quantas vezes se quiser, escolher,
     /// andar até 1 e acabar.
     ComecarCobrir { senha: String },
@@ -182,6 +187,15 @@ pub fn atender(pedido: Pedido, anexo: Vec<u8>) -> Atendido {
         Pedido::AcabarDiminuir { limite } => {
             let (resumo, pdf) = diminuir::com_o_aberto(|d| d.acabar(limite))?.unzip();
             Ok((json!(resumo), pdf.unwrap_or_default()))
+        }
+        Pedido::ComecarPdfA { caminho, senha } => {
+            pdf_a::comecar(abrir(&caminho)?, &senha);
+            sem_anexo(())
+        }
+        Pedido::AndarPdfA => sem_anexo(pdf_a::com_o_aberto(|c| c.andar())?),
+        Pedido::AcabarPdfA => {
+            let (dito, pdf) = pdf_a::com_o_aberto(|c| c.acabar())?;
+            Ok((json!(dito), pdf.unwrap_or_default()))
         }
         Pedido::ComecarCobrir { senha } => sem_anexo(cobrir::comecar(anexo, &senha)?),
         Pedido::LetrasParaCobrir { de } => {

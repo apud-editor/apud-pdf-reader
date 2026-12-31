@@ -5,12 +5,17 @@ use crate::cobrir::limpo::{aberto, nome, texto};
 use crate::inteiro::Inteiro;
 use lopdf::{Dictionary, Object, Stream};
 
-/// Um nome escrito em UTF-8. O veraPDF ainda recusa o que só tem letras do Latim com acento ("Hortaliça"), e quem recebe
-/// o arquivo costuma conferir com ele: aqui também não vale.
+/// Um nome escrito em UTF-8.
 pub fn em_utf8(n: &[u8]) -> bool {
+    std::str::from_utf8(n).is_ok()
+}
+
+/// O nome de uma letra. O veraPDF recusa o que só tem sinais do Latim com acento ("Hortaliça"), mesmo em UTF-8, e quem
+/// recebe o arquivo costuma conferir com ele: aqui também não vale.
+pub fn em_utf8_na_letra(n: &[u8]) -> bool {
     std::str::from_utf8(n).is_ok_and(|n| {
         let como_ele_ve: Vec<u8> = n.chars().map(|c| u8::try_from(c).unwrap_or(b'?')).collect();
-        std::str::from_utf8(&como_ele_ve).is_ok()
+        em_utf8(&como_ele_ve)
     })
 }
 
@@ -82,7 +87,7 @@ fn dentro(o: &mut Olhar, pdf: &Inteiro, objeto: &Object, fundo: usize) {
     d.iter().for_each(|(_, x)| dentro(o, pdf, x, fundo));
     // Só estes nomes se escrevem em UTF-8 por obrigação: os das letras, os das tintas e os da estrutura.
     for chave in ["BaseFont", "FontName"] {
-        o.se(!em_utf8(nome(pdf, d, chave)), "6.1.8-1");
+        o.se(!em_utf8_na_letra(nome(pdf, d, chave)), "6.1.8-1");
     }
     if nome(pdf, d, "Type") == b"StructElem" {
         o.se(!em_utf8(nome(pdf, d, "S")), "6.1.8-1");

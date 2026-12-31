@@ -176,7 +176,7 @@ fn especiais(pdf: &mut Inteiro) {
         procurar(o, &mut vec![], &mut |caminho, v| achadas.push((*id, caminho.to_vec(), v.to_vec())));
     }
     // De cada nome, as que há. Uma repetida com outra receita ganha outro nome.
-    let mut por_nome: HashMap<Vec<u8>, Vec<(Vec<Object>, Vec<u8>)>> = HashMap::new();
+    let mut por_nome = PorNome::new();
     let mut trocas: Vec<(ObjectId, Vec<Passo>, Vec<Object>)> = Vec::new();
     for (id, caminho, v) in achadas.iter().filter(|a| a.2.len() == 4) {
         let Some(n) = pdf.seguir(&v[1]).and_then(|n| n.as_name().ok()) else { continue };
@@ -217,8 +217,11 @@ fn especiais(pdf: &mut Inteiro) {
     }
 }
 
+/// De cada nome de tinta, as que há com ele: a receita e o nome com que fica.
+type PorNome = HashMap<Vec<u8>, Vec<(Vec<Object>, Vec<u8>)>>;
+
 /// Um grupo de tintas em que cada uma diz como é. `None`: já dizia, ou não se sabe dizer.
-fn explicada(pdf: &Inteiro, v: &[Object], por_nome: &HashMap<Vec<u8>, Vec<(Vec<Object>, Vec<u8>)>>, soltar: &mut impl FnMut(Object) -> ObjectId) -> Option<Vec<Object>> {
+fn explicada(pdf: &Inteiro, v: &[Object], por_nome: &PorNome, soltar: &mut impl FnMut(Object) -> ObjectId) -> Option<Vec<Object>> {
     let nomes: Vec<Vec<u8>> = match pdf.seguir(&v[1])? {
         Object::Array(v) => v.iter().map(|n| Some(pdf.seguir(n)?.as_name().ok()?.to_vec())).collect::<Option<_>>()?,
         _ => return None,

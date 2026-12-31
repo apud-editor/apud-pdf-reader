@@ -32,7 +32,8 @@ export function Opcoes({ passar }: { passar: DasOpcoes<object> }) {
       </div>
       {/* Quando o que não deu certo foi a pasta ou o nome, é aqui que se resolve. */}
       {destino && molde.Saem && <molde.Saem {...passar} nomes={destino.nomes} />}
-      {destino && !(espera && fase === "escolher") && (!molde.Saem || (fase === "erro" && falha?.mudarResolve)) && (
+      {/* Se dali não sai arquivo nenhum, não há nome a dizer. */}
+      {destino && falha?.escolhaResolve !== "outro-arquivo" && !(espera && fase === "escolher") && (!molde.Saem || (fase === "erro" && falha?.mudarResolve)) && (
         <Bloco nome={destino.titulo ?? "Vai se chamar"}>
           <div className={css.destino}>
             <span>
@@ -113,7 +114,7 @@ export function Rodape({ escolher, palavras }: DoRodape) {
   /** O arquivo novo pode ter sido apagado ou levado para outro lugar depois de pronto. */
   const naoFoi = (oque: "arquivo" | "pasta") => (erro: unknown) => {
     console.error("abrir:", erro);
-    const { nome } = feito!.salvos[0]!;
+    const { nome } = feito!.salvos[0] ?? arquivos[0]!;
     const motivo = erro instanceof ErroAoSalvar ? erro.motivo : erro;
     if (motivo === "sumiu") avisar({ texto: `Não encontrei ${nome}` });
     else if (motivo === "sem-programa") avisar({ texto: `Nenhum programa deste computador abre ${nome}` });
@@ -137,19 +138,22 @@ export function Rodape({ escolher, palavras }: DoRodape) {
       case "pronto": {
         const mostrar = () => void sessao.mostrarNaPasta().catch(naoFoi("pasta"));
         const outro = botao(frases.outro ?? palavras.outro, "quieto", () => void escolher());
+        if (!feito!.salvos.length) return [botao(dizer(frases.abrir, sessao.preparo()), "principal", () => void sessao.abrir().catch(naoFoi("arquivo"))), outro];
         const varios = feito!.salvos.length > 1;
         if (varios && !frases.abrirVarios) return [botao("Abrir a pasta", "principal", mostrar), outro];
         const abrir = varios ? frases.abrirVarios! : dizer(frases.abrir, sessao.preparo());
         return [botao(abrir, "principal", () => void sessao.abrir().catch(naoFoi("arquivo"))), botao("Mostrar na pasta", "neutro", mostrar), outro];
       }
-      case "erro":
+      case "erro": {
+        const soOutro = falha?.escolhaResolve === "outro-arquivo";
         return [
-          botao("Tentar de novo", "principal", () => (falha?.escolhaResolve ? sessao.voltar() : void sessao.comecar())),
-          botao(palavras.escolher, "neutro", () => {
+          !soOutro && botao("Tentar de novo", "principal", () => (falha?.escolhaResolve ? sessao.voltar() : void sessao.comecar())),
+          botao(palavras.escolher, soOutro ? "principal" : "neutro", () => {
             sessao.voltar();
             void escolher();
           }),
         ];
+      }
     }
   };
   return <div className={css.rodape}>{dentro()}</div>;

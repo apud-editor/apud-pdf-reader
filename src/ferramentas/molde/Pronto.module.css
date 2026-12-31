@@ -68,6 +68,9 @@
   font: var(--letra-campo);
   overflow-wrap: anywhere;
 }
+.dizeres .nome {
+  color: var(--texto);
+}
 @keyframes abre {
   from {
     transform: rotate(0);

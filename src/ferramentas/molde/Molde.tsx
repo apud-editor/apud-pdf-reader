@@ -127,7 +127,7 @@ export function TelaDaFerramenta({ ficha, sessao }: { ficha: Ficha; sessao: Qual
         </Cartao>
         {/* O que mudou, dito uma vez: a troca de fase é notícia, e o foco já vai para o botão da fase nova. */}
         <Falado role="status">
-          {fase === "esperar" ? dizer(sessao.molde.frases.espera, sessao.preparo()) : fase === "pronto" ? `${estado.feito!.resumo}. ${estado.feito!.legenda}` : ""}
+          {fase === "esperar" ? dizer(sessao.molde.frases.espera, sessao.preparo()) : fase === "pronto" ? [estado.feito!.resumo.replace(/\.$/, ""), estado.feito!.nome, estado.feito!.legenda].filter(Boolean).join(". ") : ""}
         </Falado>
         <DeVezEmQuando texto={fase === "esperar" ? contaDe(sessao) : ""} />
       </main>

@@ -2,7 +2,7 @@
 //! escreve de outro. O que a pessoa usaria e não vai entra em [`Ficou`].
 
 use super::conferir::desenhos::{e_intencao, e_mistura, Jpx};
-use super::conferir::objetos::{em_utf8, sem_acentos, FILTROS};
+use super::conferir::objetos::{em_utf8, em_utf8_na_letra, sem_acentos, FILTROS};
 use super::conferir::resto::e_acao_boa;
 use super::Ficou;
 use crate::cobrir::figuras::{medidas, pelo_pdfium};
@@ -181,11 +181,13 @@ fn dicionario(pdf: &Inteiro, d: &mut Dictionary, estados: &HashSet<ObjectId>, e_
     if tipo == b"Widget" {
         d.remove(b"A");
     }
-    for k in ["BaseFont", "FontName", if nome(pdf, d, "Type") == b"StructElem" { "S" } else { "BaseFont" }] {
-        let n = nome(pdf, d, k);
-        if !em_utf8(n) {
-            d.set(k, Object::Name(sem_acentos(n)));
+    for k in ["BaseFont", "FontName"] {
+        if !em_utf8_na_letra(nome(pdf, d, k)) {
+            d.set(k, Object::Name(sem_acentos(nome(pdf, d, k))));
         }
+    }
+    if nome(pdf, d, "Type") == b"StructElem" && !em_utf8(nome(pdf, d, "S")) {
+        d.set("S", Object::Name(sem_acentos(nome(pdf, d, "S"))));
     }
     if let Some(m) = pdf.dicionario(d, "RoleMap").filter(|m| m.iter().any(|(c, v)| [c, v.as_name().unwrap_or_default()].iter().any(|n| !em_utf8(n)))) {
         let certo = |n: &[u8]| if em_utf8(n) { n.to_vec() } else { sem_acentos(n) };

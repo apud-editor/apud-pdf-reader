@@ -153,7 +153,10 @@ impl<'a> Leitor<'a> {
             let familia = if p.is_empty() { String::new() } else { familia(p)? };
             no.atributos.push(Atributo { familia, nome: n.into(), prefixo: p.into(), valor });
         }
-        while !vazio {
+        loop {
+            if vazio {
+                break;
+            }
             let i = self.b.find('<')?;
             if self.b[..i].contains("]]>") {
                 return None;

@@ -172,7 +172,7 @@ fn identidade(o: &mut Olhar, campos: &[Campo]) {
     if !campos.iter().any(|c| c.familia == PDFA) {
         return o.falta("6.6.4-1");
     }
-    o.se(de("part").and_then(Campo::texto) != Some(if o.parte == 3 { "3" } else { "2" }), "6.6.4-2");
+    o.se(de("part").and_then(Campo::texto) != Some("2"), "6.6.4-2");
     o.se(!matches!(de("conformance").and_then(Campo::texto), Some("B" | "U" | "A")), "6.6.4-3");
     for (nome, regra) in [("part", "6.6.4-4"), ("conformance", "6.6.4-5"), ("amd", "6.6.4-6"), ("corr", "6.6.4-7")] {
         o.se(de(nome).is_some_and(|c| c.prefixo != "pdfaid"), regra);

@@ -34,8 +34,6 @@ pub struct Olhar {
     pub na_anotacao: bool,
     /// Os números dos pacotes de objetos miúdos.
     pacotes: BTreeSet<u32>,
-    /// O número da norma: 2 ou, num PDF que diz ser o PDF/A-3, 3.
-    parte: u8,
 }
 
 impl Olhar {
@@ -96,18 +94,60 @@ fn por_dentro(o: &mut Olhar, bytes: &[u8], pdf: &Inteiro, fundo: usize) {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use std::collections::BTreeMap;
+    use std::io::{Cursor, Read};
+    use std::path::Path;
 
-    /// Confere os arquivos da variável CONFERIR, um por linha, como o veraPDF os diz: para comparar os dois à mão.
+    /// Aqui a nossa é mais dura que ele, de propósito: na dúvida, não é.
+    const MAIS_DURA: [&str; 4] = [
+        // Um mapa que manda usar outro mapa, escrito ali mesmo.
+        "um-defeito/composta-mapa-dentro-usa.pdf",
+        // Dois espaços onde a norma pede um.
+        "um-defeito/indice-com-dois-espacos.pdf",
+        // Tinta de impressora numa máscara: ele não olha lá dentro.
+        "um-defeito/mascara-macia-com-cmyk.pdf",
+        // JavaScript guardado numa lista de nomes, sem ninguém que o chame.
+        "um-defeito/nomes-js.pdf",
+    ];
+
+    /// O que o veraPDF, o validador de referência, diz de cada PDF de prova está em veraPDF.json
+    /// (scripts/o-que-o-verapdf-diz.py). O que ele recusa não pode passar por aqui.
     #[test]
-    #[ignore = "à mão"]
-    fn conferir_estes() {
-        let lista = std::fs::read_to_string(std::env::var("CONFERIR").unwrap()).unwrap();
-        let mut saida = String::new();
-        for caminho in lista.lines() {
-            let faltas = conferir(&std::fs::read(caminho).unwrap());
-            let regras: BTreeSet<_> = faltas.iter().map(|f| f.regra).collect();
-            saida += &format!("{caminho}\t{}\n", regras.into_iter().collect::<Vec<_>>().join(" "));
+    fn diz_o_mesmo_que_o_verapdf() {
+        let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let provas = raiz.join("testes/pdfs/pdf-a");
+        let dele: BTreeMap<String, String> = serde_json::from_slice(&std::fs::read(provas.join("veraPDF.json")).unwrap()).unwrap();
+        let mut fora = zip::ZipArchive::new(Cursor::new(std::fs::read(provas.join("um-defeito.zip")).unwrap())).unwrap();
+        let mut dentro = Vec::new();
+        fora.by_name("um-defeito.zip").unwrap().read_to_end(&mut dentro).unwrap();
+        let mut dentro = zip::ZipArchive::new(Cursor::new(dentro)).unwrap();
+        let mut todos = Vec::new();
+        for (nome, regras) in &dele {
+            let bytes = match nome.strip_prefix("um-defeito/") {
+                Some(n) => {
+                    let mut b = Vec::new();
+                    dentro.by_name(n).unwrap().read_to_end(&mut b).unwrap();
+                    b
+                }
+                // Outra parte pode ter tirado ou trocado o nome de um PDF que é dela.
+                None => match std::fs::read(raiz.join(nome)) {
+                    Ok(b) => b,
+                    Err(_) if !nome.contains("/pdf-a/") => continue,
+                    Err(e) => panic!("{nome}: {e}"),
+                },
+            };
+            todos.push((nome, bytes, regras.is_empty()));
         }
-        std::fs::write(std::env::var("SAIDA").unwrap(), saida).unwrap();
+        assert!(todos.len() > 600, "{}", todos.len());
+        let ditos = crate::diminuir::em_paralelo(&todos, |(_, b, _)| Some(conferir(b)));
+        let mut mais_dura = Vec::new();
+        for ((nome, _, para_ele), nosso) in todos.iter().zip(ditos) {
+            let nosso = nosso.unwrap_or_else(|| panic!("{nome}: caiu"));
+            assert!(*para_ele || !nosso.is_empty(), "{nome}: o veraPDF recusa ({}), e aqui passou", dele[*nome]);
+            if *para_ele && !nosso.is_empty() {
+                mais_dura.push(&nome[..]);
+            }
+        }
+        assert_eq!(mais_dura, MAIS_DURA);
     }
 }
