@@ -157,10 +157,20 @@ class Visita {
       }
       const [ca, cb] = [x.caixas[0]!, y.caixas[0]!];
       if (this.#coberta(i, A.seVe(ca), B.seVe(cb))) continue;
-      if (!mesmaLetra(ca, cb)) certas = false;
+      if (!mesmaLetra(ca, cb) || !this.#mesmaLetraEmVolta(i, j)) certas = false;
       else if (outroDesenho(A.foto, B.foto, ca, cb)) outras.push(i);
     }
     return this.#outrasSao(outras, naPagina) && certas;
+  }
+
+  /** "DE" tem, por acaso, a mesma largura em duas letras diferentes. As palavras ao lado dela não têm. */
+  #mesmaLetraEmVolta(i: number, j: number): boolean {
+    const { a, b } = this.c;
+    return [-2, -1, 1, 2].every((n) => {
+      const [x, y] = [a[i + n], b[j + n]];
+      if (!x?.letras || !y || this.#par(j + n) !== i + n || !mesmaLinha(x.caixas[0]!, a[i]!.caixas[0]!) || !mesmaLinha(y.caixas[0]!, b[j]!.caixas[0]!)) return true;
+      return mesmaLetra(x.caixas[0]!, y.caixas[0]!);
+    });
   }
 
   /** Uma se vê e a outra não: está coberta, ou da cor do papel. */

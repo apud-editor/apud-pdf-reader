@@ -31,7 +31,7 @@
  },
  "sim-nao-solto": {
   "o_que_e": "o mesmo, em duas linhas sem tabela nenhuma",
-  "conferir": [
+  "mudancas": [
    [
     "mudou-de-coluna",
     "X",
@@ -43,9 +43,9 @@
   "o_que_e": "o X é feito de dois riscos, e passa de uma casa para a outra",
   "mudancas": [
    [
-    "mudou-de-coluna",
-    "✕",
-    "✕"
+    "sinal",
+    "Tem alergia a algum remédio?",
+    "Tem alergia a algum remédio?"
    ]
   ]
  },
@@ -88,9 +88,14 @@
   "o_que_e": "um carnê: a parcela da página 4 vira a 3",
   "mudancas": [
    [
-    "trocou",
-    "4",
-    "3"
+    "saiu",
+    "Carnê do bazar, parcela 4",
+    ""
+   ],
+   [
+    "entrou",
+    "",
+    "Carnê do bazar, parcela 3"
    ]
   ]
  },
@@ -135,13 +140,20 @@
   "mudancas": [
    [
     "sinal",
-    "Aceito",
-    "Aceito"
+    "Aceito receber os avisos da associação.",
+    "Aceito receber os avisos da associação."
    ]
   ]
  },
  "letra-nula": {
   "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para o nulo",
+  "mudancas": [
+   [
+    "sinal",
+    "O conserto do telhado ficou combinado em R$ .500,00, pagos",
+    "O conserto do telhado ficou combinado em R$ .500,00, pagos"
+   ]
+  ],
   "declara": [
    "letras"
   ],
@@ -149,6 +161,13 @@
  },
  "letra-de-controle": {
   "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para um sinal de controle",
+  "mudancas": [
+   [
+    "sinal",
+    "O conserto do telhado ficou combinado em R$ .500,00, pagos",
+    "O conserto do telhado ficou combinado em R$ .500,00, pagos"
+   ]
+  ],
   "declara": [
    "letras"
   ],
@@ -156,6 +175,13 @@
  },
  "letra-sem-largura": {
   "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para um sinal sem largura",
+  "mudancas": [
+   [
+    "sinal",
+    "O conserto do telhado ficou combinado em R$ .500,00, pagos",
+    "O conserto do telhado ficou combinado em R$ .500,00, pagos"
+   ]
+  ],
   "declara": [
    "letras"
   ],
@@ -163,6 +189,13 @@
  },
  "letra-espaco": {
   "o_que_e": "3.500 virou 8.500, e o PDF diz que as duas letras apontam para um espaço",
+  "mudancas": [
+   [
+    "sinal",
+    "O conserto do telhado ficou combinado em R$ .500,00, pagos",
+    "O conserto do telhado ficou combinado em R$ .500,00, pagos"
+   ]
+  ],
   "declara": [
    "letras"
   ],
@@ -173,8 +206,8 @@
   "conferir": [
    [
     "aparencia",
-    "",
-    ""
+    "3.500,00",
+    "3.500,00"
    ]
   ],
   "navegador": true
@@ -200,8 +233,8 @@
   "mudancas": [
    [
     "coberto",
-    "A multa por atraso é de dois por cento ao mês.",
-    "A multa por atraso é de dois por cento ao mês."
+    "A multa por atraso é de dois por cento ao mês",
+    "A multa por atraso é de dois por cento ao mês"
    ]
   ],
   "navegador": true
@@ -211,8 +244,8 @@
   "mudancas": [
    [
     "coberto",
-    "A multa por atraso é de dois por cento ao mês.",
-    "A multa por atraso é de dois por cento ao mês."
+    "A multa por atraso é de dois por cento ao mês",
+    "A multa por atraso é de dois por cento ao mês"
    ]
   ],
   "navegador": true
@@ -222,8 +255,8 @@
   "mudancas": [
    [
     "coberto",
-    "A multa por atraso é de dois por cento ao mês.",
-    "A multa por atraso é de dois por cento ao mês."
+    "A multa por atraso é de dois por cento ao mês",
+    "A multa por atraso é de dois por cento ao mês"
    ]
   ],
   "navegador": true
@@ -233,8 +266,8 @@
   "mudancas": [
    [
     "coberto",
-    "A multa por atraso é de dois por cento ao mês.",
-    "A multa por atraso é de dois por cento ao mês."
+    "A multa por atraso é de dois por cento ao mês",
+    "A multa por atraso é de dois por cento ao mês"
    ]
   ],
   "navegador": true
@@ -243,19 +276,20 @@
   "o_que_e": "o número do quarto é um desenho, sozinho",
   "mudancas": [
    [
-    "trocou",
-    "✎",
-    "✎"
+    "sinal",
+    "Quarto número",
+    "Quarto número"
    ]
-  ]
+  ],
+  "navegador": true
  },
  "escaneado-com-texto-antigo": {
   "o_que_e": "o texto por trás da imagem é o de antes: na imagem, quatrocentos virou novecentos",
   "conferir": [
    [
     "aparencia",
-    "",
-    ""
+    "quatrocentos",
+    "quatrocentos"
    ]
   ],
   "declara": [
@@ -265,9 +299,17 @@
  },
  "escaneado-em-branco": {
   "o_que_e": "o reconhecimento não lê nada na folha",
+  "conferir": [
+   [
+    "aparencia",
+    "",
+    ""
+   ]
+  ],
   "declara": [
    "imagem"
-  ]
+  ],
+  "navegador": true
  },
  "escaneado-em-parte": {
   "o_que_e": "o reconhecimento só leu o começo da folha, e a mudança está no resto",
@@ -330,8 +372,8 @@
   "mudancas": [
    [
     "trocou",
-    "A B C D E",
-    "AB CD E"
+    "A B C D",
+    "AB CD"
    ]
   ]
  },

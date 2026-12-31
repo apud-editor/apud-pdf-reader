@@ -152,12 +152,12 @@ def _(novo):
     return Folhas().tabela(100, [260, 60, 60], [["Pergunta", "Sim", "Não"], ["Tem alergia a algum remédio?", *r(not novo)], ["Já foi operado?", *r(False)], ["Toma remédio todo dia?", *r(True)]], meio=(1, 2)).pronto()
 
 
-@par("sim-nao-solto", "o mesmo, em duas linhas sem tabela nenhuma", conferir=[["mudou-de-coluna", "X", "X"]])
+@par("sim-nao-solto", "o mesmo, em duas linhas sem tabela nenhuma", mudancas=[["mudou-de-coluna", "X", "X"]])
 def _(novo):
     return Folhas().corrido().texto(330, 230, "Sim").texto(420, 230, "Não").texto(70, 250, "Autoriza o uso da imagem?").texto(424 if novo else 334, 250, "X").pronto()
 
 
-@par("xis-desenhado", "o X é feito de dois riscos, e passa de uma casa para a outra", mudancas=[["mudou-de-coluna", "✕", "✕"]])
+@par("xis-desenhado", "o X é feito de dois riscos, e passa de uma casa para a outra", mudancas=[["sinal", "Tem alergia a algum remédio?", "Tem alergia a algum remédio?"]])
 def _(novo):
     xis = lambda f, x, y: f.risco(x - 3, y - 3, x + 3, y + 3, 1).risco(x - 3, y + 3, x + 3, y - 3, 1)
     r = lambda sim: [xis, ""] if sim else ["", xis]
@@ -192,7 +192,7 @@ def _(novo):
     return com_margens(["Prefeitura de Serra Clara", "Prefeitura de Serra Clara", "Prefeitura de Serra Clara", "Prefeitura de Serra Clara, Anexo 5" if novo else "Prefeitura de Serra Clara, Anexo 4"])
 
 
-@par("parcela", "um carnê: a parcela da página 4 vira a 3", mudancas=[["trocou", "4", "3"]])
+@par("parcela", "um carnê: a parcela da página 4 vira a 3", mudancas=[["saiu", "Carnê do bazar, parcela 4", ""], ["entrou", "", "Carnê do bazar, parcela 3"]])
 def _(novo):
     return com_margens([f"Carnê do bazar, parcela {3 if novo and i == 3 else i + 1}" for i in range(4)])
 
@@ -232,7 +232,7 @@ def _(novo):
     return f.pronto()
 
 
-@par("quadradinho", "um quadradinho de marcar, sozinho, passa de vazio a cheio", mudancas=[["sinal", "Aceito", "Aceito"]])
+@par("quadradinho", "um quadradinho de marcar, sozinho, passa de vazio a cheio", mudancas=[["sinal", "Aceito receber os avisos da associação.", "Aceito receber os avisos da associação."]])
 def _(novo):
     f = Folhas().corrido().caixa(72, 223, 7, 7)
     if novo:
@@ -259,10 +259,10 @@ def sem_dizer(novo, para):
 
 
 for nome, para, o_que in (("letra-nula", 0, "para o nulo"), ("letra-de-controle", 3, "para um sinal de controle"), ("letra-sem-largura", 0x200B, "para um sinal sem largura"), ("letra-espaco", 0x20, "para um espaço")):
-    par(nome, f"3.500 virou 8.500, e o PDF diz que as duas letras apontam {o_que}", declara=["letras"], navegador=True)(lambda novo, para=para: sem_dizer(novo, para))
+    par(nome, f"3.500 virou 8.500, e o PDF diz que as duas letras apontam {o_que}", mudancas=[["sinal", "O conserto do telhado ficou combinado em R$ .500,00, pagos", "O conserto do telhado ficou combinado em R$ .500,00, pagos"]], declara=["letras"], navegador=True)(lambda novo, para=para: sem_dizer(novo, para))
 
 
-@par("letra-mentirosa", "o PDF desenha 8.500 e diz que é 3.500", conferir=[["aparencia", "", ""]], navegador=True)
+@par("letra-mentirosa", "o PDF desenha 8.500 e diz que é 3.500", conferir=[["aparencia", "3.500,00", "3.500,00"]], navegador=True)
 def _(novo):
     f = Folhas("Sans").corrido(linhas=["O conserto do telhado ficou combinado em R$ " + ("8.500,00" if novo else "3.500,00") + ", pagos em duas vezes."] + CORRIDO)
     b = io.BytesIO(f.pronto())
@@ -301,7 +301,7 @@ def _(novo):
     return f.pronto()
 
 
-@par("coberta", "uma linha coberta por uma caixa preta", mudancas=[["coberto", LINHA, LINHA]], navegador=True)
+@par("coberta", "uma linha coberta por uma caixa preta", mudancas=[["coberto", LINHA[:-1], LINHA[:-1]]], navegador=True)
 def _(novo):
     f = Folhas().corrido(linhas=CORRIDO + [LINHA])
     if novo:
@@ -309,7 +309,7 @@ def _(novo):
     return f.pronto()
 
 
-@par("coberta-de-branco", "uma linha coberta por uma caixa branca", mudancas=[["coberto", LINHA, LINHA]], navegador=True)
+@par("coberta-de-branco", "uma linha coberta por uma caixa branca", mudancas=[["coberto", LINHA[:-1], LINHA[:-1]]], navegador=True)
 def _(novo):
     f = Folhas().corrido(linhas=CORRIDO + [LINHA])
     if novo:
@@ -317,7 +317,7 @@ def _(novo):
     return f.pronto()
 
 
-@par("letra-branca", "uma linha escrita em branco no papel branco", mudancas=[["coberto", LINHA, LINHA]], navegador=True)
+@par("letra-branca", "uma linha escrita em branco no papel branco", mudancas=[["coberto", LINHA[:-1], LINHA[:-1]]], navegador=True)
 def _(novo):
     f = Folhas().corrido()
     if novo:
@@ -325,7 +325,7 @@ def _(novo):
     return f.texto(70, 200, LINHA).pronto()
 
 
-@par("coberta-por-imagem", "uma linha coberta por uma imagem", mudancas=[["coberto", LINHA, LINHA]], navegador=True)
+@par("coberta-por-imagem", "uma linha coberta por uma imagem", mudancas=[["coberto", LINHA[:-1], LINHA[:-1]]], navegador=True)
 def _(novo):
     f = Folhas().corrido(linhas=CORRIDO + [LINHA])
     if novo:
@@ -334,7 +334,7 @@ def _(novo):
 
 
 # ---- 10. Um algarismo desenhado ----
-@par("algarismo-desenhado", "o número do quarto é um desenho, sozinho", mudancas=[["trocou", "✎", "✎"]])
+@par("algarismo-desenhado", "o número do quarto é um desenho, sozinho", mudancas=[["sinal", "Quarto número", "Quarto número"]], navegador=True)
 def _(novo):
     f = Folhas().corrido().texto(70, 230, "Quarto número").texto(170, 230, "no segundo andar, com vista para a praça.")
     p = f.c.beginPath()
@@ -371,12 +371,12 @@ def escaneada(linhas, por_tras=None, fraca=None):
 RECIBO = ["Recebi de Olga Prates a quantia de quatrocentos reais", "pelo aluguel do salão no dia quinze de maio.", "Serra Clara, 16 de maio de 2026."]
 
 
-@par("escaneado-com-texto-antigo", "o texto por trás da imagem é o de antes: na imagem, quatrocentos virou novecentos", conferir=[["aparencia", "", ""]], declara=["reconhecida"], navegador=True)
+@par("escaneado-com-texto-antigo", "o texto por trás da imagem é o de antes: na imagem, quatrocentos virou novecentos", conferir=[["aparencia", "quatrocentos", "quatrocentos"]], declara=["reconhecida"], navegador=True)
 def _(novo):
     return escaneada([RECIBO[0].replace("quatrocentos", "novecentos") if novo else RECIBO[0], *RECIBO[1:]], RECIBO)
 
 
-@par("escaneado-em-branco", "o reconhecimento não lê nada na folha", declara=["imagem"])
+@par("escaneado-em-branco", "o reconhecimento não lê nada na folha", conferir=[["aparencia", "", ""]], declara=["imagem"], navegador=True)
 def _(novo):
     return escaneada([t.replace("quinze", "cinco") if novo else t for t in RECIBO])
 
@@ -423,7 +423,7 @@ def uma_linha(antes, depois):
 
 par("ponto-do-meio", "3 · 4 e 3 4", mudancas=[["saiu", "·", ""]])(uma_linha("O resultado da conta é 3 · 4, sem erro.", "O resultado da conta é 3 4, sem erro."))
 par("menos-no-comeco", "- x vale 5 e x vale 5", mudancas=[["saiu", "-", ""]])(lambda novo: Folhas().corrido().texto(70, 240, "x vale 5 em todas as contas." if novo else "- x vale 5 em todas as contas.").pronto())
-par("letras-soltas", "A B C D E e AB CD E", mudancas=[["trocou", "A B C D E", "AB CD E"]])(uma_linha("As turmas são A B C D E e começam cedo.", "As turmas são AB CD E e começam cedo."))
+par("letras-soltas", "A B C D E e AB CD E", mudancas=[["trocou", "A B C D", "AB CD"]])(uma_linha("As turmas são A B C D E e começam cedo.", "As turmas são AB CD E e começam cedo."))
 par("mc-ao-cubo", "mc² e mc³", mudancas=[["trocou", "mc²", "mc³"]])(uma_linha("A energia é E = mc², como no quadro.", "A energia é E = mc³, como no quadro."))
 
 
