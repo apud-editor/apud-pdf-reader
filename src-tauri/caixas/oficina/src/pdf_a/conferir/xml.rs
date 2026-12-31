@@ -83,6 +83,9 @@ impl<'a> Leitor<'a> {
             if self.comeca("<!--") {
                 self.ate("-->")?;
             } else if self.comeca("<?") {
+                let antes = self.b;
+                self.nome()?;
+                self.b = antes;
                 let dentro = self.ate("?>")?;
                 let (nome, resto) = dentro.split_once(char::is_whitespace).unwrap_or((dentro, ""));
                 self.instrucoes.push((nome.into(), resto.into()));
@@ -93,16 +96,14 @@ impl<'a> Leitor<'a> {
     }
 
     fn nome(&mut self) -> Option<(&'a str, &'a str)> {
+        let comeca_bem = |n: &str| n.starts_with(|c: char| c.is_alphabetic() || c == '_');
         let fim = self.b.find(|c| !de_nome(c))?;
         let dito = &self.b[..fim];
         self.b = &self.b[fim..];
-        if dito.is_empty() || dito.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '.' | ':')) {
-            return None;
-        }
         match dito.split_once(':') {
-            Some((p, n)) if !n.is_empty() && !n.contains(':') => Some((p, n)),
-            Some(_) => None,
-            None => Some(("", dito)),
+            Some((p, n)) if comeca_bem(p) && comeca_bem(n) && !n.contains(':') => Some((p, n)),
+            None if comeca_bem(dito) => Some(("", dito)),
+            _ => None,
         }
     }
 
@@ -178,6 +179,7 @@ impl<'a> Leitor<'a> {
                 no.texto.push_str(self.ate("]]>")?);
             } else if self.b.starts_with("<?") {
                 self.b = &self.b[2..];
+                self.nome()?;
                 self.ate("?>")?;
             } else {
                 no.filhos.push(self.no(familias, fundo + 1)?);
@@ -237,7 +239,7 @@ mod testes {
         let (r, i) = ler("<?xpacket begin='' id='x'?>\n<a:b xmlns:a='u' c=\"1 &lt; 2\"><!-- oi --><d>&#231;<![CDATA[<x>]]></d></a:b>\n<?xpacket end='w'?>  ").unwrap();
         assert!(r.e("u", "b") && r.atributos[0].valor == "1 < 2" && r.filhos[0].texto == "ç<x>");
         assert_eq!(i.len(), 2);
-        for ruim in ["", "<a>", "<a></b>", "<a b=1/>", "<a b='1'c='2'/>", "<x:a/>", "<a/><b/>", "<a>&nada;</a>", "<!DOCTYPE a><a/>", "<a b='1' b='2'/>", "<a>\u{1}</a>"] {
+        for ruim in ["", "<a>", "<a></b>", "<a b=1/>", "<a b='1'c='2'/>", "<x:a/>", "<a/><b/>", "<a>&nada;</a>", "<!DOCTYPE a><a/>", "<a b='1' b='2'/>", "<a>\u{1}</a>", "<a xmlns:3='u'/>", "<a xmlns:b='u' b:3='1'/>", "<?< x?><a/>", "<?x?><3/>"] {
             assert_eq!(ler(ruim), None, "{ruim}");
         }
     }

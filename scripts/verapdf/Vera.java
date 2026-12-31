@@ -1,13 +1,14 @@
 import java.io.BufferedReader;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.verapdf.gf.foundry.VeraGreenfieldFoundryProvider;
 import org.verapdf.pdfa.Foundries;
 import org.verapdf.pdfa.PDFAParser;
@@ -17,7 +18,7 @@ import org.verapdf.pdfa.results.TestAssertion;
 
 /**
  * Pergunta ao veraPDF se cada PDF segue o PDF/A-2b. Os caminhos vêm pela entrada, um por linha. Sai uma linha por arquivo: o
- * caminho, um tab e as regras que falharam, separadas por espaço ("ERRO" se ele não conseguiu ler).
+ * caminho, um tab e as regras que falharam, separadas por espaço ("ERRO" se ele não conseguiu ler, ou não acabou).
  */
 public class Vera {
   static String um(String nome) {
@@ -40,15 +41,20 @@ public class Vera {
     java.util.logging.LogManager.getLogManager().reset();
     VeraGreenfieldFoundryProvider.initialise();
     ExecutorService e = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
-    List<Future<String>> ditos = new ArrayList<>();
+    Map<String, Future<String>> ditos = new LinkedHashMap<>();
     BufferedReader entrada = new BufferedReader(new InputStreamReader(System.in));
     for (String nome; (nome = entrada.readLine()) != null; ) {
       String este = nome;
-      ditos.add(e.submit(() -> um(este)));
+      ditos.put(este, e.submit(() -> um(este)));
     }
-    for (Future<String> d : ditos) {
-      System.out.println(d.get());
+    for (Map.Entry<String, Future<String>> d : ditos.entrySet()) {
+      try {
+        System.out.println(d.getValue().get(30, TimeUnit.SECONDS));
+      } catch (TimeoutException t) {
+        // Há arquivos em que ele anda em volta e não acaba.
+        System.out.println(d.getKey() + "\tERRO\tnão acabou");
+      }
     }
-    e.shutdown();
+    System.exit(0);
   }
 }

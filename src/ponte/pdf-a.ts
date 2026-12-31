@@ -23,6 +23,10 @@ export interface Convertido {
   contas: boolean;
   /** As páginas em que havia som ou vídeo. */
   midia: readonly number[];
+  /** De cada link que não faz mais nada (abria um programa, rodava JavaScript), a página dele. */
+  links: readonly number[];
+  /** Alguma coisa só aparecia no papel, ou só na tela. */
+  papel: boolean;
   /** Os anexos que não são PDF/A, e por isso não foram. */
   anexos: readonly string[];
 }
@@ -61,14 +65,14 @@ const doPrograma: ConverterEmPdfA = async (caminho, senha, aoAndar, parar) => {
   }
 };
 
-export const SEM_NADA_A_DIZER: Convertido = { jaEra: false, imagens: [], parecidas: [], emBranco: [], assinatura: false, senha: false, contas: false, midia: [], anexos: [] };
+export const SEM_NADA_A_DIZER: Convertido = { jaEra: false, imagens: [], parecidas: [], emBranco: [], assinatura: false, senha: false, contas: false, midia: [], links: [], papel: false, anexos: [] };
 
 /** No navegador não há oficina: aqui está o que a de verdade responde para estes PDFs de prova. O PDF "novo" é o mesmo. */
 const RESPOSTAS: Record<string, Partial<Convertido> | "nao-vira-pdf-a"> = {
   "folha-enorme.pdf": "nao-vira-pdf-a",
   "do-libreoffice-a2.pdf": { jaEra: true },
   "letra-do-japao.pdf": { imagens: [1] },
-  "som-video-e-anexos.pdf": { midia: [1], anexos: ["regas.csv", "regas.txt"] },
+  "som-video-e-anexos.pdf": { midia: [1], links: [1], anexos: ["regas.csv", "regas.txt"] },
 };
 
 const deMentira: ConverterEmPdfA = async (caminho, _senha, aoAndar, parar) => {

@@ -27,6 +27,7 @@ pub fn acao(o: &mut Olhar, pdf: &Inteiro, a: Option<&Object>) {
                 // Um lugar da página também é uma lista, e não tem ação dentro.
                 por_ver.extend(v.iter().filter(|o| matches!(pdf.seguir(o), Some(Object::Dictionary(d)) if d.has(b"S"))));
             }
+            Some(Object::Stream(_)) => o.falta("6.5.1-1"),
             _ => {}
         }
     }
@@ -36,7 +37,7 @@ pub fn catalogo(o: &mut Olhar, bytes: &[u8], pdf: &Inteiro, c: &Dictionary) {
     acao(o, pdf, c.get(b"OpenAction").ok());
     o.se(c.has(b"AA"), "6.5.2-1");
     o.se(c.has(b"Requirements"), "6.11-1");
-    o.se(matches!(pdf.campo(c, "NeedsRendering"), Some(Object::Boolean(true))), "6.4.2-2");
+    o.se(!matches!(pdf.campo(c, "NeedsRendering"), None | Some(Object::Boolean(false))), "6.4.2-2");
     if let Some(p) = pdf.dicionario(c, "Perms") {
         o.se(p.iter().any(|(k, _)| k != b"UR3" && k != b"DocMDP"), "6.1.12-1");
     }
@@ -47,7 +48,7 @@ pub fn catalogo(o: &mut Olhar, bytes: &[u8], pdf: &Inteiro, c: &Dictionary) {
     }
     sumario(o, pdf, c);
     if let Some(f) = pdf.dicionario(c, "AcroForm") {
-        o.se(matches!(pdf.campo(f, "NeedAppearances"), Some(Object::Boolean(true))), "6.4.1-3");
+        o.se(!matches!(pdf.campo(f, "NeedAppearances"), None | Some(Object::Boolean(false))), "6.4.1-3");
         o.se(f.has(b"XFA"), "6.4.2-1");
         campos(o, pdf, f.get(b"Fields").ok());
     }
@@ -90,6 +91,9 @@ fn camadas(o: &mut Olhar, pdf: &Inteiro, c: &Dictionary) {
             _ => Vec::new(),
         }
     };
+    // Uma camada sem nome não se acha na lista da tela.
+    let tem_nome = |g: &Object| matches!(pdf.seguir(g), Some(Object::Dictionary(d)) if matches!(pdf.campo(d, "Name"), Some(Object::String(..))));
+    o.se(!lista(oc, "OCGs").iter().all(|g| g.as_reference().is_ok() && tem_nome(g)), "6.9-3");
     let todas: HashSet<_> = lista(oc, "OCGs").iter().filter_map(|g| g.as_reference().ok()).collect();
     let mut configs: Vec<&Dictionary> = pdf.dicionario(oc, "D").into_iter().collect();
     o.se(configs.is_empty(), "6.9-1");

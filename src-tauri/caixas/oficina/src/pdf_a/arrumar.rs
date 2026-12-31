@@ -4,9 +4,9 @@
 use super::conferir::desenhos::{e_intencao, e_mistura, Jpx};
 use super::conferir::objetos::{em_utf8, em_utf8_na_letra, sem_acentos, FILTROS};
 use super::conferir::resto::e_acao_boa;
-use super::Ficou;
+use super::{conferir, Ficou};
 use crate::cobrir::figuras::{medidas, pelo_pdfium};
-use crate::cobrir::limpo::{aberto, abrir_com, nome, numeros, resolvido, texto};
+use crate::cobrir::limpo::{aberto, abrir_com, inteiro, nome, numeros, resolvido, texto};
 use crate::inteiro::{apertar, Inteiro};
 use crate::pdfium::Motor;
 use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
@@ -21,6 +21,8 @@ const ACOES: [&[u8]; 20] = [
 pub fn arrumar(motor: &Motor, pdf: &mut Inteiro, ficou: &mut Ficou) {
     ficou.assinatura = pdf.assinado();
     ficou.contas = tem_contas(pdf);
+    ficou.links = links_que_param(pdf);
+    ficou.papel = camada_muda_no_papel(pdf);
     soltar_letras(pdf);
     let estados = estados(pdf);
     let ids: Vec<ObjectId> = pdf.objetos().keys().copied().collect();
@@ -64,6 +66,46 @@ fn tem_contas(pdf: &Inteiro) -> bool {
     pdf.objetos().values().filter_map(|o| o.as_dict().ok()).any(|d| {
         let campo = d.has(b"FT") || nome(pdf, d, "Subtype") == b"Widget";
         campo && (d.has(b"AA") || d.has(b"A"))
+    })
+}
+
+fn links_que_param(pdf: &Inteiro) -> Vec<usize> {
+    let da_pagina = |i: usize| {
+        let Some(Object::Array(v)) = pdf.pagina(i).and_then(|p| pdf.campo(p, "Annots")) else { return 0 };
+        let para = |d: &Dictionary| nome(pdf, d, "Subtype") == b"Link" && d.get(b"A").is_ok_and(|a| que_fica(pdf, a).is_none());
+        v.iter().filter_map(|a| pdf.seguir(a)?.as_dict().ok()).filter(|d| para(d)).count()
+    };
+    (0..pdf.paginas().len()).flat_map(|i| std::iter::repeat_n(i + 1, da_pagina(i))).collect()
+}
+
+/// De uma ação e das que vêm depois dela, a primeira que um PDF/A aceita.
+fn que_fica(pdf: &Inteiro, a: &Object) -> Option<Object> {
+    let mut a = a;
+    for _ in 0..20 {
+        let d = pdf.seguir(a)?.as_dict().ok()?;
+        if e_acao_boa(pdf, d) {
+            return Some(d.clone().into());
+        }
+        a = match d.get(b"Next").ok()? {
+            Object::Array(v) => v.first()?,
+            o => o,
+        };
+    }
+    None
+}
+
+/// Há uma camada que se liga ou desliga na hora de imprimir. Num PDF/A, ela fica como está na tela.
+fn camada_muda_no_papel(pdf: &Inteiro) -> bool {
+    let lista = |d: &Dictionary, k: &str| match pdf.campo(d, k) {
+        Some(Object::Array(v)) => v.clone(),
+        _ => Vec::new(),
+    };
+    let Some(d) = pdf.catalogo().and_then(|c| pdf.dicionario(pdf.dicionario(c, "OCProperties")?, "D")) else { return false };
+    let (ligadas, desligadas, desligar) = (lista(d, "ON"), lista(d, "OFF"), nome(pdf, d, "BaseState") == b"OFF");
+    lista(d, "AS").iter().filter_map(|e| pdf.seguir(e)?.as_dict().ok()).filter(|e| nome(pdf, e, "Event") == b"Print").flat_map(|e| lista(e, "OCGs")).any(|g| {
+        let na_tela = if desligar { ligadas.contains(&g) } else { !desligadas.contains(&g) };
+        let no_papel = pdf.seguir(&g).and_then(|g| g.as_dict().ok()).and_then(|g| pdf.dicionario(pdf.dicionario(g, "Usage")?, "Print")).map_or(&b""[..], |p| nome(pdf, p, "PrintState"));
+        matches!((na_tela, no_papel), (true, b"OFF") | (false, b"ON"))
     })
 }
 
@@ -168,9 +210,13 @@ fn dicionario(pdf: &Inteiro, d: &mut Dictionary, estados: &HashSet<ObjectId>, e_
     for k in [&b"A"[..], b"PA", b"OpenAction", b"Next"].into_iter().filter(|k| !titulo || *k != b"Next") {
         // Na estrutura do texto, "A" é outra coisa.
         let com_certeza = k != b"A" || !tipo.is_empty() || d.has(b"Title");
-        let acao = |o: &Object| pdf.seguir(o).and_then(|o| o.as_dict().ok()).is_some_and(|a| (com_certeza || ACOES.contains(&nome(pdf, a, "S"))) && !e_acao_boa(pdf, a));
+        let acao = |o: &Object| matches!(pdf.seguir(o), Some(Object::Stream(_))) || pdf.seguir(o).and_then(|o| o.as_dict().ok()).is_some_and(|a| (com_certeza || ACOES.contains(&nome(pdf, a, "S"))) && !e_acao_boa(pdf, a));
         match d.get(k).ok().map(|o| (acao(o), pdf.seguir(o))) {
-            Some((true, _)) => drop(d.remove(k)),
+            Some((true, _)) => {
+                if let Some(boa) = d.remove(k).and_then(|o| que_fica(pdf, &o)) {
+                    d.set(k, boa);
+                }
+            }
             Some((_, Some(Object::Array(v)))) if v.iter().any(acao) => {
                 let boas: Vec<Object> = v.iter().filter(|o| !acao(o)).cloned().collect();
                 d.set(k, boas);
@@ -268,6 +314,12 @@ fn fluxo(motor: &Motor, pdf: &Inteiro, s: &Stream, d: &mut Dictionary) -> Option
         if let Some(novo) = foto(motor, pdf, s, d) {
             return Some(novo);
         }
+    }
+    let (e_letra, e_figura) = (["Length1", "Length2"].iter().any(|k| d.has(k.as_bytes())) || matches!(nome(pdf, d, "Subtype"), b"Type1C" | b"CIDFontType0C" | b"OpenType"), nome(pdf, d, "Subtype") == b"Image");
+    if !e_letra && !e_figura && !inteiro(pdf, s) {
+        // Cortado ou com um byte trocado: fica o que ainda se lê, que é o que os leitores mostram. A letra assim se refaz.
+        ["Filter", "DecodeParms", "F", "DP"].iter().for_each(|k| drop(d.remove(k.as_bytes())));
+        return Some(aberto(pdf, s).unwrap_or_default());
     }
     // As letras e os textos delas se leem sempre abertos.
     let filtros = |k: &str| match pdf.campo(d, k) {
@@ -369,6 +421,19 @@ fn catalogo(pdf: &mut Inteiro) {
         c.set("AcroForm", f);
     }
     if let Some(mut oc) = pdf.dicionario(&c, "OCProperties").cloned() {
+        // As sem nome ganham um, e o que não é camada sai da lista.
+        let todas: Vec<Object> = match pdf.campo(&oc, "OCGs") {
+            Some(Object::Array(v)) => v.iter().filter(|g| g.as_reference().is_ok() && matches!(pdf.seguir(g), Some(Object::Dictionary(_)))).cloned().collect(),
+            _ => Vec::new(),
+        };
+        for id in todas.iter().filter_map(|g| g.as_reference().ok()) {
+            if let Some(Object::Dictionary(g)) = pdf.objetos().get(&id).filter(|g| g.as_dict().is_ok_and(|g| !matches!(pdf.campo(g, "Name"), Some(Object::String(..))))) {
+                let mut g = g.clone();
+                g.set("Name", lopdf::text_string("Camada"));
+                pdf.objetos_mut().insert(id, g.into());
+            }
+        }
+        oc.set("OCGs", todas);
         camadas(pdf, &mut oc);
         c.set("OCProperties", oc);
     }
@@ -426,7 +491,34 @@ fn camadas(pdf: &Inteiro, oc: &mut Dictionary) {
     }
 }
 
+/// A lista de páginas só com as páginas que se veem, cada uma na sua ordem.
+fn arvore(pdf: &mut Inteiro) {
+    if pdf.catalogo().is_some_and(|c| conferir::arvore(pdf, c)) {
+        return;
+    }
+    let folhas: Vec<ObjectId> = pdf.paginas().to_vec();
+    // A lista estava quebrada: uma nova, e cada página leva o que recebia da antiga.
+    let raiz = pdf.por(dictionary! { "Type" => "Pages", "Count" => folhas.len() as i64, "Kids" => folhas.iter().map(|id| Object::Reference(*id)).collect::<Vec<_>>() });
+    for id in folhas {
+        let Some(Object::Dictionary(d)) = pdf.objetos().get(&id) else { continue };
+        let mut novo = d.clone();
+        for k in ["MediaBox", "CropBox", "Rotate", "Resources"] {
+            if let Some(v) = pdf.herdado(d, k).filter(|_| !d.has(k.as_bytes())) {
+                novo.set(k, v.clone());
+            }
+        }
+        novo.set("Type", "Page");
+        novo.set("Parent", raiz);
+        pdf.objetos_mut().insert(id, novo.into());
+    }
+    let catalogo = pdf.raiz();
+    if let Some(Object::Dictionary(c)) = pdf.objetos_mut().get_mut(&catalogo) {
+        c.set("Pages", raiz);
+    }
+}
+
 fn paginas(pdf: &mut Inteiro) {
+    arvore(pdf);
     // Uma lista de recursos que era de todas continua uma só.
     let mut soltos: HashMap<Vec<u8>, ObjectId> = HashMap::new();
     for i in 0..pdf.paginas().len() {

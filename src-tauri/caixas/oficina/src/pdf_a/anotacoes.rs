@@ -50,6 +50,7 @@ pub fn arrumar(pdf: &mut Inteiro, ficou: &mut Ficou, mexidos: &mut Mexidos) {
                 continue;
             }
             let botao = e_botao(pdf, d);
+            ficou.papel |= so_no_papel(pdf, d);
             match uma(pdf, d) {
                 Feita::Fica { mut nova, desenho, calou, mexeu } => {
                     if mexeu {
@@ -74,7 +75,7 @@ pub fn arrumar(pdf: &mut Inteiro, ficou: &mut Ficou, mexidos: &mut Mexidos) {
                             }
                             Desenho::Carimbo { palavras, cor } => {
                                 let q = quadro(pdf, &nova).unwrap_or(UM);
-                                carimbo(pdf, &q, &palavras, &cor)
+                                carimbo(pdf, &q, palavras, &cor)
                             }
                         };
                         let s = pdf.por(s);
@@ -138,6 +139,12 @@ enum Feita {
 fn quadro(pdf: &Inteiro, d: &Dictionary) -> Option<Quadro> {
     let [x1, y1, x2, y2] = numeros(pdf, d.get(b"Rect").ok())[..] else { return None };
     Some(Quadro { x1: x1.min(x2), y1: y1.min(y2), x2: x1.max(x2), y2: y1.max(y2) })
+}
+
+/// Não se vê na tela, mas sai na impressão. Num PDF/A não pode haver, e ela sai.
+fn so_no_papel(pdf: &Inteiro, d: &Dictionary) -> bool {
+    let marcas = pdf.campo(d, "F").and_then(|f| f.as_i64().ok()).unwrap_or(0);
+    marcas & (2 | 4 | 32) == 4 | 32 && nome(pdf, d, "Subtype") != b"Popup" && d.has(b"AP")
 }
 
 fn uma(pdf: &Inteiro, d: &Dictionary) -> Feita {

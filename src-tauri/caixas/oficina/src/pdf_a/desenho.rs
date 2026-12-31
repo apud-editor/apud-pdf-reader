@@ -137,6 +137,11 @@ pub fn com_largura(b: &[u8], largura: f64) -> Option<Vec<u8>> {
     for c in comandos(b) {
         let c = c.ok()?;
         if matches!(c.nome, b"d0" | b"d1") {
+            if dita {
+                continue;
+            }
+            // Tem de vir antes de tudo.
+            let antes = std::mem::take(&mut saida);
             for (i, v) in c.valores.iter().enumerate() {
                 match i {
                     0 => escrever_numero(largura, &mut saida),
@@ -146,6 +151,7 @@ pub fn com_largura(b: &[u8], largura: f64) -> Option<Vec<u8>> {
             }
             saida.extend_from_slice(c.nome);
             saida.push(b'\n');
+            saida.extend(antes);
             dita = true;
         } else {
             c.escrever(&mut saida);

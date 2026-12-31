@@ -12,9 +12,10 @@ pub mod objetos;
 pub mod resto;
 pub mod xml;
 
+use crate::cobrir::limpo::nome;
 use crate::inteiro::Inteiro;
-use lopdf::Document;
-use std::collections::BTreeSet;
+use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Falta {
@@ -63,7 +64,8 @@ pub fn conferir(bytes: &[u8]) -> Vec<Falta> {
 
 fn ate(bytes: &[u8], fundo: usize) -> Vec<Falta> {
     let mut o = Olhar::default();
-    match Document::load_mem(bytes) {
+    // Sem consertar nada: o que uma biblioteca adivinha, outra pode não adivinhar.
+    match Document::load_mem_with_options(bytes, LoadOptions { strict: true, ..LoadOptions::default() }) {
         Ok(pdf) => {
             arquivo::conferir(&mut o, bytes, &pdf);
             // De um arquivo cifrado não se lê o resto.
@@ -78,7 +80,7 @@ fn ate(bytes: &[u8], fundo: usize) -> Vec<Falta> {
 
 fn por_dentro(o: &mut Olhar, bytes: &[u8], pdf: &Inteiro, fundo: usize) {
     let Some(catalogo) = pdf.catalogo() else { return o.falta("não abre") };
-    if pdf.paginas().is_empty() {
+    if pdf.paginas().is_empty() || !arvore(pdf, catalogo) {
         o.falta("não abre");
     }
     objetos::conferir(o, pdf, fundo);
@@ -91,17 +93,54 @@ fn por_dentro(o: &mut Olhar, bytes: &[u8], pdf: &Inteiro, fundo: usize) {
     d.letras();
 }
 
+/// A lista de páginas só tem páginas e outras listas, cada uma no seu lugar, com quem a chama e com quantas são.
+pub fn arvore(pdf: &Inteiro, catalogo: &Dictionary) -> bool {
+    let Ok(Object::Reference(raiz)) = catalogo.get(b"Pages") else { return false };
+    let (mut por_ver, mut vistas, mut folhas, mut ordem) = (vec![(*raiz, None)], BTreeSet::new(), Vec::new(), Vec::new());
+    while let Some((id, mae)) = por_ver.pop() {
+        let Some(Object::Dictionary(d)) = pdf.objetos().get(&id).filter(|_| vistas.insert(id)) else { return false };
+        if d.get(b"Parent").ok().map(|m| m.as_reference().ok()) != mae.map(Some) {
+            return false;
+        }
+        let quantas = match (nome(pdf, d, "Type"), pdf.campo(d, "Kids")) {
+            (b"Page", None) => {
+                folhas.push(id);
+                Some(1)
+            }
+            (b"Pages", Some(Object::Array(v))) => {
+                let filhas: Option<Vec<_>> = v.iter().rev().map(|o| Some((o.as_reference().ok()?, Some(id)))).collect();
+                let Some(filhas) = filhas else { return false };
+                por_ver.extend(filhas);
+                pdf.campo(d, "Count").and_then(|n| n.as_i64().ok())
+            }
+            _ => return false,
+        };
+        ordem.push((id, mae, quantas));
+    }
+    // De baixo para cima, a conta de cada lista tem de bater.
+    let mut achadas: BTreeMap<ObjectId, i64> = folhas.iter().map(|f| (*f, 1)).collect();
+    let bate = ordem.into_iter().rev().all(|(id, mae, dita)| {
+        let n = achadas.get(&id).copied().unwrap_or(0);
+        if let Some(m) = mae {
+            *achadas.entry(m).or_default() += n;
+        }
+        dita == Some(n)
+    });
+    bate && folhas == pdf.paginas()
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
-    use std::collections::BTreeMap;
     use std::io::{Cursor, Read};
     use std::path::Path;
 
     /// Aqui a nossa é mais dura que ele, de propósito: na dúvida, não é.
-    const MAIS_DURA: [&str; 4] = [
+    const MAIS_DURA: [&str; 5] = [
         // Um mapa que manda usar outro mapa, escrito ali mesmo.
         "um-defeito/composta-mapa-dentro-usa.pdf",
+        // Uma ficha com letras que não são do alfabeto que ela diz usar.
+        "um-defeito/ficha-latin-1.pdf",
         // Dois espaços onde a norma pede um.
         "um-defeito/indice-com-dois-espacos.pdf",
         // Tinta de impressora numa máscara: ele não olha lá dentro.

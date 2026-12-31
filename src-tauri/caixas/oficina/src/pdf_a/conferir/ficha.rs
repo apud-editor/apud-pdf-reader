@@ -1,9 +1,9 @@
 //! A ficha do arquivo (XMP): um texto em XML que diz o título, o autor e, num PDF/A, qual é o nível. Só vale o que está
 //! numa lista de campos conhecidos ou o que a própria ficha explica o que é.
 
-use super::xml::{ler, No};
+use super::xml::{ler, Atributo, No};
 use super::Olhar;
-use crate::cobrir::limpo::aberto;
+use crate::cobrir::limpo::{aberto, nome};
 use crate::inteiro::Inteiro;
 use lopdf::{Dictionary, Object, Stream};
 use std::collections::{HashMap, HashSet};
@@ -95,11 +95,22 @@ impl<'a> Campo<'a> {
 pub fn campos(raiz: &No) -> Option<Vec<Campo<'_>>> {
     let rdf = if raiz.e(RDF, "RDF") { raiz } else { raiz.filhos.iter().find(|f| f.e(RDF, "RDF")).filter(|_| raiz.e("adobe:ns:meta/", "xmpmeta"))? };
     let mut achados = Vec::new();
+    // De quem a ficha fala: do arquivo, e sempre do mesmo.
+    let de_quem = |a: &Atributo| a.nome == "about" && (a.familia == RDF || a.familia.is_empty());
+    let mut sobre = None;
+    if !rdf.atributos.is_empty() || !rdf.texto.trim().is_empty() {
+        return None;
+    }
     for d in &rdf.filhos {
-        if !d.e(RDF, "Description") {
+        let estranho = |a: &Atributo| (a.familia == RDF && a.nome != "about") || (a.familia == XML && a.nome != "lang");
+        if !d.e(RDF, "Description") || !d.texto.trim().is_empty() || d.atributos.iter().any(estranho) {
             return None;
         }
-        achados.extend(d.atributos.iter().filter(|a| a.familia != RDF && a.familia != XML && !(a.familia.is_empty() && a.nome == "about")).map(|a| Campo { familia: &a.familia, nome: &a.nome, prefixo: &a.prefixo, dito: Dito::Solto(&a.valor) }));
+        let este = d.atributos.iter().find(|a| de_quem(a)).map_or("", |a| &a.valor[..]);
+        if *sobre.get_or_insert(este) != este {
+            return None;
+        }
+        achados.extend(d.atributos.iter().filter(|a| a.familia != RDF && a.familia != XML && !de_quem(a)).map(|a| Campo { familia: &a.familia, nome: &a.nome, prefixo: &a.prefixo, dito: Dito::Solto(&a.valor) }));
         achados.extend(d.filhos.iter().map(|n| Campo { familia: &n.familia, nome: &n.nome, prefixo: &n.prefixo, dito: Dito::No(n) }));
     }
     Some(achados)
@@ -108,7 +119,7 @@ pub fn campos(raiz: &No) -> Option<Vec<Campo<'_>>> {
 type Explicados = HashMap<(String, String), Tipo>;
 
 pub fn conferir(o: &mut Olhar, pdf: &Inteiro, catalogo: &Dictionary) {
-    let Some(Object::Stream(s)) = pdf.campo(catalogo, "Metadata") else { return o.falta("6.6.2.1-1") };
+    let Some(Object::Stream(s)) = pdf.campo(catalogo, "Metadata").filter(|m| matches!(m, Object::Stream(s) if e_ficha(pdf, s))) else { return o.falta("6.6.2.1-1") };
     let mut explicados = Explicados::new();
     ficha(o, pdf, s, true, &mut explicados);
     // As de cada foto, letra ou página.
@@ -132,6 +143,10 @@ fn outras(o: &mut Olhar, pdf: &Inteiro, objeto: &Object, vistas: &mut HashSet<*c
         }
     }
     d.iter().for_each(|(_, x)| outras(o, pdf, x, vistas, explicados));
+}
+
+fn e_ficha(pdf: &Inteiro, s: &Stream) -> bool {
+    nome(pdf, &s.dict, "Type") == b"Metadata" && nome(pdf, &s.dict, "Subtype") == b"XML"
 }
 
 fn ficha(o: &mut Olhar, pdf: &Inteiro, s: &Stream, principal: bool, explicados: &mut Explicados) {

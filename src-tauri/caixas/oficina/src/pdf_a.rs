@@ -45,6 +45,10 @@ pub struct Ficou {
     pub contas: bool,
     /// As páginas em que havia som ou vídeo.
     pub midia: BTreeSet<usize>,
+    /// De cada link que não faz mais nada (abria um programa, rodava JavaScript), a página dele.
+    pub links: Vec<usize>,
+    /// Alguma coisa só aparecia no papel, ou só na tela.
+    pub papel: bool,
     /// Os anexos que não são PDF/A.
     pub anexos: Vec<String>,
 }

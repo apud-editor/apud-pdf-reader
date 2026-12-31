@@ -3,7 +3,8 @@
 use super::bruto::{defeito, Bruto, Pedaco};
 use super::Olhar;
 use lopdf::xref::XrefEntry;
-use lopdf::{Document, Object};
+use crate::cobrir::limpo::{abrir_com, chega_ao_fim};
+use lopdf::{dictionary, Dictionary, Document, Object};
 use std::collections::BTreeSet;
 
 fn quebra(b: &[u8]) -> usize {
@@ -95,19 +96,99 @@ fn indices(o: &mut Olhar, b: &[u8]) {
                 o.falta("6.1.4-2");
             }
             let Some(fim) = aqui.windows(7).position(|j| j == b"trailer") else { return o.falta("índice") };
+            o.se(!tabela(&resto[q..fim - 4]), "índice");
             de + fim
         } else {
+            o.se(lista(b, de).is_none(), "índice");
             de
         };
         // O índice antigo e o que anda junto se anunciam no dicionário do fim, sem nada dentro que confunda.
         let ate = b[depois..].windows(6).position(|j| j == b"stream" || j == b"startx").map_or(b.len(), |f| depois + f);
         let ficha = &b[depois..ate];
+        Bruto { b: ficha, i: 0 }.filter_map(|p| defeito(&p)).for_each(|r| o.falta(r));
         for chave in [&b"/Prev"[..], b"/XRefStm"] {
             if let Some(k) = ficha.windows(chave.len()).position(|j| j == chave) {
                 por_ver.extend(numero(depois + k + chave.len()));
             }
         }
     }
+}
+
+/// O índice antigo: de cada trecho, por onde começa e quantas linhas tem, e cada linha com vinte bytes.
+fn tabela(mut b: &[u8]) -> bool {
+    while !b.trim_ascii().is_empty() {
+        let linha = b.iter().position(|c| matches!(c, b'\n' | b'\r')).unwrap_or(b.len());
+        let mut numeros = b[..linha].split(|c| *c == b' ').filter(|n| !n.is_empty()).map(|n| std::str::from_utf8(n).ok()?.parse::<usize>().ok());
+        let (Some(Some(_)), Some(Some(quantas)), None) = (numeros.next(), numeros.next(), numeros.next()) else { return false };
+        b = &b[linha + quebra(&b[linha..])..];
+        let Some((linhas, resto)) = quantas.checked_mul(20).and_then(|n| b.split_at_checked(n)) else { return false };
+        let boa = |l: &[u8]| {
+            l[..10].iter().chain(&l[11..16]).all(u8::is_ascii_digit) && l[10] == b' ' && l[16] == b' ' && matches!(l[17], b'n' | b'f') && matches!(&l[18..], b" \n" | b" \r" | b"\r\n")
+        };
+        if !linhas.chunks(20).all(boa) {
+            return false;
+        }
+        b = resto;
+    }
+    true
+}
+
+/// O índice de hoje, que é uma lista comprimida: chega ao fim, tem o tamanho que diz, e aponta para objetos de verdade.
+fn lista(b: &[u8], de: usize) -> Option<()> {
+    let mut l = Bruto { b, i: de };
+    let mut ficha: Vec<Pedaco> = Vec::new();
+    loop {
+        match l.next()? {
+            Pedaco::Palavra(b"stream") => break,
+            p if ficha.len() < 4000 => ficha.push(p),
+            _ => return None,
+        }
+    }
+    let onde = |chave: &[u8]| ficha.iter().position(|p| matches!(p, Pedaco::Nome(n) if *n == chave));
+    let numeros = |chave: &[u8]| -> Option<Vec<usize>> {
+        ficha[onde(chave)? + 1..].iter().map_while(|p| if let Pedaco::Numero(n) = p { Some(std::str::from_utf8(n).ok()?.parse().ok()) } else { None }).collect()
+    };
+    let um = |chave: &[u8]| numeros(chave)?.first().copied();
+    if !matches!(ficha.get(onde(b"Type")? + 1), Some(Pedaco::Nome(b"XRef"))) {
+        return None;
+    }
+    let comeco = l.i + quebra(b.get(l.i..)?);
+    let dentro = b.get(comeco..comeco.checked_add(um(b"Length")?)?)?;
+    let aberto = match onde(b"Filter") {
+        None => dentro.to_vec(),
+        Some(i) if matches!(ficha.get(i + 1), Some(Pedaco::Nome(b"FlateDecode"))) && chega_ao_fim(dentro) => {
+            let mut parametros = Dictionary::new();
+            for k in ["Predictor", "Columns", "Colors", "BitsPerComponent"] {
+                if let Some(n) = um(k.as_bytes()) {
+                    parametros.set(k, n as i64);
+                }
+            }
+            abrir_com(dictionary! { "Filter" => "FlateDecode", "DecodeParms" => parametros }, dentro.to_vec())?
+        }
+        Some(_) => return None,
+    };
+    let &[a, m, z] = &numeros(b"W")?[..] else { return None };
+    let trechos = numeros(b"Index").or_else(|| Some(vec![0, um(b"Size")?]))?;
+    if [a, m, z].iter().any(|n| *n > 8) || trechos.len() % 2 != 0 {
+        return None;
+    }
+    let mut linhas = aberto.chunks_exact((a + m + z).max(1));
+    let valor = |v: &[u8]| v.iter().fold(0usize, |n, b| n << 8 | usize::from(*b));
+    for t in trechos.chunks(2) {
+        for numero in t[0]..t[0].checked_add(t[1])? {
+            let linha = linhas.next()?;
+            let (tipo, onde, geracao) = (if a == 0 { 1 } else { valor(&linha[..a]) }, valor(&linha[a..a + m]), valor(&linha[a + m..]));
+            let boa = match tipo {
+                0 | 2 => true,
+                1 => b.get(onde..)?.starts_with(format!("{numero} {geracao} obj").as_bytes()),
+                _ => false,
+            };
+            if !boa {
+                return None;
+            }
+        }
+    }
+    (linhas.next().is_none() && linhas.remainder().is_empty()).then_some(())
 }
 
 fn objeto(o: &mut Olhar, b: &[u8], de: usize, numero: u32, geracao: u16, pdf: &Document) {

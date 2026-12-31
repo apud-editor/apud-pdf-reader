@@ -2,7 +2,7 @@ use super::trabalho::Porque;
 use super::*;
 use crate::falha::Motivo;
 use crate::pedidos::ler;
-use lopdf::{Document, Object};
+use lopdf::{dictionary, Document, Object};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -53,7 +53,11 @@ fn esperado(nome: &str) -> Convertido {
         // A Garamond não veio, e no lugar dela entra uma parecida.
         "letras-que-faltam.pdf" => Convertido { parecidas: vec![1], ..nada },
         "cifrado.pdf" => Convertido { ficou: Ficou { senha: true, ..Ficou::default() }, ..nada },
-        "som-video-e-anexos.pdf" => Convertido { ficou: Ficou { midia: [1].into(), anexos: vec!["regas.csv".into(), "regas.txt".into()], ..Ficou::default() }, ..nada },
+        // Um link que abria um programa. No de baixo, um que mandava imprimir; o que apitava antes de ir a um site só vai ao site.
+        "anotacoes-de-fora.pdf" => Convertido { ficou: Ficou { links: vec![1], ..Ficou::default() }, ..nada },
+        // Uma camada que só se imprimia.
+        "camadas.pdf" => Convertido { ficou: Ficou { papel: true, ..Ficou::default() }, ..nada },
+        "som-video-e-anexos.pdf" => Convertido { ficou: Ficou { midia: [1].into(), links: vec![1], anexos: vec!["regas.csv".into(), "regas.txt".into()], ..Ficou::default() }, ..nada },
         _ => nada,
     }
 }
@@ -129,6 +133,33 @@ fn a_seta_tem_ponta_e_o_carimbo_diz_o_que_e() {
     };
     assert_eq!(desenho(b"Line").matches(" m").count(), 2, "{}", desenho(b"Line"));
     assert!(desenho(b"Stamp").contains("Tj"), "{}", desenho(b"Stamp"));
+}
+
+/// O link que apitava antes de ir ao site continua a ir ao site, e o que só mandava imprimir fica dito.
+#[test]
+fn o_link_que_ainda_serve_continua() {
+    let Feito { dito, copia, .. } = converter(prova("pdf-a/som-video-e-anexos.pdf"), "").unwrap();
+    assert_eq!(dito.ficou.links, [1]);
+    let doc = Document::load_mem(&copia.unwrap()).unwrap();
+    let links: Vec<_> = doc.objects.values().filter_map(|o| o.as_dict().ok()?.get(b"A").ok()?.as_dict().ok()?.get(b"URI").ok()?.as_str().ok()).collect();
+    assert_eq!(links, [b"https://exemplo.com.br"]);
+}
+
+/// Um PDF/A não tem nada que só apareça no papel: o que era assim sai, e a tela fica sabendo.
+#[test]
+fn o_que_so_se_imprimia_fica_dito() {
+    let mut doc = Document::load_mem(&prova("horta.pdf")).unwrap();
+    let id = doc.page_iter().next().unwrap();
+    let desenho = doc.add_object(lopdf::Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 9.into(), 9.into()] }, b"0 0 9 9 re f".to_vec()));
+    let mut com_marcas = |f: i64| {
+        let nota = dictionary! { "Type" => "Annot", "Subtype" => "Square", "Rect" => vec![9.into(), 9.into(), 18.into(), 18.into()], "F" => f, "AP" => dictionary! { "N" => desenho } };
+        doc.get_object_mut(id).unwrap().as_dict_mut().unwrap().set("Annots", vec![Object::Dictionary(nota)]);
+        let mut b = Vec::new();
+        doc.save_to(&mut b).unwrap();
+        converter(b, "").unwrap().dito
+    };
+    assert_eq!(com_marcas(4), Convertido::default());
+    assert_eq!(com_marcas(4 | 32), Convertido { ficou: Ficou { papel: true, ..Ficou::default() }, ..Convertido::default() });
 }
 
 #[test]

@@ -37,7 +37,9 @@ export function valeConferir({ convertido: c, comAnotacoes }: Omit<EmPdfA, "pdf"
         ...aConferir([...(c.assinatura ? [{ aviso: "sem-assinatura" as const, fonte: 0 }] : []), ...(c.senha ? [{ aviso: "sem-senha" as const, fonte: 0 }] : [])]),
         ...(c.contas ? [{ texto: "O formulário não faz mais contas sozinho, e os botões dele não funcionam" }] : []),
         ...daPagina(c.midia, "O som ou o vídeo não toca mais", "Os sons e os vídeos não tocam mais"),
+        ...(c.links.length ? [{ texto: c.links.length > 1 ? "Alguns links não funcionam mais" : "Um link não funciona mais", paginas: [...new Set(c.links)] }] : []),
         ...dosAnexos(c.anexos),
+        ...(c.papel ? [{ texto: "A impressão pode sair diferente do original" }] : []),
       ];
   if (!comAnotacoes) linhas.push(...aConferir([{ aviso: "sem-anotacoes", fonte: 0 }]));
   return arquivo === undefined ? linhas : linhas.map((l) => ({ ...l, arquivo }));

@@ -4,7 +4,7 @@ use super::contorno::{do_tipo1, Contorno};
 use super::larguras::{self, Larguras};
 use crate::cobrir::fontes::{tabelas, NoTrueType};
 use crate::cobrir::letra::{nomes_dos_sinais, unicode_do_nome};
-use crate::cobrir::limpo::{aberto, nome};
+use crate::cobrir::limpo::{aberto, inteiro, nome};
 use crate::cobrir::tipo1::Tipo1;
 use crate::inteiro::Inteiro;
 use lopdf::{Dictionary, Object};
@@ -18,11 +18,13 @@ pub struct Bytes {
     /// "FontFile", "FontFile2" ou "FontFile3".
     pub chave: &'static str,
     pub tipo: Vec<u8>,
+    /// Nada se perdeu ao abrir.
+    pub inteiro: bool,
 }
 
 pub fn bytes(pdf: &Inteiro, medidas: &Dictionary) -> Option<Bytes> {
     ["FontFile", "FontFile2", "FontFile3"].into_iter().find_map(|chave| match pdf.campo(medidas, chave) {
-        Some(Object::Stream(s)) => Some(Bytes { b: aberto(pdf, s)?, chave, tipo: nome(pdf, &s.dict, "Subtype").to_vec() }),
+        Some(Object::Stream(s)) => Some(Bytes { b: aberto(pdf, s)?, chave, tipo: nome(pdf, &s.dict, "Subtype").to_vec(), inteiro: inteiro(pdf, s) }),
         _ => None,
     })
 }

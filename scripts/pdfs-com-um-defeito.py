@@ -127,7 +127,7 @@ class Base:
     def salvar(b, nome):
         (b.pagina.Contents if isinstance(b.pagina.Contents, pikepdf.Stream) else b.pagina.Contents[0]).write(b.desenho.encode("latin-1") if isinstance(b.desenho, str) else b.desenho)
         s = io.BytesIO()
-        b.pdf.save(s, static_id=True, object_stream_mode=b.modo.pop("juntos", pikepdf.ObjectStreamMode.disable), **b.modo)
+        b.pdf.save(s, static_id=True, fix_metadata_version=False, object_stream_mode=b.modo.pop("juntos", pikepdf.ObjectStreamMode.disable), **b.modo)
         dados = s.getvalue()
         if b.depois:
             dados = arrumar(b.depois(dados))
@@ -839,6 +839,72 @@ simples_casos({
     "ficha-solta-estragada": lambda b: b.pdf.Root.__setitem__("/Horta", b.pdf.make_stream(b"<x", Type=N.Metadata, Subtype=N.XML)),
     "ficha-na-foto-inventada": lambda b: b.imagem(Metadata=b.pdf.make_stream(ficha("", HORTA).encode(), Type=N.Metadata, Subtype=N.XML)),
     "info-diferente": lambda b: (com(descr(DC, "dc", f"<dc:title>{alt('Horta')}</dc:title>"))(b), b.pdf.docinfo.__setitem__("/Title", "Outra")),
+})
+
+
+def moderno(b):
+    """O índice e os objetos miúdos comprimidos."""
+    b.modo = dict(juntos=pikepdf.ObjectStreamMode.generate, compress_streams=True)
+
+
+def no_fluxo(tipo, onde=-3):
+    """Troca um byte dentro do fluxo comprimido que se anuncia assim."""
+    def g(x):
+        k = x.index(b"stream", x.index(tipo)) + 7
+        fim = x.index(b"endstream", k)
+        i = fim + onde if onde < 0 else k + onde
+        return x[:i] + bytes([x[i] ^ 0x5A]) + x[i + 1:]
+    return g
+
+
+def marcas_do_desenho(antes):
+    return lambda b: (tres(b), b.r.Font.F5.CharProcs.a.write(antes))
+
+
+def na_letra(de, para):
+    """Troca bytes dentro do arquivo da letra."""
+    def g(b):
+        x = cff(b).FontDescriptor.FontFile3
+        x.write(conferida(x.read_bytes(), de, para, 1))
+    return g
+
+
+# Achados estragando PDFs ao acaso (scripts/estragar-ao-acaso.py), e que a nossa conferência deixava passar.
+simples_casos({
+    "acaso-indice-moderno": moderno,
+    "acaso-indice-sem-tipo": tudo(moderno, troca(b"/Type /XRef", b"/Type /1Ref")),
+    "acaso-pacote-estragado": tudo(moderno, bytes_(no_fluxo(b"/ObjStm", 30))),
+    "acaso-ficha-so-com-tipo": lambda b: b.ficha.__delitem__("/Subtype"),
+    "acaso-ficha-de-outro-tipo": lambda b: b.ficha.__setitem__("/Type", N.XObject),
+    "acaso-paginas-com-numero": lambda b: b.pdf.Root.Pages.Kids.append(5),
+    "acaso-paginas-com-lista": lambda b: b.pdf.Root.Pages.Kids.append(A([])),
+    "acaso-paginas-com-outra-coisa": lambda b: b.pdf.Root.Pages.Kids.append(b.pdf.make_indirect(D(Type=N.Font))),
+    "acaso-paginas-com-nada": lambda b: b.pdf.Root.Pages.Kids.append(None),
+    "acaso-mapa-de-sinais-com-numero": lambda b: (b.composta(), b.filha.__setitem__("/CIDToGIDMap", 0.5)),
+    "acaso-mapa-de-sinais-com-outro-nome": lambda b: (b.composta(), b.filha.__setitem__("/CIDToGIDMap", N.Horta)),
+    "acaso-trocas-de-numero-enorme": lambda b: cff(b, Encoding=D(Type=N.Encoding, BaseEncoding=N.WinAnsiEncoding, Differences=A([-2147483649, N.a]))),
+    "acaso-letra-desenhada-com-texto": marcas_do_desenho(b"500 0 0 0 500 500 d1 (x) Tj 0 0 400 400 re f"),
+    "acaso-letra-desenhada-com-ordem-antes": marcas_do_desenho(b"/DeviceRGB cs 500 0 0 0 500 500 d1 0 0 400 400 re f"),
+    "acaso-precisa-desenhar-com-lista": por(lambda b: b.pdf.Root, NeedsRendering=D()),
+    "acaso-fazer-desenhos-com-lista": lambda b: (b.campo(), b.pdf.Root.AcroForm.__setitem__("/NeedAppearances", D())),
+    "acaso-camada-sem-nome": lambda b: (b.camadas(), b.c1.__delitem__("/Name")),
+    "acaso-camada-com-outro-nome": lambda b: (b.camadas(), b.c1.__setitem__("/Name", A([]))),
+    "acaso-letra-da-pagina-no-campo": lambda b: (b.campo(), b.pagina.Annots[0].AP.N.write(b"BT /F1 12 Tf 2 2 Td (A) Tj ET")),
+    "acaso-campo-sem-recursos": lambda b: (b.campo(), b.pagina.Annots[0].AP.N.write(b"BT /F1 12 Tf 2 2 Td (A) Tj ET"), b.pagina.Annots[0].AP.N.__delitem__("/Resources")),
+    "acaso-letra-que-nao-e-opentype": lambda b: cff(b).FontDescriptor.FontFile3.__setitem__("/Subtype", N.OpenType),
+    "acaso-ficha-prefixo-com-numero": lambda b: b.xmp(IDENTIDADE.replace("xmlns:pdfaid", 'xmlns:3="u" xmlns:pdfaid')),
+    "acaso-ficha-sobre-errado": lambda b: b.xmp(IDENTIDADE.replace("rdf:about", "rdf:sobre")),
+    "acaso-ficha-instrucao-estragada": lambda b: b.xmp(abre='<?< begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>'),
+    "acaso-ficha-com-texto-solto": lambda b: b.xmp(mais="canteiro"),
+    "acaso-paginas-mae-delas-mesmas": lambda b: b.pdf.Root.Pages.__setitem__("/Parent", b.pdf.Root.Pages),
+    "acaso-numero-enorme-no-fim": troca(b"trailer <<", b"trailer << /Horta -2147483649"),
+    "acaso-letra-que-e-um-numero": lambda b: (b.forma("BT /F1 12 Tf 2 2 Td (A) Tj ET", Resources=D(Font=D(F1=5)))),
+    "acaso-cinza-sem-letra-e-sem-saida": lambda b: (b.pdf.Root.__delitem__("/OutputIntents"), b.pagina.__setitem__("/Resources", D())),
+    "acaso-mapa-de-sinais-que-passa-do-fim": lambda b: (b.composta(), b.filha.__setitem__("/CIDToGIDMap", b.pdf.make_stream(b"\xe1\x22" * 4000)), b.__setattr__("desenho", b.desenho.replace("BT ", "BT 3 Tr "))),
+    "acaso-larguras-com-sobra": lambda b: (b.composta(), b.filha.W.append(D())),
+    "acaso-perfil-com-parte-de-fora": lambda b: (lambda x: x.write(x.read_bytes()[:136] + b"\x98\0\0\0" + x.read_bytes()[140:]))(b.pdf.Root.OutputIntents[0].DestOutputProfile),
+    "acaso-letra-ordem-sem-numero": na_letra(b"\xd6\x0f", b"\x04\x0f"),
+    "acaso-letra-desenho-sem-nome": na_letra(b"\0\0\0\0\"\0B", b"\0\0\0\xe1\"\0B"),
 })
 
 

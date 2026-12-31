@@ -1,7 +1,7 @@
 //! As regras que valem para qualquer objeto do arquivo, usado ou não.
 
 use super::Olhar;
-use crate::cobrir::limpo::{aberto, nome, texto};
+use crate::cobrir::limpo::{aberto, inteiro, nome, texto};
 use crate::inteiro::Inteiro;
 use lopdf::{Dictionary, Object, Stream};
 
@@ -61,6 +61,8 @@ fn fluxo(o: &mut Olhar, pdf: &Inteiro, s: &Stream) {
     let d = &s.dict;
     // Num pedaço de anexo ou de letra, "F" não quer dizer isto; mas nenhum deles é um "Filespec".
     o.se(d.has(b"F") || d.has(b"FFilter") || d.has(b"FDecodeParms"), "6.1.7.1-3");
+    // De uma figura cortada, os leitores mostram o que veio. Do resto, cada um entende uma coisa.
+    o.se(nome(pdf, d, "Subtype") != b"Image" && !inteiro(pdf, s), "cortado");
     let (filtros, parametros) = (lista(pdf, d, "Filter"), lista(pdf, d, "DecodeParms"));
     for (i, f) in filtros.iter().enumerate() {
         let f = f.as_name().unwrap_or_default();

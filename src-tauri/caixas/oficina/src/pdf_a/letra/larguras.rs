@@ -58,12 +58,16 @@ pub fn ler(b: &[u8]) -> Option<Larguras> {
         escala = Some(e);
     }
     let familias: Vec<Familia> = familias.iter().map(|f| {
-        let Some([tamanho, de]) = f.get(&PARTICULAR).map(|v| &v[..]) else { return Some(Familia { pedacos: Vec::new(), comum: 0.0, nominal: 0.0 }) };
+        let [tamanho, de] = match f.get(&PARTICULAR).map(|v| &v[..]) {
+            None => return Some(Familia { pedacos: Vec::new(), comum: 0.0, nominal: 0.0 }),
+            Some([t, d]) if *t >= 0.0 && *d >= 0.0 => [t, d],
+            Some(_) => return None,
+        };
         let (tamanho, de) = (*tamanho as usize, *de as usize);
         let dentro = numeros(b, de..de.checked_add(tamanho).filter(|f| *f <= b.len())?)?;
         let um = |chave: u16| dentro.get(&chave).and_then(|v| v.first().copied());
         let pedacos = match um(PEDACOS) {
-            Some(n) => lista_cff(b, de + n as usize)?.0,
+            Some(n) => lista_cff(b, de + Some(n).filter(|n| *n >= 0.0)? as usize)?.0,
             None => Vec::new(),
         };
         Some(Familia { pedacos, comum: um(COMUM).unwrap_or(0.0), nominal: um(NOMINAL).unwrap_or(0.0) })
@@ -85,7 +89,12 @@ pub fn ler(b: &[u8]) -> Option<Larguras> {
 
 fn numeros(b: &[u8], onde: Onde) -> Option<BTreeMap<u16, Vec<f64>>> {
     // Um número que não se entende só faz falta se for um dos que se usam: os lugares e as larguras são inteiros.
-    Some(dicionario_cff(b, onde)?.into_iter().map(|(qual, n, _)| (qual, n.into_iter().map(|n| numero_cff(&b[n]).unwrap_or(f64::NAN)).collect())).collect())
+    let ordens = dicionario_cff(b, onde)?;
+    // Só estas podem vir sem número nenhum: as listas de alturas e de grossuras.
+    if ordens.iter().any(|(qual, n, _)| n.is_empty() && !matches!(qual, 6..=9 | 14 | 0x0c0c | 0x0c0d)) {
+        return None;
+    }
+    Some(ordens.into_iter().map(|(qual, n, _)| (qual, n.into_iter().map(|n| numero_cff(&b[n]).unwrap_or(f64::NAN)).collect())).collect())
 }
 
 fn familia_de_cada(b: &[u8], i: usize, quantos: usize) -> Option<Vec<usize>> {

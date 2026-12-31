@@ -97,8 +97,11 @@ pub fn onde<T>(x: &T) -> usize {
 
 pub fn perfil(pdf: &Inteiro, s: &Stream) -> Option<([u8; 4], [u8; 4])> {
     let b = aberto(pdf, s)?;
-    let quatro = |i: usize| b.get(i..i + 4)?.try_into().ok();
-    (b.len() >= 128 && b[8] < 5 && &b[36..40] == b"acsp").then(|| Some((quatro(12)?, quatro(16)?)))?
+    let quatro = |i: usize| -> Option<[u8; 4]> { b.get(i..i + 4)?.try_into().ok() };
+    let numero = |i: usize| quatro(i).map(|n| u32::from_be_bytes(n) as usize);
+    // O índice do perfil: cada parte cabe dentro dele.
+    let inteiro = numero(128).is_some_and(|n| n <= 1000 && (0..n).all(|k| matches!((numero(136 + 12 * k), numero(140 + 12 * k)), (Some(de), Some(t)) if de.saturating_add(t) <= b.len())));
+    (inteiro && b[8] < 5 && &b[36..40] == b"acsp").then(|| Some((quatro(12)?, quatro(16)?)))?
 }
 
 /// O perfil de saída, que diz como as cores sem perfil aparecem. E as regras dele.
@@ -174,7 +177,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
         if let Some(Object::Array(v)) = pdf.campo(p, "Annots") {
             for a in v {
                 if let Some(a) = pdf.seguir(a).and_then(|a| a.as_dict().ok()) {
-                    self.anotacao(a);
+                    self.anotacao(a, proprios.or(herdados));
                 }
             }
         }
@@ -183,7 +186,8 @@ impl<'a, 'o> Desenhos<'a, 'o> {
         self.o.pagina = None;
     }
 
-    fn anotacao(&mut self, a: &'a Dictionary) {
+    /// `da_pagina`: os recursos dela, que alguns leitores emprestam.
+    fn anotacao(&mut self, a: &'a Dictionary, da_pagina: Option<&'a Dictionary>) {
         const TIPOS: [&[u8]; 22] = [
             b"Text", b"Link", b"FreeText", b"Line", b"Square", b"Circle", b"Polygon", b"PolyLine", b"Highlight", b"Underline", b"Squiggly", b"StrikeOut", b"Stamp", b"Caret", b"Ink",
             b"Popup", b"FileAttachment", b"Widget", b"PrinterMark", b"TrapNet", b"Watermark", b"Redact",
@@ -229,7 +233,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
             match n {
                 Object::Stream(s) => {
                     let mut e = Estado { letra: None, modo: 0, sobre: [false; 2], opm: 0, cores: [Cor::Inicial; 2] };
-                    self.forma(s, Lugar { recursos: None, de_fora: None, quem: 0, fundo: 1 }, &mut e);
+                    self.forma(s, Lugar { recursos: None, de_fora: da_pagina, quem: 0, fundo: 1 }, &mut e);
                 }
                 _ => self.o.falta("6.3.3-4"),
             }
@@ -239,7 +243,15 @@ impl<'a, 'o> Desenhos<'a, 'o> {
     /// Procura um recurso onde devia estar e, se não está, onde não devia.
     fn recurso(&mut self, l: Lugar<'a>, grupo: &str, n: &[u8]) -> Option<&'a Object> {
         let pdf = self.pdf;
-        let em = |r: Option<&'a Dictionary>| pdf.dicionario(r?, grupo)?.get(n).ok().filter(|o| pdf.seguir(o).is_some());
+        // Um número onde devia estar uma letra é o mesmo que nada.
+        let serve = |o: &Object| match grupo {
+            "Font" | "ExtGState" => matches!(o, Object::Dictionary(_)),
+            "XObject" => matches!(o, Object::Stream(_)),
+            "Pattern" | "Shading" => matches!(o, Object::Dictionary(_) | Object::Stream(_)),
+            "ColorSpace" => matches!(o, Object::Name(_) | Object::Array(_)),
+            _ => true,
+        };
+        let em = |r: Option<&'a Dictionary>| pdf.dicionario(r?, grupo)?.get(n).ok().filter(|o| pdf.seguir(o).is_some_and(serve));
         em(l.recursos).or_else(|| {
             let achado = em(l.de_fora)?;
             self.o.falta("6.2.2-2");
@@ -254,7 +266,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
             return self.o.falta("desenho");
         }
         let mut guardados: Vec<Estado<'a>> = Vec::new();
-        for c in comandos(b) {
+        for (i, c) in comandos(b).enumerate() {
             let Ok(c) = c else {
                 // O defeito pode ser um número que nenhum leitor aceita.
                 Bruto { b, i: 0 }.filter_map(|p| defeito(&p)).for_each(|r| self.o.falta(r));
@@ -263,6 +275,8 @@ impl<'a, 'o> Desenhos<'a, 'o> {
             if c.figura.is_none() {
                 Bruto { b: c.escrito, i: 0 }.filter_map(|p| defeito(&p)).for_each(|r| self.o.falta(r));
             }
+            // O que o desenho de uma letra diz primeiro é quanto ela anda.
+            self.o.se(i == 0 && glifo.is_some() && !matches!(c.nome, b"d0" | b"d1"), "6.2.11.5-1");
             self.comando(&c, l, e, &mut guardados, glifo);
         }
     }
@@ -685,7 +699,6 @@ impl<'a, 'o> Desenhos<'a, 'o> {
     }
 
     fn texto(&mut self, t: &[u8], l: Lugar<'a>, e: &Estado<'a>) {
-        let Some(f) = e.letra else { return };
         let pdf = self.pdf;
         match e.modo {
             0 | 4 => self.pintar(e, &[0]),
@@ -693,6 +706,7 @@ impl<'a, 'o> Desenhos<'a, 'o> {
             2 | 6 => self.pintar(e, &[0, 1]),
             _ => {}
         }
+        let Some(f) = e.letra else { return };
         let (pagina, na_anotacao) = (self.o.pagina, self.o.na_anotacao);
         let (_, uso) = self.letras.entry(onde(f)).or_insert_with(|| (f, Uso::default()));
         uso.paginas.extend(pagina);
@@ -732,7 +746,8 @@ impl<'a, 'o> Desenhos<'a, 'o> {
         let largura = usize::try_from(i64::from(codigo) - primeira).ok().and_then(|i| numeros(pdf, f.get(b"Widths").ok()).get(i).copied()).unwrap_or(0.0);
         let escala = numeros(pdf, f.get(b"FontMatrix").ok()).first().copied().unwrap_or(0.001).abs() * 1000.0;
         let dentro = Lugar { recursos, de_fora: l.recursos, quem: onde(f), fundo: l.fundo + 1 };
-        let mut novo = Estado { letra: None, modo: 0, sobre: [false; 2], opm: 0, cores: [Cor::Outra; 2] };
+        // Um texto dentro do desenho, sem dizer com que letra, é com esta mesma.
+        let mut novo = Estado { letra: Some(f), modo: 0, sobre: [false; 2], opm: 0, cores: [Cor::Outra; 2] };
         match aberto(pdf, s) {
             Some(b) => self.andar(&b, dentro, &mut novo, (e.modo != 3).then_some((largura, escala))),
             None => self.o.falta("desenho"),

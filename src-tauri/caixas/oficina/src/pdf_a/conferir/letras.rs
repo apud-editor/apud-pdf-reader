@@ -37,7 +37,7 @@ pub fn conferir(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
     }
     let n = |k: &str| pdf.campo(f, k).and_then(|n| n.as_i64().ok());
     let medidas = pdf.dicionario(f, "FontDescriptor");
-    let dentro = medidas.and_then(|m| bytes(pdf, m));
+    let dentro = medidas.and_then(|m| bytes(pdf, m)).filter(|b| b.inteiro);
     let larguras = numeros(pdf, f.get(b"Widths").ok());
     let sozinha = dentro.is_none() && !f.has(b"Widths") && !f.has(b"FirstChar") && !f.has(b"LastChar");
     if !sozinha {
@@ -45,13 +45,14 @@ pub fn conferir(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
         se(n("LastChar").is_none(), "6.2.11.2-5");
         se(!matches!((n("FirstChar"), n("LastChar")), (Some(a), Some(b)) if b - a + 1 == larguras.len() as i64), "6.2.11.2-6");
     }
+    se(!trocas_certas(pdf, f), "6.2.11.8-1");
     if tipo == b"Type3" {
         return;
     }
-    let Some(Bytes { b, chave, tipo: qual }) = dentro else {
+    let Some(Bytes { b, chave, tipo: qual, .. }) = dentro else {
         return se(uso.visivel || medidas.is_some_and(|m| ["FontFile", "FontFile2", "FontFile3"].iter().any(|k| m.has(k.as_bytes()))), "6.2.11.4.1-1");
     };
-    let serve = match (tipo, chave) {
+    let serve = bem_guardada(&b, chave, &qual) && match (tipo, chave) {
         (b"TrueType", "FontFile2") | (b"Type1" | b"MMType1", "FontFile") => true,
         (b"Type1" | b"MMType1", "FontFile3") => matches!(&qual[..], b"Type1C" | b"OpenType"),
         (b"TrueType", "FontFile3") => qual == b"OpenType",
@@ -85,7 +86,10 @@ pub fn conferir(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
         }
         Programa::TrueType(_) | Programa::Cff { cid: true, .. } => se(true, "6.2.11.4.1-1"),
         _ => {
-            let nomes = p.nomes_dos_codigos(pdf, f);
+            // Um desenho sem nome é uma lista estragada.
+            se(p.nomes().is_none(), "6.2.11.4.1-1");
+            // Quando o PDF traz uma tabela, o que ela não diz cada leitor completa de um jeito.
+            let nomes = if f.has(b"Encoding") { nomes_dos_sinais(pdf, f, None) } else { p.nomes_dos_codigos(pdf, f) };
             for (c, a_vista) in todos {
                 let n = &nomes[c as usize & 255];
                 se(n.is_empty() || n == b".notdef", "6.2.11.8-1");
@@ -96,6 +100,17 @@ pub fn conferir(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
                 se(p.nomes().is_none_or(|n| n != ditos), "6.2.11.4.2-1");
             }
         }
+    }
+}
+
+/// O arquivo da letra é do tipo que o PDF diz que é.
+fn bem_guardada(b: &[u8], chave: &str, tipo: &[u8]) -> bool {
+    let (truetype, opentype) = (b.starts_with(b"true") || b.starts_with(&[0, 1, 0, 0]), b.starts_with(b"OTTO"));
+    match chave {
+        "FontFile" => !truetype && !opentype && !b.starts_with(&[1, 0]),
+        "FontFile2" => truetype,
+        _ if tipo == b"OpenType" => truetype || opentype,
+        _ => b.starts_with(&[1, 0]),
     }
 }
 
@@ -113,6 +128,31 @@ fn glifo(p: &Programa, g: Option<Qual>, dita: f64, a_vista: bool, se: &mut impl 
 fn recortada(pdf: &Inteiro, f: &Dictionary) -> bool {
     let n = nome(pdf, f, "BaseFont");
     n.len() > 7 && n[6] == b'+' && n[..6].iter().all(u8::is_ascii_uppercase)
+}
+
+/// A lista de trocas diz um número de 0 a 255, e depois os nomes a partir dele. Fora disso, cada leitor entende uma coisa.
+fn trocas_certas(pdf: &Inteiro, f: &Dictionary) -> bool {
+    let Some(Object::Dictionary(e)) = pdf.campo(f, "Encoding") else {
+        return matches!(pdf.campo(f, "Encoding"), None | Some(Object::Name(_)));
+    };
+    match pdf.campo(e, "Differences") {
+        None => !e.has(b"Differences"),
+        Some(Object::Array(v)) => {
+            let mut c = None;
+            v.iter().all(|o| match (pdf.seguir(o), c) {
+                (Some(Object::Integer(n)), _) => {
+                    c = Some(*n);
+                    (0..256).contains(n)
+                }
+                (Some(Object::Name(_)), Some(n)) => {
+                    c = Some(n + 1);
+                    n < 256
+                }
+                _ => false,
+            })
+        }
+        Some(_) => false,
+    }
 }
 
 fn tabela_boa(pdf: &Inteiro, f: &Dictionary, t: &TrueType) -> bool {
@@ -138,9 +178,9 @@ pub fn larguras_compostas(pdf: &Inteiro, filha: &Dictionary) -> Option<(HashMap<
     if let Some(Object::Array(w)) = pdf.campo(filha, "W") {
         let n = |o: &Object| pdf.seguir(o).and_then(|n| n.as_float_f64().ok());
         let mut i = 0;
-        while i + 1 < w.len() {
+        while i < w.len() {
             let de = n(&w[i])? as u32;
-            match pdf.seguir(&w[i + 1])? {
+            match pdf.seguir(w.get(i + 1)?)? {
                 Object::Array(v) => {
                     for (k, v) in (de..).zip(v) {
                         l.insert(k, n(v)?);
@@ -226,10 +266,10 @@ fn composta(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
     }
     let Some(numeros) = Numeros::ler(pdf, f) else { return se(true, "6.2.11.3.3-1") };
     let medidas = pdf.dicionario(filha, "FontDescriptor");
-    let Some(Bytes { b, chave, tipo: qual }) = medidas.and_then(|m| bytes(pdf, m)) else {
+    let Some(Bytes { b, chave, tipo: qual, .. }) = medidas.and_then(|m| bytes(pdf, m)).filter(|b| b.inteiro) else {
         return se(uso.visivel || medidas.is_some_and(|m| ["FontFile", "FontFile2", "FontFile3"].iter().any(|k| m.has(k.as_bytes()))), "6.2.11.4.1-1");
     };
-    let serve = match (tipo, chave) {
+    let serve = bem_guardada(&b, chave, &qual) && match (tipo, chave) {
         (b"CIDFontType2", "FontFile2") => true,
         (b"CIDFontType0", "FontFile3") => matches!(&qual[..], b"CIDFontType0C" | b"OpenType"),
         (b"CIDFontType2", "FontFile3") => qual == b"OpenType",
@@ -243,7 +283,10 @@ fn composta(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
             None
         }
         Some(Object::Stream(s)) => aberto(pdf, s),
-        Some(_) => None,
+        Some(o) => {
+            se(tipo == b"CIDFontType2" && !matches!(o, Object::Name(n) if n == b"Identity"), "6.2.11.3.2-1");
+            None
+        }
     };
     if matches!(p, Programa::TrueType(_)) {
         se(!TrueType::inteira(&b), "6.2.11.4.1-1");
@@ -252,7 +295,9 @@ fn composta(pdf: &Inteiro, f: &Dictionary, uso: &Uso, r: &mut Regras) {
     for (c, a_vista) in uso.codigos.iter().map(|c| (*c, true)).chain(uso.escondidos.iter().map(|c| (*c, false))) {
         let cid = numeros.de(c);
         let g = match &troca {
-            Some(t) if tipo == b"CIDFontType2" => t.get(2 * cid as usize..2 * cid as usize + 2).map(|n| Qual::Lugar(u16::from_be_bytes([n[0], n[1]]))),
+            Some(t) if tipo == b"CIDFontType2" => {
+                t.get(2 * cid as usize..2 * cid as usize + 2).map(|n| u16::from_be_bytes([n[0], n[1]])).filter(|g| usize::from(*g) < p.quantos()).map(Qual::Lugar)
+            }
             _ if tipo == b"CIDFontType2" => u16::try_from(cid).ok().filter(|g| usize::from(*g) < p.quantos()).map(Qual::Lugar),
             _ => p.pelo_numero(cid),
         };

@@ -70,11 +70,11 @@ it("sai uma cópia com outro nome, e a tela diz que ela foi conferida", async ()
 });
 
 it("diz as páginas que viraram imagem e o que não foi", async () => {
-  responder = () => ({ imagens: [2, 5], midia: [3], anexos: ["regas.csv"], assinatura: true, senha: true });
+  responder = () => ({ imagens: [2, 5], midia: [3], links: [4, 4], papel: true, anexos: ["regas.csv"], assinatura: true, senha: true });
   await entrar(TESE);
   await mandar();
   const conferir = texto().slice(texto().indexOf("Vale conferir"));
-  for (const frase of ["As páginas viraram imagem", "p. 2 e 5", "O PDF novo não tem a assinatura digital", "O PDF novo abre sem senha", "O som ou o vídeo não toca mais", "O anexo “regas.csv” não foi para o PDF novo"]) expect(conferir).toContain(frase);
+  for (const frase of ["As páginas viraram imagem", "p. 2 e 5", "O PDF novo não tem a assinatura digital", "O PDF novo abre sem senha", "O som ou o vídeo não toca mais", "Alguns links não funcionam maisp. 4", "O anexo “regas.csv” não foi para o PDF novo", "A impressão pode sair diferente do original"]) expect(conferir).toContain(frase);
 });
 
 it("o que já é PDF/A não ganha arquivo, e se abre o próprio", async () => {
