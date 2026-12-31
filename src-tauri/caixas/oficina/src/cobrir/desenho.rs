@@ -37,7 +37,7 @@ pub struct Comando<'a> {
     pub nome: &'a [u8],
     pub valores: Vec<Valor>,
     /// Como estava escrito, do primeiro valor ao fim do nome.
-    escrito: &'a [u8],
+    pub escrito: &'a [u8],
     /// Havia um comentário no meio, que não pode ir junto.
     comentado: bool,
     /// Os bytes de uma figura escrita ali mesmo ("BI").

@@ -50,6 +50,8 @@ pub enum Motivo {
     Caiu,
     Demorou,
     PedidoErrado,
+    /// Não se conseguiu fazer dele um PDF/A.
+    NaoViraPdfA,
     Outro,
 }
 

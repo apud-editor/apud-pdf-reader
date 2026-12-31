@@ -110,7 +110,7 @@ fn u32_em(b: &[u8], i: usize) -> Option<usize> {
 }
 
 /// As partes de um arquivo de letra (TrueType ou OpenType).
-fn tabelas(b: &[u8]) -> Option<BTreeMap<[u8; 4], &[u8]>> {
+pub fn tabelas(b: &[u8]) -> Option<BTreeMap<[u8; 4], &[u8]>> {
     let quantas = usize::from(u16_em(b, 4)?);
     let mut t = BTreeMap::new();
     for i in 0..quantas {
@@ -125,7 +125,7 @@ fn tabelas(b: &[u8]) -> Option<BTreeMap<[u8; 4], &[u8]>> {
     Some(t)
 }
 
-fn embrulhar(tipo: &[u8; 4], partes: &[([u8; 4], &[u8])]) -> Vec<u8> {
+pub fn embrulhar(tipo: &[u8; 4], partes: &[([u8; 4], &[u8])]) -> Vec<u8> {
     let mut b = tipo.to_vec();
     b.extend((partes.len() as u16).to_be_bytes());
     b.extend([0; 6]);
@@ -255,10 +255,10 @@ fn recortar_cff(b: &[u8], mapa: &GlyphRemapper) -> Option<Vec<u8>> {
 }
 
 /// Um número do arquivo CFF, com um byte ou mais: onde está.
-type Onde = std::ops::Range<usize>;
+pub type Onde = std::ops::Range<usize>;
 
 /// Os comandos de um dicionário do CFF: qual é, e onde estão os números dele.
-fn dicionario_cff(b: &[u8], dentro: Onde) -> Option<Vec<(u16, Vec<Onde>, Onde)>> {
+pub fn dicionario_cff(b: &[u8], dentro: Onde) -> Option<Vec<(u16, Vec<Onde>, Onde)>> {
     let (mut i, mut comeco, mut numeros, mut saida) = (dentro.start, dentro.start, Vec::new(), Vec::new());
     while i < dentro.end {
         let largo = match b[i] {
@@ -284,7 +284,7 @@ fn dicionario_cff(b: &[u8], dentro: Onde) -> Option<Vec<(u16, Vec<Onde>, Onde)>>
 }
 
 /// Uma lista de pedaços do CFF, a partir de `i`: onde está cada um, e onde ela acaba.
-fn lista_cff(b: &[u8], i: usize) -> Option<(Vec<Onde>, usize)> {
+pub fn lista_cff(b: &[u8], i: usize) -> Option<(Vec<Onde>, usize)> {
     let numero = |i: usize, largo: usize| Some(b.get(i..i + largo)?.iter().fold(0, |n, c| n << 8 | usize::from(*c)));
     let quantos = numero(i, 2)?;
     if quantos == 0 {
@@ -382,7 +382,7 @@ fn sem_nomes(b: &[u8]) -> Option<Vec<u8>> {
     Some(saida)
 }
 
-fn numero_cff(b: &[u8]) -> Option<f64> {
+pub fn numero_cff(b: &[u8]) -> Option<f64> {
     let inteiro = |n: i32| Some(f64::from(n));
     match *b {
         [c @ 32..=246] => inteiro(i32::from(c) - 139),
@@ -392,11 +392,12 @@ fn numero_cff(b: &[u8]) -> Option<f64> {
         [29, c, d, e, f] => inteiro(i32::from_be_bytes([c, d, e, f])),
         [30, ref metades @ ..] => {
             let texto: String = metades.iter().flat_map(|c| [c >> 4, c & 15]).take_while(|m| *m != 15).map(|m| match m {
-                0..=9 => (b'0' + m) as char,
-                10 => '.',
-                14 => '-',
-                // Um expoente não aparece numa caixa.
-                _ => '?',
+                0..=9 => ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"][usize::from(m)],
+                10 => ".",
+                11 => "e",
+                12 => "e-",
+                14 => "-",
+                _ => "?",
             }).collect();
             texto.parse().ok()
         }
@@ -762,17 +763,17 @@ fn tabela_nova(lista: Vec<Object>) -> Dictionary {
 }
 
 /// Como um leitor acha o desenho de um código numa letra TrueType de códigos curtos.
-struct NoTrueType<'a> {
+pub struct NoTrueType<'a> {
     /// (3, 1): por Unicode; (3, 0): a dos símbolos; (1, 0): a do Macintosh.
-    unicode: Option<cmap::Subtable<'a>>,
-    simbolos: Option<cmap::Subtable<'a>>,
+    pub unicode: Option<cmap::Subtable<'a>>,
+    pub simbolos: Option<cmap::Subtable<'a>>,
     macintosh: Option<cmap::Subtable<'a>>,
     sem_tabela: bool,
     nomes: Option<post::Table<'a>>,
 }
 
 impl<'a> NoTrueType<'a> {
-    fn novo(t: &BTreeMap<[u8; 4], &'a [u8]>) -> Self {
+    pub fn novo(t: &BTreeMap<[u8; 4], &'a [u8]>) -> Self {
         let tabela = t.get(b"cmap").and_then(|b| cmap::Table::parse(b));
         let qual = |plataforma: u16, codificacao: u16| {
             let b = *t.get(b"cmap")?;
@@ -785,21 +786,33 @@ impl<'a> NoTrueType<'a> {
         Self { unicode: qual(3, 1), simbolos: qual(3, 0), macintosh: qual(1, 0), sem_tabela: tabela.is_none(), nomes: t.get(b"post").and_then(|b| post::Table::parse(b)) }
     }
 
-    fn desenho(&self, codigo: u32, nome: &[u8], pelo_nome: bool) -> u16 {
-        let em = |t: &Option<cmap::Subtable>, c: u32| t.as_ref().and_then(|t| t.glyph_index(c)).map(|g| g.0).filter(|g| *g != 0);
+    pub fn desenho(&self, codigo: u32, nome: &[u8], pelo_nome: bool) -> u16 {
         let nome = std::str::from_utf8(nome).unwrap_or_default();
         if self.sem_tabela {
             return codigo as u16;
         }
-        let do_nome = || {
-            let c = unicode_do_nome(nome)?;
-            em(&self.unicode, c.into()).or_else(|| em(&self.macintosh, do_macintosh(nome)?)).or_else(|| Some(self.nomes.as_ref()?.glyph_index_by_name(nome)?.0).filter(|g| *g != 0))
-        };
-        let do_codigo = || {
-            [0xf000, 0, 0xf100, 0xf200].iter().find_map(|p| em(&self.simbolos, p + codigo)).or_else(|| em(&self.macintosh, codigo)).or_else(|| em(&self.unicode, codigo))
-        };
+        let do_nome = || self.pelo_nome(nome);
+        let do_codigo = || self.pelo_codigo(codigo).or_else(|| em(&self.unicode, codigo));
         (if pelo_nome && !nome.is_empty() { do_nome().or_else(do_codigo) } else { do_codigo().or_else(do_nome) }).unwrap_or(0)
     }
+
+    pub fn pelo_nome(&self, nome: &str) -> Option<u16> {
+        let c = unicode_do_nome(nome)?;
+        em(&self.unicode, c.into()).or_else(|| em(&self.macintosh, do_macintosh(nome)?)).or_else(|| Some(self.nomes.as_ref()?.glyph_index_by_name(nome)?.0).filter(|g| *g != 0))
+    }
+
+    pub fn pela_letra(&self, c: char) -> Option<u16> {
+        em(&self.unicode, c.into())
+    }
+
+    /// Só pelas tabelas em que o código é o próprio número: a dos símbolos e a do Macintosh.
+    pub fn pelo_codigo(&self, codigo: u32) -> Option<u16> {
+        [0xf000, 0, 0xf100, 0xf200].iter().find_map(|p| em(&self.simbolos, p + codigo)).or_else(|| em(&self.macintosh, codigo))
+    }
+}
+
+fn em(t: &Option<cmap::Subtable>, c: u32) -> Option<u16> {
+    t.as_ref().and_then(|t| t.glyph_index(c)).map(|g| g.0).filter(|g| *g != 0)
 }
 
 /// O código deste sinal na tabela do Macintosh.

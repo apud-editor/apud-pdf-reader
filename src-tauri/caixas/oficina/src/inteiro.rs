@@ -44,6 +44,12 @@ impl Inteiro {
         Ok(inteiro)
     }
 
+    /// O arquivo como se leu, com as sobras e tudo, para se conferir.
+    pub fn como_esta(pdf: Document) -> Self {
+        let paginas = pdf.page_iter().collect();
+        Self { pdf, paginas }
+    }
+
     /// Um PDF feito objeto por objeto, e não lido de um arquivo. `de`: aquele de que ele é a cópia, para a cifra e a
     /// versão continuarem as mesmas.
     pub fn feito(objetos: BTreeMap<ObjectId, Object>, raiz: ObjectId, paginas: Vec<ObjectId>, de: &Self) -> Self {
@@ -73,6 +79,22 @@ impl Inteiro {
 
     pub fn catalogo(&self) -> Option<&Dictionary> {
         self.campo(&self.pdf.trailer, "Root")?.as_dict().ok()
+    }
+
+    /// O título, o autor e o mais que o arquivo diz de si.
+    pub fn info(&self) -> Option<&Dictionary> {
+        self.campo(&self.pdf.trailer, "Info")?.as_dict().ok()
+    }
+
+    pub fn por_info(&mut self, info: Dictionary) {
+        let id = self.pdf.add_object(info);
+        self.pdf.trailer.set("Info", id);
+    }
+
+    /// Um objeto novo.
+    pub fn por(&mut self, o: impl Into<Object>) -> ObjectId {
+        self.pdf.max_id = self.pdf.objects.keys().next_back().map_or(0, |id| id.0).max(self.pdf.max_id);
+        self.pdf.add_object(o)
     }
 
     /// Uma assinatura vale para os bytes do arquivo, e num arquivo novo nenhuma sobrevive.

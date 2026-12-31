@@ -9,10 +9,10 @@
 //! Vem em passos, um pedido por PDF e um para acabar: assim dá para parar no meio e dizer quanto falta. O que se vai
 //! montando mora em [`ANDANDO`].
 
-mod campos;
+pub(crate) mod campos;
 mod catalogo;
-mod conteudo;
-mod copia;
+pub(crate) mod conteudo;
+pub(crate) mod copia;
 mod debaixo;
 mod destinos;
 mod estrutura;

@@ -96,7 +96,7 @@ const MEIO: f64 = 0.25;
 ///
 /// Numa página torta, cada palavra vai deitada, na altura em que está, como numa escada: numa linha inclinada, o Poppler
 /// parte as palavras ao meio.
-fn escrever(linhas: &[LinhaLida], letra: &str) -> String {
+pub fn escrever(linhas: &[LinhaLida], letra: &str) -> String {
     let mut s = String::new();
     for l in linhas {
         let certa = [l.x, l.y, l.angulo, l.tamanho].iter().all(|n| n.is_finite()) && l.tamanho > 0.0;
@@ -157,7 +157,7 @@ fn apertado(mut d: Dictionary, conteudo: &[u8]) -> Object {
 const NOME: &str = "LetraInvisivel";
 
 /// Uma letra só, vazia, para qualquer texto: menos de 1 KB em cada PDF, escreva-se o que se escrever.
-fn letra(fonte: ObjectId, [medida, descricao, arquivo, desenhos, para_copiar]: [ObjectId; 5]) -> [(ObjectId, Object); 6] {
+pub fn letra(fonte: ObjectId, [medida, descricao, arquivo, desenhos, para_copiar]: [ObjectId; 5]) -> [(ObjectId, Object); 6] {
     const ARQUIVO: &[u8] = include_bytes!("../letra/invisivel.ttf");
     let texto = |t: &str| Object::String(t.into(), StringFormat::Literal);
     let sistema = dictionary! { "Registry" => texto("Adobe"), "Ordering" => texto("Identity"), "Supplement" => 0 };

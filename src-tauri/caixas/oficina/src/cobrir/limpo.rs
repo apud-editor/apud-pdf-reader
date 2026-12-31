@@ -221,7 +221,12 @@ pub fn aberto(de: &Inteiro, s: &Stream) -> Option<Vec<u8>> {
     if d.has(b"FFilter") || matches!(de.campo(d, "F"), Some(Object::String(..) | Object::Dictionary(_))) {
         return None;
     }
-    let s = Stream { dict: simples, content: s.content.clone(), allows_compression: false, start_position: None };
+    abrir_com(simples, s.content.clone())
+}
+
+/// `d`: só a compressão, sem referências.
+pub fn abrir_com(d: Dictionary, conteudo: Vec<u8>) -> Option<Vec<u8>> {
+    let s = Stream { dict: d, content: conteudo, allows_compression: false, start_position: None };
     if s.dict.has(b"Filter") && !s.filters().ok()?.iter().all(|f| SEM_PERDA.contains(f)) {
         return None;
     }

@@ -1,0 +1,423 @@
+//! O trabalho inteiro, em passos: arrumar, escrever, conferir pelas regras e comparar cada página com a do original. A
+//! página que não passa vira imagem, e tudo se escreve e se confere de novo. Se ainda assim faltar algo, não há cópia.
+
+use super::anotacoes::{self, Mexidos};
+use super::conferir::desenhos::{conteudo, onde, Desenhos, Uso};
+use super::conferir::{conferir, letras, Olhar};
+use super::letra::{do_computador, Oficio};
+use super::{anexos, arrumar, cores, desenho, ficha, imagem, Convertido, Ficou};
+use crate::cobrir::fechar::apertar_tudo;
+use crate::cobrir::limpo::{aberto, faltam_desenhos, nome};
+use crate::conferir::{diferenca_fora_de, mesmas_paginas, Diferenca};
+use crate::diminuir::em_paralelo;
+use crate::falha::{Falha, Motivo};
+use crate::inteiro::Inteiro;
+use crate::pdfium::{motor, Pdf};
+use lopdf::{Dictionary, Object, ObjectId, Stream};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+/// Quanto dura um passo, mais ou menos.
+const PASSO: Duration = Duration::from_millis(250);
+/// Quantas vezes se escreve de novo, com mais páginas virando imagem.
+const VEZES: usize = 4;
+
+/// Por que uma página virou imagem.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Porque {
+    Regra(&'static str),
+    Desenho(Diferenca),
+    Texto,
+}
+
+enum Fase {
+    Abrir,
+    Limpar(Inteiro),
+    Letras,
+    Escrever,
+    /// A página que se compara a seguir.
+    Comparar(usize),
+    Fotografar(Vec<usize>),
+    Pronto,
+}
+
+pub struct Convertendo {
+    original: Vec<u8>,
+    senha: String,
+    pastas: Vec<PathBuf>,
+    fase: Fase,
+    base: Option<Inteiro>,
+    ja_era: bool,
+    ficou: Ficou,
+    mexidos: Mexidos,
+    /// As páginas com uma letra parecida no lugar da que faltava, e as com tintas de impressora: mudam um pouco de cara.
+    parecidas: BTreeSet<usize>,
+    com_tinta: bool,
+    /// As que viram imagem: se levam as anotações junto, e por quê.
+    imagens: BTreeMap<usize, (bool, Porque)>,
+    feitas: BTreeSet<usize>,
+    vez: usize,
+    copia: Vec<u8>,
+    invisivel: Option<ObjectId>,
+}
+
+impl Convertendo {
+    pub fn nova(original: Vec<u8>, senha: &str) -> Self {
+        Self {
+            original,
+            senha: senha.into(),
+            pastas: do_computador::pastas(),
+            fase: Fase::Abrir,
+            base: None,
+            ja_era: false,
+            ficou: Ficou::default(),
+            mexidos: Mexidos::new(),
+            parecidas: BTreeSet::new(),
+            com_tinta: false,
+            imagens: BTreeMap::new(),
+            feitas: BTreeSet::new(),
+            vez: 0,
+            copia: Vec::new(),
+            invisivel: None,
+        }
+    }
+
+    /// Só com as letras que vão no programa: a prova dá o mesmo em qualquer computador.
+    #[cfg(test)]
+    pub fn sem_as_do_computador(mut self) -> Self {
+        self.pastas.clear();
+        self
+    }
+
+    pub fn porques(&self) -> &BTreeMap<usize, (bool, Porque)> {
+        &self.imagens
+    }
+
+    /// Anda um pouco. De 0 a 1; em 1, é hora de [`Convertendo::acabar`].
+    pub fn andar(&mut self) -> Result<f64, Falha> {
+        let fase = std::mem::replace(&mut self.fase, Fase::Pronto);
+        let (seguinte, quanto) = match fase {
+            Fase::Abrir => self.abrir()?,
+            Fase::Limpar(pdf) => {
+                self.limpar(pdf)?;
+                (Fase::Letras, 0.3)
+            }
+            Fase::Letras => {
+                self.letras();
+                (Fase::Escrever, 0.4)
+            }
+            Fase::Escrever => (self.escrever()?, 0.6),
+            Fase::Comparar(i) => self.comparar(i)?,
+            Fase::Fotografar(v) => (self.fotografar(v)?, 0.6),
+            Fase::Pronto => (Fase::Pronto, 1.0),
+        };
+        self.fase = seguinte;
+        Ok(quanto)
+    }
+
+    fn abrir(&mut self) -> Result<(Fase, f64), Falha> {
+        // Muitos só dizem que são. Só vale o que a conferência confirma.
+        if super::ja_e(&self.original) {
+            self.ja_era = true;
+            return Ok((Fase::Pronto, 1.0));
+        }
+        let motor = motor()?;
+        let pdf = motor.abrir(&self.original, Some(&self.senha))?;
+        self.ficou.senha = pdf.cifrado();
+        let mut lido = Inteiro::mesmo_assinado(&self.original, &self.senha, &pdf)?;
+        if faltam_desenhos(&lido) {
+            // O que só tinha o valor ganha o desenho que o leitor mostra dele.
+            let com = pdf.com_os_desenhos()?;
+            let aberto = motor.abrir(&com, None)?;
+            lido = Inteiro::mesmo_assinado(&com, "", &aberto)?;
+        }
+        Ok((Fase::Limpar(lido), 0.15))
+    }
+
+    fn limpar(&mut self, mut pdf: Inteiro) -> Result<(), Falha> {
+        {
+            let motor = motor()?;
+            arrumar::arrumar(&motor, &mut pdf, &mut self.ficou);
+        }
+        anexos::arrumar(&mut pdf, &mut self.ficou);
+        anotacoes::arrumar(&mut pdf, &mut self.ficou, &mut self.mexidos);
+        pdf.arrumar();
+        let no_desenho = desenhos(&mut pdf);
+        self.com_tinta = no_desenho || tem_tinta(&pdf);
+        cores::arrumar(&mut pdf, no_desenho);
+        emprestar(&mut pdf);
+        arrumar::abrir_mapas(&mut pdf);
+        self.base = Some(pdf);
+        Ok(())
+    }
+
+    fn letras(&mut self) {
+        let Some(pdf) = &mut self.base else { return };
+        let do_formulario: BTreeSet<ObjectId> = pdf.catalogo().and_then(|c| pdf.dicionario(c, "AcroForm")).and_then(|f| pdf.dicionario(f, "DR")).and_then(|r| pdf.dicionario(r, "Font"))
+            .into_iter().flatten().filter_map(|(_, f)| f.as_reference().ok()).collect();
+        let usadas = usos(pdf);
+        let mut livre = pdf.objetos().keys().map(|id| id.0).max().unwrap_or(0);
+        let mut novos = Vec::new();
+        for (id, uso) in usadas {
+            let Some(Object::Dictionary(f)) = pdf.objetos().get(&id) else { continue };
+            let mut faltas = BTreeSet::new();
+            letras::conferir(pdf, f, &uso, &mut faltas);
+            // A largura de um desenho que é letra só se vê desenhando.
+            if faltas.is_empty() && nome(pdf, f, "Subtype") != b"Type3" {
+                continue;
+            }
+            let mut oficio = Oficio { pdf, pastas: &self.pastas, estrear: || {
+                livre += 1;
+                (livre, 0)
+            } };
+            if let Some(r) = oficio.refazer(id, &uso, do_formulario.contains(&id)) {
+                novos.extend(r.objetos);
+                if r.parecida {
+                    self.parecidas.extend(&uso.paginas);
+                }
+            }
+        }
+        pdf.objetos_mut().extend(novos);
+    }
+
+    fn escrever(&mut self) -> Result<Fase, Falha> {
+        let nao_deu = |detalhe: String| Falha::nova(Motivo::NaoViraPdfA, detalhe);
+        let Some(pdf) = &mut self.base else { return Err(nao_deu("sem PDF".into())) };
+        self.vez += 1;
+        if self.vez > VEZES {
+            return Err(nao_deu("não acaba".into()));
+        }
+        if self.vez == 1 {
+            ficha::por_ficha(pdf);
+        }
+        pdf.arrumar();
+        apertar_tudo(pdf);
+        self.copia = pdf.escrever(&BTreeMap::new(), None)?;
+        let faltas = conferir(&self.copia);
+        let mut por_fazer = Vec::new();
+        for f in &faltas {
+            // O que é do arquivo todo não tem página que conserte, e o que já é imagem não tem outro jeito.
+            let Some(i) = f.pagina.filter(|i| !self.feitas.contains(i)) else {
+                return Err(nao_deu(format!("falta {} em {:?}", f.regra, f.pagina)));
+            };
+            let e = self.imagens.entry(i).or_insert((false, Porque::Regra(f.regra)));
+            e.0 |= f.na_anotacao;
+            por_fazer.push(i);
+        }
+        por_fazer.dedup();
+        por_fazer.sort_unstable();
+        por_fazer.dedup();
+        Ok(if por_fazer.is_empty() { Fase::Comparar(0) } else { Fase::Fotografar(por_fazer) })
+    }
+
+    fn comparar(&mut self, de: usize) -> Result<(Fase, f64), Falha> {
+        let comeco = Instant::now();
+        let motor = motor()?;
+        let antes = motor.abrir(&self.original, Some(&self.senha))?;
+        let depois = motor.abrir(&self.copia, None)?;
+        if de == 0 {
+            mesmas_paginas(&antes, &depois)?;
+        }
+        let total = antes.paginas();
+        let mut i = de;
+        while i < total && comeco.elapsed() < PASSO {
+            if let Some(p) = self.mudou(&antes, &depois, i)? {
+                if self.feitas.contains(&i) {
+                    return Err(Falha::nova(Motivo::NaoViraPdfA, format!("a página {} mudou mesmo virando imagem: {p:?}", i + 1)));
+                }
+                self.imagens.insert(i, (false, p));
+            }
+            i += 1;
+        }
+        if i < total {
+            return Ok((Fase::Comparar(i), 0.6 + 0.4 * i as f64 / total as f64));
+        }
+        let por_fazer: Vec<usize> = self.imagens.keys().filter(|i| !self.feitas.contains(i)).copied().collect();
+        Ok(if por_fazer.is_empty() { (Fase::Pronto, 1.0) } else { (Fase::Fotografar(por_fazer), 0.6) })
+    }
+
+    /// Se a página da cópia tem outra cara ou outro texto.
+    fn mudou(&self, antes: &Pdf, depois: &Pdf, i: usize) -> Result<Option<Porque>, Falha> {
+        let (Some(a), Some(b)) = (antes.pagina(i), depois.pagina(i)) else { return Ok(None) };
+        let letras = |p: &crate::pdfium::Pagina| -> Vec<char> { p.letras_lidas().unwrap_or_default().iter().filter(|l| !l.sem_nome && !l.suposta && !l.sinal.is_whitespace() && !l.sinal.is_control()).map(|l| l.sinal).collect() };
+        let (la, lb) = (letras(&a), letras(&b));
+        // Um desenho que era de uma anotação e virou da página pode trazer texto a mais, no fim.
+        if !lb.starts_with(&la) && !subsequencia(&la, &lb) {
+            return Ok(Some(Porque::Texto));
+        }
+        let mexidos = self.mexidos.get(&i).map_or(&[][..], |v| v);
+        let folha = self.base.as_ref().map(|b| crate::cobrir::pagina::folha(b, i));
+        let tapar = |pontos: &mut [u8], (l, alto): (i32, i32)| {
+            let Some(f) = folha else { return };
+            if mexidos.is_empty() {
+                return;
+            }
+            // Numa página virada, o lugar é outro: basta não olhar para ela.
+            let (el, ea) = (f64::from(l) / (f.x2 - f.x1), f64::from(alto) / (f.y2 - f.y1));
+            for q in mexidos {
+                let (x1, x2) = (((q.x1 - f.x1) * el - 3.0).max(0.0) as i32, (((q.x2 - f.x1) * el + 3.0) as i32).min(l));
+                let (y1, y2) = (((f.y2 - q.y2) * ea - 3.0).max(0.0) as i32, (((f.y2 - q.y1) * ea + 3.0) as i32).min(alto));
+                for y in y1..y2 {
+                    for x in x1..x2 {
+                        let o = ((y * l + x) * 4) as usize;
+                        pontos[o..o + 4].fill(255);
+                    }
+                }
+            }
+        };
+        let Some(d) = diferenca_fora_de(antes, depois, i, crate::conferir::LADO, tapar)? else { return Ok(None) };
+        let folga = if self.parecidas.contains(&i) || self.com_tinta || self.feitas.contains(&i) { 6.0 } else { 1.0 };
+        Ok((d.media > folga || d.pedaco > 4.0 * folga).then_some(Porque::Desenho(d)))
+    }
+
+    fn fotografar(&mut self, mut faltam: Vec<usize>) -> Result<Fase, Falha> {
+        let comeco = Instant::now();
+        let motor = motor()?;
+        let original = motor.abrir(&self.original, Some(&self.senha))?;
+        let Some(pdf) = &mut self.base else { return Ok(Fase::Pronto) };
+        while let Some(i) = faltam.pop() {
+            let com = self.imagens.get(&i).is_some_and(|p| p.0);
+            imagem::por(&original, pdf, i, com, &mut self.invisivel)?;
+            self.feitas.insert(i);
+            self.parecidas.remove(&i);
+            if comeco.elapsed() > PASSO {
+                break;
+            }
+        }
+        Ok(if faltam.is_empty() { Fase::Escrever } else { Fase::Fotografar(faltam) })
+    }
+
+    /// `None`: ele já era um PDF/A, e não há o que gravar.
+    pub fn acabar(&mut self) -> Result<(Convertido, Option<Vec<u8>>), Falha> {
+        if !matches!(self.fase, Fase::Pronto) {
+            return Err(Falha::nova(Motivo::PedidoErrado, "ainda não acabou"));
+        }
+        let mais_um = |v: &mut dyn Iterator<Item = usize>| v.map(|i| i + 1).collect();
+        let c = Convertido {
+            ja_era: self.ja_era,
+            imagens: mais_um(&mut self.imagens.keys().copied()),
+            parecidas: mais_um(&mut self.parecidas.iter().copied()),
+            ficou: std::mem::take(&mut self.ficou),
+        };
+        Ok((c, (!self.ja_era).then(|| std::mem::take(&mut self.copia))))
+    }
+}
+
+fn subsequencia(menor: &[char], maior: &[char]) -> bool {
+    let mut resto = maior.iter();
+    maior.len() > menor.len() && menor.iter().all(|c| resto.any(|m| m == c))
+}
+
+/// De quem é cada dicionário por onde se passa.
+fn donos(pdf: &Inteiro) -> HashMap<usize, ObjectId> {
+    pdf.objetos().iter().filter_map(|(id, o)| match o {
+        Object::Dictionary(d) => Some((onde(d), *id)),
+        Object::Stream(s) => Some((onde(&s.dict), *id)),
+        _ => None,
+    }).collect()
+}
+
+/// Como cada letra se usa.
+fn usos(pdf: &Inteiro) -> Vec<(ObjectId, Uso)> {
+    let vazio = Dictionary::new();
+    let mut o = Olhar::default();
+    let mut d = Desenhos::novo(pdf, pdf.catalogo().unwrap_or(&vazio), &mut o);
+    (0..pdf.paginas().len()).for_each(|i| d.pagina(i));
+    let donos = donos(pdf);
+    d.letras.iter().filter_map(|(quem, (_, uso))| Some((*donos.get(quem)?, uso.clone()))).collect()
+}
+
+/// O que um desenho usava emprestado de quem o chamou passa a ser também dele.
+fn emprestar(pdf: &mut Inteiro) {
+    let vazio = Dictionary::new();
+    let mut o = Olhar::default();
+    let mut d = Desenhos::novo(pdf, pdf.catalogo().unwrap_or(&vazio), &mut o);
+    (0..pdf.paginas().len()).for_each(|i| d.pagina(i));
+    let donos = donos(pdf);
+    let achados: Vec<(ObjectId, String, Vec<u8>, Object)> = d.emprestados.iter().filter_map(|(quem, g, n, o)| Some((*donos.get(quem)?, g.clone(), n.clone(), (*o).clone()))).collect();
+    for (id, grupo, n, o) in achados {
+        let dele = match &pdf.objetos()[&id] {
+            Object::Dictionary(d) => d,
+            Object::Stream(s) => &s.dict,
+            _ => continue,
+        };
+        let mut r = pdf.dicionario(dele, "Resources").cloned().unwrap_or_default();
+        let mut g = pdf.dicionario(&r, &grupo).cloned().unwrap_or_default();
+        if g.has(&n) {
+            continue;
+        }
+        g.set(n, o);
+        r.set(grupo, g);
+        match pdf.objetos_mut().get_mut(&id) {
+            Some(Object::Dictionary(d)) => d.set("Resources", r),
+            Some(Object::Stream(s)) => s.dict.set("Resources", r),
+            _ => {}
+        }
+    }
+}
+
+/// Alguma figura ou cor do arquivo é de tinta de impressora.
+fn tem_tinta(pdf: &Inteiro) -> bool {
+    fn em(o: &Object) -> bool {
+        match o {
+            Object::Name(n) => n == b"DeviceCMYK",
+            Object::Array(v) => v.iter().any(em),
+            Object::Dictionary(d) => d.iter().any(|(_, o)| em(o)),
+            Object::Stream(s) => s.dict.iter().any(|(_, o)| em(o)),
+            _ => false,
+        }
+    }
+    pdf.objetos().values().any(em)
+}
+
+/// Escreve de novo os desenhos com algo que não se aceita. Diz se algum pinta com as tintas da impressora.
+fn desenhos(pdf: &mut Inteiro) -> bool {
+    enum Qual {
+        Pagina(usize),
+        Outro(ObjectId),
+    }
+    let mut todos: Vec<Qual> = (0..pdf.paginas().len()).map(Qual::Pagina).collect();
+    for (id, o) in pdf.objetos() {
+        match o {
+            Object::Stream(s) if nome(pdf, &s.dict, "Subtype") == b"Form" || s.dict.has(b"PatternType") => todos.push(Qual::Outro(*id)),
+            Object::Dictionary(d) => {
+                let letras = pdf.dicionario(d, "CharProcs");
+                todos.extend(letras.into_iter().flatten().filter_map(|(_, o)| o.as_reference().ok()).map(Qual::Outro));
+            }
+            _ => {}
+        }
+    }
+    let feitos = em_paralelo(&todos, |q| {
+        let b = match q {
+            Qual::Pagina(i) => conteudo(pdf, pdf.pagina(*i)?),
+            Qual::Outro(id) => match pdf.objetos().get(id)? {
+                Object::Stream(s) => aberto(pdf, s),
+                _ => None,
+            },
+        }?;
+        desenho::arrumar(&b).ok()
+    });
+    let mut tinta = false;
+    for (q, feito) in todos.iter().zip(feitos) {
+        let Some(feito) = feito else { continue };
+        tinta |= feito.tinta;
+        let Some(novo) = feito.novo else { continue };
+        match q {
+            Qual::Pagina(i) => {
+                let s = pdf.por(Stream::new(Dictionary::new(), novo));
+                let id = pdf.paginas()[*i];
+                if let Some(Object::Dictionary(p)) = pdf.objetos_mut().get_mut(&id) {
+                    p.set("Contents", s);
+                }
+            }
+            Qual::Outro(id) => {
+                if let Some(Object::Stream(s)) = pdf.objetos_mut().get_mut(id) {
+                    ["Filter", "DecodeParms"].iter().for_each(|k| drop(s.dict.remove(k.as_bytes())));
+                    s.content = novo;
+                }
+            }
+        }
+    }
+    tinta
+}

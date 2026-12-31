@@ -37,6 +37,7 @@ mod montar;
 mod onde;
 pub mod pedidos;
 mod pasta;
+pub mod pdf_a;
 mod pdfium;
 mod processo;
 pub mod reconhecido;

@@ -368,7 +368,7 @@ fn de_jpeg(pdf: &Inteiro, s: &Stream, largura: usize, altura: usize, linhas: &Li
 }
 
 /// Os outros jeitos de guardar uma figura (fax, JBIG2, JPEG 2000, as cores da gráfica) quem abre é o PDFium.
-fn pelo_pdfium(motor: &Motor, pdf: &Inteiro, s: &Stream, largura: usize, altura: usize, linhas: &Linhas) -> Option<Stream> {
+pub fn pelo_pdfium(motor: &Motor, pdf: &Inteiro, s: &Stream, largura: usize, altura: usize, linhas: &Linhas) -> Option<Stream> {
     let mascara = matches!(pdf.campo(&s.dict, "ImageMask"), Some(Object::Boolean(true)));
     let so_ela = sozinha(pdf, s)?;
     let (l, a, cores, mut pontos) = motor.abrir(&so_ela, None).ok()?.pagina(0)?.primeira_figura()?;

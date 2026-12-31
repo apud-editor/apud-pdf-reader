@@ -12,12 +12,12 @@ const FUNDO: usize = 12;
 pub struct Tipo1 {
     /// O nome do sinal de cada código, como a letra diz.
     pub tabela: Vec<Vec<u8>>,
-    matriz: Vec<f64>,
+    pub matriz: Vec<f64>,
     caixa: Vec<f64>,
     /// As medidas que ajudam a desenhar em letra pequena: só números.
     ajustes: Vec<(&'static str, String)>,
-    pedacos: Vec<Vec<u8>>,
-    desenhos: HashMap<Vec<u8>, Vec<u8>>,
+    pub pedacos: Vec<Vec<u8>>,
+    pub desenhos: HashMap<Vec<u8>, Vec<u8>>,
 }
 
 fn abrir(b: &[u8], mut r: u16) -> Vec<u8> {
