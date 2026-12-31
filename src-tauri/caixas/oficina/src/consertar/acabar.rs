@@ -91,7 +91,9 @@ impl<'l> Letras<'l> {
     }
 
     fn composta(&mut self, m: &mut Mapa, n: u32, mut d: Dictionary, nomes: &Nomes, cortada: bool) {
-        let filha = m.campo(&d, b"DescendantFonts").and_then(|o| m.seguir(o.as_array().ok()?.first()?)?.as_dict().ok()).cloned();
+        let filha = m.campo(&d, b"DescendantFonts").and_then(|o| m.seguir(o.as_array().ok()?.first()?)?.as_dict().ok());
+        // Sem dizer de que tipo é, nenhum leitor a usa.
+        let filha = filha.filter(|f| matches!(f.get(b"Subtype").and_then(Object::as_name), Ok(b"CIDFontType0" | b"CIDFontType2"))).cloned();
         if filha.as_ref().is_some_and(|f| !matches!(arquivo(m, f), Arquivo::Perdido)) {
             return;
         }
@@ -197,6 +199,14 @@ pub fn sem_dono(m: &Mapa, pagina: &Dictionary, desenho: &[u8]) -> BTreeMap<(&'st
             b"Tf" => "Font",
             b"Do" => "XObject",
             b"gs" => "ExtGState",
+            // A camada, ou outra marca, de um pedaço do desenho.
+            b"BDC" | b"DP" => match c.valores.get(1) {
+                Some(Valor::Nome(nome)) if falta("Properties", nome) => {
+                    faltam.entry(("Properties", nome.clone())).or_insert(false);
+                    continue;
+                }
+                _ => continue,
+            },
             b"Tj" | b"TJ" | b"'" | b"\"" => {
                 if let Some(dois) = letra.clone().and_then(|l| faltam.get_mut(&("Font", l))) {
                     *dois &= c.valores.iter().all(em_pares);

@@ -723,6 +723,10 @@ impl Oficio<'_, '_> {
                 let n = *calada.get_or_insert_with(|| Letras::nova(&mut self.livre).calada(self.m));
                 self.marcar(pagina, PEDACO);
                 Object::Reference((n, 0))
+            } else if lista == "Properties" {
+                // Podia ser uma camada escondida, e agora ela aparece.
+                self.marcar(pagina, OUTRA);
+                Object::Dictionary(Dictionary::new())
             } else {
                 NENHUM
             };
@@ -844,7 +848,8 @@ struct Faxina<'f, 'm, 'a> {
 /// Sem o tipo e o nome, nenhum leitor sabe que letra é.
 fn e_letra(d: &Dictionary) -> bool {
     let tipo = d.get(b"Subtype").and_then(Object::as_name).unwrap_or_default();
-    tipo == b"Type3" || !tipo.is_empty() && (d.has(b"BaseFont") || d.has(b"FontDescriptor"))
+    let conhecido = matches!(tipo, b"Type0" | b"Type1" | b"MMType1" | b"TrueType" | b"CIDFontType0" | b"CIDFontType2");
+    tipo == b"Type3" || conhecido && (d.has(b"BaseFont") || d.has(b"FontDescriptor"))
 }
 
 impl Faxina<'_, '_, '_> {
@@ -856,8 +861,8 @@ impl Faxina<'_, '_, '_> {
             Figura => c.dados.is_some() && diz(b"Subtype"),
             Letra => c.dados.is_none() && c.objeto.as_dict().is_ok_and(e_letra),
             ArquivoDeLetra | Nomes => c.dados.is_some(),
-            // Sem o lugar dela, uma anotação não se mostra.
-            Anotacao => matches!(c.objeto, Object::Array(_)) || diz(b"Rect"),
+            // Sem o tipo e o lugar dela, uma anotação não se mostra.
+            Anotacao => matches!(c.objeto, Object::Array(_)) || diz(b"Rect") && diz(b"Subtype"),
             Jeito | Sombra | Desenho => matches!(c.objeto, Object::Dictionary(_) | Object::Array(_)),
             _ => true,
         };
