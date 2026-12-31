@@ -187,3 +187,26 @@ it("guardada, está lá quando o programa abre de novo; sem guardar, não", { ti
   expect(telas.erros).toEqual([]);
   await p.context().close();
 });
+
+it("feita enquanto o PDF ainda abre, a assinatura espera por ele e vai para a página", { timeout: 60_000 }, async () => {
+  const p = await telas.abrir("pdf=dia-a-dia/contrato.pdf");
+  await botao(p, "Abrir outro PDF").click();
+  await p.waitForSelector("[data-texto-da-pagina='1'] span");
+  let abrir!: () => void;
+  const aberto = new Promise<void>((r) => (abrir = r));
+  await p.route("**/*.pdf", async (rota) => (await aberto, rota.continue()));
+  await botao(p, "Mais").click();
+  await p.getByRole("menuitem", { name: "Ferramentas" }).click();
+  await p.getByRole("menuitem", { name: "Assinar…" }).click();
+  await botao(p, "Assinatura…").click();
+  await jeito(p, "Digitar");
+  await p.getByLabel("Seu nome").fill("Joana Prates");
+  await p.waitForSelector("[role=radiogroup] text");
+  await botao(p, "Pôr na página").click();
+  await botao(p, "Nova assinatura…").waitFor();
+  expect(await p.getByRole("navigation", { name: "Páginas do PDF" }).count()).toBe(0);
+  abrir();
+  await p.locator("[data-posta]").waitFor();
+  expect(await p.locator("[data-posta]").count()).toBe(1);
+  await p.context().close();
+});

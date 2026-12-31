@@ -36,15 +36,21 @@ const folhas = () => [...document.querySelectorAll("[role=region][aria-label^=P�
 const abaAtiva = () => abas().pdfs.find((p) => p.id === abas().ativa)?.nome;
 const doLado = (n: number, nome: string) => [...lados()[n]!.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === nome)!;
 
+/** Num computador lento, abrir demora mais do que `assenta` espera. */
+async function abertos() {
+  const mostra = (e: HTMLElement) => e.querySelector("[role=region][aria-label^=Páginas]") || e.textContent!.includes("Tirar do Início");
+  do await assenta();
+  while (!(lados().length ? lados() : [naFrente()]).every(mostra));
+}
 async function abrir(nome: string) {
   act(() => abrirPdf(`C:\\${nome}.pdf`, `${nome}.pdf`));
-  await assenta();
+  await abertos();
 }
 const escolhe = (nome: string) => vi.mocked(ponte.escolherPdf).mockResolvedValue({ caminho: `C:\\${nome}.pdf`, nome: `${nome}.pdf` });
 async function pedir() {
   clicar(achar("button", "Mais"));
   clicar(achar("menuitem", "Abrir outro PDF ao lado…"));
-  await assenta();
+  await abertos();
 }
 /** Um PDF aberto e outro escolhido no computador. */
 async function comparar() {
