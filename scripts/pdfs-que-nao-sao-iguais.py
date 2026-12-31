@@ -18,7 +18,7 @@ import tempfile
 import zlib
 
 import pikepdf
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 from reportlab.lib.colors import HexColor, black, white
 from reportlab.lib.utils import ImageReader
 
@@ -325,7 +325,7 @@ def escaneada(linhas, por_tras=None, fraca=None):
 RECIBO = ["Recebi de Olga Prates a quantia de quatrocentos reais", "pelo aluguel do salão no dia quinze de maio.", "Serra Clara, 16 de maio de 2026."]
 
 
-@par("escaneado-com-texto-antigo", "o texto por trás da imagem é o de antes: na imagem, quatrocentos virou novecentos", conferir=[["aparencia", "quatrocentos", "quatrocentos"]], declara=["reconhecida"], navegador=True)
+@par("escaneado-com-texto-antigo", "o texto por trás da imagem é o de antes: na imagem, quatrocentos virou novecentos", conferir=[["aparencia", "quatrocentos", "quatrocentos"]], declara=["figuras", "reconhecida"], navegador=True)
 def _(novo):
     return escaneada([RECIBO[0].replace("quatrocentos", "novecentos") if novo else RECIBO[0], *RECIBO[1:]], RECIBO)
 
@@ -338,7 +338,7 @@ def _(novo):
 CADERNO = [f"{d} de maio: {c}, {v} reais" for d, c, v in [(2, "tinta e pincel", 38), (5, "pão e café", 21), (9, "conserto do portão", 140), (12, "sementes", 17), (15, "vela e fósforo", 9), (21, "corda de sisal", 26), (27, "lâmpadas", 33)]]
 
 
-@par("escaneado-em-parte", "o reconhecimento só leu o começo da folha, e a mudança está no resto", conferir=[["aparencia", "", ""]], declara=["em-parte"], navegador=True)
+@par("escaneado-em-parte", "o reconhecimento só leu o começo da folha, e a mudança está no resto", conferir=[["aparencia", "", ""]], declara=["em-parte", "figuras"], navegador=True)
 def _(novo):
     return escaneada([*RECIBO, "", *[t.replace("140", "740") if novo else t for t in CADERNO]], RECIBO)
 
@@ -660,13 +660,33 @@ LISTAS = {
 }
 
 
-def passar_no_escaner(caminho, destino, pontos, torta, x, y, borrada, luz):
-    """A primeira página vira uma imagem um pouco torta, um pouco borrada, e com o papel mais escuro."""
+def passar_no_escaner(caminho, destino, pontos, torta, x, y, borrada, luz, mexer=None):
+    """A primeira página vira uma imagem um pouco torta, um pouco borrada, e com o papel mais escuro. `mexer`: o que se risca por cima da imagem."""
     with tempfile.TemporaryDirectory() as pasta:
-        subprocess.run(["pdftoppm", "-r", str(pontos), "-gray", "-singlefile", os.path.join(AQUI, "..", "testes", "pdfs", f"{caminho}.pdf"), os.path.join(pasta, "folha")], check=True)
+        subprocess.run(["pdftoppm", "-r", str(pontos), "-gray", "-singlefile", caminho, os.path.join(pasta, "folha")], check=True)
         with Image.open(os.path.join(pasta, "folha.pgm")) as im:
             im = im.rotate(torta, Image.BICUBIC, fillcolor=255, translate=(x, y)).filter(ImageFilter.GaussianBlur(borrada)).point([round(v * luz) for v in range(256)])
+            if mexer:
+                mexer(ImageDraw.Draw(im), pontos / 72)
             im.save(destino, "PDF", resolution=pontos, quality=60)
+
+
+def folha_carimbada(redondo):
+    """As contas do mês, numa tabela, com um carimbo sem letra nenhuma e o número da página no pé."""
+    f = Folhas().texto(70, 80, "Contas da horta, mês de março", 14).corrido()
+    gastos = ["Mudas de alface", "Terra preta", "Mangueira nova", "Conserto da bomba", "Tela da cerca", "Adubo", "Regadores", "Placas dos canteiros", "Tinta do portão", "Lanche do mutirão"]
+    f.tabela(230, [160, 100, 80, 110], [["O que se comprou", "Dia", "Quantos", "Valor"], *[[g, f"{i * 2 + 5:02d}/03/2024", str(i * 7 % 9 + 2), f"{(i * 37) % 300 + 48},{(i * 13) % 90 + 10}"] for i, g in enumerate(gastos)]])
+    f.corrido(y=500)
+    if redondo:
+        f.bola(480, 660, 28).bola(480, 660, 20).risco(466, 660, 494, 660, 2).risco(480, 646, 480, 674, 2)
+    else:
+        f.caixa(453, 633, 54, 54, grossura=2).risco(453, 633, 507, 687, 2).bola(480, 660, 10, cheia=True)
+    return f.texto(L / 2, 805, "Página 1 de 1", 9, meio=True).pronto()
+
+
+def marca_na_margem(d, k):
+    """Um quadrinho cheio, feito por cima da folha já escaneada, na margem, ao lado de uma linha."""
+    d.rectangle((48 * k, 511 * k, 53 * k, 516 * k), fill=30)
 
 
 if __name__ == "__main__":
@@ -703,4 +723,11 @@ if __name__ == "__main__":
                 pdf.save(os.path.join(SALVOS, f"{nome}.pdf"))
     if not sys.argv[1:] or "duas-vezes" in sys.argv[1:]:
         for nome, pontos, torta, x, y, borrada, luz in (("antes", 150, 0.12, 3, -4, 0.45, 0.97), ("depois", 170, -0.2, -5, 2, 0.6, 0.94)):
-            passar_no_escaner(DUAS_VEZES, os.path.join(SAIDA, "..", f"duas-vezes-{nome}.pdf"), pontos, torta, x, y, borrada, luz)
+            passar_no_escaner(os.path.join(AQUI, "..", "testes", "pdfs", f"{DUAS_VEZES}.pdf"), os.path.join(SAIDA, "..", f"duas-vezes-{nome}.pdf"), pontos, torta, x, y, borrada, luz)
+    if not sys.argv[1:] or "carimbada" in sys.argv[1:]:
+        antes, depois = (150, 0.3, 2, -3, 0.45, 0.97), (150, 0.2, 1, -2, 0.55, 0.95)
+        with tempfile.TemporaryDirectory() as pasta:
+            for nome, redondo, como, mexer in (("antes", True, antes, None), ("depois", True, depois, None), ("outro-carimbo", False, depois, None), ("com-uma-marca", True, antes, marca_na_margem)):
+                with open(os.path.join(pasta, "folha.pdf"), "wb") as f:
+                    f.write(folha_carimbada(redondo))
+                passar_no_escaner(os.path.join(pasta, "folha.pdf"), os.path.join(SAIDA, "..", f"carimbada-{nome}.pdf"), *como, mexer)

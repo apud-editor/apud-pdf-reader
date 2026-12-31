@@ -28,10 +28,11 @@ export async function compararLidos(lidos: Record<Qual, PdfLido>, abrir: AbrirIm
   const comFotos = [antigo, novo].every((d) => d.folhas.every((f) => f.foto || f.fora === "nao-abriu"));
   const vistas = c.casadas && comFotos ? await verAsPaginas(c.casadas, antigo, novo, c.ditas, andou) : null;
   const todas = [antigo, novo].map((d) => d.folhas.flatMap((folha, pagina) => (folha.figuras ?? []).map((o): Figura => ({ ...o, pagina })))) as [Figura[], Figura[]];
-  // Uma página que se viu igual não precisa disto; uma de fora não tem figuras a comparar.
+  // Uma página que se viu igual não precisa disto; uma de fora não tem figuras a comparar. De uma escaneada, ninguém sabe onde estão as
+  // figuras: um selo trocado por outro passaria calado.
   const figuras = (d: Documento, qual: Qual): Figura[] | null => {
     const quais = d.folhas.flatMap((folha, pagina) => (folha.fora || vistas?.iguais[qual].has(pagina) ? [] : [{ folha, pagina }]));
-    return quais.some(({ folha, pagina }) => !folha.figuras && !vistas?.inteiras[qual].has(pagina)) ? null : todas[qual === "antigo" ? 0 : 1].filter((f) => quais.some((o) => o.pagina === f.pagina) && !vistas?.figuras.has(f.caixa));
+    return quais.some(({ folha, pagina }) => !folha.figuras && (folha.separada.reconhecida || !vistas?.inteiras[qual].has(pagina))) ? null : todas[qual === "antigo" ? 0 : 1].filter((f) => quais.some((o) => o.pagina === f.pagina) && !vistas?.figuras.has(f.caixa));
   };
   const [a, b] = [figuras(antigo, "antigo"), figuras(novo, "novo")];
   const pares = (vistas?.noMesmoLugar ?? []).flatMap(([x, y]) => {

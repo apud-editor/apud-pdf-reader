@@ -64,6 +64,23 @@ it("duas folhas escaneadas com uma palavra diferente: essa é uma mudança", asy
   expect((await comparar("disfarces/escaneado-em-branco-antigo", "disfarces/escaneado-em-branco-novo", true)).mudancas.map(curta)).toEqual([["trocou", "quinze", "cinco"]]);
 }, 90_000);
 
+describe("uma folha com tabela e carimbo, passada duas vezes no escaner", () => {
+  const lidas = (["antigo", "novo"] as const).map((qual) => ({ qual, pagina: 1, motivo: "reconhecida" }));
+  it("sem mudança nenhuma: só pode sobrar uma palavra que se leu errado, e não os grãos e as beiradas da folha torta", async () => {
+    const r = await comparar("carimbada-antes", "carimbada-depois", true);
+    expect(r).toMatchObject({ mudancas: [], naoComparados: ["figuras"], fora: lidas });
+    expect([...new Set(r.conferir.map((m) => m.duvida))].filter((d) => d !== "leitura")).toEqual([]);
+    expect(r.conferir.length).toBeLessThan(5);
+  });
+  it("com outro carimbo: a tela diz que as figuras não se compararam", async () => {
+    expect(await comparar("carimbada-antes", "carimbada-outro-carimbo", true)).toMatchObject({ mudancas: [], naoComparados: ["figuras"], fora: lidas });
+  });
+  it("a mesma imagem, com uma marca feita por cima: aparece, e é para conferir", async () => {
+    const r = await comparar("carimbada-antes", "carimbada-com-uma-marca", true);
+    expect(r).toMatchObject({ mudancas: [], naoComparados: ["figuras"], conferir: [{ tipo: "sinal", duvida: "desenho" }] });
+  });
+}, 90_000);
+
 describe("a imagem das páginas não inventa mudança: a lista é a mesma que sem ela", () => {
   // O escaneado e as figuras têm o seu teste.
   it.each(paresDe("").filter(([nome]) => !/^(?:figura|escaneado)/.test(nome)))("%s", async (nome, { antigo, novo, mudancas }) => {
