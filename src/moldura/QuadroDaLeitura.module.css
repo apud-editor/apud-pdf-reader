@@ -3,6 +3,8 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  /* A rolagem das folhas, à vista do fio de mel, que está na barra (ver FioDeMel.module.css). */
+  timeline-scope: --leitura;
 }
 .alto {
   position: relative;
