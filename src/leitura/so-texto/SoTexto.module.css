@@ -6,6 +6,8 @@
   height: 100%;
   overflow: hidden auto;
   overscroll-behavior: contain;
+  /* É o que move o fio de mel da barra. */
+  scroll-timeline: --leitura block;
   padding: 28px 0 90px;
   background: var(--pg);
   color: var(--pg-texto);

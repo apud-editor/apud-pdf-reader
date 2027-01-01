@@ -153,7 +153,8 @@ it.concurrent("com o movimento reduzido, nada anda, e a espera ainda mostra até
   const p = await naEspera();
   const agora = () =>
     p.evaluate(() => ({
-      andam: document.getAnimations().filter((a) => a.playState === "running").length,
+      // As que andam sozinhas: o fio de mel da barra de leitura só se mexe com a rolagem.
+      andam: document.getAnimations().filter((a) => a.playState === "running" && a.timeline === document.timeline).length,
       fio: new DOMMatrix(getComputedStyle(document.querySelector("main canvas, main img")!.closest("[style*='--feito'] *")!.parentElement!.querySelector("i")!).transform).f,
       conta: document.querySelector("[role=progressbar]")!.getAttribute("aria-valuenow"),
     }));

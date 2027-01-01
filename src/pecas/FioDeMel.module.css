@@ -11,15 +11,61 @@
 .fio i {
   position: absolute;
   inset: 0 auto 0 0;
+  width: calc(var(--onde) * 100%);
   border-radius: 2px;
   background: var(--andou);
 }
 .fio b {
   position: absolute;
   top: 50%;
+  left: clamp(5px, calc(var(--onde) * 100%), calc(100% - 5px));
   width: 9px;
   height: 9px;
   margin: -4.5px 0 0 -4.5px;
   border-radius: 50%;
   background: var(--texto);
+}
+
+/* NA BARRA DE LEITURA, o fio anda com a rolagem, aos poucos. Quem o move é o navegador, junto com a página, sem JavaScript e
+   sem redesenhar a barra. A janela que rola é a que tem `scroll-timeline: --leitura` (Folhas e SoTexto); quem liga as duas é
+   o `timeline-scope` do QuadroDaLeitura. Enquanto não há o que rolar, vale o `onde`. */
+.daBarra {
+  container-type: inline-size;
+  /* A parte que ainda não andou fica à esquerda, fora do trilho. Em cima e embaixo, a bolinha passa dele. */
+  overflow-x: clip;
+}
+.daBarra i {
+  width: 100%;
+  transform: translateX(calc(var(--onde) * 100% - 100%));
+}
+.daBarra b {
+  left: 5px;
+  transform: translateX(calc(var(--onde) * (100cqw - 10px)));
+}
+/* Também com o movimento reduzido (o `!important` passa por cima da regra de tema.css): nada aqui anda sozinho, é a barra de
+   rolagem deitada. */
+.daBarra i,
+.daBarra b {
+  animation: fio 1ms linear both !important;
+  animation-duration: auto !important;
+  animation-timeline: --leitura !important;
+}
+.daBarra b {
+  animation-name: bolinha !important;
+}
+@keyframes fio {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes bolinha {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateX(calc(100cqw - 10px));
+  }
 }

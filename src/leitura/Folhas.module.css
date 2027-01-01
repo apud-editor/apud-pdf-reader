@@ -8,6 +8,8 @@
   /* Quem segura o lugar é a mesa; o navegador não ajuda por conta própria. */
   overflow-anchor: none;
   overscroll-behavior: contain;
+  /* É o que move o fio de mel da barra. */
+  scroll-timeline: --leitura block;
   background: var(--mesa);
 }
 .mesa:focus,
