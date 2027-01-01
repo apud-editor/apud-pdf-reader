@@ -587,13 +587,14 @@ fn dois_do_mesmo_grupo_nao_recebem_o_mesmo_nome() {
 #[test]
 fn so_cria_os_tipos_das_ferramentas_e_com_o_conteudo_certo() {
     let p = Pasta::nova();
-    for (nome, conteudo) in [("a.exe", DOCX), ("a.docx.lnk", DOCX), ("semfinal", DOCX), ("a.docx", ANTIGO), ("a.xlsx", ANTIGO), ("a.xlsm", DOCX), ("a.pdf", b"MZ"), ("a.png", b"")] {
+    for (nome, conteudo) in [("a.exe", DOCX), ("a.docx.lnk", DOCX), ("semfinal", DOCX), ("a.docx", ANTIGO), ("a.xlsx", ANTIGO), ("a.xlsm", DOCX), ("a.pdf", b"MZ"), ("a.png", b""), ("a.md", b"<script>"), ("a.txt", b"# a")] {
         assert_eq!(criar_novo(&p.0, nome, conteudo), Err(NaoCriou::TipoErrado), "{nome}");
     }
     assert!(p.nomes().is_empty());
     criar_novo(&p.0, "a.PDF", NOVO_PDF).unwrap();
     criar_novo(&p.0, "a.png", b"\x89PNG\r\n\x1a\n...").unwrap();
     criar_novo(&p.0, "a.jpg", b"\xff\xd8\xff\xe0...").unwrap();
+    criar_novo(&p.0, "a.md", b"# Horta em vasos\n").unwrap();
 }
 
 #[test]

@@ -1,4 +1,4 @@
-// AS TRÊS SAÍDAS do menu "Exportar…". Nada aqui muda o PDF da pessoa: o que se salva é sempre um arquivo novo.
+// AS SAÍDAS do menu "Exportar…". Nada aqui muda o PDF da pessoa: o que se salva é sempre um arquivo novo.
 import { impedeDeAtualizar } from "../../atualizacao/impede.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { tamanhoNaTela } from "../../leitura/medidas.ts";
@@ -14,6 +14,7 @@ import { ErroAoSalvar, salvador, type Salvo } from "../../ponte/salvar.ts";
 import { desenharPedaco } from "../area/copiar-imagem.ts";
 import { LojaDaAba } from "../pagina/loja-da-aba.ts";
 import { paraExportar, type Parte } from "./escolhidas.ts";
+import { comoMarkdown } from "./markdown.ts";
 import { comoHtml, comoTexto } from "./texto.ts";
 import type { Imagem, ParaOWord } from "./word.ts";
 
@@ -139,11 +140,39 @@ async function emOutraLinha(dados: ParaOWord, parar: AbortSignal): Promise<Array
   }
 }
 
+/** O Word e o Markdown se abrem no programa que o Windows escolheu para eles. */
+const noOutroPrograma: Pick<Saida, "abrir" | "porque"> = {
+  abrir: ({ caminho, nome }) =>
+    void salvador.abrir(caminho).catch((erro) => {
+      console.error("abrir:", erro);
+      const motivo = erro instanceof ErroAoSalvar ? erro.motivo : null;
+      const frase = motivo === "sumiu" ? `Não encontrei ${nome}` : motivo === "sem-programa" ? `Nenhum programa deste computador abre ${nome}` : `Não deu para abrir ${nome}`;
+      avisar({ texto: frase });
+    }),
+  porque: (erro) => (erro instanceof ErroAoSalvar ? porqueNaoSalvou(erro).texto : "Não deu para salvar. Tente de novo."),
+};
+
+/** Um arquivo só, de texto: as áreas vão pelo nome e pelo comentário, sem a imagem, como em "Copiar tudo". */
+export function exportarMarkdown(leitura: Leitura): Promise<void> {
+  const pedidas = paraExportar(leitura);
+  pedidas.catch(() => {});
+  return salvar(leitura, {
+    ...noOutroPrograma,
+    nome: `${semPdf(leitura.nome)} (anotações).md`,
+    async fazer({ pasta, nome }, parar) {
+      const bytes = new TextEncoder().encode(comoMarkdown(semPdf(leitura.nome), await pedidas));
+      const [salvo] = await salvador.salvar(pasta, [{ nome, bytes }], parar);
+      return salvo!;
+    },
+  });
+}
+
 export function exportarWord(leitura: Leitura): Promise<void> {
   // Já no clique: o que vai é o que estava aparecendo, mesmo que a pessoa demore na janela do nome.
   const pedidas = paraExportar(leitura);
   pedidas.catch(() => {});
   return salvar(leitura, {
+    ...noOutroPrograma,
     nome: `${semPdf(leitura.nome)} (anotações).docx`,
     async fazer({ pasta, nome }, parar) {
       const partes = await pedidas;
@@ -154,13 +183,5 @@ export function exportarWord(leitura: Leitura): Promise<void> {
       const ressalvas = faltaram ? [faltaram === 1 ? "Uma área ficou sem a imagem" : `${faltaram} áreas ficaram sem a imagem`] : [];
       return { ...salvo!, ressalvas };
     },
-    abrir: ({ caminho, nome }) =>
-      void salvador.abrir(caminho).catch((erro) => {
-        console.error("abrir:", erro);
-        const motivo = erro instanceof ErroAoSalvar ? erro.motivo : null;
-        const frase = motivo === "sumiu" ? `Não encontrei ${nome}` : motivo === "sem-programa" ? `Nenhum programa deste computador abre ${nome}` : `Não deu para abrir ${nome}`;
-        avisar({ texto: frase });
-      }),
-    porque: (erro) => (erro instanceof ErroAoSalvar ? porqueNaoSalvou(erro).texto : "Não deu para salvar. Tente de novo."),
   });
 }

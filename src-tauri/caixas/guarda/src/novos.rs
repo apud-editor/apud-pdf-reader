@@ -6,12 +6,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Os tipos que as ferramentas fazem, e como cada um começa. A interface não cria nenhum outro.
-const TIPOS: [(&str, &[u8]); 5] = [
+const TIPOS: [(&str, &[u8]); 6] = [
     ("pdf", b"%PDF-"),
     ("docx", b"PK\x03\x04"),
     ("xlsx", b"PK\x03\x04"),
     ("png", b"\x89PNG\r\n\x1a\n"),
     ("jpg", b"\xff\xd8\xff"),
+    // As anotações: o nome do PDF vem sempre no alto, como título.
+    ("md", b"# "),
 ];
 
 /// O que o Windows aguenta, contado como ele conta (em UTF-16). Um caminho maior até se grava, mas o Word e o Explorador

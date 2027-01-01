@@ -5,7 +5,7 @@ import { usarLoja } from "../../pecas/loja.ts";
 import { Menu } from "../../pecas/Menu.tsx";
 import { conversasDe } from "../conversas.ts";
 import { passa, type Filtro } from "../painel/filtro.ts";
-import { copiarTudo, exportarPdf, exportarWord, salvando } from "./saidas.ts";
+import { copiarTudo, exportarMarkdown, exportarPdf, exportarWord, salvando } from "./saidas.ts";
 import css from "./Exportar.module.css";
 
 interface Props {
@@ -30,6 +30,7 @@ export function Exportar({ leitura, todas, filtro }: Props) {
       itens={[
         { rotulo: "PDF com as anotações…", desligado: ocupado, aoClicar: () => void exportarPdf(leitura, filtro === "todas" ? "todas" : vao.map((a) => a.id)) },
         { rotulo: "Só as anotações, em Word…", desligado: ocupado, aoClicar: () => void exportarWord(leitura) },
+        { rotulo: "Só as anotações, em Markdown…", desligado: ocupado, aoClicar: () => void exportarMarkdown(leitura) },
         { rotulo: "Copiar tudo", aoClicar: () => void copiarTudo(leitura) },
       ]}
       botao={(ligacao) => (

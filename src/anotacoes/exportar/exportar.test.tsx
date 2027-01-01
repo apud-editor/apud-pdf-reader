@@ -17,10 +17,11 @@ import { LojaNaMemoria } from "../loja-na-memoria.ts";
 import { filtroDe } from "../painel/filtro.ts";
 import { Painel } from "../painel/Painel.tsx";
 import { GRIFO, TRACO } from "./cores.ts";
-import { paraExportar } from "./escolhidas.ts";
-import { exportarPdf, exportarWord } from "./saidas.ts";
+import { limpar, paraExportar, type Item } from "./escolhidas.ts";
+import { comoMarkdown } from "./markdown.ts";
+import { exportarMarkdown, exportarPdf, exportarWord } from "./saidas.ts";
 import { comoHtml, comoTexto } from "./texto.ts";
-import { limpar, montarWord } from "./word.ts";
+import { montarWord } from "./word.ts";
 
 vi.mock("../../leitura/comandos.ts", () => ({ useVista: () => 1, comandosDe: () => ({ voltarAPagina: async () => {}, vista: () => ({ pagina: 1, lugar: { pagina: 1 } }) }) }));
 vi.mock("../../nada-se-perde/copiar.ts", () => ({ copiarDaLeitura: vi.fn() }));
@@ -162,6 +163,84 @@ it("as respostas vão embaixo do comentário, com o nome de quem escreveu, ao co
   expect(comoTexto(await paraExportar(leitura))).toBe("gire um pouco a cada semana (p. 6)");
 });
 
+it("o Markdown: nas formas do Apud, com a página no fim do trecho e cada capítulo uma vez", async () => {
+  const partes = await paraExportar(lendo([...(exemplo as Anotacao[]), atravessa(1, "começa numa página"), atravessa(2, "e termina na outra")]));
+  expect(comoMarkdown("Horta em vasos", partes)).toBe(String.raw`# Horta em vasos
+
+Levar este guia para a Ana.
+
+## Antes de plantar
+
+> anote a que horas o sol entra e a que horas ele sai (p. 2)
+
+Comentário: A varanda da cozinha pega sol das 7h às 11h.\
+**Ana:** A minha pega sol à tarde. Dá no mesmo?
+
+> Escolha primeiro o lugar (p. 2)
+
+Comentário: Só comentado:\
+sem marca-texto.
+
+comprar terra (p. 2)
+
+## O vaso
+
+Área marcada (p. 3)\
+Mostrar para a Ana.
+
+> começa numa página e termina na outra (p. 4–5)
+
+Comentário: Os dois pedaços.
+
+> gire um pouco a cada semana (p. 6)
+`);
+});
+
+it("no Markdown, um grifo de texto desconhecido não vira citação, e a resposta sem comentário vai com o nome", () => {
+  const com = (item: Partial<Item>) => comoMarkdown("x", [{ pagina: 2, capitulo: null, itens: [{ anotacao: { ...(exemplo[0] as Grifo), comentario: "" }, trecho: "", ate: 2, respostas: [], ...item }] }]);
+  expect(com({})).toBe("# x\n\nTrecho da página (p. 2)\n");
+  expect(com({ trecho: "a", respostas: [exemplo[6] as Nota] })).toBe("# x\n\n> a (p. 2)\n\nComentário: **Ana:** A minha pega sol à tarde. Dá no mesmo?\n");
+  // Juntos no mesmo parágrafo, os dois "R$" abririam e fechariam uma fórmula.
+  expect(com({ trecho: "a", anotacao: { ...(exemplo[0] as Grifo), comentario: "R$ 50" }, respostas: [{ ...(exemplo[6] as Nota), texto: "R$ 30" }] })).toContain("Comentário: R\\$ 50\\\n**Ana:** R\\$ 30\n");
+});
+
+it("no Markdown, nenhum sinal do texto vira comando, e o que não viraria fica sem barra", () => {
+  const nota = (texto: string) => {
+    const anotacao: Nota = { ...(exemplo[5] as Nota), texto };
+    return comoMarkdown("x", [{ pagina: null, capitulo: null, itens: [{ anotacao, trecho: "", ate: null, respostas: [] }] }]).replace("# x\n\n", "").slice(0, -1);
+  };
+  const iguais = ["R$ 50", "nome_do_arquivo", "a < b && c > d", "[1]", "item #3", "C:\\Casa", "50% = metade", "~50 pessoas", "1.5", "-5 °C", "veja https://a.com/_x_?v=ab==#~:~:text=y"];
+  for (const t of iguais) expect(nota(t)).toBe(t);
+  const mudam = {
+    "*a* `b` _c_": "\\*a\\* \\`b\\` \\_c\\_",
+    "R$ 50 e R$ 30": "R\\$ 50 e R\\$ 30",
+    "<b>x</b> &amp;": "\\<b>x\\</b> \\&amp;",
+    "[a](b) [c]": "\\[a](b) \\[c]",
+    "[ ] comprar": "\\[ ] comprar",
+    "[[a]] ==b== %%c%% ~~d~~ #e": "\\[\\[a]] \\=\\=b\\=\\= \\%\\%c\\%\\% \\~\\~d\\~\\~ \\#e",
+    "# a\n- b\n+ c\n1. d\n> e\n---": "\\# a\\\n\\- b\\\n\\+ c\\\n1\\. d\\\n\\> e\\\n\\---",
+    "a\\\nb": "a\\\\\\\nb",
+    "veja https://a.com\nb": "veja https://a.com  \nb",
+    "[!note] a": "\\[!note] a",
+    "a\\*": "a\\\\\\*",
+    "um\r\n\r\n\u0000dois": "um\\\n\\\ndois",
+    "Comentário: meu": "Comentário\\: meu",
+  };
+  for (const [t, saiu] of Object.entries(mudam)) expect(nota(t)).toBe(saiu);
+});
+
+it("o Markdown salva um arquivo de texto com o nome do PDF e leva só o que está aparecendo", async () => {
+  vi.spyOn(salvador, "escolherNome").mockImplementation(async (pasta, nome) => ({ pasta, nome }));
+  const leitura = lendo();
+  filtroDe(leitura).mudar(() => "sublinhado");
+  mostrar(<Avisos />);
+  await act(() => exportarMarkdown(leitura));
+  expect(avisoNaTela()).toBe("Salvo: Horta em vasos (anotações).md");
+  expect(procurar("button", "Abrir")).toBeDefined();
+  expect(new TextDecoder().decode(salvos.get("Horta em vasos (anotações).md"))).toBe("# Horta em vasos\n\n## O vaso\n\n> gire um pouco a cada semana (p. 6)\n");
+  expect(desenhar).not.toHaveBeenCalled();
+});
+
 it("letras fora do comum chegam inteiras, e o que o Word não aceita sai", async () => {
   const texto = "Ação, ½ © “aspas” — Ελληνικά, русский, 中文, עברית, 🌱 <b>&";
   const nota: Nota = { ...(exemplo[5] as Nota), texto: `${texto}\u0000\u000b\ud800\uffff\r\nfim` };
@@ -235,7 +314,7 @@ it("o menu: não aparece sem anotações, diz quais vão e leva ao PDF só as es
   const linhas = () => [...document.querySelectorAll("[role=menuitem]")].map((x) => x.textContent);
   clicar(achar("button", "Exportar…"));
   expect(achar("menu", "Exportar: Todas")).toBeDefined();
-  expect(linhas()).toEqual(["PDF com as anotações…", "Só as anotações, em Word…", "Copiar tudo"]);
+  expect(linhas()).toEqual(["PDF com as anotações…", "Só as anotações, em Word…", "Só as anotações, em Markdown…", "Copiar tudo"]);
   clicar(achar("menuitem", "PDF com as anotações…"));
   await assenta();
   expect(salvador.escolherNome).toHaveBeenLastCalledWith("C:\\Casa", "Horta em vasos (com anotações).pdf");
