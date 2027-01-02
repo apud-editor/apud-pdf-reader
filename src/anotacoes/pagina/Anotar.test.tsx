@@ -13,6 +13,7 @@ import { focoDe } from "../foco.ts";
 import { LojaNaMemoria } from "../loja-na-memoria.ts";
 import { Anotar } from "./Anotar.tsx";
 import { BotaoDaFerramenta } from "./BotaoDaFerramenta.tsx";
+import { fecharCartao } from "./gestos.ts";
 import { Grifar } from "./Grifar.tsx";
 import { grifo, leituraDeMentira } from "./para-testes.ts";
 import { ligar, sessaoDe } from "./sessao.ts";
@@ -172,6 +173,9 @@ it("o grifo que só tem resposta ganha o pontinho e o balão, como o comentado, 
   clicar(naFolha("button")[0]!);
   clicar(botao(cartao()!, "Amarelo"));
   expect(lista()[0]).toMatchObject({ id: "a", cor: null });
+  // Com o cartão aberto, a alça do fim toma o lugar do pontinho.
+  expect(sinais()).toEqual([0, 1]);
+  fazer(() => fecharCartao(l));
   expect(sinais()).toEqual([1, 1]);
   fazer(() => l.anotacoes.desfazer());
   fazer(() => l.anotacoes.apagar("r"));

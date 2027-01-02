@@ -1,12 +1,13 @@
 // O QUE CADA PÁGINA MOSTRA: as anotações dela, as que estão acesas e onde ficam as que não dizem o lugar.
-import { useSyncExternalStore } from "react";
-import type { Anotacao, LojaDeAnotacoes, Nota } from "../../contratos/anotacoes.ts";
+import { useContext, useSyncExternalStore } from "react";
+import { irmas, type Anotacao, type LojaDeAnotacoes, type Nota } from "../../contratos/anotacoes.ts";
 import type { Pagina, Quadro } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
+import { SoLer } from "../../leitura/ao-lado/so-ler.ts";
 import { quadroNaPagina, tamanhoNaTela } from "../../leitura/medidas.ts";
 import { conversasDe } from "../conversas.ts";
 import { focoDe } from "../foco.ts";
-import { partesDe } from "./gestos.ts";
+import { partesDe, seAjusta } from "./gestos.ts";
 import { sessaoDe } from "./sessao.ts";
 
 const NENHUMA: readonly Anotacao[] = [];
@@ -68,8 +69,41 @@ export function usarDaPagina({ anotacoes, pdf }: Leitura, numero: number): reado
   const sessao = sessaoDe({ pdf });
   // O trecho que o cartão segura e que ainda não está na loja também aparece.
   const aberta = useSyncExternalStore(sessao.ouvir, () => sessao.ler().aberta);
+  const puxada = usarPuxada({ pdf });
   const solta = aberta.filter((a) => a.pagina === numero && !dela.some((x) => x.id === a.id));
-  return solta.length ? [...dela, ...solta] : dela;
+  const todas = solta.length ? [...dela, ...solta] : dela;
+  if (!puxada) return todas;
+  const eram = new Set(puxada.eram.map((a) => a.id));
+  return [...todas.filter((a) => !eram.has(a.id)), ...puxada.partes.filter((a) => a.pagina === numero)];
+}
+
+/** O trecho que a pessoa está puxando por uma ponta. A loja só fica sabendo no fim. */
+export function usarPuxada({ pdf }: Pick<Leitura, "pdf">) {
+  const sessao = sessaoDe({ pdf });
+  return useSyncExternalStore(sessao.ouvir, () => sessao.ler().puxada);
+}
+
+/** A que tem o cartão aberto na página: se é um trecho, as pontas dele se puxam. */
+export function usarComAlcas(leitura: Leitura): string | null {
+  const foco = focoDe(leitura);
+  const soLer = useContext(SoLer);
+  const aberta = useSyncExternalStore(foco.ouvir, () => {
+    const { escrevendo } = foco.ler();
+    return escrevendo?.onde === "pagina" ? escrevendo.id : null;
+  });
+  return soLer ? null : aberta;
+}
+
+/** Se `a` é parte do trecho que as alças ajustam. */
+export function temAlcas(leitura: Leitura, comAlcas: string | null, a: Anotacao): boolean {
+  if (comAlcas === null || !seAjusta(a)) return false;
+  return !!sessaoDe(leitura).ler().puxada?.partes.some((p) => p === a) || partesDe(leitura, comAlcas).some((p) => p.id === a.id);
+}
+
+/** As partes do trecho de que `a` faz parte, como se veem agora. */
+export function partesNaTela({ pdf, anotacoes }: Pick<Leitura, "pdf" | "anotacoes">, a: Anotacao): readonly Anotacao[] {
+  const { puxada } = sessaoDe({ pdf }).ler();
+  return puxada?.partes.includes(a) ? puxada.partes : irmas(anotacoes.lista(), a);
 }
 
 /** As que a pessoa escolheu, tem sob o mouse ou está comentando. Com uma parte do trecho, acendem todas. */
@@ -81,7 +115,8 @@ export function usarAcesas(leitura: Leitura, numero: number): ReadonlySet<string
     return [...ids].flatMap((id) => partesDe(leitura, id).filter((a) => a.pagina === numero).map((a) => a.id)).join("\n");
   };
   const acesas = useSyncExternalStore(foco.ouvir, qual);
-  return new Set(acesas ? acesas.split("\n") : []);
+  const puxada = usarPuxada(leitura);
+  return new Set([...(acesas ? acesas.split("\n") : []), ...(puxada?.partes.map((a) => a.id) ?? [])]);
 }
 
 export const quadrosDe = (a: Anotacao): readonly Quadro[] => ("quadros" in a ? a.quadros : "quadro" in a ? [a.quadro] : []);

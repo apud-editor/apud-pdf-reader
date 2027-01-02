@@ -1,10 +1,8 @@
-import type { CSSProperties } from "react";
-import type { Anotacao } from "../../contratos/anotacoes.ts";
 import type { Pagina, Quadro } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { pontoNaTela, quadroNaTela } from "../../leitura/medidas.ts";
-import { marcaDe } from "./marca.ts";
-import { usarAcesas, usarDaPagina } from "./na-pagina.ts";
+import { corDe } from "./marca.ts";
+import { temAlcas, usarAcesas, usarComAlcas, usarDaPagina } from "./na-pagina.ts";
 import { tocam } from "./quadros.ts";
 import type { TextoDaPagina } from "../../leitura/texto/linhas.ts";
 import { caixaDaLinha } from "./trecho.ts";
@@ -21,6 +19,7 @@ interface Props {
 export function Pintura({ leitura, pagina, escala }: Props) {
   const anotacoes = usarDaPagina(leitura, pagina.numero);
   const acesas = usarAcesas(leitura, pagina.numero);
+  const comAlcas = usarComAlcas(leitura);
   const texto = usarTexto(leitura, anotacoes.some((a) => a.tipo === "sublinhado") ? pagina.numero : null);
   if (!anotacoes.length) return null;
   const naTela = (q: Quadro) => quadroNaTela(pagina, escala, q);
@@ -32,7 +31,9 @@ export function Pintura({ leitura, pagina, escala }: Props) {
           const acesa = acesas.has(a.id);
           if (a.tipo === "grifo") {
             if (!a.cor && !acesa) return null;
-            return a.quadros.map((q, i) => <i key={`${a.id} ${i}`} className={a.cor ? css.grifo : css.cinza} data-acesa={acesa || undefined} style={{ ...naTela(q), ...corDe(a) }} />);
+            // Com as alças, quem diz que ele está aberto são elas: o grifo fica na cor dele, e a letra se lê melhor.
+            const forte = acesa && !temAlcas(leitura, comAlcas, a);
+            return a.quadros.map((q, i) => <i key={`${a.id} ${i}`} className={a.cor ? css.grifo : css.cinza} data-acesa={forte || undefined} style={{ ...naTela(q), ...corDe(a) }} />);
           }
           if (a.tipo === "sublinhado") return acesa && a.quadros.map((q, i) => <i key={`${a.id} ${i}`} className={css.cinza} style={naTela(q)} />);
           // A de outro programa já está na imagem, com a forma dela.
@@ -48,11 +49,6 @@ export function Pintura({ leitura, pagina, escala }: Props) {
     </div>
   );
 }
-
-const corDe = (a: Anotacao) => {
-  const marca = marcaDe(a);
-  return (marca ? { "--cor": `var(--grifo-${marca})`, "--traco": `var(--traco-${marca})` } : {}) as CSSProperties;
-};
 
 type Lado = "baixo" | "cima" | "esquerda" | "direita";
 

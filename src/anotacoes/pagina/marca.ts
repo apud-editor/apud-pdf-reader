@@ -1,4 +1,5 @@
 // COM QUE A PESSOA MARCA um trecho: uma das seis cores ou o sublinhado. A última escolhida na barra fica guardada.
+import type { CSSProperties } from "react";
 import { CORES, type Anotacao, type Cor } from "../../contratos/anotacoes.ts";
 import { criarLoja, usarLoja } from "../../pecas/loja.ts";
 
@@ -19,6 +20,12 @@ export function marcaDe(a: Anotacao): Marca | null {
   if (a.tipo === "sublinhado") return "sublinhado";
   return a.tipo === "grifo" || a.tipo === "area" ? a.cor : null;
 }
+
+/** As duas cores dela na página: a do grifo e a do traço, mais forte. */
+export const corDe = (a: Anotacao) => {
+  const marca = marcaDe(a);
+  return (marca ? { "--cor": `var(--grifo-${marca})`, "--traco": `var(--traco-${marca})` } : {}) as CSSProperties;
+};
 
 const CHAVE = "leitor:grifo";
 const guardada = localStorage.getItem(CHAVE) as Marca;

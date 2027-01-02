@@ -1,6 +1,6 @@
 // O QUE A PESSOA FAZ com as anotações: grifar, comentar, trocar a cor, apagar. Cada gesto é um passo só do desfazer.
 // O painel (parte 3b) pode chamar os mesmos, para as duas telas darem o mesmo resultado.
-import { codigoDaParte, ficouVazia, irmas, NOME_DA_COR, type Anotacao, type Area, type Cor, type Grifo, type LojaDeAnotacoes, type TextoNaPagina } from "../../contratos/anotacoes.ts";
+import { codigoDaParte, ficouVazia, irmas, NOME_DA_COR, type Anotacao, type Area, type Cor, type Grifo, type LojaDeAnotacoes, type Sublinhado, type TextoNaPagina } from "../../contratos/anotacoes.ts";
 import type { Quadro } from "../../contratos/pdf.ts";
 import { autor } from "../../configuracoes/escolhas.ts";
 import type { Leitura } from "../../encaixes/index.ts";
@@ -68,29 +68,103 @@ function comoAnotacao(partes: readonly ParteDoTrecho[], marca: Marca | null, com
 export function grifar({ anotacoes: loja }: Onde, partes: readonly ParteDoTrecho[], marca: Marca) {
   if (!partes.length) return;
   juntar(loja, () => {
-    const lista = loja.lista();
-    const cobertas = lista
-      .filter((a) => a.tipo === "grifo" || a.tipo === "sublinhado")
-      .filter((a) => (a.tipo === "grifo" || !a.deFora) && partes.some((p) => p.pagina === a.pagina && tocam(p.quadros, a.quadros)))
-      // Os comentários se juntam na ordem em que se leem.
-      .sort((a, b) => a.pagina - b.pagina || b.quadros[0]!.y2 - a.quadros[0]!.y2 || a.quadros[0]!.x1 - b.quadros[0]!.x1);
-    // O trecho que atravessa páginas sai inteiro, e o comentário dele entra uma vez só.
-    const trechos = new Map(cobertas.map((a) => irmas(lista, a)).map((t) => [t[0]!.id, t]));
-    const comentarios = [...trechos.values()].map((t) => comentarioDe(t[0]!).trim()).filter(Boolean);
-    // Trocar a cor de quem já comentou não troca de quem é o comentário.
-    const autores = new Set([...trechos.values()].filter((t) => comentarioDe(t[0]!).trim()).map((t) => t[0]!.autor));
-    const deQuem = autores.size === 1 ? { autor: [...autores][0]! } : null;
-    const novas = comoAnotacao(partes, marca, comentarios.join("\n")).map((a) => ({ ...a, ...deQuem }));
+    const trechos = trechosEmbaixo(loja.lista(), partes);
+    const { comentario, ...deQuem } = comentariosJuntos(trechos);
+    const novas = comoAnotacao(partes, marca, comentario).map((a) => ({ ...a, ...deQuem }));
     guardar(loja, novas);
-    const { respostas } = conversasDe(lista);
-    for (const a of [...trechos.values()].flat()) {
-      // As respostas ao que sai passam para o novo antes, para não saírem com ele.
-      const nova = novas.find((n) => n.pagina === a.pagina) ?? novas[0]!;
-      for (const r of respostas(a.id)) loja.mudar({ ...r, respondeA: nova.id });
-      loja.apagar(a.id);
-    }
+    darLugar(loja, trechos.flat(), novas);
   });
   falar(ditoDa(marca));
+}
+
+type Trecho = Grifo | Sublinhado;
+const eTrecho = (a: Anotacao): a is Trecho => a.tipo === "grifo" || a.tipo === "sublinhado";
+/** Na ordem em que se leem. */
+const naOrdem = (a: Trecho, b: Trecho) => a.pagina - b.pagina || b.quadros[0]!.y2 - a.quadros[0]!.y2 || a.quadros[0]!.x1 - b.quadros[0]!.x1;
+
+/** Os trechos já marcados que têm letras em comum com este. O que atravessa páginas vem inteiro, e uma vez só. */
+function trechosEmbaixo(lista: readonly Anotacao[], partes: readonly ParteDoTrecho[]): Trecho[][] {
+  const cobertas = lista
+    .filter(eTrecho)
+    .filter((a) => (a.tipo === "grifo" || !a.deFora) && partes.some((p) => p.pagina === a.pagina && tocam(p.quadros, a.quadros)))
+    .sort(naOrdem);
+  return [...new Map(cobertas.map((a) => irmas(lista, a) as Trecho[]).map((t) => [t[0]!.id, t])).values()];
+}
+
+/** O que está escrito em vários trechos, e de quem é, se é de uma pessoa só: trocar a cor de quem comentou não muda isso. */
+function comentariosJuntos(trechos: readonly Trecho[][]): { comentario: string; autor?: string } {
+  const escritos = trechos.map((t) => t[0]!).filter((a) => a.comentario.trim());
+  const autores = new Set(escritos.map((a) => a.autor));
+  return { comentario: escritos.map((a) => a.comentario.trim()).join("\n"), ...(autores.size === 1 && { autor: [...autores][0]! }) };
+}
+
+/** Umas saem, e as novas ficam no lugar. As respostas ao que sai passam para elas antes, para não saírem com ele. */
+function darLugar(loja: LojaDeAnotacoes, saem: readonly Anotacao[], novas: readonly Anotacao[]) {
+  const { respostas } = conversasDe(loja.lista());
+  for (const a of saem) {
+    const nova = novas.find((n) => n.pagina === a.pagina) ?? novas[0]!;
+    for (const r of respostas(a.id)) loja.mudar({ ...r, respondeA: nova.id });
+    loja.apagar(a.id);
+  }
+}
+
+/** Um trecho do texto marcado aqui pode começar e acabar em outro lugar. O de outro programa não muda. */
+export const seAjusta = (a: Anotacao | undefined): a is Trecho => !!a && eTrecho(a) && !a.deFora;
+
+/**
+ * As partes de um trecho já marcado, indo agora de outro lugar até outro. A página que já tinha uma parte fica com a mesma.
+ * Quem só estava numa página e passou a atravessar duas ganha os códigos das partes.
+ */
+export function noTrechoNovo(antes: readonly Trecho[], partes: readonly ParteDoTrecho[]): Trecho[] {
+  const { id } = antes[0]!;
+  const numero = (x: string) => Number(/^.+~(\d+)$/.exec(x)?.[1] ?? 0);
+  const codigo = numero(id) ? id.slice(0, id.lastIndexOf("~")) : id;
+  const inteiro = !numero(id) && partes.length === 1;
+  let ultimo = Math.max(...antes.map((a) => numero(a.id)));
+  const mudadaEm = agora();
+  return partes.map(({ pagina, texto, quadros }) => {
+    const era = antes.find((a) => a.pagina === pagina);
+    const mesmo = inteiro ? id : era && numero(era.id) ? era.id : codigoDaParte(codigo, ++ultimo);
+    return { ...(era ?? antes[0]!), id: mesmo, pagina, quadros, trecho: texto, mudadaEm };
+  });
+}
+
+/**
+ * Muda de onde até onde vai um trecho já marcado: a cor, o comentário e as respostas ficam. O marcado que ele passou a
+ * cobrir dá lugar a ele, como ao grifar por cima; o só comentado não toma o lugar de ninguém. Com a mesma `chave`, vários
+ * toques numa seta são um passo só. Devolve o código da parte em que a pessoa estava, que pode ser outro.
+ */
+export function ajustar(leitura: Onde, id: string, partes: readonly ParteDoTrecho[], chave?: string): string {
+  const antes = partesDe(leitura, id).filter(seAjusta);
+  if (!antes.length || !partes.length) return id;
+  if (antes.length === partes.length && antes.every((a, i) => a.pagina === partes[i]!.pagina && a.trecho === partes[i]!.texto)) return id;
+  const { anotacoes: loja } = leitura;
+  const lista = loja.lista();
+  const eram = new Set(antes.map((a) => a.id));
+  const jaTocava = (t: Trecho[]) => t.some((a) => eram.has(a.id) || antes.some((b) => b.pagina === a.pagina && tocam(b.quadros, a.quadros)));
+  const cobertos = marcaDe(antes[0]!) ? trechosEmbaixo(lista, partes).filter((t) => !jaTocava(t)) : [];
+  const juntos = cobertos.length ? comentariosJuntos([antes, ...cobertos].sort((a, b) => naOrdem(a[0]!, b[0]!))) : null;
+  const novas = noTrechoNovo(antes, partes).map((a) => ({ ...a, ...juntos }));
+  const estava = novas.some((a) => a.id === id) ? id : novas.at(-1)!.id;
+
+  sessaoDe(leitura).mudar((s) => (s.aberta.some((a) => eram.has(a.id)) ? { ...s, aberta: novas } : s));
+  const troca = (x: string | null) => (x !== null && eram.has(x) && !novas.some((a) => a.id === x) ? estava : x);
+  focoDe(leitura).mudar((f) => ({ escolhida: troca(f.escolhida), olhada: troca(f.olhada), escrevendo: f.escrevendo && { ...f.escrevendo, id: troca(f.escrevendo.id)! } }));
+
+  const la = new Set(lista.map((a) => a.id));
+  // O trecho que o cartão segura sem nada escrito continua fora da loja.
+  if (!antes.some((a) => la.has(a.id))) return estava;
+  juntar(
+    loja,
+    () => {
+      for (const a of novas) if (!la.has(a.id)) loja.criar(a);
+      for (const a of novas) if (la.has(a.id)) loja.mudar(a);
+      darLugar(loja, [...antes.filter((a) => !novas.some((n) => n.id === a.id)), ...cobertos.flat()], novas);
+    },
+    // Cobrir outro é um passo à parte: desfazê-lo devolve o outro sem levar o resto.
+    cobertos.length ? undefined : chave,
+  );
+  return estava;
 }
 
 /** O que se vê na página quando a marca chega. */

@@ -7,7 +7,7 @@ import { campo } from "../../formulario/para-testes.ts";
 import { avisar } from "../../pecas/Aviso.tsx";
 import { focoDe } from "../foco.ts";
 import { LojaNaMemoria } from "../loja-na-memoria.ts";
-import { abrir, apagar, comentar, comentarArea, copiarTrecho, desfazer, escrever, escreverNaPagina, fecharCartao, grifar, marcarArea, partesDe, pintar, porNoLugar, refazer } from "./gestos.ts";
+import { abrir, ajustar, apagar, comentar, comentarArea, copiarTrecho, desfazer, escrever, escreverNaPagina, fecharCartao, grifar, marcarArea, partesDe, pintar, porNoLugar, refazer } from "./gestos.ts";
 import { grifo, leituraDeMentira } from "./para-testes.ts";
 import type { ParteDoTrecho } from "./trecho.ts";
 
@@ -243,4 +243,60 @@ it("grifar por cima não troca de quem é o comentário; com comentários de dua
   comeca(grifo("a", { quadros: [linha(700)], comentario: "um", autor: "Rita" }), grifo("b", { quadros: [linha(680)], comentario: "dois", autor: "Ana" }));
   grifar(l, [parte(1, "tudo", linha(700), linha(680))], "azul");
   expect(lista()).toMatchObject([{ autor: "João", comentario: "um\ndois" }]);
+});
+
+it("ajustar muda o trecho, e a cor, o comentário e o código ficam", () => {
+  comeca(grifo("a", { comentario: "ver", cor: "rosa" }));
+  expect(ajustar(l, "a", [parte(1, "A horta começa", linha(700, 72, 240))])).toBe("a");
+  expect(lista()).toMatchObject([{ id: "a", cor: "rosa", comentario: "ver", trecho: "A horta começa", quadros: [linha(700, 72, 240)] }]);
+  desfazer(l);
+  expect(resumo()).toEqual([["rosa", 1, "A horta", "ver"]]);
+});
+
+it("ajustar sem mudar nada não deixa nada por salvar, e o de outro programa não muda", () => {
+  comeca(grifo("a"), grifo("f", { pagina: 2, deFora: true }));
+  const era = l.anotacoes.lista();
+  ajustar(l, "a", [parte(1, "A horta")]);
+  ajustar(l, "f", [parte(2, "outro")]);
+  expect(l.anotacoes.lista()).toBe(era);
+});
+
+it("o trecho ajustado para a outra página vira duas partes, com as respostas e o cartão, e volta a ser uma", () => {
+  const resposta = (respondeA: string): Anotacao => ({ tipo: "nota", id: "r", autor: "Ana", criadaEm: "", mudadaEm: "", deFora: true, pagina: 1, texto: "sim", respondeA });
+  comeca(grifo("a", { comentario: "ver" }), resposta("a"));
+  abrir(l, "a");
+  const novo = ajustar(l, "a", [parte(1, "o sol."), parte(2, "O vento")]);
+  const trechos = () => l.anotacoes.lista().filter((a) => a.tipo === "grifo").map((a) => [a.id, a.pagina, a.comentario]);
+  const respondeA = () => l.anotacoes.lista().find((a) => a.id === "r");
+  expect(trechos()).toEqual([["a~1", 1, "ver"], ["a~2", 2, "ver"]]);
+  expect([novo, aberta(), respondeA()]).toMatchObject(["a~2", "a~2", { respondeA: "a~1" }]);
+  // O começo foi para a página 2: a parte da 1 sai, e a resposta passa para a que fica.
+  ajustar(l, "a~1", [parte(2, "O vento seca")]);
+  expect([trechos(), aberta(), respondeA()]).toMatchObject([[["a~2", 2, "ver"]], "a~2", { respondeA: "a~2" }]);
+  ajustar(l, "a~2", [parte(1, "sol."), parte(2, "O vento")]);
+  expect(trechos().map((t) => t[0]).sort()).toEqual(["a~2", "a~3"]);
+  for (let i = 0; i < 3; i++) desfazer(l);
+  expect([trechos(), respondeA()]).toMatchObject([[["a", 1, "ver"]], { respondeA: "a" }]);
+});
+
+it("ajustar por cima de outro grifo junta os comentários; o que já se cruzava fica", () => {
+  comeca(
+    grifo("a", { quadros: [linha(700)], comentario: "meu" }),
+    grifo("cruza", { quadros: [linha(700, 150, 260)], cor: null, comentario: "fica" }),
+    grifo("baixo", { quadros: [linha(680)], comentario: "dele" }),
+  );
+  ajustar(l, "a", [parte(1, "tudo", linha(700, 72, 300), linha(680))]);
+  expect(lista().map((a) => [a.id, a.comentario])).toEqual([["a", "meu\ndele"], ["cruza", "fica"]]);
+  desfazer(l);
+  expect(lista()).toHaveLength(3);
+});
+
+it("o só comentado não toma o lugar de um grifo, e sem nada escrito continua fora da loja", () => {
+  comeca(grifo("g", { quadros: [linha(680)] }));
+  comentar(l, [parte(1, "a luz")]);
+  const id = aberta()!;
+  ajustar(l, id, [parte(1, "a luz e mais", linha(700), linha(680))]);
+  expect([lista().map((a) => a.id), partesDe(l, id)]).toMatchObject([["g"], [{ trecho: "a luz e mais" }]]);
+  escrever(l, id, "Oi");
+  expect(resumo()).toEqual([["amarelo", 1, "A horta", ""], [null, 1, "a luz e mais", "Oi"]]);
 });

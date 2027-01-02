@@ -133,11 +133,15 @@ fn muda_de_cor_de_comentario_e_de_lugar() {
     let mut pdf = prova("horta.pdf");
     let mut lista = exemplo(6);
     pdf = com(&pdf, "", &por(&lista));
-    let passos: [(usize, &str, Value); 9] = [
+    let passos: [(usize, &str, Value); 12] = [
         (0, "cor", json!("rosa")),
         (0, "cor", json!(null)),
         (0, "comentario", json!("Só um comentário, com ç, “aspas” e 🌱.\n\nDuas linhas depois.\t(fim)")),
+        // O trecho puxado por uma ponta: só comentado, e depois já com a cor.
+        (0, "quadros", json!([{ "x1": 230.5, "y1": 640, "x2": 540, "y2": 656 }])),
+        (0, "trecho", json!("anote a que horas o sol entra")),
         (0, "cor", json!("azul")),
+        (0, "quadros", json!([{ "x1": 120, "y1": 640, "x2": 540, "y2": 656 }, { "x1": 76, "y1": 618, "x2": 300, "y2": 634 }])),
         (1, "cor", json!("amarelo")),
         (3, "cor", json!(null)),
         (3, "pagina", json!(5)),

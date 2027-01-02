@@ -117,7 +117,8 @@ export function letraNoPonto(t: TextoDaPagina, ponto: Ponto, regua: Regua): numb
   return linha.desvio + naLinha(linha, p.x, regua);
 }
 
-function naLinha(l: Linha, x: number, regua: Regua): number {
+/** A divisa entre duas letras de uma linha mais perto de `x`, medido ao longo dela. Conta a partir do começo da linha. */
+export function naLinha(l: Linha, x: number, regua: Regua): number {
   let parte = l.partes[0]!;
   let menor = Infinity;
   for (const p of l.partes) {

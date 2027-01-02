@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { irmas, type Anotacao, type Nota } from "../../contratos/anotacoes.ts";
+import type { Anotacao, Nota } from "../../contratos/anotacoes.ts";
 import type { Pagina, Quadro } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
 import { SoLer } from "../../leitura/ao-lado/so-ler.ts";
@@ -9,10 +9,11 @@ import { Icone } from "../../pecas/icones.tsx";
 import { emFrases, emVoz } from "../conversas.ts";
 import { focoDe } from "../foco.ts";
 import { Resposta } from "../Respostas.tsx";
-import { abrir, comentarioDe, eTextoNosso, trechoDe } from "./gestos.ts";
+import { daTecla, ajustarComATecla } from "./ajuste.ts";
+import { abrir, comentarioDe, eTextoNosso, seAjusta, trechoDe } from "./gestos.ts";
 import { LojaDaAba } from "./loja-da-aba.ts";
 import { marcaDe, NOME_DA_MARCA } from "./marca.ts";
-import { lugarDaNota, quadrosDe, usarAcesas, usarDaPagina, usarRespostas } from "./na-pagina.ts";
+import { lugarDaNota, partesNaTela, quadrosDe, temAlcas, usarAcesas, usarComAlcas, usarDaPagina, usarRespostas } from "./na-pagina.ts";
 import { lugarDoBalao, lugarDoPontinho, separar, type Balao } from "./margem.ts";
 import { usarTexto } from "./usar-texto.ts";
 import css from "./Marcas.module.css";
@@ -36,6 +37,7 @@ const temComentario = (a: Anotacao) => a.tipo !== "nota" && a.tipo !== "texto" &
 function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: readonly Anotacao[] }) {
   const { numero } = pagina;
   const acesas = usarAcesas(leitura, numero);
+  const comAlcas = usarComAlcas(leitura);
   const respostas = usarRespostas(leitura, numero);
   // O que alguém respondeu num grifo sem comentário também está escrito em algum lugar: ele se mostra como o comentado.
   const comentadas = anotacoes.filter((a) => temComentario(a) || (a.tipo !== "nota" && a.tipo !== "texto" && respostas.has(a.id)));
@@ -85,12 +87,30 @@ function AsMarcas({ leitura, pagina, escala, anotacoes }: Props & { anotacoes: r
         return soLer ? (
           <span key={a.id} {...comum} role="note" tabIndex={0} onFocus={foco(true)} onBlur={foco(false)} />
         ) : (
-          <button key={a.id} type="button" {...comum} onFocus={() => olhar(a.id)} onBlur={() => olhar(null)} onClick={abre(a.id)} />
+          <button
+            key={a.id}
+            type="button"
+            {...comum}
+            data-anotacao={a.id}
+            aria-description={seAjusta(a) ? "Shift com as setas muda onde acaba, Ctrl e Shift com as setas muda onde começa." : undefined}
+            onFocus={() => olhar(a.id)}
+            onBlur={() => olhar(null)}
+            onClick={abre(a.id)}
+            onKeyDown={(e) => {
+              const tecla = seAjusta(a) && daTecla(e);
+              if (!tecla) return;
+              e.preventDefault();
+              e.stopPropagation();
+              ajustarComATecla(leitura, a.id, tecla, e.currentTarget.closest<HTMLElement>("[data-foco]")!);
+            }}
+          />
         );
       })}
       {comentadas.map((a) => {
         // Num trecho que atravessa páginas, o pontinho fica no fim dele.
-        if (irmas(leitura.anotacoes.lista(), a).at(-1)!.id !== a.id) return null;
+        if (partesNaTela(leitura, a).at(-1)!.id !== a.id) return null;
+        // Com o cartão aberto, a alça do fim fica ali.
+        if (temAlcas(leitura, comAlcas, a)) return null;
         return <i key={a.id} className={css.pontinho} style={{ ...lugarDoPontinho(a, pagina, escala), ...tracoDe(a) }} aria-hidden="true" />;
       })}
       {baloes.map((b) => (
