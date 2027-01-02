@@ -1,0 +1,60 @@
+/* A beirada da letra: não tem largura, e gira com a linha. */
+.lugar {
+  position: absolute;
+  z-index: 2;
+  width: 0;
+  transform-origin: 0 0;
+}
+/* Quase toda para fora do trecho, para não cobrir as letras da ponta. */
+.alca {
+  position: absolute;
+  width: 24px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.alca[data-deitada] {
+  cursor: ns-resize;
+}
+.alca[data-alca-do-trecho="comeco"] {
+  top: -10px;
+  right: -4px;
+  bottom: 0;
+}
+.alca[data-alca-do-trecho="fim"] {
+  top: 0;
+  left: -4px;
+  bottom: -10px;
+}
+.alca::before,
+.alca::after {
+  content: "";
+  position: absolute;
+  background: var(--pg-texto);
+}
+.alca::before {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+.alca::after {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--pg);
+  border-radius: 50%;
+}
+.alca[data-alca-do-trecho="comeco"]::before {
+  top: 10px;
+  right: 4px;
+}
+.alca[data-alca-do-trecho="comeco"]::after {
+  top: 3px;
+  right: 0;
+}
+.alca[data-alca-do-trecho="fim"]::before {
+  bottom: 10px;
+  left: 4px;
+}
+.alca[data-alca-do-trecho="fim"]::after {
+  bottom: 3px;
+  left: 0;
+}

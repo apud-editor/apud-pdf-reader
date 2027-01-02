@@ -187,21 +187,21 @@ export class SelecaoPeloTeclado {
     selecaoDe(this.leitura.pdf).selecionar(novo.ancora, novo.ponta);
     mesa.segurar("teclado", []);
     this.#andando = novo;
-    await this.#mostra(novo.ponta);
+    await mostrar(this.leitura, this.folhas, novo.ponta);
   }
+}
 
-  /** Rola o que faltar para a ponta ficar à vista. */
-  async #mostra({ pagina, letra }: Posicao) {
-    const mesa = mesaDe(this.leitura.pdf);
-    const { montadas, escala } = mesa.cena();
-    const [folha, montada, t] = [this.#folha(pagina), montadas.find((m) => m.pagina.numero === pagina), await this.#texto(pagina)];
-    const faixa = t && faixas(t, Math.max(0, letra - 1), Math.max(1, letra), regua)[0];
-    if (!folha || !montada || !faixa) return;
-    const janela = this.folhas.getBoundingClientRect();
-    const c = quadroNaTela(montada.pagina, escala, emVolta(faixa));
-    const [alto, pe] = [folha.top + c.top, folha.top + c.top + c.height];
-    const FOLGA = 60;
-    if (alto < janela.top + FOLGA) mesa.rolarPor(0, alto - janela.top - FOLGA);
-    else if (pe > janela.bottom - FOLGA) mesa.rolarPor(0, pe - janela.bottom + FOLGA);
-  }
+/** Rola o que faltar para a ponta ficar à vista. */
+export async function mostrar(leitura: Pick<Leitura, "pdf">, folhas: HTMLElement, { pagina, letra }: Posicao) {
+  const mesa = mesaDe(leitura.pdf);
+  const { montadas, escala } = mesa.cena();
+  const [folha, montada, t] = [folhas.querySelector(`[data-folha="${pagina}"]`)?.getBoundingClientRect(), montadas.find((m) => m.pagina.numero === pagina), await selecaoDe(leitura.pdf).texto(pagina).catch(() => null)];
+  const faixa = t && faixas(t, Math.max(0, letra - 1), Math.max(1, letra), regua)[0];
+  if (!folha || !montada || !faixa) return;
+  const janela = folhas.getBoundingClientRect();
+  const c = quadroNaTela(montada.pagina, escala, emVolta(faixa));
+  const [alto, pe] = [folha.top + c.top, folha.top + c.top + c.height];
+  const FOLGA = 60;
+  if (alto < janela.top + FOLGA) mesa.rolarPor(0, alto - janela.top - FOLGA);
+  else if (pe > janela.bottom - FOLGA) mesa.rolarPor(0, pe - janela.bottom + FOLGA);
 }

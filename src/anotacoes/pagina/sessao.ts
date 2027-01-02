@@ -26,6 +26,8 @@ export interface Sessao {
    * dos dois está na loja.
    */
   aberta: readonly Anotacao[];
+  /** A pessoa está puxando uma ponta de um trecho marcado: as partes que ele tinha e como ele está ficando. */
+  puxada: { eram: readonly Anotacao[]; partes: readonly Anotacao[] } | null;
   /** Cada vez que o cartão abre é outra: o que se escreve numa abertura é um passo só do desfazer. */
   vez: number;
 }
@@ -34,7 +36,7 @@ const sessoes = new WeakMap<Leitura["pdf"], Loja<Sessao>>();
 
 export function sessaoDe(leitura: Pick<Leitura, "pdf">): Loja<Sessao> {
   let s = sessoes.get(leitura.pdf);
-  if (!s) sessoes.set(leitura.pdf, (s = criarLoja<Sessao>({ ferramenta: null, area: null, noMeio: false, aberta: [], vez: 0 })));
+  if (!s) sessoes.set(leitura.pdf, (s = criarLoja<Sessao>({ ferramenta: null, area: null, noMeio: false, aberta: [], puxada: null, vez: 0 })));
   return s;
 }
 

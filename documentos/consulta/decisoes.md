@@ -40,6 +40,7 @@ Três zonas. À esquerda, o que se faz no PDF, com nome: Grifar (a cor atual emb
 - **Até salvar, o que ela fez fica guardado no computador**, na pasta do programa, para uma queda de luz não levar.
 - **Seis cores:** amarelo, laranja, rosa, lilás, azul e verde, mais o sublinhado.
 - **Comentar não grifa.** O trecho só comentado fica limpo na página, com o pontinho; a marca, cinza, só aparece com o mouse em cima. Vale também para a área. Dá para pôr uma cor depois; clicar de novo na mesma cor tira o marca-texto e deixa o comentário. Comentário vazio some sozinho.
+- **O trecho já marcado se ajusta:** clicado, ele mostra uma alça em cada ponta; puxar muda onde ele começa ou acaba, e a cor e o comentário ficam. (02/01/2027)
 - **Enter confirma o comentário**, na página e no painel; Shift+Enter pula linha. Na caixa do "+ Anotar", Enter pula linha e Ctrl+Enter salva.
 - **O painel é um índice do que a pessoa marcou.** Uma parte por página, com o capítulo e "p. 2" presos no alto ao rolar. O trecho tem o traço da cor; o comentário, a caixa cinza com o balão, recuado; a anotação solta é texto sem caixa, com o ícone de nota. As do PDF todo ficam em "Sobre o PDF", no alto.
 - **A lista acompanha a leitura**, menos quando o mouse está nela ou a pessoa está escrevendo.

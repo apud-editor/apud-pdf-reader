@@ -27,7 +27,8 @@ export interface TrechoSelecionado {
   quadros: Quadro[];
 }
 
-const antes = (a: Posicao, b: Posicao) => a.pagina - b.pagina || a.letra - b.letra;
+/** Negativo se `a` vem antes de `b` na leitura. */
+export const antes = (a: Posicao, b: Posicao) => a.pagina - b.pagina || a.letra - b.letra;
 /** Perto da borda da janela, arrastar rola as folhas. */
 const BORDA = 28;
 const DE_CLICAR = "a, button, input, textarea, select, [contenteditable], [role=button]";
@@ -240,7 +241,7 @@ export class Selecao {
     const alvo = e.target as Element;
     if (e.button !== 0 || e.defaultPrevented || alvo.closest(DE_CLICAR) || !alvo.closest("[data-folha]")) return;
     const el = this.#el!;
-    const onde = this.#posicaoEm(e);
+    const onde = this.posicaoEm(e);
     // Página sem texto (ou que ainda não chegou): não há o que selecionar, e o clique só desfaz a seleção.
     e.preventDefault();
     el.focus({ preventScroll: true });
@@ -261,7 +262,7 @@ export class Selecao {
     let ultimo: MouseEvent = e;
     let quadro = 0;
     const segue = () => {
-      const ate = this.#posicaoEm(ultimo);
+      const ate = this.posicaoEm(ultimo);
       if (ate) leva(ate);
     };
     const rola = () => {
@@ -292,7 +293,8 @@ export class Selecao {
     window.addEventListener("blur", fim, { signal: parar.signal });
   }
 
-  #posicaoEm(e: MouseEvent): Posicao | null {
+  /** A divisa entre duas letras mais perto de um ponto da janela. Nulo se ali não há texto, ou se ele ainda não chegou. */
+  posicaoEm(e: Pick<MouseEvent, "clientX" | "clientY">): Posicao | null {
     const r = this.#el!.getBoundingClientRect();
     const f = this.mesa.folhaNoPonto({ x: e.clientX - r.left, y: e.clientY - r.top });
     const t = f && this.#textos.get(f.pagina.numero);

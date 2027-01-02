@@ -7,7 +7,7 @@ import { Cores } from "./Cores.tsx";
 import { Flutuante } from "./Flutuante.tsx";
 import { apagar, comentarioDe, copiarTrecho, escrever, fecharCartao, partesDe, pintar, respostasDe } from "./gestos.ts";
 import { marcaDe } from "./marca.ts";
-import { quadrosDe } from "./na-pagina.ts";
+import { quadrosDe, usarPuxada } from "./na-pagina.ts";
 import { sessaoDe } from "./sessao.ts";
 import css from "./Cartao.module.css";
 
@@ -22,6 +22,7 @@ interface Props {
 export function Cartao({ leitura, id, aoSair }: Props) {
   useSyncExternalStore(leitura.anotacoes.ouvir, leitura.anotacoes.lista);
   usarLoja(sessaoDe(leitura));
+  const puxando = usarPuxada(leitura) !== null;
   const partes = partesDe(leitura, id);
   const a = partes[0];
   const cartao = useRef<HTMLDivElement>(null);
@@ -48,7 +49,7 @@ export function Cartao({ leitura, id, aoSair }: Props) {
   useEffect(() => {
     const clique = (e: PointerEvent) => {
       const c = cartao.current;
-      if (c && e.target instanceof Element && !c.contains(e.target) && e.target.closest("[data-folha], [data-foco]")) fecharCartao(leitura);
+      if (c && e.target instanceof Element && !c.contains(e.target) && e.target.closest("[data-folha], [data-foco]") && !e.target.closest("[data-alca-do-trecho]")) fecharCartao(leitura);
     };
     document.addEventListener("pointerdown", clique, true);
     return () => document.removeEventListener("pointerdown", clique, true);
@@ -73,7 +74,7 @@ export function Cartao({ leitura, id, aoSair }: Props) {
   };
 
   return (
-    <Flutuante leitura={leitura} partes={lugares} passa={150} semLugar="segue" className={css.cartao} role="dialog" aria-label={a.tipo === "nota" ? "Nota" : "Anotação"} onKeyDown={tecla}>
+    <Flutuante leitura={leitura} partes={lugares} passa={150} semLugar="segue" className={`${css.cartao} ${puxando ? css.longe : ""}`} role="dialog" aria-label={a.tipo === "nota" ? "Nota" : "Anotação"} onKeyDown={tecla}>
       <div ref={cartao}>
         {muda ? (
           <textarea

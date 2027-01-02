@@ -2,6 +2,11 @@
   width: 300px;
   padding: var(--esp-6);
 }
+/* Enquanto se puxa uma ponta do trecho, ele sai da frente sem perder o foco. */
+.cartao.longe {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
 .campo,
 .lido {
   display: block;
