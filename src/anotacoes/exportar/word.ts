@@ -3,7 +3,7 @@
 import { BorderStyle, Document, HeadingLevel, ImageRun, Packer, Paragraph, ShadingType, TabStopType, TextRun, UnderlineType } from "docx";
 import { quemEscreveu } from "../conversas.ts";
 import { GRIFO, TRACO } from "./cores.ts";
-import { escrito, type Item, type Parte } from "./escolhidas.ts";
+import { escrito, limpar, type Item, type Parte } from "./escolhidas.ts";
 
 export interface Imagem {
   /** PNG. */
@@ -27,10 +27,6 @@ const DO_TEXTO = FOLHA.largura - 2 * FOLHA.margem;
 const DO_TRACO = 200;
 /** Em pixels de 96 por polegada: a figura não passa das margens. */
 const CABE = { largura: (DO_TEXTO - DO_TRACO) / 15, altura: (FOLHA.altura - 2 * FOLHA.margem) / 15 - 40 };
-
-/** O Word recusa o arquivo inteiro por um caractere que o XML não aceita, e o texto de um PDF pode trazer um. */
-export const limpar = (texto: string) =>
-  texto.replace(/\r\n?/g, "\n").replace(/[^\t\n\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, "");
 
 /** As linhas do que a pessoa escreveu continuam no mesmo parágrafo. */
 const linhas = (texto: string) => limpar(texto).split("\n").map((text, i) => new TextRun({ text, ...(i ? { break: 1 } : {}) }));

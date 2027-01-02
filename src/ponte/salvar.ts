@@ -37,7 +37,7 @@ export class ErroAoSalvar extends Error {
 }
 
 export interface ParaSalvar {
-  /** Com o final: "Horta em vasos.docx". Só `pdf`, `docx`, `xlsx`, `png` e `jpg`. */
+  /** Com o final: "Horta em vasos.docx". Só `pdf`, `docx`, `xlsx`, `png`, `jpg` e `md`. */
   nome: string;
   bytes: Uint8Array | Blob;
 }
@@ -172,7 +172,7 @@ const noDisco: Gravador = {
   concluir: (grupo) => invoke("concluir_grupo", { grupo }),
 };
 
-const NOMES_DOS_TIPOS: Record<string, string> = { pdf: "PDF", docx: "Word", png: "PNG", jpg: "JPG" };
+const NOMES_DOS_TIPOS: Record<string, string> = { pdf: "PDF", docx: "Word", xlsx: "Excel", png: "PNG", jpg: "JPG", md: "Markdown" };
 
 const doPrograma: Salvador = {
   prever: (pasta, nomes) => invoke("prever_nomes", { pasta, nomes }),

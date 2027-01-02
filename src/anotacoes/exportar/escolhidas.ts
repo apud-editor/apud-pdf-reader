@@ -48,3 +48,10 @@ export function escrito({ anotacao: a, trecho }: Item): { principal: string; com
   if (a.tipo === "nota" || a.tipo === "texto") return { principal: a.texto.trim(), comentario: "" };
   return { principal: a.tipo === "area" ? "Área marcada" : trecho || "Trecho da página", comentario: a.comentario.trim() };
 }
+
+/** O Word recusa o arquivo inteiro por um caractere que o XML não aceita, e o texto de um PDF pode trazer um. */
+export const limpar = (texto: string) =>
+  texto.replace(/\r\n?/g, "\n").replace(/[^\t\n\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, "");
+
+/** " (p. 2)" ou, no trecho que atravessa páginas, " (p. 4–5)". */
+export const paginasDo = ({ anotacao: { pagina }, ate }: Item) => (pagina === null ? "" : ` (p. ${pagina}${ate === pagina ? "" : `–${ate}`})`);
