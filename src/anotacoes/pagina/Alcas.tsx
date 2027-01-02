@@ -1,16 +1,16 @@
-import { useContext, useSyncExternalStore, type PointerEvent } from "react";
+import { useSyncExternalStore, type PointerEvent } from "react";
+import type { Anotacao } from "../../contratos/anotacoes.ts";
 import type { Pagina } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
-import { SoLer } from "../../leitura/ao-lado/so-ler.ts";
 import { pontoNaTela } from "../../leitura/medidas.ts";
 import { faixas, type TextoDaPagina } from "../../leitura/texto/linhas.ts";
 import { regua } from "../../leitura/texto/regua.ts";
 import { selecaoDe } from "../../leitura/texto/selecao.ts";
 import { arrastar } from "../area/arrastar.ts";
-import { focoDe } from "../foco.ts";
 import { ondeAponta, puxar, type Ponta } from "./ajuste.ts";
 import { partesDe, seAjusta } from "./gestos.ts";
-import { usarPuxada } from "./na-pagina.ts";
+import { corDe } from "./marca.ts";
+import { usarComAlcas, usarPuxada } from "./na-pagina.ts";
 import { letrasDoTrecho, type ParteDoTrecho } from "./trecho.ts";
 import { usarTexto } from "./usar-texto.ts";
 import css from "./Alcas.module.css";
@@ -23,13 +23,8 @@ interface Props {
 
 /** Com o cartão de um trecho aberto, as duas pontas dele se puxam. Sem o mouse, quem muda é o Shift com as setas (Marcas). */
 export function Alcas(props: Props) {
-  const foco = focoDe(props.leitura);
-  const id = useSyncExternalStore(foco.ouvir, () => {
-    const { escrevendo } = foco.ler();
-    return escrevendo?.onde === "pagina" ? escrevendo.id : null;
-  });
-  const soLer = useContext(SoLer);
-  return id === null || soLer ? null : <AsAlcas {...props} id={id} />;
+  const id = usarComAlcas(props.leitura);
+  return id === null ? null : <AsAlcas {...props} id={id} />;
 }
 
 function AsAlcas({ leitura, pagina, escala, id }: Props & { id: string }) {
@@ -49,7 +44,7 @@ function AsAlcas({ leitura, pagina, escala, id }: Props & { id: string }) {
 
 interface DaAlca extends Props {
   ponta: Ponta;
-  parte: Pick<ParteDoTrecho, "quadros">;
+  parte: Anotacao & Pick<ParteDoTrecho, "quadros">;
   texto: TextoDaPagina;
   id: string;
 }
@@ -90,7 +85,7 @@ function Alca({ leitura, pagina, escala, ponta, parte, texto, id }: DaAlca) {
   };
 
   return (
-    <div className={css.lugar} style={{ left: alto.x, top: alto.y, height: altura, transform: `rotate(${giro}rad)` }} aria-hidden="true">
+    <div className={css.lugar} style={{ left: alto.x, top: alto.y, height: altura, transform: `rotate(${giro}rad)`, ...corDe(parte) }} aria-hidden="true">
       <i className={css.alca} data-alca-do-trecho={ponta} data-deitada={Math.abs(Math.sin(giro)) > 0.7 || undefined} onPointerDown={puxa} />
     </div>
   );

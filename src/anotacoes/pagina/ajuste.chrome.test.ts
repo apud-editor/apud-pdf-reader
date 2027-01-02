@@ -72,6 +72,13 @@ it.concurrent("puxar as duas pontas muda o trecho; Esc no meio desiste; o coment
   await p.keyboard.type("Ver");
   await fica(p, ["Grifo verde: umas quatro horas. Comentário: Ver"]);
 
+  // O cartão não cobre a alça do fim, o pontinho do comentário não fica embaixo dela, e o grifo não escurece.
+  const [daAlca, doCartao] = [(await alca(p, "fim").boundingBox())!, (await p.getByRole("dialog", { name: "Anotação" }).boundingBox())!];
+  expect(doCartao.y).toBeGreaterThan(daAlca.y + daAlca.height);
+  const pontinho = p.locator("[data-folha='2'] i[class*=pontinho]");
+  expect(await pontinho.count()).toBe(0);
+  expect(await p.locator("[data-folha='2'] i[data-acesa]").count()).toBe(0);
+
   await arrastar(p, await pega(p, "fim"), await onde(p, 2, "fruto", true));
   await fica(p, ["Grifo verde: umas quatro horas de sol direto. As que dão fruto. Comentário: Ver"]);
   await arrastar(p, await pega(p, "comeco"), await onde(p, 2, "rúcula"));
@@ -91,6 +98,7 @@ it.concurrent("puxar as duas pontas muda o trecho; Esc no meio desiste; o coment
   await p.keyboard.type(" a varanda");
   await p.keyboard.press("Enter");
   expect(await alca(p, "fim").count()).toBe(0);
+  expect(await pontinho.count()).toBe(1);
   for (let i = 0; i < 2; i++) await p.keyboard.press("Control+z");
   await fica(p, ["Grifo verde: umas quatro horas de sol direto. As que dão fruto. Comentário: Ver"]);
   await p.context().close();

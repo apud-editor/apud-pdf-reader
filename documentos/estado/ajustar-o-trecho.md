@@ -10,7 +10,8 @@ Pedido do Francisco (02/01/2027): mudar de onde até onde vai um grifo já feito
 - A gravação no PDF é a mesma de trocar a cor. A prova da oficina ganhou a mudança de lugar do trecho.
 
 ## Decisões tomadas sem o Francisco
-- As alças são da cor da letra da página, e não da cor do grifo: aparecem igual em todas as cores e na página escura.
+- O desenho das alças (refeito a pedido do Francisco): uma haste fina na beirada do trecho e a mesma bolinha das cores do cartão, na cor da marca. No sublinhado e no só comentado, cinza. Com o mouse em cima, a bolinha fica cheia.
+- Com as alças à vista, o grifo não escurece, o pontinho do comentário dá lugar à alça do fim, e o cartão fica 16 px abaixo do trecho, para não a cobrir.
 - A palavra da ponta vai inteira, como ao grifar. A outra ponta não se mexe, e o trecho nunca some: sobra a palavra dela.
 - O cartão some enquanto se puxa, para não cobrir o texto, e volta com o que estava escrito.
 - Puxado por cima de outro grifo, ele toma o lugar do outro e fica com os dois comentários, como ao grifar por cima. Os que já se cruzavam continuam. O trecho só comentado não toma o lugar de ninguém.

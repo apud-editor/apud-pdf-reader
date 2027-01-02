@@ -1,12 +1,13 @@
 // O QUE CADA PÁGINA MOSTRA: as anotações dela, as que estão acesas e onde ficam as que não dizem o lugar.
-import { useSyncExternalStore } from "react";
+import { useContext, useSyncExternalStore } from "react";
 import { irmas, type Anotacao, type LojaDeAnotacoes, type Nota } from "../../contratos/anotacoes.ts";
 import type { Pagina, Quadro } from "../../contratos/pdf.ts";
 import type { Leitura } from "../../encaixes/index.ts";
+import { SoLer } from "../../leitura/ao-lado/so-ler.ts";
 import { quadroNaPagina, tamanhoNaTela } from "../../leitura/medidas.ts";
 import { conversasDe } from "../conversas.ts";
 import { focoDe } from "../foco.ts";
-import { partesDe } from "./gestos.ts";
+import { partesDe, seAjusta } from "./gestos.ts";
 import { sessaoDe } from "./sessao.ts";
 
 const NENHUMA: readonly Anotacao[] = [];
@@ -80,6 +81,23 @@ export function usarDaPagina({ anotacoes, pdf }: Leitura, numero: number): reado
 export function usarPuxada({ pdf }: Pick<Leitura, "pdf">) {
   const sessao = sessaoDe({ pdf });
   return useSyncExternalStore(sessao.ouvir, () => sessao.ler().puxada);
+}
+
+/** A que tem o cartão aberto na página: se é um trecho, as pontas dele se puxam. */
+export function usarComAlcas(leitura: Leitura): string | null {
+  const foco = focoDe(leitura);
+  const soLer = useContext(SoLer);
+  const aberta = useSyncExternalStore(foco.ouvir, () => {
+    const { escrevendo } = foco.ler();
+    return escrevendo?.onde === "pagina" ? escrevendo.id : null;
+  });
+  return soLer ? null : aberta;
+}
+
+/** Se `a` é parte do trecho que as alças ajustam. */
+export function temAlcas(leitura: Leitura, comAlcas: string | null, a: Anotacao): boolean {
+  if (comAlcas === null || !seAjusta(a)) return false;
+  return !!sessaoDe(leitura).ler().puxada?.partes.some((p) => p === a) || partesDe(leitura, comAlcas).some((p) => p.id === a.id);
 }
 
 /** As partes do trecho de que `a` faz parte, como se veem agora. */

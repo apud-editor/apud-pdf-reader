@@ -25,36 +25,45 @@
   left: -4px;
   bottom: -10px;
 }
+/* A haste fica na beirada do trecho, e a bolinha é a mesma das cores no cartão: fica presa na ponta de fora da haste. */
 .alca::before,
 .alca::after {
+  --dela: var(--traco, var(--traco-sublinhado));
   content: "";
   position: absolute;
-  background: var(--pg-texto);
+  box-sizing: border-box;
 }
 .alca::before {
-  top: 0;
-  bottom: 0;
   width: 2px;
+  background: var(--dela);
 }
 .alca::after {
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--pg);
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--dela);
   border-radius: 50%;
+  background: var(--cor, var(--selecao));
+  box-shadow: 0 0 0 1.5px var(--pg);
+}
+.alca:hover::after,
+.alca:active::after {
+  background: var(--dela);
 }
 .alca[data-alca-do-trecho="comeco"]::before {
   top: 10px;
-  right: 4px;
+  right: 3px;
+  bottom: 0;
 }
 .alca[data-alca-do-trecho="comeco"]::after {
-  top: 3px;
-  right: 0;
+  top: 0;
+  right: -2px;
 }
 .alca[data-alca-do-trecho="fim"]::before {
+  top: 0;
   bottom: 10px;
-  left: 4px;
+  left: 3px;
 }
 .alca[data-alca-do-trecho="fim"]::after {
-  bottom: 3px;
-  left: 0;
+  bottom: 0;
+  left: -2px;
 }

@@ -12,6 +12,7 @@ const linha = (left: number, top: number, width: number) => ({ left, top, width,
 describe("a barrinha e o cartão", () => {
   it("ficam embaixo do fim do trecho", () => {
     expect(ondePor([linha(200, 100, 600), linha(200, 120, 300)], peca, janela, 100)).toEqual({ left: 200, top: 148 });
+    expect(ondePor([linha(200, 100, 600), linha(200, 120, 300)], peca, janela, 100, 16)).toEqual({ left: 200, top: 156 });
   });
 
   it("não saem da janela: encostam no lado e, no pé, vão para cima", () => {
